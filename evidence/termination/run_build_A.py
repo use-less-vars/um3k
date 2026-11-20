@@ -3017,7 +3017,36 @@ def ac_block(res, *, load_mm: float, load_ohm: float, peak_mb: float,
     # reflection on the extraction plane's own cut -- is a different quantity and
     # is graded by AC-6 below, from that block's own local name.
     s11 = complex(res.gamma_port)
-    s21_abs = abs(s21)
+    # --- whether this record has a |S21| to quote at all (DR-43) -----------
+    # AC-3 and AC-5 both quote a |S21|, so both have to ask the one place that
+    # decides whether this record HAS one: `s21_measurement` (:2563-2588),
+    # which reads `s21_provenance`.  A run that names no cut plane writes
+    # `s21_provenance = None` (`emfit/studies.py:4047`) and carries the
+    # station-span ratio there instead (`emfit/studies.py:4137-4153`) -- a
+    # ratio of `forward_wave_amplitude` at the first and last probe, which
+    # that module's own comment calls "not an S21 on one cross-section, so it
+    # is NOT publishable (DR-43)".  Every other consumer of this record
+    # already honours that decision: `published_s21_block` (:2635-2660)
+    # writes all eight numeric `s21.*` keys as None, and `passivity_record`
+    # (:2603-2628) writes PASSIVITY_NOT_ASSESSABLE.  AC-3/AC-5 were the two
+    # criteria still reading `abs(res.s21)` unconditionally, so on a
+    # no-cut-plane run they scored the station-span ratio as if it were a
+    # transmission -- the banked probe artefact records
+    # `ac.AC-3.achieved.s21_abs = 1.0245790898163003` and the identical value
+    # in `ac.AC-5.achieved.s21_abs`, a number no estimator produced -- and
+    # AC-3 then read a hard `pass: false` for a measurement that was never
+    # taken.  `grade_2b.py:299-307` (AC-3) and `:365-380` (AC-5) already
+    # grade it the other way: no published |S21| -> `s21_abs` is None and
+    # `pass` is None, so the artefact and the grader disagreed about what had
+    # been measured.  Rejected alternative: keep publishing the station-span
+    # ratio and rely on the reader to know it is not an S21 -- that is exactly
+    # what put the number in AC-3.achieved.s21_abs, and a criterion cannot be
+    # scored on a number it asks the reader to disbelieve.  The measured
+    # branch below is unchanged: it still reads `abs(res.s21)`.
+    s21_decision = s21_measurement(res)
+    s21_abs = (abs(s21) if s21_decision["measured"]
+               else published_s21_magnitude(res, s21_decision))
+    s21_is_measured = bool(s21_decision["measured"])
     s11_abs = abs(s11)
     gamma_plane = res.gamma_plane
     plane_index = res.s21_plane_index
@@ -3092,6 +3121,64 @@ def ac_block(res, *, load_mm: float, load_ohm: float, peak_mb: float,
     raw_slope = -raw_phase_rad / d_l
     deembedded_slope = -deembedded_phase_rad / d_l
 
+    # --- AC-3 is a CONJUNCTION, so its verdict is three-valued (Kleene) ----
+    # The bar has two halves joined by AND: |S11| <= 1.0e-3 AND
+    # | |S21| - 1 | <= 1.0e-3.  A half that has already FAILED is decisive on
+    # its own -- `false AND unknown = false` -- and only "the known half passes
+    # and the other has no number" can leave AC-3 unknown.  The arm C record is
+    # the case that matters: |S11| = 0.7013, some 700x the bar, so AC-3 is not
+    # met whatever an |S21| would have read.  Rejected alternative: report
+    # every unmeasured-|S21| case as `pass: null`, which turns a failure that
+    # has already been measured into a question mark and invites a re-run that
+    # cannot change the answer.  AC-5 is a single-term bar (|S21| <= 1+1e-5)
+    # with no other half to be decisive, so `null` is the whole truth there.
+    s11_half_ok = bool(s11_abs <= 1.0e-3)
+
+    # AC-3/AC-5 status.  The measured strings are the ones this block has
+    # always written, verbatim; the unmeasured ones say why, and AC-3's says
+    # which of its two halves decided the verdict.
+    if s21_is_measured:
+        ac3_status = "scored"
+        ac5_status = ("magnitude half scored on this run; the seam half needs an "
+                      "open-control run against a PML-terminated reference run in "
+                      "the same batch, and Run A is a single loaded run with "
+                      "reference=None. `pass` here must not be read as AC-5 "
+                      "closed.")
+    else:
+        ac5_status = (
+            "magnitude half NOT_ASSESSABLE on this run: no cut plane was "
+            "named, so the ratio this record carries is the station-span one "
+            "(emfit/studies.py:4137-4153), not a transmission, and it is not "
+            "published (DR-43); ``s21_abs`` and the tripwire headroom are null "
+            "and ``pass`` is null, not a satisfied tripwire.  The seam half "
+            "needs an open-control run against a PML-terminated reference run "
+            "in the same batch, and Run A is a single loaded run with "
+            "reference=None.  `pass` here must not be read as AC-5 closed.")
+        if s11_half_ok:
+            ac3_status = (
+                "NOT_ASSESSABLE on the |S21| half only: the |S11| half passes "
+                f"-- |S11| = {s11_abs:.6g} against the 1.0e-3 bar -- but |S21| "
+                "was never measured, because this record names no plane its "
+                "transmission was taken on (``s21_provenance`` is None) and "
+                "the station-span ratio it carries instead "
+                "(emfit/studies.py:4137-4153) is not an S21 on one "
+                "cross-section and is not published (DR-43).  ``s21_abs`` is "
+                "null rather than that ratio, and ``pass`` is null rather "
+                "than true or false: the verdict depends on the unmeasured "
+                "half.")
+        else:
+            ac3_status = (
+                "NOT MET regardless of |S21|: the |S11| half of the bar fails "
+                f"-- |S11| = {s11_abs:.6g} against the 1.0e-3 bar -- and the "
+                "bar is a conjunction (|S11| <= 1.0e-3 AND | |S21| - 1 | <= "
+                "1.0e-3), so AC-3 is not met whatever the |S21| half would "
+                "have read; ``pass`` is false, not null.  The |S21| half is "
+                "separately unmeasured -- this record names no plane its "
+                "transmission was taken on (``s21_provenance`` is None) and "
+                "the station-span ratio (emfit/studies.py:4137-4153) is not a "
+                "transmission and is not published (DR-43) -- so ``s21_abs`` "
+                "is null rather than that ratio.")
+
     return {
         "AC-1": {
             "bar": "bit-for-bit losslessness when no load is specified: the "
@@ -3120,13 +3207,17 @@ def ac_block(res, *, load_mm: float, load_ohm: float, peak_mb: float,
             "achieved": {
                 "s11_abs": s11_abs,
                 "s21_abs": s21_abs,
-                "s21_abs_minus_one": abs(s21_abs - 1.0),
+                "s21_abs_minus_one": (None if s21_abs is None
+                                      else abs(s21_abs - 1.0)),
                 "s11_bar": 1.0e-3,
                 "s21_bar": 1.0e-3,
             },
-            "pass": bool(s11_abs <= 1.0e-3 and abs(s21_abs - 1.0) <= 1.0e-3),
+            # Kleene AND: a failed |S11| half decides AC-3 on its own.
+            "pass": (False if not s11_half_ok
+                     else (None if s21_abs is None
+                           else bool(abs(s21_abs - 1.0) <= 1.0e-3))),
             "closable_in_run_a": True,
-            "status": "scored",
+            "status": ac3_status,
         },
         "AC-4": {
             "bar": "for at least two unmatched loads, |Gamma| within 3 %% of "
@@ -3145,16 +3236,13 @@ def ac_block(res, *, load_mm: float, load_ohm: float, peak_mb: float,
             "achieved": {
                 "s21_abs": s21_abs,
                 "tripwire": 1.0 + 1e-5,
-                "headroom_below_tripwire": (1.0 + 1e-5) - s21_abs,
+                "headroom_below_tripwire": (None if s21_abs is None
+                                            else (1.0 + 1e-5) - s21_abs),
             },
-            "pass": bool(s21_abs <= 1.0 + 1e-5),
+            "pass": (None if s21_abs is None else bool(s21_abs <= 1.0 + 1e-5)),
             "pass_scope": "magnitude half only",
             "closable_in_run_a": False,
-            "status": ("magnitude half scored on this run; the seam half needs an "
-                       "open-control run against a PML-terminated reference run in "
-                       "the same batch, and Run A is a single loaded run with "
-                       "reference=None. `pass` here must not be read as AC-5 "
-                       "closed."),
+            "status": ac5_status,
         },
         "AC-6": {
             "bar": "the run JSON carries the load specification (value, units, "
