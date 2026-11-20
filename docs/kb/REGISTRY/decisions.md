@@ -3,7 +3,7 @@ status: current
 layer: registry
 pinned_commit: c6195cfb33e94a289ccabd8d5675bd7ff41d03c9
 pinned_at: 2026-11-19
-byte_budget: 16384
+byte_budget: 24576
 last_verified: 2026-11-19
 reads_when: when a citation names a decision id, or a row must be added or marked SUPERSEDED
 supersedes: null
@@ -56,6 +56,9 @@ inside this tree, since no `docs/design/` row backs it.
 | ADR-004 | the section below | LIVE | `docs/design/3d_ntff_te_spec.md` |
 | ADR-005 | the section below | LIVE | `server/poc_app.py` |
 | ADR-006 | the section below | LIVE | `server/um3k_context.py` |
+| ADR-007 | the section below | LIVE | `docs/design/GEN13_HANDOFF.md` |
+| ADR-008 | the section below | LIVE | `emfit/studies.py` |
+| ADR-009 | the section below | LIVE | `server/poc_app.py` |
 
 ## KB-1 — a fabricated `pinned_commit` is a failed header
 
@@ -270,3 +273,115 @@ planes; never-on leaves the first screen empty.
 **Rejected.** Making `volume_layer` depend on `plane_stack`, which the
 docstring at `:102-103` rejects: a vis dump carries no `plane_ez` stack, and
 a plane-stack page need not carry a volume.
+
+## ADR-007 — a container that disagrees with the host is settled by the host
+
+**Decision.** When the same solve runs one way inside the agent's container and
+another way on the host, the **host is the source of truth**. The container is a
+convenience for editing and for cheap checks; it is not an instrument whose
+disagreement is evidence about the model. The earlier claim that the sandbox was
+SIGTERMing long solves is **RETRACTED**. No mechanism was named and nothing in
+the tree identifies a producer for that signal, so none is written here as fact;
+the two candidates that remain untested are a cgroup pid/memory limit killing the
+process group, and a seccomp profile denying the large `mmap` (or the thread
+count) a solve asks for. The process remedy does not depend on which is true:
+**do not debug the sandbox.** A disagreement is reported as a disagreement and
+the run is repeated on the host. Commit `0433237` hinted at this and was right;
+its wording is kept rather than sharpened.
+
+**Defects.** A solve that died inside the container and completed on the host was
+being recorded as a solver failure, which puts a harness artefact into a record
+of the solver's behaviour and sends the next session to the wrong file. A named
+signal with no producer is the same failure one step earlier: it reads as
+provenance and cannot be checked.
+
+**Rejected.** Treating the container as the reference environment because it is
+what failed reproducibly — reproducibility of a harness is not reproducibility of
+the physics. Naming a signal and stopping there. And tuning a solve to survive a
+limit nobody has shown exists, which shapes the model around an invented defect.
+
+**Provenance.** The retraction is the record; the mechanism is unnamed on
+purpose. The arm C run that mattered was eventually made on the host, and it is
+the host result that any later entry cites.
+
+## ADR-008 — an |S21| is published only from a named cut plane
+
+**Decision.** Three lock-ins, taken together because each one alone leaves a way
+to print a number no estimator produced.
+
+1. `|S21|` is published only when the record names the plane it was taken on:
+   `s21_provenance` (e.g. `cut_plane@20.400mm`) is the licence, and `None` there
+   means the record has no transmission to publish (`s21_measurement`,
+   `evidence/termination/run_build_A.py:2563-2588`).
+2. The **station-span fallback is not publishable.** A ratio of
+   `forward_wave_amplitude` at the first and last probe is not an S21 on one
+   cross-section; `emfit/studies.py:4137-4153` says so in its own comment
+   ("NOT publishable (DR-43)") and leaves `s21_provenance` `None`. It stays in
+   the record as an unmeasured *reason*, never as a magnitude.
+3. Unmeasured is `None` / `PASSIVITY_NOT_ASSESSABLE`, never a number and never
+   `False`. `published_s21_magnitude` (`:2591-2600`) returns `None`, and
+   `passivity_record` (`:2603-2628`) writes the NOT_ASSESSABLE record with a null
+   `power_sum` and the same key set, so no reader has to guess which branch wrote
+   the file.
+
+**Defects.** AC-3 and AC-5 read `abs(res.s21)` unconditionally, so on a run that
+named no cut plane they scored the station-span ratio as if it were a
+transmission: the banked probe artefact records
+`ac.AC-3.achieved.s21_abs = 1.0245790898163003` (1.0246) and the identical value
+in `ac.AC-5.achieved.s21_abs` — a ratio summed as power against a two-wave
+`|S11|`, i.e. a **passivity failure invented by mixing two estimators** on a
+passive network; AC-3 then read a hard `pass: false` for a measurement that was
+never taken. Closed in `a4cf2d4`: `ac_block` now asks `s21_measurement` once
+(`:3046-3049`) and every `|S21|` key it writes goes through it.
+
+**Defects, open.** (a) The artefact and the grader still disagree about what a
+null `pass` is: `ac_block` writes AC-3 three-valued (Kleene — `False` when the
+`|S11|` half has already failed, `None` when only the unmeasured `|S21|` half is
+unknown, `:3216-3218`) and AC-5 as `None` (`:3242`), while
+`evidence/termination/grade_2b.py` returns `bool(...)` at AC-3 (`:322-323`) and
+AC-5 (`:375`) and therefore reports `False` where the run reports `None`. (b) Two
+`|S11|` estimators are in play and only one is graded where the reader looks:
+AC-3 grades `res.gamma_port` (`:3019`, the port-referred reflection a user quotes)
+and AC-6 grades `res.gamma_plane` (`:3051`, `:3288-3291`), and they disagree on
+exactly the planes where the plane one is invalidated. Naming which one an
+`|S11|` came from is the same rule as Decision 1 and is not yet applied to it.
+(c) Arm D cannot be run as scoped: `--s21-plane-col` exists
+(`:2144-2208`) but the default policy is `ix_load + 1` (`:2176-2177`), the
+column the library then invalidates as `plane_beyond_load`
+(`emfit/studies.py:4059-4076`), and no option names the load's own column.
+
+**Rejected.** Publishing the station-span ratio and relying on the reader to know
+it is not an S21 — that is precisely what put 1.0246 in `AC-3.achieved`. Reporting
+every unmeasured-`|S21|` case as `pass: null`, which turns a failure already
+measured into a question mark. And substituting a proxy for a criterion the batch
+cannot close.
+
+## ADR-009 — a retuned tone is disclosed on the page, in the same units
+
+**Decision.** `emfit.studies._quarter_wave_retune` may move the analysis tone; when
+it does, the record carries `declared_tone_retuned` per netlist entry
+(`geometry.load_netlist_quarter_wave[*]`, written at
+`evidence/termination/run_build_A.py:357`), and **the page says so**.
+`retuned_tone_banner` (`server/poc_app.py:6387`) renders the declared tone beside
+the actual one for the record on screen, is bound into the S-Parameters panel
+(`:19547-19555`), is refreshed whenever the dump changes (`:20107-20121`,
+never raising), and is **hidden by style** when it has nothing to say —
+`_RETUNED_BANNER_SHOWN` / `_RETUNED_BANNER_HIDDEN` (`:6375`), so a page with
+nothing retuned shows no box at all. Committed in `767b13f`.
+
+**Defects.** The values are not close enough to be mistaken for each other by
+accident and were mistaken anyway: declared `5.827786408 GHz`
+(`5827786408.327286 Hz`) against actual `6.009904734 GHz` (`6009904733.587513 Hz`
+— `evidence/termination/netlists/load_stub.md:147`, `:251`). A reader shown
+`|S11|`/`|S21|` at one tone with the other on the page has no way to tell, which
+is a wrong number presented as a right one. The banner needed the **record
+locator** fixed in the same commit: it reads the loaded record's own geometry, not
+a value cached for a previous dump.
+
+**Rejected.** A log line or a tooltip, which discloses to the operator and not to
+the reader of the page. A permanent notice, which trains the reader to ignore the
+one case that matters. Renaming the tone silently to the retuned value, which
+removes the discrepancy by deleting the evidence of it.
+
+**Forward.** Broadband excitation would make the retune unnecessary on the
+netlists that need it; until then the disclosure is the contract.
