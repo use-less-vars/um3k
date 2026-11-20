@@ -1048,6 +1048,81 @@ def build_time_axis(
     )
 
 
+# ---------------------------------------------------------------------------
+# THE FIRST FRAME THAT HAS A FIELD ON IT (defect D-2: the player opened on a
+# blank plate)
+#
+# WHY: a pulse run records the steps BEFORE the wavelet has launched anything.
+# In ``artifacts/probe/C_probe.npz`` (arm C, 2400 frames) frames 0-2 are EXACTLY
+# 0.0 on both x-cuts and float32 round-off (2.73e-14 ...) on the y-cut, the
+# first frame with real field on it is ~100 and the peak is at 300. Play began
+# at position 0, so the operator stared at 100 empty steps before anything
+# moved.
+#
+# WHAT IS COMPUTED, AND WHEN: ONCE, per loaded record, in :func:`load_vis`, and
+# what is CACHED beside the volume is the POSITION alone - one integer, never a
+# per-frame array (2400 float32 maxima would be ~13 MB held for a page that
+# needs one int). The scan walks the frames one at a time and the per-frame
+# ``|E|`` scratch dies with each iteration.
+#
+# WHAT IT MAY NEVER COST: the timeline. Nothing is cropped, hidden or shortened -
+# the frame count, the slider's range and ``state.frame_max`` are exactly what
+# the dump says, and PREV / the slider still reach frame 0 (the empty steps are
+# REAL recorded steps, they are simply not where the page opens).
+# ---------------------------------------------------------------------------
+
+#: |E| above which a frame is "live" [V/m]. Not zero: float32 round-off on an
+#: otherwise empty plane is ~1e-13, four decades under any launched field.
+FIRST_LIVE_EPS = 1e-6
+
+#: Where :func:`load_vis` files the answer on the loaded record.
+FIRST_LIVE_FRAME_KEY = "first_live_frame"
+
+
+def first_live_frame(frames, threshold=FIRST_LIVE_EPS):
+    """The first ARRAY POSITION whose max ``|E|`` clears ``threshold``, else None.
+
+    ``frames`` is any iterable of frame arrays (a 3-D ``(nt, ...)`` plane array
+    qualifies: iterating it yields one frame at a time, so this never builds a
+    per-frame array). None - not 0 - when nothing clears the threshold, so the
+    caller can tell "no live frame exists" from "the first frame is live"; both
+    degenerate cases land the page on position 0 (see
+    :func:`_first_live_position`), and an all-zero, empty or single-frame record
+    falls back there rather than crashing.
+    """
+    try:
+        eps = float(threshold)
+    except (TypeError, ValueError):
+        eps = FIRST_LIVE_EPS
+    for position, frame in enumerate(frames):
+        try:
+            peak = float(np.max(np.abs(frame)))
+        except (TypeError, ValueError):
+            # An empty plane has no maximum; that is "no live frame here".
+            return None
+        if math.isfinite(peak) and peak > eps:
+            return int(position)
+    return None
+
+
+def _first_live_position(info: dict) -> int:
+    """The loaded record's cached first live position, floored at 0.
+
+    THE ONE READER of :data:`FIRST_LIVE_FRAME_KEY`: the boot, and anything else
+    that wants to know where the field starts, asks here - nothing rescans the
+    planes per frame. 0 covers every "there is no such frame" case (no record,
+    no cached value, all-zero, every frame below threshold), which is also the
+    honest answer for a page whose timeline has nothing better to offer.
+    """
+    if not isinstance(info, dict):
+        return 0
+    try:
+        position = int(info.get(FIRST_LIVE_FRAME_KEY))
+    except (TypeError, ValueError):
+        return 0
+    return position if position > 0 else 0
+
+
 def _frame_label(index, frames, time_axis=None):
     """The player's step sentence, or None on a page with no timeline.
 
@@ -5525,6 +5600,14 @@ def load_vis(path: Path) -> dict:
         n_frames=info["nt"],
     )
 
+    # WHERE THE FIELD STARTS (defect D-2), computed ONCE here and cached as a
+    # POSITION beside the volume: the player opens on the first frame with a
+    # field on it instead of on the empty head of a pulse run. The scan is the
+    # y-cut's - the plane family the player steps and the sheet the page opens
+    # on - and it keeps one integer, not a per-frame array. None (the empty,
+    # all-zero, sub-threshold and single-frame cases) leaves the page on 0.
+    info[FIRST_LIVE_FRAME_KEY] = first_live_frame(ycut)
+
     # THE PER-SURFACE SAMPLING, derived once here from the axes just validated:
     # which step each stored frame of each plane family was captured at. Every
     # frame->step conversion on the page reads this, so one stride and one offset
@@ -5858,6 +5941,21 @@ def _record_candidates(npz_path: Path) -> list[Path]:
         run_stem = stripped.replace("dump", "run", 1)
         if run_stem != stripped:
             candidates.append(npz.with_name(run_stem + ".json"))
+        # THE SOLVER'S OWN SPELLING, for a dump that carries no other sidecar
+        # name at all: a run writes its record as ``vis_run_<npz stem>.json`` in
+        # the SAME directory as the dump it wrote (artifacts/probe:
+        # ``C_probe.npz`` -> ``vis_run_C_probe.json``). Neither spelling above
+        # reaches that file - the stem has no ``dump`` for the run substitution
+        # to swap and no ``_fields``/``_planes`` suffix to strip - so such a dump
+        # resolved to NO record, and every reader of the record (plane positions,
+        # the mode geometry, the retuned-tone banner) fell back to silence or to
+        # typed-in constants while the file sat right beside the dump.
+        # The rejected alternative is naming ``artifacts/probe/vis_run_C_probe``
+        # here: that repairs exactly one file on one disk and leaves every other
+        # run to the same silence. A spelling costs one candidate that may not
+        # exist; it cannot outrank an exact sibling, and ``load_record`` only ever
+        # takes the FIRST candidate that is a file.
+        candidates.append(npz.with_name("vis_run_" + stripped + ".json"))
         candidates.append(npz.with_name(run_stem + "_multifreq_summary.json"))
         # The run key is what identifies this run inside a summary's name:
         # ``vis_run_B_100ohm`` -> ``B_100ohm``. A stem with no "run_" (a build
@@ -6272,6 +6370,72 @@ def structure_arm_blurb(arm) -> str:
     except Exception:  # noqa: BLE001 - a caption may never take the page down
         key = None
     return STRUCTURE_ARM_BLURBS.get(key or "", _STRUCTURE_ARM_FALLBACK_BLURB)
+
+
+#: What the retuned-tone banner wears when there is nothing to say. It is a
+#: STYLE rather than a widget emitted conditionally, because the widget is built
+#: once with the layout and the answer is not known until the record is read:
+#: ``display: none`` makes the empty banner cost no room at all, which is the
+#: only honest way to show an ABSENT banner (a placeholder line would claim
+#: something is wrong, and an empty padded box is a visible nothing).
+_RETUNED_BANNER_HIDDEN = "display: none;"
+_RETUNED_BANNER_SHOWN = (
+    "font-size: 11px; font-weight: 600; color: #333; padding: 2px 0;"
+)
+
+
+def retuned_tone_banner(record) -> str:
+    """One line for a dump whose load was RETUNED by its own pulse excitation.
+
+    The pulse that excites the line is not the tone the study was analysed at, so
+    the solver moves the load's quarter-wave frequency to the tone the pulse
+    actually carries and records both numbers per element
+    (``geometry.load_netlist_quarter_wave``: ``declared_hz``, ``f_hz``,
+    ``declared_tone_retuned``). A reader who is not told sees |S11|/|S21| for one
+    tone beside a netlist drawn for another - so the page says so, and quotes the
+    two frequencies FROM THE RECORD rather than from any number typed in here.
+
+    "" means ABSENT and is the ordinary answer: no record, no geometry, no
+    quarter-wave block (a resistive load has none), an empty list, or no element
+    whose ``declared_tone_retuned`` is true. Every one of those is a page that
+    must stay silent, and every other failure - a null frequency, a missing name,
+    a record that is not a dict - costs the sentence, never the page.
+    """
+    try:
+        geometry = record.get("geometry") if isinstance(record, dict) else None
+        elements = (
+            geometry.get("load_netlist_quarter_wave")
+            if isinstance(geometry, dict)
+            else None
+        )
+        if not isinstance(elements, list):
+            return ""
+        parts = []
+        for element in elements:
+            if not isinstance(element, dict):
+                continue
+            if element.get("declared_tone_retuned") is not True:
+                continue
+            name = element.get("name")
+            label = name if isinstance(name, str) and name else "the load"
+            declared = _as_float(element.get("declared_hz"))
+            actual = _as_float(element.get("f_hz"))
+            if declared is None or actual is None:
+                parts.append(f"{label}: frequency retuned (value not recorded)")
+                continue
+            parts.append(
+                f"{label}: declared {declared / 1e9:.9f} GHz, actual "
+                f"{actual / 1e9:.9f} GHz"
+            )
+        if not parts:
+            return ""
+        return (
+            "pulse excitation retuned the analysis tone - "
+            + "; ".join(parts)
+            + " - so the S-parameters shown are for the retuned tone"
+        )
+    except Exception:  # noqa: BLE001 - a banner may never take the page down
+        return ""
 
 
 def load_structures() -> list:
@@ -16237,7 +16401,12 @@ def run_web_vis(
     # below, and nowhere else).
     state.show_other_family = False
     state.playing = False
-    state.frame = 0
+    # THE PLATE THE PAGE OPENS ON IS THE FIRST ONE WITH A FIELD ON IT (defect
+    # D-2): a pulse run's leading frames are empty, and starting the player on
+    # frame 0 meant 100 blank steps before anything moved. The timeline is
+    # untouched - position 0 is still reachable with PREV and the slider, and
+    # the frame count is still the dump's own.
+    state.frame = _first_live_position(info)
     # No timeline: the scrubber's range is ABSENT (None), never 0 frames.
     state.frame_max = _frame_max_for(info)
     state.play_label = "play"
@@ -19373,6 +19542,17 @@ def run_web_vis(
             "S-Parameters",
             style="font-size: 12px; font-weight: 600; padding: 2px 0;",
         )
+        # The RETUNED-TONE banner sits ABOVE the numbers it qualifies: it says the
+        # tone the load was analysed at is not the tone the netlist declares, and
+        # that the |S11|/|S21| below belong to the retuned tone. BOUND to the key
+        # _on_loaded_dump keeps in step and hidden by style when there is nothing
+        # to say, so a page with nothing retuned shows no box at all.
+        if "VLabel" in widgets:
+            widgets["VLabel"](
+                "{{ retuned_tone_banner }}",
+                style=("retuned_tone_banner_style", _RETUNED_BANNER_HIDDEN),
+                classes="text-caption mb-2",
+            )
         # No sweep is an ANSWER, and the tab is offered on every page now
         # (``um3k_panels.RIGHT_TABS``), so the arm with no sweep registered is
         # exactly the arm that has to read this line: without it the panel
@@ -19772,6 +19952,20 @@ def run_web_vis(
                 _profile_client_record("pause")
             state.flush()
             return
+        # A press from POSITION 0 would start on the volume's EMPTY HEAD: the
+        # excitation has not launched into the line yet, so the first frames carry
+        # no |E| at all and the picture sits blank for the length of that head -
+        # which reads as a dead play button. Start on the first frame that has any
+        # field in it instead. The volume is NOT rewritten to drop that head: the
+        # frame index is the solver's own completed-step count, and throwing the
+        # empty steps away would falsify the time axis every later frame is
+        # labelled with.
+        try:
+            live_start = _first_live_position(info)
+        except Exception:  # noqa: BLE001 - a start position may not cost the press
+            live_start = 0
+        if int(state.frame or 0) < live_start:
+            state.frame = live_start
         state.playing = True
         state.play_label = "pause"
         if _PROFILE["enabled"]:
@@ -19828,6 +20022,18 @@ def run_web_vis(
     # and the numbers behind them (load_ohm, a netlist) are not on this page at
     # all, which is the whole reason it exists.
     state.solve_structure_blurb = structure_arm_blurb(default_arm)
+    # WHICH DUMP this page is showing, as a state key, so the banner below follows
+    # the page and not the boot: the same key is what the listener reacts to.
+    state.loaded_dump = str(info.get("path") or "")
+    # The RETUNED-TONE banner: "" (and, with it, a hidden widget) on every dump
+    # whose load was analysed at the tone its own netlist declares - which is all
+    # of them except a pulse-excited quarter-wave stub. Written here and
+    # re-written by the @state.change("loaded_dump") listener, exactly as the
+    # caption above is written from the same default its picker starts on.
+    state.retuned_tone_banner = retuned_tone_banner(load_record(state.loaded_dump))
+    state.retuned_tone_banner_style = (
+        _RETUNED_BANNER_SHOWN if state.retuned_tone_banner else _RETUNED_BANNER_HIDDEN
+    )
     state.solve_xcut_mm = SOLVE_DEFAULT_XCUT_MM
     state.solve_status = "no solve run in this session"
     # The LIVE LOG under that line: the same tail the status names only the END
@@ -19895,6 +20101,26 @@ def run_web_vis(
         """
         arm = state.solve_structure if solve_structure is None else solve_structure
         state.solve_structure_blurb = structure_arm_blurb(arm)
+
+    @state.change("loaded_dump")
+    def _on_loaded_dump(loaded_dump=None, **_kwargs) -> None:
+        """Re-read the retuned-tone banner for the dump now on screen. NEVER raises.
+
+        The banner is a property of the FILE, not of the page: a new dump (a
+        solve, a reload, a different case) can carry a retuned tone while the one
+        before it did not, or the other way round, and a sentence copied from the
+        boot would then describe a picture that is no longer there. An unreadable
+        or absent record answers "" - the banner disappears rather than lying.
+        """
+        path = state.loaded_dump if loaded_dump is None else loaded_dump
+        try:
+            text = retuned_tone_banner(load_record(path))
+        except Exception:  # noqa: BLE001 - a banner may never take the page down
+            text = ""
+        state.retuned_tone_banner = text
+        state.retuned_tone_banner_style = (
+            _RETUNED_BANNER_SHOWN if text else _RETUNED_BANNER_HIDDEN
+        )
 
     solve: dict = {}
 
@@ -20041,6 +20267,19 @@ def run_web_vis(
             return
         try:
             applied = apply_page(page, reload_page(LIVE_DUMP))
+            # WHICH DUMP IS ON SCREEN, published for the banner's listener: the
+            # page holder apply_page just replaced IS the authority, so the state
+            # key is a copy of its path and never a second answer to the same
+            # question. Written HERE because this is the only place a page
+            # becomes live after boot (boot writes the key from the dump it
+            # opened, and nothing else swaps the page), so a solve to another
+            # dump moves the banner with it instead of leaving a sentence about
+            # the previous file on screen.
+            try:
+                live_path = applied.get("new_path") or page["info"]["path"]
+            except Exception:  # noqa: BLE001 - a path we cannot name is not fatal
+                live_path = ""
+            state.loaded_dump = str(live_path or "")
         except BaseException as exc:  # noqa: BLE001 - SystemExit is a refusal
             state.solve_status = f"solve ok, but the new dump did not load: {exc}"
             print(f"[poc_app] solved dump not loaded: {exc}", file=sys.stderr)
