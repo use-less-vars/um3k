@@ -1,10 +1,10 @@
 ---
 status: current
 layer: registry
-pinned_commit: c6195cfb33e94a289ccabd8d5675bd7ff41d03c9
-pinned_at: 2026-11-19
+pinned_commit: d08e8308a804376466bae99f2103a3d8499e30e6
+pinned_at: 2026-11-20
 byte_budget: 24576
-last_verified: 2026-11-19
+last_verified: 2026-11-20
 reads_when: when a citation names a decision id, or a row must be added or marked SUPERSEDED
 supersedes: null
 superseded_by: null

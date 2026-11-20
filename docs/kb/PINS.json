@@ -1,8 +1,8 @@
 {
   "schema": "kb-pins/1",
   "core_handoff_id": "gen13->gen14",
-  "newest_commit": "c6195cfb33e94a289ccabd8d5675bd7ff41d03c9",
-  "newest_commit_date": "2026-11-19T22:30:51+00:00",
+  "newest_commit": "d08e8308a804376466bae99f2103a3d8499e30e6",
+  "newest_commit_date": "2026-11-20T19:39:45+00:00",
   "uncited_baseline": 2,
   "budgets": {
     "core": 46080,
@@ -33,7 +33,7 @@
     },
     {
       "path": "docs/kb/REGISTRY/decisions.md",
-      "sha256": "223d47c3c5e48fa9768abece4686249ba43a7e38ce42380c8986499f497ab8b1",
+      "sha256": "2b04cb19840cf3a0d384ab66db7734f8fd282adc6cc4e70ea1ecb253d9b3b4c2",
       "layer": "registry"
     },
     {
@@ -45,6 +45,11 @@
       "path": "docs/kb/RUNBOOK.md",
       "sha256": "1932e2f68c38e96cab8bb2d9f707265976c395761972ba6b27feb78c521d5deb",
       "layer": "root"
+    },
+    {
+      "path": "docs/kb/WORK/current.md",
+      "sha256": "93fb63bb5e9facb76220768b5ea32f4b8f966637824a48853903d2802b1aeffe",
+      "layer": "work"
     },
     {
       "path": "docs/kb/WORK/poc_app_split.md",
