@@ -216,17 +216,28 @@ def test_a_record_without_the_cells_leaves_the_selection_null_not_guessed():
 
 def test_a_sum_over_one_is_flagged_not_clipped():
     run_build_A = _load_run_build_a()
-    record = run_build_A.passivity_guard(0.8, 0.7)  # 0.64 + 0.49 = 1.13
+    # 0.81 + 0.64 = 1.45: clear of 1 + PASSIVITY_TOL by a margin no reading of
+    # the tolerance can absorb.  The pair was 0.8/0.7 (sum 1.13) while the
+    # tolerance was the float64 roundoff; once it was tied to the two-wave
+    # |S11| residual (0.276) that fixture sat INSIDE the tolerance and no
+    # longer represented a violation, so changing the fixture is the repair --
+    # loosening the expectation to "None or FAIL_PASSIVITY" would have stopped
+    # testing the failure branch altogether.
+    record = run_build_A.passivity_guard(0.9, 0.8)
 
     assert record["status"] == "FAIL_PASSIVITY"
     # The real sum, not 1.0: a clipping implementation could only report 1.0.
-    assert record["power_sum"] == pytest.approx(1.13)
-    assert record["power_sum"] > 1.0
-    assert record["tolerance"] == pytest.approx(4.0e-9)
+    assert record["power_sum"] == pytest.approx(1.45)
+    assert record["power_sum"] > 1.0 + run_build_A.PASSIVITY_TOL
+    # The module's constant, not a second copy of the number: the value itself
+    # is pinned once, in tests/test_passivity_tolerance.py.
+    assert record["tolerance"] == pytest.approx(run_build_A.PASSIVITY_TOL)
     # Nothing was silently repaired, and the failing pair is still quotable.
     assert "unclipped" in record["basis"]
     assert "not passive" in record["verdict"]
-    assert set(record) == {"status", "power_sum", "tolerance", "basis", "verdict"}
+    assert set(record) == {"status", "power_sum", "tolerance",
+                           "tolerance_basis", "s11_magnitude_basis",
+                           "basis", "verdict"}
 
 
 def test_a_sum_of_exactly_one_is_not_flagged():
@@ -238,12 +249,12 @@ def test_a_sum_of_exactly_one_is_not_flagged():
     # A null status is the signal the caller uses to leave the record's own
     # validation_status alone; the key set is identical to the fired branch's,
     # so a reader never has to guess which one wrote the file.
-    assert set(record) == set(run_build_A.passivity_guard(0.8, 0.7))
+    assert set(record) == set(run_build_A.passivity_guard(0.9, 0.8))
 
 
 def test_an_absent_magnitude_is_not_evaluated_rather_than_flagged():
     run_build_A = _load_run_build_a()
-    fired = set(run_build_A.passivity_guard(0.8, 0.7))
+    fired = set(run_build_A.passivity_guard(0.9, 0.8))
     for s11_mag, s21_mag in ((None, 0.7), (0.8, None)):
         record = run_build_A.passivity_guard(s11_mag, s21_mag)
         # An absent number is not evidence of passivity, and it is not evidence
@@ -305,7 +316,9 @@ def test_an_unmeasured_s21_makes_passivity_not_assessable_not_ok():
 
     assert passivity["status"] == run_build_A.PASSIVITY_NOT_ASSESSABLE
     assert passivity["power_sum"] is None
-    assert passivity["tolerance"] == pytest.approx(4.0e-9)
+    # The module's constant, not a second copy: the value is pinned once, in
+    # tests/test_passivity_tolerance.py.
+    assert passivity["tolerance"] == pytest.approx(run_build_A.PASSIVITY_TOL)
     # Not a null status and not the pre-existing "UNVALIDATED": the check was
     # SKIPPED, and the record says so instead of letting an unmeasured |S21|
     # borrow the word "passive".
@@ -315,7 +328,7 @@ def test_an_unmeasured_s21_makes_passivity_not_assessable_not_ok():
     assert "station span" in passivity["basis"]
     # Same key set as the evaluated branch, so a reader never has to guess
     # which one wrote the file.
-    assert set(passivity) == set(run_build_A.passivity_guard(0.8, 0.7))
+    assert set(passivity) == set(run_build_A.passivity_guard(0.9, 0.8))
 
 
 def test_a_cut_plane_s21_is_published_and_summed_unclipped():
@@ -343,7 +356,7 @@ def test_a_cut_plane_s21_is_published_and_summed_unclipped():
     assert passivity["status"] is None
     assert passivity["power_sum"] == pytest.approx(0.686382, abs=2e-6)
     assert passivity["power_sum"] < 1.0
-    assert set(passivity) == set(run_build_A.passivity_guard(0.8, 0.7))
+    assert set(passivity) == set(run_build_A.passivity_guard(0.9, 0.8))
 
 
 def test_a_passing_record_keeps_a_null_status_and_the_guard_key_set():

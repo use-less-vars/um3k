@@ -88,7 +88,6 @@ S21_NUMERIC_KEYS = (
     "magnitude", "phase_rad", "phase_deg", "real", "imag",
     "raw_magnitude", "raw_phase_rad", "raw_phase_deg",
 )
-PASSIVITY_TOL = 4.0e-9
 PASSIVITY_NOT_ASSESSABLE = "NOT_ASSESSABLE"
 NSTEPS = 2400
 # Generous: the reference run is 50.6 s and this container is shared.  The
@@ -188,7 +187,11 @@ def test_a_pulse_run_names_no_plane_so_nothing_is_published(tmp_path):
     assert passivity["power_sum"] is None, (
         "a sum of |S11|^2 + |S21|^2 was quoted for a record with no published "
         "|S21| -- that is the defect, not a number")
-    assert passivity["tolerance"] == PASSIVITY_TOL
+    # Read from the writer, not from a copy kept here: this file used to
+    # pin 4.0e-9 and would have gone on asserting a tolerance nothing
+    # uses.  The value itself has one home,
+    # tests/test_passivity_tolerance.py.
+    assert passivity["tolerance"] == RUN_BUILD_A.PASSIVITY_TOL
     assert "power_sum" not in record, (
         "a top-level power_sum appeared; the null must live at "
         "s11.passivity.power_sum, beside the words that explain it")

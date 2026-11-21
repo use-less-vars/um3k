@@ -830,6 +830,33 @@ def label_from_stem(stem: str) -> str:
     return tokens[i].upper()
 
 
+def netlist_override_record(structure: str, netlist) -> dict:
+    """Whether this run's netlist is the arm's OWN, and what was used.
+
+    ``netlist`` must be the value the caller TYPED -- ``args.netlist`` BEFORE
+    the structure default fills it (:3710-3711).  After that line the string is
+    the arm's own path whether or not anyone asked for it, and the question
+    this record answers, "did the caller deviate from the arm's termination?",
+    can no longer be told from it.
+
+    ``netlist_override`` is ``True`` when a netlist was supplied that is not
+    the structure's own document, INCLUDING the case where the structure
+    declares none (it then has no document the path could be).  Identity is
+    compared on resolved paths, the rule ``resolve_artefact_out`` already uses
+    at :877-880 to decide a netlist is foreign -- not on the typed string, so
+    ``--netlist ./netlists/load_diode.json`` is not a deviation.
+    """
+    owned = STRUCTURES[structure].get("netlist")
+    if netlist is None:
+        return {"netlist_override": False, "netlist_path": None,
+                "netlist_default_path": owned}
+    used = str(netlist)
+    override = (owned is None
+                or Path(used).resolve() != Path(owned).resolve())
+    return {"netlist_override": override, "netlist_path": used,
+            "netlist_default_path": owned}
+
+
 def resolve_artefact_out(structure: str, *, out, netlist, vis_dump,
                          default_out: str) -> str:
     """Where this run may write its artefact: this arm's own record, or refuse.
@@ -2482,17 +2509,45 @@ def _z_eff_block(res) -> dict | None:
 
 # A passive two-port cannot deliver more power than it receives, so a pair of
 # PUBLISHED S-parameters that is physically coherent obeys
-# ``|S11|^2 + |S21|^2 <= 1``.  The gate below allows a few times 1e-9 above 1.0
-# and nothing more, because the arithmetic cannot excuse anything larger: the
-# sum is two O(1) squares added in float64, so its own roundoff is a few ulps
-# (eps = 2.2e-16), i.e. ~1e-15, and both magnitudes are published at full
-# precision, so a reader re-summing them from the file inherits exactly that and
-# no more.  1e-9 is the scale of the *decimal* copy a human or a grader reads
-# instead -- this file prints 9 decimals (%.9f / %.9e), whose rounding moves the
-# sum by at most ~1e-9 -- and 4e-9 clears both by orders of magnitude while
-# staying seven orders below any real violation: a 1% excess of |S21| raises the
-# sum by 2e-2.
-PASSIVITY_TOL = 4.0e-9
+# ``|S11|^2 + |S21|^2 <= 1``.  What the gate may excuse above 1.0 is the
+# SCATTER of the two moduli it squares, not the arithmetic's roundoff: both
+# magnitudes are estimates, and an estimate carrying relative error r puts 2r
+# on its own square, so the sum inherits twice the relative error of the worse
+# of the two.  The worse one is the two-wave |S11|: its residual against the
+# independent model is documented further down this file in the s11
+# validation_reason as 5.5% (n=64, load 20mm), 7.6% (n=54, 100 ohm) and 13.8%
+# (n=79, load 30mm), and the largest of the three is what has to bound a gate
+# that squares it.
+S11_TWO_WAVE_REL_ERR_MAX = 0.138
+
+# The tolerance is 2 x that residual rather than a number someone liked: 2r is
+# the factor squaring puts on a relative error, and 0.138 is the largest
+# documented residual (S11_TWO_WAVE_REL_ERR_MAX).  2.0 * 0.138 == 0.276 exactly
+# in float64, so the value is checkable rather than tuned.
+# REJECTED: the former 4.0e-9, which was the float64 roundoff of the sum plus
+# the 9-decimal copy a reader might re-sum.  A 1% excess of |S21| already
+# raises the sum by 2e-2 -- four orders above that tolerance -- so 4e-9 could
+# fire on float dust and on nothing else: it passed, silently, any pair whose
+# error was percent-level, which is the only size of error this gate exists to
+# catch.  A tolerance is the statement of what the numbers may be wrong by, and
+# the numbers here are wrong by the residual, not by 1e-15.
+PASSIVITY_TOL = 2.0 * S11_TWO_WAVE_REL_ERR_MAX
+
+# The two sentences every passivity record quotes, each written once.  The null
+# branch and the computed branch below used to carry two prose spellings of one
+# tolerance, and two spellings of one number is how a record starts disagreeing
+# with itself; a reader comparing them had to work out whether the difference
+# meant anything.
+_PASSIVITY_TOLERANCE_BASIS = (
+    "tolerance = 2 x the largest documented two-wave |S11| residual, 13.8% "
+    "(n=79, load 30mm), listed in this file's s11 validation_reason.  The sum "
+    "squares two moduli and a modulus with relative error r puts 2r on its "
+    "square, so 0.276 is the scatter of the worse magnitude carried into the "
+    "power sum.  It is not float roundoff (that is ~1e-15, and a gate set "
+    "there can only fire on dust) and not a physical allowance.")
+_S11_MAGNITUDE_BASIS = (
+    "modulus of B/A from fit_beta(n_wave=2), referred to z=0, "
+    "plane-invariant at alpha=0, not de-embedded.")
 
 # The passivity check needs two published magnitudes from the SAME record.  When
 # the record has no |S21| to publish at all (DR-43), the honest answer is not
@@ -2525,15 +2580,16 @@ def passivity_guard(s11_mag, s21_mag) -> dict:
             "status": None,
             "power_sum": None,
             "tolerance": tol,
+            "tolerance_basis": _PASSIVITY_TOLERANCE_BASIS,
+            "s11_magnitude_basis": _S11_MAGNITUDE_BASIS,
             "basis": (
                 "|S11|^2 + |S21|^2 on the two magnitudes this artefact "
-                "publishes (s11.magnitude, the two-wave |B/A|, and "
-                "s21.magnitude), compared against 1 + tolerance.  A passive "
-                "two-port cannot exceed 1; the tolerance is the float64 "
-                "sum's own roundoff plus the 9-decimal copy a reader may "
-                "re-sum, not a physical allowance (PASSIVITY_TOL).  Not "
-                "evaluated here: one of the two magnitudes is null, and an "
-                "absent number is not evidence of passivity."),
+                "publishes (s11.magnitude, whose identity is the "
+                "s11_magnitude_basis beside this key, and s21.magnitude), "
+                "compared against 1 + tolerance, whose derivation is the "
+                "tolerance_basis beside this key.  Not evaluated here: one of "
+                "the two magnitudes is null, and an absent number is not "
+                "evidence of passivity."),
             "verdict": "passivity not evaluated: a published magnitude is null",
         }
     power_sum = float(s11_mag) ** 2 + float(s21_mag) ** 2
@@ -2542,14 +2598,15 @@ def passivity_guard(s11_mag, s21_mag) -> dict:
         "status": "FAIL_PASSIVITY" if failed else None,
         "power_sum": power_sum,
         "tolerance": tol,
+        "tolerance_basis": _PASSIVITY_TOLERANCE_BASIS,
+        "s11_magnitude_basis": _S11_MAGNITUDE_BASIS,
         "basis": (
             "|S11|^2 + |S21|^2 on the two magnitudes this artefact publishes "
-            "(s11.magnitude, the two-wave |B/A|, and s21.magnitude), compared "
-            "against 1 + tolerance.  A passive two-port cannot exceed 1; the "
-            "tolerance is the float64 sum's own roundoff plus the 9-decimal "
-            "copy a reader may re-sum, not a physical allowance "
-            "(PASSIVITY_TOL).  The magnitudes are published unclipped and "
-            "unrounded, so a failing record keeps the numbers that failed."),
+            "(s11.magnitude, whose identity is the s11_magnitude_basis beside "
+            "this key, and s21.magnitude), compared against 1 + tolerance, "
+            "whose derivation is the tolerance_basis beside this key.  The "
+            "magnitudes are published unclipped and unrounded, so a failing "
+            "record keeps the numbers that failed."),
         "verdict": (
             f"|S11|^2 + |S21|^2 = {power_sum:.12f} exceeds 1 + {tol:.1e} = "
             f"{1.0 + tol:.12f}: this pair of published S-parameters is not "
@@ -2613,6 +2670,8 @@ def passivity_record(s11_mag, s21_mag, decision: dict) -> dict:
             "status": PASSIVITY_NOT_ASSESSABLE,
             "power_sum": None,
             "tolerance": PASSIVITY_TOL,
+            "tolerance_basis": _PASSIVITY_TOLERANCE_BASIS,
+            "s11_magnitude_basis": _S11_MAGNITUDE_BASIS,
             "basis": (
                 "|S11|^2 + |S21|^2 needs a published |S21| from the SAME "
                 "record, on a single cross-section.  This record publishes "
@@ -3707,6 +3766,10 @@ def main(argv: list[str] | None = None) -> int:
     # would then have no defined load), and putting the netlist in the row as
     # parsed JSON (the file is the interface; parsing it here would validate it
     # twice and drift).
+    # Captured BEFORE the structure default fills args.netlist (:3710-3711):
+    # after that line the string is the arm's own path whether or not the
+    # caller asked for it, so the deviation would be unrecordable there.
+    netlist_override = netlist_override_record(structure, args.netlist)
     if args.netlist is None and STRUCTURES[structure].get("netlist"):
         args.netlist = STRUCTURES[structure]["netlist"]
     if args.selftest is not None:
@@ -4218,6 +4281,9 @@ def main(argv: list[str] | None = None) -> int:
             "load_port": "p2",
             "function": "emfit.studies.microstrip_wave",
             "kwargs": describe_kwargs(loaded_kwargs),
+            "netlist_override": netlist_override["netlist_override"],
+            "netlist_path": netlist_override["netlist_path"],
+            "netlist_default_path": netlist_override["netlist_default_path"],
             # The reference spec ACTUALLY in play on this call: the same view
             # ``describe_kwargs`` writes at run.kwargs.reference (:520), taken
             # from ``loaded_kwargs`` -- the dict the solver was called with,
