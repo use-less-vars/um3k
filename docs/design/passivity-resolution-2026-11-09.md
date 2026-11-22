@@ -316,3 +316,64 @@ Visible is the operative word. `03f45e8` left the reason for an unavailable gamm
 Confirmed on a live run of the command that produces `s21 = 0.6361234402945529`; that value is bit-identical to the pre-change run, so the addition is physics-neutral, and `--help` is unchanged at 17571 B.
 
 Not taken, deliberately. The gamma clause is a coarse proxy for "a reflection coefficient was recorded", and `s11.magnitude` is recorded on every run; conditioning the clause on `plane_clearance.status == "PLANE_CLEAR"` would restore a passing configuration in one line. That changes an acceptance criterion, so it is recorded here as a recommendation and left to the owner of the criterion. What must not happen is the other repair: moving the default plane back onto the load's column to satisfy the clause, which would satisfy it by reinstating the defect.
+
+### (l) The `modal_sparams` over-unity sum is an unused-path defect, and the earlier framing of it is retracted
+
+**Retraction (9).** Earlier in this investigation the `modal_sparams` sum was
+described as "the second gate defect" and "the largest remaining unexplained
+over-unity class". The arithmetic is right and the attribution is wrong: no
+shipped code calls that function.
+
+The algebra, for the record. `emfit/modal.py:744` is
+
+    s21 = complex(transmission(v_plus, v_plus_far, d, beta))
+
+and `emfit/ports.py:768` is `return (v_to / v_from) * np.exp(1j * beta * d)` --
+the line delay is divided out and nothing else. There is no `(1 - |Gamma|^2)`
+factor and no impedance weighting anywhere on the path. On a uniform length of
+line the ratio therefore reads 1 whatever the reflection is, and
+`modal.py:746` (`passivity = |S11|**2 + |S21|**2`) sums to `1 + |S11|**2`. The
+module states this itself at `emfit/modal.py:651-661` and calls the resulting
+`False` correct: "the reflection belongs to the port, not to the length of line
+between the reference planes". So it is a documented limitation of a routine
+that answers a narrower question than passivity, not a silent defect.
+
+What makes the earlier framing wrong is reach. `grep -rn 'modal_sparams'
+--include=*.py emfit/ tools/ evidence/` returns exactly two lines, both in the
+module itself: `emfit/modal.py:110` (the `__all__` string) and `:685` (the
+`def`). The only call site anywhere in the tree is
+`.scratch/logs/s10118_basis.py:408` (`spar = M.modal_sparams(sp.v, sp.i, xs,
+f0=F0)`), and that script reduces the result to a magnitude in a diagnostics
+dict. `docs/design/pipeline_map.md:65` already says so -- "Second, **unused**
+path: `emfit/modal.py` `modal_sparams`:685 / `ModalSparams`:596" -- and
+repeats it at `:173` ("implemented, unused"). The shipped transmission is
+`emfit/studies.py:line_s21` (`:1264`, called at `:2101`, `:4114`, `:4152`),
+whose final step is `s21 = raw_s21 / reference.forward_ratio(x_port, x_cut)` at
+`:4112`; that is the path every replay in (c) and (i) exercises.
+
+The number that prompted the claim, `power_sum = 1.0866206065911888` with
+`s11 = 0.2943137893323877` and `s21 = 1.0`, comes from
+`temp/te_sparams_audit.json`, which records `"call": "modal_sparams(v, i, x_m,
+f0=5827786408.327286)  # emfit/modal.py:685"` applied to the station phasors
+stored in `evidence/termination/build_A_50ohm.json`. It is a hand-run audit, not
+a shipped verdict: `grep -l 'modal_sparams' artifacts/*.json` is empty, i.e. no
+artefact carries such a block. Nothing in (a)-(k) depends on it, and the nine
+replays stand.
+
+Two latent defects in the same function are recorded here so that they are not
+rediscovered, and deliberately not fixed -- the path is unused and the fix
+belongs with whoever wires it in:
+
+- **`alpha` is applied on one side of a split that was made without it.**
+  `modal.py:742` propagates the backward wave with
+  `np.exp((1j * beta + float(alpha)) * d)`, and the comment at `:740` says what
+  is left of the ratio is `exp(-j beta d - alpha d)`. The split that produced
+  `v_minus` is `travelling_waves` (`ports.py:681`), which takes no `alpha` and
+  inverts the lossless model (`a = exp(-1j*x)`, `b = exp(+1j*x)`, `:721-722`).
+  The two models coincide only at `alpha = 0`.
+- **`passivity` at `:746` can sum two different reference planes.** When
+  `reference_distance` is non-zero, `:730-732` moves `S11` upstream with
+  `deembed_reflection` (`ports.py:1702-1704`, `gamma * exp(-2j*beta*distance)`)
+  while `S21` at `:744` is still the ratio across `d`. `ports.py:1692-1695`
+  says the de-embedded magnitude *grows*, so `passivity > 1` is reachable from
+  the de-embedding alone, by a mechanism unrelated to the uniform-line one.
