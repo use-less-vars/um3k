@@ -1,8 +1,8 @@
 {
   "schema": "kb-pins/1",
   "core_handoff_id": "gen13->gen14",
-  "newest_commit": "d08e8308a804376466bae99f2103a3d8499e30e6",
-  "newest_commit_date": "2026-11-20T19:39:45+00:00",
+  "newest_commit": "99330abaea78c239d58db9c3336a8ff94b16a68d",
+  "newest_commit_date": "2026-11-22T16:40:15+00:00",
   "uncited_baseline": 2,
   "budgets": {
     "core": 46080,
@@ -23,22 +23,27 @@
     },
     {
       "path": "docs/kb/PROCEDURE.md",
-      "sha256": "75972acc56d6d4c08956806f5b0aa6855af2ecd22c91ed49f3d50ae30c184525",
+      "sha256": "da5e75031f39e36ade05a9e5f57270f2827cd50d8841eb464a0d7bd32e74bf28",
       "layer": "root"
     },
     {
       "path": "docs/kb/README.md",
-      "sha256": "bb9b30b7706255efaa037855b735065eea5850b25cb20e6318ac9c37fad5b9ea",
+      "sha256": "20661f7722de23c4c78e9f89abfdd4cef9acdbb500dd7fe90a75decaedf8ef8b",
       "layer": "root"
     },
     {
       "path": "docs/kb/REGISTRY/decisions.md",
-      "sha256": "2b04cb19840cf3a0d384ab66db7734f8fd282adc6cc4e70ea1ecb253d9b3b4c2",
+      "sha256": "99436c9eaa666ca48552c032e47f86e0dff19ec74eb658846e8274770529eab1",
       "layer": "registry"
     },
     {
       "path": "docs/kb/REGISTRY/decisions_archive.md",
       "sha256": "03155300203c6dfedf49991b3235e77099fa03a898af4ecb0211697364a49e12",
+      "layer": "registry"
+    },
+    {
+      "path": "docs/kb/REGISTRY/ghosts.md",
+      "sha256": "9729ac60a53233d1208d3e43ca96f73150a3c85289439669f55fbbfab3c35dbc",
       "layer": "registry"
     },
     {
