@@ -20,11 +20,22 @@ For a microstrip mode (``E_t = E_y y``, ``H_t = H_z z``)::
 
 Both signs follow from ``y x z = x``.  Spelled out as discrete sheets::
 
-    j (on the plane's y-edges) = J_s . y * A_dual_y = -H_z * A_dual_y   [A]
-    m (on the z-faces straddling the plane) = M_s . z * A_fz = -E_y * A_fz [V]
+    j (on the plane's y-edges) = J_s . y * cell = -H_z * cell = -h_z    [A]
+    m (on the z-faces straddling the plane) = M_s . z * cell = -E_y * cell = -e_y [V]
 
 so both enter with a minus sign for the ``E_y``-polarised mode, and the ``m``
 term is what removes the ``-x`` wave.
+
+**No area factor.**  Each sheet quantity needs one *length* to turn a surface
+density into the discrete quantity the update wants, and that length is
+already inside the mode arrays: a :class:`emfit.modal.PlaneMode` stores
+``e = E * cell`` [V] and ``h = H * cell`` [A] (``emfit/mode_profile.py``), so
+``j = -h_z`` is an ampere and ``m = -e_y`` a volt with nothing left to
+multiply.  Multiplying by ``A_dual_y`` / ``A_fz`` as well put a factor of
+``cell**2`` into **both** ``j`` and ``m`` and therefore ``cell**4`` into the
+launched power -- a 6.4e7 shortfall in power at ``cell = 0.125 mm``.  The
+cancellation that makes the sheet one-way is unaffected by a common scale
+factor, which is why the old code still looked one-way while radiating 1e-16 W.
 
 Discrete realisation
 --------------------
@@ -47,10 +58,36 @@ the same ``ix-1``/``ix`` straddle ``station_planes`` averages when it reads
 Amplitude
 ---------
 ``amplitude`` is a *mode* scale, not a voltage: the launched transverse fields
-are ``amplitude * (mode.e_y, mode.e_z, mode.h_y, mode.h_z)``.  Because
-:class:`emfit.modal.PlaneMode` is normalised to ``mode.power = 1 W``, the
-forward wave carries ``amplitude**2`` watts.  ``amplitude = 1 / v_mode`` would
-mean "1 V on the strip".
+are ``amplitude * (mode.e_y, mode.e_z, mode.h_y, mode.h_z)``.  ``amplitude=1``
+therefore launches one discrete mode, so the mesh-side reference power is
+``amplitude**2 * mode.discrete_power`` -- ``0.982817 W`` at unit amplitude on
+the 0.125 mm mesh this was calibrated on, *not* ``1.0 W`` (the mode's power is
+1 W on its own projection window; the discrete sum the mesh carries is
+0.982817 W).  ``amplitude = 1 / v_mode`` would mean "1 V on the strip".
+
+**Measured launch, and why no station reads 0.9828 W.**  What actually crosses
+a station plane (``temp/ms_dist.py``: 600 steps, 200-step ramp, 400 steps
+accumulated, ``amp = 1``, ``cell = 0.125 mm``, sheet at ``ix = 22``) is
+0.9469 W at ``ix = 28`` (0.75 mm), **0.9673 W at ``ix = 32`` (1.25 mm)**,
+0.9324 W at ``ix = 36``, 0.8835 W at ``ix = 40``, 0.8738 W at ``ix = 44``.
+So the launched power is ``0.967 W`` -- ``mode.discrete_power`` to within
+1.6 % -- and the ``discrete_power`` figure is a property of the *mode*, not a
+flux anyone can read off a plane: the nearest usable station is 6 cells from
+the sheet and still carries non-propagating content (3.6 % low at ``ix = 28``),
+while downstream the box's open lateral walls let the launched field spread
+out of the mode and out through the side PML (10 % low by ``ix = 44``), so the
+flux profile *peaks* instead of plateauing.  The CW is also still settling at
+the ~1 % level at 600 steps (``ix = 28`` reads 0.9541 W at 1600 steps), so
+quote ``0.967 W`` at the distance and step count above as the launched power,
+never ``0.9828 W`` as measured.
+
+Earlier revisions claimed ``amplitude**2`` watts *exactly* while multiplying
+``j`` and ``m`` by the dual/face areas.  That was wrong by ``cell**4``:
+at ``cell = 0.125 mm`` amplitude 1 launched ``2.31e-16 W`` instead of
+``~0.95 W``, a factor ``4.1e15``.  The area non-uniformity (``A_dual_y`` is
+``cell**2`` in the interior but half that at the outer dual cells) was
+additionally going to distort the sheet.  Do not reintroduce an area factor
+here: the ``cell`` is already in ``h`` and ``e``.
 
 The ``wave`` callable is the time dependence (default: constant 1.0, i.e. a
 step).  The sheet is local in time, so any waveform works.
@@ -62,6 +99,10 @@ Limitations
   self-consistent: the residual ``-x`` wave measures the mismatch between the
   supplied mode and the mesh's own eigenmode, and is what
   ``temp/ms_probe.py`` reports.
+* The sheet writes onto every edge of its plane and the PEC mask zeroes
+  whatever lands on a PEC edge afterwards: at ``ix = 22`` that discards 230 of
+  5512 ``j`` samples, 0.90 % of ``sum |j|`` and 0.097 % of ``sum j**2``
+  (power-weighted).  Checked; negligible.
 """
 
 from __future__ import annotations
@@ -86,7 +127,9 @@ class ModalSource:
     axis : {'x'}
         Normal of the plane.  Only ``x`` is implemented.
     amplitude : float
-        Mode scale of the launched wave (launched power = ``amplitude**2`` W).
+        Mode scale of the launched wave; ``amplitude=1`` launches one discrete
+        mode, whose measured forward flux is ~0.97 W on the reference mesh
+        (``mode.discrete_power`` is 0.9828 W; see the module docstring).
     h_scale : float
         Multiplies the ``H_t`` assignment only, i.e. it rescales ``J_s`` and
         leaves ``M_s`` alone.  ``1.0`` is the physical value; the knob exists to
@@ -138,11 +181,10 @@ class ModalSource:
         eye = cc.idx_ey(np.full(e_y.shape, ix), *np.indices(e_y.shape))
         eze = cc.idx_ez(np.full(e_z.shape, ix), *np.indices(e_z.shape))
         self.j_idx = np.concatenate([np.ravel(eye), np.ravel(eze)]).astype(np.intp)
-        A_dual_y = np.asarray(grid.dual_face_area_y(), dtype=float)[ix]
-        A_dual_z = np.asarray(grid.dual_face_area_z(), dtype=float)[ix]
-        # J = n x H  ->  J_y = -H_z, J_z = +H_y
-        j = np.concatenate([(-mode.h_z * self.h_scale * A_dual_y).ravel(),
-                            (+mode.h_y * self.h_scale * A_dual_z).ravel()])
+        # J = n x H  ->  J_y = -H_z, J_z = +H_y.  No area factor: the stored
+        # ``h`` is already an H*cell integral, i.e. the current [A] itself.
+        j = np.concatenate([(-mode.h_z * self.h_scale).ravel(),
+                            (+mode.h_y * self.h_scale).ravel()])
         self.j_profile = self.j_sign * self.amplitude * j
 
         # --- magnetic current: the two face layers that share the plane -----
@@ -159,14 +201,14 @@ class ModalSource:
         # no averaging enters, and the shapes are the faces' own.
         My = e_z                                       # E_z at the fy face centres
         Mz = -e_y                                      # E_y at the fz face centres
-        A_fy = np.asarray(grid.face_area_y(), dtype=float)
-        A_fz = np.asarray(grid.face_area_z(), dtype=float)
+        # No area factor either: ``e`` is already an E*cell integral, i.e. the
+        # EMF [V] itself.
         f_idx, m_val = [], []
         for i, w in layers:
             f_idx.append(np.ravel(cc.idx_fy(np.full(My.shape, i), jn, kn)))
-            m_val.append((w * My * A_fy[i]).ravel())
+            m_val.append((w * My).ravel())
             f_idx.append(np.ravel(cc.idx_fz(np.full(Mz.shape, i), jj, kk)))
-            m_val.append((w * Mz * A_fz[i]).ravel())
+            m_val.append((w * Mz).ravel())
         self.m_idx = np.concatenate(f_idx).astype(np.intp)
         self.m_profile = self.m_sign * self.amplitude * np.concatenate(m_val)
 
