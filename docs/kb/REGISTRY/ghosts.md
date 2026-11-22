@@ -1,10 +1,10 @@
 ---
 status: current
 layer: registry
-pinned_commit: d08e8308a804376466bae99f2103a3d8499e30e6
-pinned_at: 2026-11-20
+pinned_commit: 99330abaea78c239d58db9c3336a8ff94b16a68d
+pinned_at: 2026-11-22
 byte_budget: 2560
-last_verified: 2026-11-20
+last_verified: 2026-11-22
 reads_when: before a number from design prose is quoted or cited, to see whether it was retracted and what replaced it
 supersedes: null
 superseded_by: null

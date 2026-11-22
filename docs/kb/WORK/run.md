@@ -1,10 +1,10 @@
 ---
 status: current
 layer: work
-pinned_commit: d08e8308a804376466bae99f2103a3d8499e30e6
-pinned_at: 2026-11-20
+pinned_commit: 99330abaea78c239d58db9c3336a8ff94b16a68d
+pinned_at: 2026-11-22
 byte_budget: 6144
-last_verified: 2026-11-20
+last_verified: 2026-11-22
 reads_when: when you are about to start server/poc_app.py, or tell another session how to start it
 supersedes: null
 superseded_by: null
