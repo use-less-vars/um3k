@@ -9,8 +9,10 @@ Authority is ``docs/kb/PROCEDURE.md``; machine-readable pins live in
 unfinished.
 
 Git-free, green anywhere: A1, A3, A5, A6, A7, A8, A9, A11, A12.
-Git-dependent, explicitly red without a repository: A2, A4, A10 - each fails
-with its own "git unavailable" message rather than skipping.
+Git-dependent: A2, A4, A10.  On a host where the git binary cannot be executed
+at all they skip, naming the gate and the host requirement - never silently
+green.  Where the binary exists but git disagrees (no repository, a dirty tree,
+an unresolvable commit) they still fail.
 """
 from __future__ import annotations
 
@@ -183,6 +185,39 @@ def git_probe() -> tuple[bool, str]:
     if proc.returncode != 0:
         return False, "there is no git repository at %s" % REPO
     return True, ""
+
+
+def git_binary_missing() -> tuple[bool, str]:
+    """(binary-absent, why).  True only when ``git`` cannot be executed at all.
+
+    This is the *only* condition any gate below may skip on.  A git that runs and
+    returns a non-zero exit - no repository, a bad argument, a dirty tree - is a
+    genuine result and must never be reported as a skip."""
+    try:
+        subprocess.run(["git", "--version"], cwd=REPO, capture_output=True, text=True, check=False)
+    except OSError as exc:
+        return True, "the git binary could not be executed (%s)" % exc.__class__.__name__
+    return False, ""
+
+
+def skip_gate_if_git_missing(gate: str, why: str) -> None:
+    """Skip ``gate`` when the host has no runnable git binary - and only then.
+
+    A container-only CI run can never be green while three gates hard-fail for a
+    missing tool, and a permanently red suite is one people learn to ignore.  A
+    skip is honest about not having run; a fail is not wrong but is useless where
+    the tool cannot exist.
+
+    Returns normally when the binary is present, so the caller's own failure path
+    still runs: a real integrity problem is still red."""
+    missing, _ = git_binary_missing()
+    if not missing:
+        return
+    pytest.skip(
+        "%s NOT VERIFIED (skipped): the git binary is absent from this host (%s), so this "
+        "gate did not run. %s is enforced on a git-capable host - a skip here is not a pass."
+        % (gate, why, gate)
+    )
 
 
 def git_run(args: list[str], purpose: str) -> tuple[bool, bytes, str]:
@@ -448,6 +483,7 @@ def test_a2_self_pins():
     entries cannot see a file nobody added, which is how one escapes pinning."""
     available, why = git_probe()
     if not available:
+        skip_gate_if_git_missing("A2", why)
         pytest.fail(
             "A2 FAIL: git unavailable: cannot verify self-pin sha256 - %s. A2 compares "
             "PINS.files[].sha256 against `git show HEAD:<path>`; run this gate on a "
@@ -602,6 +638,7 @@ def test_a4_tree_clean():
     if not available:
         if problems:
             raise AssertionError("A4 FAIL: tree problems:\n  " + "\n  ".join(problems))
+        skip_gate_if_git_missing("A4", why)
         pytest.fail(
             "A4 FAIL: git unavailable: cannot check that `git status --porcelain docs/kb` is "
             "empty - %s. A4 is what makes a HEAD-blob pin mean 'the bytes you are reading "
@@ -816,6 +853,7 @@ def test_a10_staleness():
     instead of reporting a stale tree."""
     available, why = git_probe()
     if not available:
+        skip_gate_if_git_missing("A10", why)
         pytest.fail(
             "A10 FAIL: git unavailable: cannot resolve commit ancestry or the newest-commit "
             "date - %s. A10 is the staleness assertion and needs history; run this gate on a "

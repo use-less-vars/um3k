@@ -60,3 +60,37 @@ around:
 
 None of this is a bypass: the escape hatches are PROCEDURE section 11, and step 5
 is still the only command here that decides anything.
+
+## Container CI: the whole suite, one file at a time
+
+The container has no git binary and a **512 MB** cgroup. The suite is **123 test
+files** and is run **one file per invocation**, never batched. A batch exhausts
+the cgroup and dies with rc **137** (OOM kill) or rc **143** (SIGTERM), losing
+the output of every file in it, including the ones that had already passed.
+
+The exact invocation, once per file:
+
+```sh
+PYTHONPATH=/workspace:/workspace/.venv/lib/python3.12/site-packages \
+  python3 -m pytest -o addopts= -q -p no:cacheprovider tests/<one file>.py
+```
+
+Four things that are not optional:
+
+- **A per-file timeout of at least 300 s.** `tests/test_studies.py` legitimately
+  takes **222 s** (71 tests). A 150 s cap kills it mid-run, and the per-file rc
+  is then **124** — that is the `timeout` command, not a pytest verdict. Do not
+  read it as a failure of the tests.
+- **Never pass both `-q` and `-v`.** They cancel, and you get a row of dots with
+  no test names. For names use `-o addopts= -v` and nothing else.
+- **Write results under `/workspace/temp/`, never `/tmp`.** `/tmp` is a 512 MB
+  tmpfs on a read-only root, so a container restart wipes it and takes every log
+  with it.
+- **`tests/test_kb_integrity.py` on a git-less container** skips the three gates
+  A2, A4 and A10, which cannot run without the binary. They are then *not
+  verified*: run that file on a git-capable host to get a real green.
+
+Measured baseline as of this commit: all **123 files** exit rc 0 in the
+container; `tests/test_kb_integrity.py` does so with the three gates A2, A4 and
+A10 skipped, which are not verified until that file runs on a git-capable host.
+
