@@ -8,7 +8,9 @@ unreadable, and the sum of squares that is deliberately *not* the contract),
 the forward-ratio diagnostic with its ``exp(-alpha * dx)`` bound (lossless,
 lossy, the load-adjacent artefact from ``docs/design/
 passivity-resolution-2026-11-09.md`` section 5, and the separation between the
-diagnostic and the contract), the two report lines, and the ``.s1p`` export
+diagnostic and the contract), the two report lines, the clearance a
+travelling-wave reference plane must keep from a lumped-element node (together
+with the search for a column that keeps it), and the ``.s1p`` export
 round-tripped through :func:`emfit.ports.read_touchstone`.
 """
 
@@ -23,16 +25,22 @@ from emfit.ports import read_touchstone, write_touchstone
 from emfit.sparams import (
     ABOVE_BOUND,
     FORWARD_RATIO_SLACK,
+    MIN_REFERENCE_CLEARANCE_CELLS,
     NON_PASSIVE,
     NOT_ASSESSABLE,
     PASSIVE,
     PASSIVITY_SLACK,
+    PLANE_CLEAR,
+    PLANE_ON_ELEMENT,
     WITHIN_BOUND,
+    ReferencePlaneVerdict,
     assess,
     check_forward_ratio,
     check_passivity,
     forward_ratio_bound,
     read_s1p,
+    reference_plane_verdict,
+    safe_reference_column,
     write_s1p,
 )
 
@@ -241,6 +249,131 @@ def test_an_unassessable_report_line_says_why():
     line = check_passivity(complex(np.nan, 0.0)).line()
     assert NOT_ASSESSABLE in line
     assert "finite" in line
+
+
+# ---------------------------------------------------------------------------
+# where a reference plane may sit
+# ---------------------------------------------------------------------------
+# the pair the clearance is reckoned from: the load's own column and the first
+# cell off it, as measured in evidence/termination/build_A_50ohm_p50_plane.json
+LOAD_COLUMN = 50
+NEXT_CELL = 51
+
+
+def test_the_clearance_the_evidence_supports_is_one_cell():
+    assert MIN_REFERENCE_CLEARANCE_CELLS == 1
+
+
+def test_a_plane_on_the_element_column_is_refused():
+    verdict = reference_plane_verdict(LOAD_COLUMN, [LOAD_COLUMN])
+    assert isinstance(verdict, ReferencePlaneVerdict)
+    assert verdict.status == PLANE_ON_ELEMENT
+    assert not verdict.ok
+    assert verdict.clearance_cells == 0
+    assert verdict.nearest_element == LOAD_COLUMN
+    assert verdict.required_cells == MIN_REFERENCE_CLEARANCE_CELLS
+
+
+def test_one_cell_off_the_element_is_clear():
+    verdict = reference_plane_verdict(NEXT_CELL, [LOAD_COLUMN])
+    assert verdict.status == PLANE_CLEAR
+    assert verdict.ok
+    assert verdict.clearance_cells == 1
+    assert verdict.nearest_element == LOAD_COLUMN
+
+
+def test_the_geometry_and_the_measured_pair_say_the_same_thing():
+    # on the load's own column the ratio is out of bounds on the line's own
+    # loss; one cell downstream it is inside, which is why one cell is enough
+    assert check_forward_ratio(
+        complex(1.106043, 0.0), distance=0.4e-3, alpha=2.0,
+    ).status == ABOVE_BOUND
+    assert check_forward_ratio(
+        complex(0.761705, 0.0), distance=0.4e-3, alpha=2.0,
+    ).status == WITHIN_BOUND
+    # and the artefact the clearance is sized against is seven-fold
+    assert 0.318356 / 0.043908 == pytest.approx(7.25, rel=0.01)
+
+
+def test_the_search_takes_the_nearer_column_and_the_lower_on_a_tie():
+    # 49 and 51 are one cell clear of 50 alike; the lower column wins
+    assert safe_reference_column(LOAD_COLUMN, [LOAD_COLUMN], n_line=54) == 49
+    assert safe_reference_column(NEXT_CELL, [LOAD_COLUMN],
+                                 n_line=54) == NEXT_CELL
+
+
+def test_the_search_stays_inside_the_line():
+    # the last column has one way out and column zero the other
+    assert safe_reference_column(54, [54], n_line=54) == 53
+    assert safe_reference_column(0, [0], n_line=54) == 1
+    # a one-column line has no room at all
+    assert safe_reference_column(0, [0], n_line=0) is None
+
+
+def test_a_wider_clearance_moves_the_plane_further():
+    assert safe_reference_column(LOAD_COLUMN, [LOAD_COLUMN],
+                                 clearance_cells=2, n_line=54) == 48
+    verdict = reference_plane_verdict(NEXT_CELL, [LOAD_COLUMN],
+                                      clearance_cells=2)
+    assert verdict.status == PLANE_ON_ELEMENT
+    assert verdict.required_cells == 2
+
+
+def test_the_clearance_is_measured_to_the_nearest_of_several_elements():
+    verdict = reference_plane_verdict(21, [20, 22, 30])
+    assert verdict.element_columns == (20, 22, 30)
+    assert verdict.clearance_cells == 1
+    assert verdict.nearest_element == 20
+    assert verdict.status == PLANE_CLEAR
+
+
+def test_the_elements_may_be_repeated_and_unordered():
+    assert (reference_plane_verdict(LOAD_COLUMN, [50, 30, 50])
+            == reference_plane_verdict(LOAD_COLUMN, (30, 50)))
+    assert reference_plane_verdict(
+        LOAD_COLUMN, [50, 30, 50]).element_columns == (30, 50)
+
+
+def test_a_line_with_no_element_on_it_is_clear_everywhere():
+    verdict = reference_plane_verdict(7, [])
+    assert verdict.status == PLANE_CLEAR
+    assert verdict.ok
+    assert verdict.clearance_cells is None
+    assert verdict.nearest_element is None
+    assert verdict.element_columns == ()
+    assert safe_reference_column(7, []) == 7
+
+
+def test_a_clearance_of_zero_cells_is_refused():
+    # zero would license the plane on the element, which is what this refuses
+    with pytest.raises(ValueError):
+        reference_plane_verdict(NEXT_CELL, [LOAD_COLUMN], clearance_cells=0)
+    with pytest.raises(ValueError):
+        reference_plane_verdict(NEXT_CELL, [LOAD_COLUMN], clearance_cells=-1)
+    with pytest.raises(ValueError):
+        safe_reference_column(NEXT_CELL, [LOAD_COLUMN], clearance_cells=0)
+    with pytest.raises(ValueError):
+        safe_reference_column(NEXT_CELL, [LOAD_COLUMN], clearance_cells=-1)
+
+
+def test_a_malformed_column_is_refused_rather_than_assessed():
+    with pytest.raises(ValueError):
+        reference_plane_verdict(-1, [LOAD_COLUMN])
+    with pytest.raises(ValueError):
+        reference_plane_verdict(50.5, [LOAD_COLUMN])
+    with pytest.raises(ValueError):
+        reference_plane_verdict(NEXT_CELL, [50.5])
+
+
+def test_the_plane_report_line_names_the_plane_the_element_and_the_verdict():
+    on_element = reference_plane_verdict(LOAD_COLUMN, [LOAD_COLUMN]).line()
+    assert PLANE_ON_ELEMENT in on_element
+    assert str(LOAD_COLUMN) in on_element
+    assert f"required {MIN_REFERENCE_CLEARANCE_CELLS}" in on_element
+    clear = reference_plane_verdict(NEXT_CELL, [LOAD_COLUMN]).line()
+    assert PLANE_CLEAR in clear
+    assert f"required {MIN_REFERENCE_CLEARANCE_CELLS}" in clear
+    assert "no lumped-element" in reference_plane_verdict(NEXT_CELL, []).line()
 
 
 # ---------------------------------------------------------------------------

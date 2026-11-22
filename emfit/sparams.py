@@ -95,6 +95,21 @@ Every quantity here is a scalar or a 1-D array; nothing runs the solver.
 ``.s1p`` export delegates to :func:`emfit.ports.write_touchstone`, so a
 one-port file and a two-port file carry the same option line and the same
 ``s[f, out, in]`` convention.
+
+Where a reference plane may sit
+-------------------------------
+:func:`safe_reference_column` and :func:`reference_plane_verdict` carry the
+geometric precondition both verdicts above assume.  A wave split is a
+decomposition of a *line* field, so a plane may not sit on a lumped element's
+mesh column, nor within :data:`MIN_REFERENCE_CLEARANCE_CELLS` of it: the
+recorded ``v`` and ``i`` there are the element's node quantities, and both
+halves of the split carry its near field.  The numbers behind that constant
+are the section 5 pair reckoned again from the stored cut-plane blocks --
+``|S21|`` 1.106043 on the load's column against 0.761705 one 0.4 mm cell off
+it, ``|b_cut/a_cut|`` 0.318356 against 0.043908.  It is a condition on where
+the measurement is taken, so it is answered before the ratio is read and not
+instead of reading it: :func:`check_forward_ratio` stays the measured-side
+diagnostic.
 """
 
 from __future__ import annotations
@@ -108,17 +123,23 @@ from emfit.ports import read_touchstone, write_touchstone
 __all__ = [
     "PASSIVITY_SLACK",
     "FORWARD_RATIO_SLACK",
+    "MIN_REFERENCE_CLEARANCE_CELLS",
     "PASSIVE",
     "NON_PASSIVE",
     "NOT_ASSESSABLE",
     "WITHIN_BOUND",
     "ABOVE_BOUND",
+    "PLANE_CLEAR",
+    "PLANE_ON_ELEMENT",
     "PassivityVerdict",
     "ForwardRatioVerdict",
+    "ReferencePlaneVerdict",
     "OnePortVerdict",
     "check_passivity",
     "forward_ratio_bound",
     "check_forward_ratio",
+    "safe_reference_column",
+    "reference_plane_verdict",
     "assess",
     "write_s1p",
     "read_s1p",
@@ -150,6 +171,27 @@ WITHIN_BOUND = "WITHIN_BOUND"
 #: ``|forward ratio| > exp(-alpha * dx)``: the diagnostic points at the
 #: measurement, not at the contract.
 ABOVE_BOUND = "ABOVE_BOUND"
+
+#: How many mesh cells a travelling-wave reference plane must stay clear of a
+#: lumped-element node before its wave split is trusted [cells].  The measured
+#: support, reckoned from the stored cut-plane blocks of
+#: ``evidence/termination/build_A_50ohm_p50_plane.json`` .. ``_p54_plane.json``
+#: (one ``z_c``, one identical station block, so only the plane moves): on the
+#: load's own column (50) the forward ratio reads ``|S21| = 1.106043`` and
+#: ``|b_cut/a_cut| = 0.318356``; one 0.4 mm cell off it (51) the same split
+#: reads ``0.761705`` and ``0.043908``, and columns 52 / 53 / 54 read
+#: ``0.754948`` / ``0.750565`` / ``0.747464`` (``0.032255`` / ``0.025473`` /
+#: ``0.022006``).  One cell is the whole of it: 51..54 agree to two per cent
+#: while 50 sits 45 per cent above them.  The evidence bounds this condition
+#: from below, so raising it is allowed and lowering it is not.
+MIN_REFERENCE_CLEARANCE_CELLS = 1
+
+#: The plane clears every lumped-element node by at least the required cells.
+PLANE_CLEAR = "PLANE_CLEAR"
+#: The plane sits on a lumped-element node, or within the required clearance of
+#: one, so the split taken there is the element's near field and not a wave
+#: pair.
+PLANE_ON_ELEMENT = "PLANE_ON_ELEMENT"
 
 
 @dataclass(frozen=True)
@@ -405,6 +447,162 @@ def check_forward_ratio(ratio, *, distance: float, alpha: float = 0.0,
                                bound=bound, slack=slack, status=status)
 
 
+@dataclass(frozen=True)
+class ReferencePlaneVerdict:
+    """Whether a reference plane clears every lumped-element node, and by how much.
+
+    Attributes:
+        column: The column that was checked [cells].
+        element_columns: The lumped-element columns [cells], ascending.
+        clearance_cells: ``min |column - element|`` over ``element_columns``, or
+            ``None`` when there are no elements to clear.
+        nearest_element: The element column that clearance was measured to, or
+            ``None`` when there are no elements.
+        required_cells: The clearance the support condition asks for [cells].
+        status: :data:`PLANE_CLEAR` or :data:`PLANE_ON_ELEMENT`.
+    """
+
+    column: int
+    element_columns: tuple[int, ...]
+    clearance_cells: int | None
+    nearest_element: int | None
+    required_cells: int
+    status: str
+
+    @property
+    def ok(self) -> bool:
+        """True only for :data:`PLANE_CLEAR`.
+
+        Geometry alone.  A clear plane can still carry an inflated ratio for a
+        reason this module cannot see (a stale port, a badly conditioned split),
+        and a plane on an element is the correct plane when the element is the
+        device under test.  This flag answers the geometric question and no
+        other; :func:`check_forward_ratio` is what reads the measurement.
+        """
+        return self.status == PLANE_CLEAR
+
+    def line(self) -> str:
+        """One report line naming the plane, the element and the verdict."""
+        if self.clearance_cells is None:
+            return (f"reference plane: column {self.column} (no lumped-element "
+                    f"nodes, required clearance {self.required_cells} cells) "
+                    f"-> {self.status}")
+        return (f"reference plane: column {self.column} vs element column "
+                f"{self.nearest_element} (clearance {self.clearance_cells} "
+                f"cells, required {self.required_cells}) -> {self.status}")
+
+
+def reference_plane_verdict(
+        column, element_columns, *,
+        clearance_cells: int = MIN_REFERENCE_CLEARANCE_CELLS,
+) -> ReferencePlaneVerdict:
+    """Check one column against the clearance a travelling-wave plane needs.
+
+    The condition is geometric: ``min |column - e| >= clearance_cells`` over the
+    lumped-element columns ``e``.  It exists because the split
+    ``a = (v + z_c i) / 2``, ``b = (v - z_c i) / 2`` is a decomposition of a
+    *line* field, and on an element's own column the recorded ``v`` and ``i`` are
+    the element's node quantities, so both halves carry its near field.  The
+    size of the artefact is the pair in :data:`MIN_REFERENCE_CLEARANCE_CELLS`:
+    ``|S21| = 1.106043`` and ``|b_cut/a_cut| = 0.318356`` on the load's column
+    against ``0.761705`` and ``0.043908`` one 0.4 mm cell downstream.
+
+    This asks *where the plane is*; it does not read the ratio there.  A clear
+    plane with an inflated ratio is still a bad measurement, and
+    :func:`check_forward_ratio` is what flags that one.
+
+    Args:
+        column: The column the plane sits on [cells].
+        element_columns: The lumped-element columns [cells].  Any iterable of
+            integers; duplicates collapse and order is irrelevant.  Empty means
+            there is nothing to clear, so any column is clear.
+        clearance_cells: The clearance the condition asks for [cells].  Must be
+            an integer of at least one: zero would license the very plane this
+            condition exists to refuse.
+
+    Returns:
+        A :class:`ReferencePlaneVerdict`.
+
+    Raises:
+        ValueError: If ``column`` or an element column is not a non-negative
+            integer, or ``clearance_cells`` is not an integer of at least one.
+            These are columns, not measurements: a malformed one is a
+            programming error, so it is refused rather than marked
+            not-assessable.
+    """
+    col = _column(column, "column")
+    required = _cells(clearance_cells, "clearance_cells")
+    elements = tuple(sorted({_column(e, "element_columns")
+                             for e in element_columns}))
+    distance, nearest = _clearance(col, elements)
+    status = (PLANE_CLEAR if distance is None or distance >= required
+              else PLANE_ON_ELEMENT)
+    return ReferencePlaneVerdict(column=col, element_columns=elements,
+                                clearance_cells=distance,
+                                nearest_element=nearest,
+                                required_cells=required, status=status)
+
+
+def safe_reference_column(
+        candidate, element_columns, *,
+        clearance_cells: int = MIN_REFERENCE_CLEARANCE_CELLS,
+        n_line: int | None = None,
+) -> int | None:
+    """The nearest column to ``candidate`` that clears every lumped-element node.
+
+    The moving half of :func:`reference_plane_verdict`: the caller has a column
+    in mind (the extraction column of a run, the end of a station span) and
+    wants the closest column the split may actually be taken on.  Columns are
+    tried nearest first and the first one satisfying the clearance wins; a tie
+    between ``candidate - d`` and ``candidate + d`` goes to the lower column.
+    The two sides are equally clear by the condition, so the bias is a
+    tie-break and not physics -- the measurements behind
+    :data:`MIN_REFERENCE_CLEARANCE_CELLS` were taken on the downstream side
+    only.
+
+    Args:
+        candidate: The column the plane would sit on [cells].
+        element_columns: The lumped-element columns [cells]; as in
+            :func:`reference_plane_verdict`.
+        clearance_cells: The clearance the condition asks for [cells].  Must be
+            an integer of at least one.
+        n_line: The last column of the line [cells], inclusive, or ``None`` for
+            no upper bound.  The search is confined to ``[0, n_line]``; a
+            candidate outside that range is searched back into it.
+
+    Returns:
+        The safe column, or ``None`` when no column in range clears by the
+        required number of cells (a line with no room left of any element).
+
+    Raises:
+        ValueError: On malformed input, as in
+            :func:`reference_plane_verdict`, or when ``n_line`` is a negative
+            or non-integer column.
+    """
+    start = _column(candidate, "candidate")
+    required = _cells(clearance_cells, "clearance_cells")
+    elements = tuple(sorted({_column(e, "element_columns")
+                             for e in element_columns}))
+    limit = None if n_line is None else _column(n_line, "n_line")
+    if not elements:
+        return start if limit is None else min(start, limit)
+    # far enough to reach column 0, the far side of every element, and (when the
+    # line is bounded) the far end of the line itself
+    span = max(start, max(elements) + required) + required + 1
+    if limit is not None:
+        span = max(span, abs(start - limit)) + 1
+    for delta in range(0, span + 1):
+        for col in (start - delta, start + delta):
+            if col < 0:
+                continue
+            if limit is not None and col > limit:
+                continue
+            distance, _ = _clearance(col, elements)
+            if distance is not None and distance >= required:
+                return col
+    return None
+
+
 def assess(s11, *, forward_ratio=None, distance: float = 0.0,
            alpha: float = 0.0, slack: float = PASSIVITY_SLACK,
            ratio_slack: float = FORWARD_RATIO_SLACK) -> OnePortVerdict:
@@ -499,3 +697,30 @@ def _non_negative(value, name: str) -> float:
     if not np.isfinite(out) or out < 0.0:
         raise ValueError(f"{name} must be finite and non-negative, got {value!r}")
     return out
+
+
+def _column(value, name: str) -> int:
+    """A mesh column index: an integer of at least zero."""
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+        raise ValueError(
+            f"{name} must be an integer column index, got {value!r}")
+    out = int(value)
+    if out < 0:
+        raise ValueError(f"{name} must be non-negative, got {value!r}")
+    return out
+
+
+def _cells(value, name: str) -> int:
+    """A clearance in mesh cells: an integer of at least one."""
+    out = _column(value, name)
+    if out < 1:
+        raise ValueError(f"{name} must be at least one cell, got {value!r}")
+    return out
+
+
+def _clearance(column: int, elements: tuple[int, ...]) -> tuple[int | None, int | None]:
+    """``(min |column - e|, nearest e)``, or ``(None, None)`` with no elements."""
+    if not elements:
+        return None, None
+    distance, nearest = min((abs(column - e), e) for e in elements)
+    return int(distance), int(nearest)
