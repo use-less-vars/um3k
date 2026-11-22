@@ -65,16 +65,15 @@ a human reads KiB and the gate counts bytes.
 value there is an integer. A3 reads a file's **own** `byte_budget` header as its
 per-file cap — the header is the source of truth — and falls back to
 `per_file_core_default` only for a core file that omits one. `archive` and
-`reference` are unbudgeted on purpose: they are read rarely and may be large,
-and a cap nobody enforces is worse than no cap, so no `ROOT`, `ARCHIVE` or
-`REFERENCE` block may exist in `budgets` at all. `test_manifest` caps the one
+`reference` are unbudgeted on purpose — a cap nobody enforces is worse than no
+cap — so no `ROOT`, `ARCHIVE` or `REFERENCE` block may exist in `budgets` at
+all. `test_manifest` caps the one
 pinned file outside `docs/kb/`, never part of ingest: A6 reads it, not a session.
 
 Total ingest is "what a session actually ingests": `docs/kb/README.md`,
 `docs/kb/PROCEDURE.md`, `docs/kb/PINS.json`, everything under `CORE/`, and
 everything under `REGISTRY/`. `ARCHIVE/`, `REFERENCE/` and `WORK/` are excluded
-from that sum even though `WORK/` has its own layer cap: work notes are read by
-the session that wrote them, not by every session.
+from that sum even though `WORK/` has its own layer cap.
 
 ## 3. The header
 
@@ -100,7 +99,7 @@ superseded_by: null
 `null`) *and* the header's own `status` is `current`. After `repin_kb.py` sets
 `PINS.newest_commit`, a null pin is a failed header (section 6); a header that is
 `superseded` or `stale` may never carry `null` — an erased pin on a retired header is a
-fabrication. The null-tolerance is a bootstrap state, not a fallback.
+fabrication.
 
 The parser is a dumb line parser, and that is a feature: it cannot silently
 accept something you did not mean. The rules it enforces:
@@ -162,9 +161,8 @@ yet backed by anything. A claim whose only support is a `@state.change` listener
 
 Tags are scanned span-aware: a tag inside an inline `` `code span` `` or inside a
 fenced block (three backticks, or three tildes) is invisible to the scanner.
-That is the whole reason
-this file can document the grammar without accidentally asserting anything —
-every example above is inside a fence, and the ones in prose are backticked.
+Every example in this file is fenced or backticked, so the grammar can be
+documented without asserting anything.
 A5 runs a self-test on that masking before it looks at the tree, and reports an
 opening `[NAME` with no closing `]` as a broken tag rather than ignoring it.
 
@@ -188,7 +186,7 @@ cannot be evaluated at all without a repository, and where there is no `git`
 binary they fail with their own `git unavailable` message rather than skipping.
 A7 and A8 pass trivially when there is nothing to evaluate — zero
 `[measured]`/`[CITED]` tags and an empty `claims[]` — and say so: they print
-`0 claims evaluated, 0 pinned`, not a green light that means nothing.
+`0 claims evaluated, 0 pinned`.
 
 ## 6. Bootstrap, self-pins and source pins
 
@@ -225,9 +223,9 @@ that rewrite from `scripts/kb_canonical.py`, so they cannot drift apart.
 
 The three masked values are provenance, not content, and A10 authenticates them
 instead by reading `PINS.newest_commit` and checking that commit for ancestry
-and freshness. Masking them is what gives the ritual a fixed point: re-pinning
-rewrites all three on every header, so a pin taken over raw bytes could match
-the working tree (A4 red) or the HEAD blob (A2 red), never both.
+and freshness. Masking them is what gives the ritual a fixed point: a pin taken
+over raw bytes could match the working tree (A4 red) or the HEAD blob (A2 red),
+never both.
 
 A **source pin** is `claims[].pin_commit`: an immutable commit hash naming where
 a claim's evidence lives. It never moves. A10 walks every `claims[].pin_commit`
@@ -316,13 +314,11 @@ one's output:
    and a pin is a committed artefact rather than a pending edit;
 5. **gate** — the ten assertions run against that clean tree, and only there.
 
-One commit cannot carry stages 2 and 4 together. The pin has to be computed from
-a commit that already exists, and the bytes it describes have to be committed
-before the tree is clean. That is why the ritual has two of them.
+One commit cannot carry stages 2 and 4 together: the pin is computed from a
+commit that already exists, and its bytes are committed before the tree is clean.
 
 Nothing moves until the gate is green. Not a directory, not a file, not a
-citation, not an "obvious" renumbering. The whole point of an ordered ritual is
-that the failure is cheap and the claim is expensive.
+citation, not an "obvious" renumbering.
 
 ## 11. Escape hatches
 
@@ -357,6 +353,18 @@ bytes that are pinned" stay the same bytes.
 
 The corollary for prose: if a claim needs a line number, pin the commit first,
 then cite. If you cannot name the commit, the claim is `[UNCITED]`.
+
+## The evidence rule
+
+A number is evidence only if a named command or file reproduces it.
+
+- **Numbers are pasted, not recalled.** A number here is the literal `repr()` of
+  a value a named command loaded, pasted as printed.
+- **Locations are read, not recalled.** A `file:line` is what `grep -n` or
+  `sed -n` printed for that file.
+- **Why.** In one session, all four of four recomputations disagreed with the
+  prose that quoted them, and a refusal cited `emfit/studies.py:2979`, a comment
+  about `None` coercion, for a rule that lives at `:4055-4064`.
 
 ## 13. Running the gate on a git-capable host
 

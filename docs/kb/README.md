@@ -146,4 +146,6 @@ register, the dispatch log, the defect register and the state schema are cited
 by path from here and are not copied, renumbered or relocated into `docs/kb/`.
 `docs/kb/REGISTRY/decisions.md` is an index whose rows point at that authority;
 when the two disagree, `docs/design/` wins and this file is stale, and `status:
-stale` is an honest header value rather than a failure.
+stale` is an honest header value rather than a failure. The negative index of
+the same authority is `docs/kb/REGISTRY/ghosts.md`: the nine claims that were
+published and then withdrawn, each row naming the number that replaced it.

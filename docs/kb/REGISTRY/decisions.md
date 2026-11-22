@@ -59,6 +59,7 @@ inside this tree, since no `docs/design/` row backs it.
 | ADR-007 | the section below | LIVE | `docs/design/GEN13_HANDOFF.md` |
 | ADR-008 | the section below | LIVE | `emfit/studies.py` |
 | ADR-009 | the section below | LIVE | `server/poc_app.py` |
+| ADR-010 | the section below | LIVE | `tests/test_huygens_fields.py` |
 
 ## KB-1 — a fabricated `pinned_commit` is a failed header
 
@@ -385,3 +386,22 @@ removes the discrepancy by deleting the evidence of it.
 
 **Forward.** Broadband excitation would make the retune unnecessary on the
 netlists that need it; until then the disclosure is the contract.
+
+## ADR-010 — the kernel rewrite is lifted on one exact gate
+
+**Decision.** The No Kernel Rewrite policy is lifted: the C++ kernel may be
+rewritten, conditional on one test staying green —
+`tests/test_huygens_fields.py::test_flux_absolute_level_on_a_graded_grid`. If it
+goes red, the policy returns.
+
+**Defects.** The test is not a tolerance band: it asserts at `rtol=1e-15`, `1e-14`
+and `1e-13` with `atol=0.0`, so there is no percentage to spend. It is collected
+once — `pyproject.toml` sets `testpaths = ["tests"]`, so the `probes/` twin does not
+run — and it pins the flux level only, not the kernel.
+
+**Rejected.** Widening the assertion to a band, which retires the last exact check
+on the level. Conditioning on the full suite, which fails for unrelated reasons and
+so would never lift the policy.
+
+**Provenance.** No file here states the policy verbatim; it lived in the handoff
+narrative. Written against `d08e8308a804376466bae99f2103a3d8499e30e6`.
