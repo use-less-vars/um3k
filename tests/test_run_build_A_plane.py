@@ -199,3 +199,36 @@ def test_ac6_pass_demotes_the_plane_the_record_calls_unclear():
     assert run_build_A.ac6_pass(True, False, record["ok"],
                                 complex(0.97, 0.0)) is False
 
+
+def test_ac6_pass_refuses_a_clear_plane_whose_gamma_is_unavailable():
+    """(a) A plane that clears the element but has no gamma is still refused."""
+    assert run_build_A.ac6_pass(True, False, True, float("nan")) is False
+
+
+@pytest.mark.parametrize("load_column", (40, 50, 75))
+@pytest.mark.parametrize("plane_offset", (0, 1, 2, 3, 4, 5))
+def test_a_loaded_run_has_no_ac6_passing_plane(load_column, plane_offset):
+    """Pins that a lumped load leaves AC-6 with no passing configuration.
+
+    The library admits an extraction plane only at or downstream of the load's
+    column, and reports the reflection at that plane (``gamma_plane``) as
+    unavailable -- nan -- for any column strictly beyond it
+    (``s11_at_plane_invalid_reason = "plane_beyond_load"``,
+    ``emfit/studies.py:4055-4070``).  So gamma is finite at exactly
+    ``load_column``.  The clearance clause, however, calls precisely that
+    column PLANE_ON_ELEMENT: it needs one cell of clearance, which starts at
+    ``load_column + 1``.  The two clauses therefore have disjoint domains, no
+    admissible plane satisfies both, and a loaded run cannot pass AC-6 by
+    moving the plane.  That is a property of the gate itself -- if either
+    side is ever changed this test must be updated deliberately rather than
+    discovered.
+    """
+    last_clean_plane = load_column + 20
+    plane = load_column + plane_offset
+    # Gamma availability modelled exactly as the library has it: finite at the
+    # load's own column, nan at any column strictly beyond it.
+    gamma = (complex(0.97, 0.0) if plane == load_column
+             else complex(float("nan"), 0.0))
+    clearance = run_build_A.plane_clearance_record(
+        plane, load_column, last_clean_plane=last_clean_plane)
+    assert run_build_A.ac6_pass(True, False, clearance["ok"], gamma) is False

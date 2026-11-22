@@ -2407,7 +2407,10 @@ def build_kwargs(args: argparse.Namespace) -> dict:
                 "not reached the element, so the span between the two planes "
                 "does not contain it and the ratio stops describing the "
                 "load.  Ask for column %d or one downstream of it "
-                "(emfit/studies.py:2979)."
+                "(the plane must be at or downstream of the load's column, "
+                "and the library reports the reflection at the plane as "
+                "unavailable for a column strictly beyond the load, "
+                "emfit/studies.py:4055-4070)."
                 % (col, ix_load, float(args.load_at_mm), cell_m, ix_load))
         if col >= nx_cols:
             raise SystemExit(
@@ -3769,6 +3772,15 @@ def ac_block(res, *, load_mm: float, load_ohm: float, peak_mb: float,
                     gamma_plane is not None
                     and math.isfinite(complex(gamma_plane).real)
                     and math.isfinite(complex(gamma_plane).imag)),
+                # Why gamma is not there, in the library's own words: the
+                # reflection at the extraction plane is unavailable when the
+                # plane sits strictly beyond the load's column
+                # (emfit/studies.py:4055-4070), and that is exactly the column
+                # the clearance clause demands.  Report only -- this key does
+                # not enter the AC-6 verdict.
+                "gamma_plane_unavailable_reason": (
+                    (res.geometry or {}).get("s11_at_plane_invalid_reason")
+                    if getattr(res, "geometry", None) is not None else None),
             },
             # pass = the plane is the one that was ASKED for, it is not
             # inside the xmax PML, gamma_plane was recorded finite, and the

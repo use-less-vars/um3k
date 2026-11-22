@@ -266,3 +266,53 @@ The consequence is a sharpening, not a weakening. The excess is carried **entire
 **What this does not establish.** Not that every sum above unity in the tree is of this kind - population 2 is not, and stays open. Not that the corrected figures are validated S-parameters: no archive in the collection states its S-parameter reference impedance, so a sum of squares below unity is a consistency check passed and not a calibration achieved. And not a licence to alter the assert at `emfit/studies.py:4599`: the condition in (e) is untouched, because every run in this section names an extraction plane and none is a station-span-branch run.
 
 One open item in the dispatch log can now be closed against a record rather than a suspicion. Item J of `termination-v3-a-2026-11-02` reports `|S21|` as 1.1299 and unexplained. Among the fourteen examined here, the only record whose `s21.magnitude` rounds to 1.1299 is `build_A_50ohm_v3.json` - 1.1299418599696962 - and it sits at plane 50, the load column, the default, with no plane named. Item H of the same row, that passivity is violated and that it is impossible for the element, is the same class of record seen from the other side.
+
+### (j) Nine of the twelve, replayed: every sum returns below unity, and the scatter in |S11| is a writer vintage
+
+The twelve records that name no extraction plane in `meta.argv` (§(i)) all landed on the load's own column. Each was replayed from its own recorded `meta.argv` with `--out` the only change, which lets the current default policy put the plane one cell downstream.
+
+| record | plane | \|S11\| stored → replayed | \|S21\| stored → replayed | \|S11\|²+\|S21\|² stored → replayed |
+|---|---|---|---|---|
+| `build_A_50ohm_cal` | 50 → 51 | 0.339282 → 0.325565 | 1.121812 → 0.764418 | 1.373574 → 0.690328 |
+| `build_A_50ohm_v2` | 50 → 51 | 0.332738 → 0.325863 | 1.113791 → 0.761705 | 1.351250 → 0.686382 |
+| `build_A_50ohm_v3b_s11fix` | 50 → 51 | 0.341397 → 0.325863 | 1.116628 → 0.761705 | 1.363411 → 0.686382 |
+| `build_B_100ohm` | 50 → 51 | 0.351786 → 0.473884 | 1.145042 → 0.659982 | 1.434874 → 0.660143 |
+| `build_B_100ohm_v2` | 50 → 51 | 0.474119 → 0.473884 | 1.167515 → 0.659982 | 1.587879 → 0.660143 |
+| `build_B_100ohm_v3c` | 50 → 51 | 0.473884 → 0.473884 | 1.177980 → 0.659982 | 1.612203 → 0.660143 |
+| `build_E_50ohm` | 75 → 76 | 0.236123 → 0.296951 | 1.013186 → 0.707724 | 1.082300 → 0.589054 |
+| `build_E_50ohm_v2` | 75 → 76 | 0.354909 → 0.296951 | 1.010236 → 0.707724 | 1.146537 → 0.589054 |
+| `build_E_50ohm_v3c` | 75 → 76 | 0.296951 → 0.296951 | 1.010236 → 0.707724 | 1.108757 → 0.589054 |
+
+Every replayed sum is below unity, 1.0823–1.6122 → 0.5891–0.6903, on a move of one cell.
+
+Records that share a geometry replay bit-identically whatever their vintage: the three 100-ohm records give `s11 = 0.47388432093505184` and `s21 = 0.6599819440907997`; the three structure-E records give `0.29695101670715723` and `0.7077244559578816`; the two 50-ohm `--n-line 54` records give `0.32586326001662264` and `0.7617054231929281`. The stored values in those same groups scatter by up to 3 % on |S21| and up to 40 % on |S11|; the replay does not scatter at all.
+
+That last |S21| is worth noting on its own: `0.7617054231929281` is bit-identical to the value in the published `build_A_50ohm_p51_plane.json` operator diagnostic. The one-cell move therefore reproduces a deliberate diagnostic exactly, from an archive that never asked for a plane.
+
+Retraction (8). §(i) and the headline above it said |S11| is plane-invariant. That is too strong. On the 50-ohm family one cell costs 2.1–4.6 % of |S11|; on the 100-ohm and E families it costs 0.05 % and 0 %; and on two records, `build_B_100ohm` and `build_E_50ohm`, the stored |S11| is 34.7 % and 25.8 % below the replayed value, which no plane move can explain. The three E records are decisive: identical geometry, identical plane, stored |S11| 0.236123, 0.354909 and 0.296951, of which only the last reproduces. |S11| scatters with the writer vintage, not with the plane. What survives is the weaker and still sufficient claim: |S21| falls by 29.9–44.0 % on every one of the nine, and with |S11| held at its reproducible value the sums stay s21-dominated (the 50-ohm family at plane 50: 0.3259² + 1.1138² = 1.3467, against 0.6864 one cell on).
+
+Three of the twelve were not replayed: `build_A_50ohm_v3`, `build_B_100ohm_v3d` and `build_E_50ohm_v3d`, all `--with-twin`. Each was killed by SIGTERM before writing an artefact, `build_A_50ohm_v3` on both attempts. The only correlate is `--with-twin`, which runs a second, load-free solve in the same process, so its resident set is roughly double the 410.1 MB measured for its non-twin sibling — against a 512 MB cgroup limit (`/sys/fs/cgroup/memory.max` = 536870912). That is a hypothesis, not a measurement: one non-twin record was also killed once and then succeeded on retry with an unchanged argv.
+
+A second environment fact belongs here because it bounds every replay in this document. The recorded argv pass `--mem-ceiling-mb 2000`, and this container refuses it: `REFUSED: --mem-ceiling-mb 2000.0 MB is above the container limit 512.0 MB, so the trip could never fire before the container is killed`. 480 was substituted. No argv in this archive can be replayed verbatim in a 512 MB container, and the pre-flight check that says so (`run_build_A.py:4380-4384`) is doing its job.
+
+### (k) AC-6 now passes nothing that carries a load, and that is the honest answer
+
+Tracing the refusal in (j) turned up a third defect, and it is a shape rule rather than a numerical one. With a lumped load present:
+
+- the extraction plane must be at or downstream of the load's column — `run_build_A.py:2403-2411` refuses the upstream case, and until now that refusal cited `emfit/studies.py:2979`, which is a comment about `None` coercion; the rule it was trying to cite is at `emfit/studies.py:4055-4064`;
+- `s11_at_plane`, which is what `gamma_plane` is, is valid only when the plane's column is at or upstream of the load's column, otherwise `invalid_reason = "plane_beyond_load"` and `gamma_plane` is `nan`;
+- `plane_clearance_record` requires at least one cell of clearance, so `PLANE_CLEAR` begins at load + 1.
+
+So the admissible set is `[load, nx)`, and the only column in it where a reflection at the plane exists is the load's own column. AC-6's conjunction contains `math.isfinite(gamma_plane)`. The clearance clause and the gamma clause therefore have disjoint domains: with a load, AC-6 has no passing configuration. That is now an executable statement — `test_a_loaded_run_has_no_ac6_passing_plane` walks `load_column` in {40, 50, 75} times `plane_offset` in 0..5 and asserts the gate refuses every one.
+
+It has been true since the default plane policy moved the plane past the load; before that, that same clause is what let the defective plane pass. Both sides are on record: `build_A_50ohm_cal` at plane 50 stored `AC-6.pass = true` (the hole), and `temp/C_plane_p51.json` at plane 51 stored `pass = false` with `gamma_plane_recorded = false` (the clause). The gate change of `03f45e8` therefore broke nothing that was working: it closed a wrong pass and made a pre-existing failure visible.
+
+Visible is the operative word. `03f45e8` left the reason for an unavailable gamma implicit, so `pass = false` on a clean plane reads like a bug. The artefact now says why:
+
+    "gamma_plane_recorded": false,
+    "gamma_plane_unavailable_reason": "plane_beyond_load",
+    "plane_clearance": {"status": "PLANE_CLEAR", "ok": true, ...}
+
+Confirmed on a live run of the command that produces `s21 = 0.6361234402945529`; that value is bit-identical to the pre-change run, so the addition is physics-neutral, and `--help` is unchanged at 17571 B.
+
+Not taken, deliberately. The gamma clause is a coarse proxy for "a reflection coefficient was recorded", and `s11.magnitude` is recorded on every run; conditioning the clause on `plane_clearance.status == "PLANE_CLEAR"` would restore a passing configuration in one line. That changes an acceptance criterion, so it is recorded here as a recommendation and left to the owner of the criterion. What must not happen is the other repair: moving the default plane back onto the load's column to satisfy the clause, which would satisfy it by reinstating the defect.
