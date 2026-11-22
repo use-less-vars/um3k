@@ -230,3 +230,39 @@ And no extrapolation of the 116-to-16 per metre sequence to a converged sum: the
 
 The sweep found a reporting defect of its own. `ac.AC-6.achieved.plane_clearance` reported `ok` = true for planes 56 to 61 - planes inside the absorber - with `temp/C_plane_p61.json` holding `plane_clearance.ok` = true beside `last_clean_plane` = 55 and `inside_xmax_pml` = true, a clearance record asserting clearance over a region it had itself marked as absorber. Fixed in commit `f6b8a66` by adding the `PLANE_IN_ABSORBER` status and by replacing the `nx - 1` default bound with `last_usable_column(nx, n_pml)` = `nx - n_pml - 1`. The change is report-only: every physics value in the twelve files, `s21.magnitude` and `s11.passivity.power_sum` included, is bit-identical before and after.
 
+### (i) The old default plane was the load column: twelve records that name no plane at all
+
+The examination was extended from three records to every archive in the tree whose sum can be computed, in `evidence/` and `artifacts/`. Forty-two files carry a sum above unity. They split into two populations, and the split is not where the earlier notes put it.
+
+**Population 1 - the plane is the load column.** Fourteen records under `evidence/termination/`, all with a recorded plane equal to the recorded load column: column 50 on the 54- and 64-column lines, column 75 on the 79-column line. Their sums run from 1.0823004166898729 to 1.6122027966777375. Several distinct structures and two load values are represented, so this is not one geometry misbehaving.
+
+The provenance settles what kind of event this was. Each archive stores its own `meta.argv`, and of those fourteen **exactly two name a plane**: `build_A_50ohm_p50_plane.json` and `gate_gate_build_A_p50.json`, both carrying `--s21-plane-col 50`. Those two are also the only two of the fourteen whose `ac.AC-6.achieved.plane_sweep_diagnostic` is true. The other twelve name no plane option at all, and all twelve land on the load column. The on-load plane was therefore not an operator's diagnostic choice - it was what the code shipped as the default, for every line length and every structure in the set. The writer did not flag these runs as sweeps because no one had swept them.
+
+**Population 2 - the plane is one to five cells past the load column.** Only the structure C / arm D family appears here, with sums 1.0718734534083438 to 1.1522076047816343. Nothing in this addendum clears them; they are the subject of (f) and remain open.
+
+A third group sits outside both: records where the plane is not recorded at all (`NA`), including the pulse-excited archives and the oldest schema. A test built on moving a recorded plane cannot reach them, and they are left explicitly untested rather than counted as cleared.
+
+**The re-run experiment.** The recorded `meta.argv` was replayed with `--out` the only change, so that the current default - the load column plus one - applies:
+
+| record | plane | `s11.magnitude` | `s21.magnitude` | sum of squares |
+|---|---|---|---|---|
+| `build_E_50ohm` stored | 75 | 0.23612273634698594 | 1.013186295836005 | 1.0823004166898729 |
+| `build_E_50ohm` re-run | 76 | 0.29695101670715723 | 0.7077244559578816 | 0.5890538118842938 |
+| `build_E_50ohm_v2` stored | 75 | 0.3549094983549645 | 1.0102359777545176 | 1.1465374827721986 |
+| `build_E_50ohm_v2` re-run | 76 | 0.29695101670715723 | 0.7077244559578816 | 0.5890538118842938 |
+| `build_B_100ohm_v3c` stored | 50 | 0.47388432093505184 | 1.1779798160620845 | 1.6122027966777375 |
+| `build_B_100ohm_v3c` re-run | 51 | 0.47388432093505184 | 0.6599819440907997 | 0.6601425161539467 |
+
+None of these archives carries an `s11.passivity` block, so no stored verdict exists to have been wrong: the sums above are the identity of (b) evaluated on the stored magnitudes. One cell of displacement takes all three below unity, and in every case the whole of the change is in `s21.magnitude`.
+
+**Correction to a reading made earlier in this session.** The first version of this table attributed the change in `s11.magnitude` from 0.3549094983549645 to 0.29695101670715723 to the plane move. That is wrong, and the archives say so plainly. `build_E_50ohm_v3c` stores `s11.magnitude` = 0.29695101670715723 **at plane 75, on the load column**, with no plane option in its argv; the re-run reaches the same value at plane 76. The |S11| figure is therefore plane-invariant, exactly as its own basis string claims, and the apparent change is an estimator vintage, not a displacement. `build_B_100ohm_v3c` makes the point independently: its `s11.magnitude` is 0.47388432093505184 on both sides of the move, bit-identical.
+
+The consequence is a sharpening, not a weakening. The excess is carried **entirely by `s21.magnitude`**. |S11| never enters it except as an unchanged square, so the defect named in section 5 - an amplitude ratio taken at the node that carries the element - is the whole of the effect, with no contribution from the reflection coefficient.
+
+**`build_E_50ohm` and `build_E_50ohm_v2` disagree, and the disagreement is a vintage artefact.** The two archives record identical geometry and identical options; only `--out` differs between them. Yet they store sums of 1.0823004166898729 and 1.1465374827721986, 5.9 per cent apart, with `s11.magnitude` differing in the second digit. Replayed with current code both produce 0.5890538118842938, and all three fields are bit-identical between them. Whatever separated those two archives was the writer, not the physics, and any argument that had been built on their difference was built on nothing.
+
+**`build_B_100ohm_v3c` is structure A.** Its replay warns that the filename names arm B while the run is arm A, and it is right to: the recorded argv contains no `--structure` at all. The arm letters are ladder rungs, as recorded elsewhere, and not structures.
+
+**What this does not establish.** Not that every sum above unity in the tree is of this kind - population 2 is not, and stays open. Not that the corrected figures are validated S-parameters: no archive in the collection states its S-parameter reference impedance, so a sum of squares below unity is a consistency check passed and not a calibration achieved. And not a licence to alter the assert at `emfit/studies.py:4599`: the condition in (e) is untouched, because every run in this section names an extraction plane and none is a station-span-branch run.
+
+One open item in the dispatch log can now be closed against a record rather than a suspicion. Item J of `termination-v3-a-2026-11-02` reports `|S21|` as 1.1299 and unexplained. Among the fourteen examined here, the only record whose `s21.magnitude` rounds to 1.1299 is `build_A_50ohm_v3.json` - 1.1299418599696962 - and it sits at plane 50, the load column, the default, with no plane named. Item H of the same row, that passivity is violated and that it is impossible for the element, is the same class of record seen from the other side.
