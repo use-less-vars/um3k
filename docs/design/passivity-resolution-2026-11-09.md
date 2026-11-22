@@ -144,3 +144,89 @@ then bisect the knobs recorded in the study's parameter surface (`emfit/studies.
 Two honest cautions about that sweep. Six of the seven knobs are continuous or wide, so a blind bisection over them is a search in a large space; the productive order is the one suggested by section 5 - start with `load_value` and `load_at_mm` near the values that put a load at or just inside the station span, because that is where `|S21| > 1` is actually recorded, and treat `nsteps` as the last knob, since section 1 shows it moves the sum by at most about 4e-3. And if the sweep reaches the station-span branch at a load-adjacent plane and the sum is still above 1, the outcome is not a reproduction but a real passivity finding, which is a different (and more serious) document.
 
 Until such a run exists, the status of this item is **UNRESOLVED**: the mechanism is identified on the available evidence, the reproduction is outstanding, and the passivity warning must not be recorded as resolved, fixed or explained away.
+
+## Addendum: the structure C plane sweep - new measurements, and two retractions
+
+Sections 1 to 8 were written from records that already existed in the repository. This addendum records a measurement that did not exist when they were written - one structure, one mesh, one step count, and the extraction plane moved a cell at a time until the numbers ran out - and it withdraws two claims made during the analysis behind section 6, in place, with the corrected numbers beside them.
+
+### (a) The decisive measurement for structure C
+
+The experiment is `evidence/termination/run_build_A.py --structure C --nsteps 2400` with a single knob varied: `--s21-plane-col`, over 50, 51, ..., 61 - twelve runs, roughly 38 s each (289168 cells, peak RSS 358.2 to 360.5 MB), written to `temp/C_plane_p{50..61}.json`. Those files live under `temp/`, which is gitignored; the stored values are transcribed here so that the measurement survives the scratch directory.
+
+What makes the sweep trustworthy: the run at column 51 reproduces `artifacts/build_C_stub.json`'s `s21.magnitude` = 0.6361234402945529 **bit-identically**. That record's `meta.argv` carries no plane override, and the default-plane branch selects the load's own downstream neighbour, so its default plane was column 51 - the col51 run is the banked pipeline with the probe named explicitly, not a modified one.
+
+| plane col | s21.magnitude | s11.passivity.power_sum | clearance_cells |
+|---|---|---|---|
+| 50 | 1.2575815002636619 | 2.3141726626594767 | 0 |
+| 51 | 0.6361234402945529 | 1.1373144641462516 | 1 |
+| 52 | 0.6072966638347678 | 1.101470670758913 | 2 |
+| 53 | 0.5892133091198228 | 1.0798337564980058 | 3 |
+| 54 | 0.5780434905761058 | 1.0667957098514826 | 4 |
+| 55 | 0.5712767090909636 | 1.0590185112038755 | 5 |
+| 56 | 0.5676138134741584 | 1.0548468741007508 | 6 |
+| 57 | 0.5094519586102878 | 0.9922027309859325 | 7 |
+| 58 | 0.25715069704647714 | 0.7987879138455631 | 8 |
+| 59 | 0.042628414027335394 | 0.7344786145365599 | 9 |
+| 60 | 0.0017188781224340827 | 0.7326643873960739 | 10 |
+| 61 | 1.4856442310534976e-05 | 0.7326614330747879 | 11 |
+
+`s11.magnitude` is 0.85595644331594 and `ac.AC-3.achieved.s11_abs` is 0.8556215403477728 on all twelve files, and `s11.passivity.tolerance` is 0.276 on all twelve, so the plane is the only thing that changes across the table. `ac.AC-6.achieved.plane_clearance.clearance_cells` is `plane_col - 50`, the distance from the node that carries the lumped element, and `ac.AC-6.achieved.last_clean_plane` is 55 on every file: nx 62 and n_pml 6, so 62 - 6 - 1 = 55.
+
+### (b) What it shows
+
+1. **In the clean region the sum exceeds 1 at every plane.** Columns 51 to 55 are outside the element node and outside the absorber, and the sum falls monotonically from 1.1373144641462516 to 1.0590185112038755 - an improvement of 6.9 per cent over four cells, and still 5.9 per cent above unity at the last of them. Bucket C is therefore not the artefact of a one-cell clearance that a marginally larger clearance would repair: the whole usable window is above 1, and it comes down only slowly.
+2. **The sum does fall below 1 - but only inside the absorber.** Column 56 and beyond are at and inside the +x PML, which begins in the column after `last_clean_plane` 55, i.e. at column 56, the plane 55 itself being nx - n_pml - 1 = 62 - 6 - 1. There the decay is no longer the line's: the cell-to-cell `dln|S21|/dx` rises 16 -> 270 -> 11877 per metre, column 56 is still 1.0548468741007508, and the crossing happens at column 57 (0.9922027309859325), the sum tending to |S11|^2 = 0.7326614330747879 exactly at column 61. "Move the plane until the sum passes" is thus answerable only by measuring inside the PML, which is not a measurement of the device; the usable window is about five cells wide and cannot close a 5.9 per cent excess.
+3. **|S21| has not converged at any usable plane.** In the clean region the cell-to-cell `dln|S21|/dx` runs from 116 down to 16 per metre and is nowhere near constant, while the de-embedding the record can supply removes only `line.gamma_re` = 0.797 per metre (0.3236 per metre on the other record examined). The clean-region limit of 16 per metre agrees with the 15.7 per metre measured independently in structure A, so this is a property of the extraction and not of structure C.
+
+Identity check, on all twelve files: `s11.passivity.power_sum` equals `s11.magnitude^2 + s21.magnitude^2` exactly, maximum absolute difference 0.0. The stored sum contains no third term, no cross term and no hidden normalisation - it is the two magnitudes and nothing else.
+
+### (c) Two retractions
+
+**Retracted: the 5.7e-4 residual.** An intermediate note recorded that `s11.passivity.power_sum` missed `|S11|^2 + |S21|^2` by 5.7e-4, and proposed that a third term - radiated or absorbed - was being dropped from the sum. That was a field-selection error in the recomputation, not in the record: the stored sum uses `s11.magnitude`, the two-wave field, while the recomputation used `ac.AC-3.achieved.s11_abs`, the one-wave field. With the right field the identity is exact - structure C 0.73266103 + 0.40465343 = 1.13731446, control 0.10618728 + 0.58019515 = 0.68638202. Withdrawn in full.
+
+**Retracted: frame mixing as the explanation.** A note proposed that the excess came from mixing a two-wave `|S11|` with a one-wave `|S21|`. Re-mixing the frames moves the sums by at most 3.5 per cent and leaves every one of them above unity: structure C 1.1367 -> 1.0907, col51 1.1516 -> 1.1055, col55 1.0713 -> 1.0217, with the opposite-sign branch worse. A correction that changes the answer by 3.5 per cent when the answer needs to change by 5.9 per cent, and in the wrong direction, is not the explanation. Withdrawn.
+
+Neither retraction touches the artefact of section 5. The plane sitting on the load's own column really does corrupt the magnitudes there; that is measured, reproducible and unchanged. What is withdrawn is the claim that it explains *everything* - specifically, that it explains the excess in the clean region, where no element sits on the probe at all.
+
+### (d) Why an offline plane move is impossible
+
+Two independent reasons, each with its own measurement, so neither has to be taken on trust.
+
+The stored propagation constant cannot supply the ratio. `line.gamma_re` gives 0.3236 and 0.7969 per metre on the records examined, and the measured clean-region decay is about 16 per metre: what the record supplies is short of what is needed by a factor near 20 to 50. A de-embedding built on `gamma_re` would move the sum in the fourth decimal place and leave the 5.9 per cent excess where it is.
+
+A scalar multiplication cannot repair a value taken on the element node. Across the one cell from column 50 to column 51, `|Gamma|` falls from 0.3183560235 to 0.0439082521 - a ratio of 7.25 - whereas genuine `exp(-2 alpha dx)` at 15.6 per metre is 0.585. The step from 50 to 51 lies inside the element's near field; it is not a short propagation interval, and no scale factor derived from a propagation interval reproduces it.
+
+A record whose plane sits on the load column therefore needs a **re-run** with the plane moved, not arithmetic applied to the stored numbers.
+
+### (e) The status of section 7 and section 8, and why naming both frames is too weak
+
+Section 7 set the condition for changing the assert in these words:
+
+> a run on the **station-span branch** (`s21_plane` blank, so both magnitudes are referred to the same cross-section) whose sum exceeds 1 by more than the step-count spread measured in section 1 (about 1e-3 in the sum), together with a demonstration that the excess does not shrink with mesh refinement.
+
+That condition is **still unmet**. Every run in this addendum names an extraction plane; none is on the station-span branch, and none comes with a mesh-refinement sequence. The assert at `emfit/studies.py:4599` therefore stays exactly as it is - the sweep did not buy the licence section 7 asked for.
+
+Section 8 remains **UNRESOLVED**: the reproduction of 1.344803 is still outstanding. Its proposed remedy, narrowing the assert with a comment naming both frames, is too weak, because naming both frames is a statement about *phase* referents while the defect measured here is the *amplitude* at the node that carries the element - `|a_cut|` inflated by 1.452x, `|b_cut|` by 10.53x, and their ratio `|b/a|` by 7.25x, at column 50 against its neighbours. A comment naming two frames would describe a record that is still wrong, and would do so in the shape of a fix.
+
+### (f) Bucket C status: OPEN
+
+Three distinct sums belong to bucket C, and they are not interchangeable:
+
+- 1.1373144641462516 at plane 51 in structure C (`temp/C_plane_p51.json`);
+- 1.1522076047816343 at plane 51 in the `arm_D_col51` twin;
+- 1.0718734534083438 at plane 55 in the `arm_D_col55` twin.
+
+Beside them sits a tolerance-vintage inconsistency that makes the stored verdicts non-comparable: `artifacts/build_C_stub.json` carries `s11.passivity.tolerance` 4e-09 with status FAIL_PASSIVITY, while the twins carry tolerance 0.276 and the verdict passive-coherent, for the same class of sum. Until the tolerance vintage is unified, a stored verdict is not a comparable statement, and bucket C cannot be closed on stored verdicts at all.
+
+### (g) What must not be concluded
+
+Not that structure C violates passivity. The excess has been shown to fall monotonically as the plane moves and to vanish only inside the absorber, which says the extraction is at fault, not the physics.
+
+Not that the true `|S21|` is the column-50 value 1.2575815002636619. That is the node-corrupted number, 1.98 times the column-51 value, and the retraction in (c) removes the only argument that once made it look attractive.
+
+And no extrapolation of the 116-to-16 per metre sequence to a converged sum: the clean-region decay is not constant and the window is five cells, so a limit fitted through it would be a statement about the fit and not about the line.
+
+### (h) Code changed because of this
+
+The sweep found a reporting defect of its own. `ac.AC-6.achieved.plane_clearance` reported `ok` = true for planes 56 to 61 - planes inside the absorber - with `temp/C_plane_p61.json` holding `plane_clearance.ok` = true beside `last_clean_plane` = 55 and `inside_xmax_pml` = true, a clearance record asserting clearance over a region it had itself marked as absorber. Fixed in commit `f6b8a66` by adding the `PLANE_IN_ABSORBER` status and by replacing the `nx - 1` default bound with `last_usable_column(nx, n_pml)` = `nx - n_pml - 1`. The change is report-only: every physics value in the twelve files, `s21.magnitude` and `s11.passivity.power_sum` included, is bit-identical before and after.
+
