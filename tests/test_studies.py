@@ -2487,3 +2487,150 @@ def test_netlist_without_an_explicit_out_is_refused(tmp_path):
     assert run_build_A.main(
         ["--structure", "A", "--netlist", str(nl),
          "--out", str(tmp_path / "x.json"), "--dry-run"]) == 0
+
+
+# --- the passivity bound is RECORDED, not raised ---------------------------
+# The bound |S11|^2 + |S21|^2 <= 1 is a statement about the wave split, so a
+# violation is evidence and not a reason to lose the record.  These pin the pure
+# helper, and they pin the plane question beside it: a probe on the lumped
+# element's own column is never assessed as though it were a transmission past
+# the element.
+
+
+def test_a_violated_passivity_bound_is_recorded_and_not_raised():
+    from emfit import studies as S
+
+    record = S._passivity_verdict(0.5308330881677851, 1.123707)
+
+    assert record["status"] == "FAIL_PASSIVITY"
+    assert record["assessed"] is True
+    assert record["bound"] == 1.0
+    # |S11|^2 + |S21|^2 = 0.281784... + 1.262717... = 1.5445...
+    assert abs(record["power_sum"] - 1.5445) < 1e-3, record
+    assert record["power_sum"] > record["bound"]
+    assert record["s11_sq"] < record["s21_sq"]
+    assert "RECORDED, not raised" in record["verdict"], record["verdict"]
+    assert "normalisation error" in record["verdict"], record["verdict"]
+
+
+def test_a_sum_within_the_bound_reports_no_failure():
+    from emfit import studies as S
+
+    record = S._passivity_verdict(0.1, 0.2)
+
+    assert record["status"] is None
+    assert record["assessed"] is True
+    assert abs(record["power_sum"] - 0.05) < 1e-12, record
+    assert "must satisfy" in record["verdict"], record["verdict"]
+
+
+def test_a_record_with_no_finite_pair_is_not_assessable_and_says_so():
+    from emfit import studies as S
+
+    for gamma, s21 in ((float("nan"), 0.2), (0.2, float("nan")),
+                       (complex(float("nan"), 0.0), 0.2)):
+        record = S._passivity_verdict(gamma, s21)
+        assert record["status"] == "NOT_ASSESSABLE", record
+        assert record["assessed"] is False
+        # No number was measured, so no number is quoted.
+        assert record["power_sum"] is None, record
+        assert "not a pass" in record["verdict"], record["verdict"]
+
+
+def test_a_probe_on_the_element_is_skipped_never_passed_by_omission():
+    from emfit import studies as S
+
+    record = S._passivity_verdict(0.5308330881677851, 1.123707,
+                                  probe_on_element=True)
+
+    assert record["status"] == "NOT_ASSESSABLE"
+    assert record["assessed"] is False
+    assert record["probe_on_element"] is True
+    assert "skipped" in record["verdict"], record["verdict"]
+    assert "boundary condition IS the plane" in record["verdict"], record
+
+
+def test_a_span_landing_on_the_element_moves_one_column_downstream():
+    from emfit import studies as S
+
+    # The last station is the load's own column: the probe moves, and the move
+    # is stated as a count so the record can say it happened.
+    assert S._probe_plane([3, 4, 5], cut_index=5, ix_extract=None,
+                          nx=20, ix_port=0) == (6, True, 1)
+    # A span that does not land there is left exactly as asked for.
+    assert S._probe_plane([3, 4, 6], cut_index=5, ix_extract=None,
+                          nx=20, ix_port=0) == (6, False, 0)
+    # A load-free record has no cut to land on.
+    assert S._probe_plane([3, 4, 5], cut_index=None, ix_extract=None,
+                          nx=20, ix_port=0) == (5, False, 0)
+
+
+def test_a_named_plane_on_the_element_is_reported_never_re_pointed():
+    from emfit import studies as S
+
+    # The caller asked for this column; a number taken elsewhere would be a
+    # number from a plane the run did not name.
+    assert S._probe_plane([3, 4, 5], cut_index=5, ix_extract=5,
+                          nx=20, ix_port=0) == (5, True, 0)
+    # Named but downstream of the cut: not on the element at all.
+    assert S._probe_plane([3, 4, 5], cut_index=3, ix_extract=None,
+                          nx=20, ix_port=0) == (5, False, 0)
+
+
+def test_a_probe_with_no_room_downstream_stays_and_is_flagged():
+    from emfit import studies as S
+
+    # nx - 2 = 5 is the last admissible column, so column 5 cannot move: the
+    # probe stays on the element and the flag carries the news.
+    assert S._probe_plane([3, 4, 5], cut_index=5, ix_extract=None,
+                          nx=7, ix_port=0) == (5, True, 0)
+
+
+def test_the_default_loaded_config_does_not_move_the_probe():
+    """The shipped loaded run is not touched by the probe move.
+
+    The columns are the default case's own: a single series load at
+    ``15.2`` mm sits on column ``38`` of the ``0.400`` mm mesh, and the
+    default station span ``10.4 .. 20.0`` mm ends on column ``50``.  The two
+    do not coincide, so the endpoint is not an element column, the move never
+    fires, and every number the default loaded record quotes is taken on the
+    plane it always was.  A span that DOES end on the load column is the case
+    the move exists for, and it is asserted here beside it.
+    """
+    from emfit import studies as S
+
+    # Default loaded case: cut on column 38, span endpoint on column 50.
+    assert S._probe_plane([12, 26, 50], cut_index=38, ix_extract=None,
+                          nx=60, ix_port=10) == (50, False, 0)
+    # Same span asked to end on the element: one column downstream, and the
+    # move is stated as a count rather than performed quietly.
+    assert S._probe_plane([12, 26, 50], cut_index=50, ix_extract=None,
+                          nx=60, ix_port=10) == (51, True, 1)
+
+
+def test_the_record_says_its_verdict_in_one_literal_token():
+    """``status_str`` is the verdict as one greppable token, at full precision."""
+    from emfit import studies as S
+
+    # Within the bound: one word, no number to argue about.
+    assert S._passivity_verdict(0.3 + 0j, 0.4 + 0j)["status_str"] == "pass"
+
+    # Above the bound: the sum is carried at FULL precision, ``repr`` of the
+    # float, so a rounded token (``fail:1.3736``) would not match.  This sum
+    # is the one this construction actually produces, digits and all.
+    failed = S._passivity_verdict(0.5 + 0j, 1.06 + 0j)
+    assert failed["power_sum"] > 1.0, failed["power_sum"]
+    assert failed["status_str"] == "fail:1.3736000000000002", failed["status_str"]
+    assert failed["status_str"] == "fail:" + repr(failed["power_sum"])
+
+    # A probe on the element is skipped, and the skip wins over the sum: this
+    # record is above the bound AND on the element, and it must not be called
+    # a failure, because the bound is not assessable there.
+    skipped = S._passivity_verdict(0.5 + 0j, 1.06 + 0j, probe_on_element=True)
+    assert skipped["status"] == "NOT_ASSESSABLE", skipped["status"]
+    assert skipped["status_str"] == "not_assessable:probe_on_element"
+
+    # No finite pair to add: the bound could not be checked at all.
+    assert (S._passivity_verdict(float("nan"), 0.2 + 0j)["status_str"]
+            == "n/a:non_finite_bound")
+

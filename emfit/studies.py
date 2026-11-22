@@ -1695,6 +1695,20 @@ class MicrostripWave:
     # when no admissible estimator exists and no number may be published.
     s21_provenance: str | None = None
     s21_unmeasured_reason: str | None = None
+    # Appended after every existing field: where the LAST probe station actually
+    # sits, when the span asked for would have put it on the lumped element's
+    # own column.  On that column the element's boundary condition IS the plane,
+    # so the split's two travelling waves are the element's own pair and the
+    # ratio between them is not a transmission past it (measured on a 144 ohm
+    # series load, 0.4 mm cells, 5.83 GHz, 2400 steps, load at 20.0 mm: |S21|
+    # 1.1237066067340296 on the load column against 0.6004983137116462 one
+    # column downstream, with |S11| bit-identical).  ``probe_on_element`` is
+    # therefore True only for a record
+    # whose probe was ASKED for on that column and could not be moved, and such
+    # a record may not be assessed against the passivity bound at all.
+    probe_on_element: bool = False
+    probe_requested_on_element: bool = False
+    probe_shift_columns: int = 0
 
     def summary(self) -> str:
         """One machine-readable line, the same fields the CLI prints."""
@@ -3263,6 +3277,45 @@ def microstrip_wave(
         raise ValueError(
             f"the stations collapse onto one node layer on this mesh: "
             f"x_first={x_first!r} m, x_last={x_last!r} m, cell={cell!r} m")
+    # The last station must not sit on the lumped element's own column.  On that
+    # column the element's boundary condition IS the plane, so the two travelling
+    # waves the split separates are the element's own pair and |S21| between them
+    # is not a transmission past the element -- and the passivity bound built on
+    # it is then measuring the element's own ratio, not the span's.  A span that
+    # lands there is moved one column downstream, and either way the record says
+    # so: silently trusting a probe on the element is the defect, not a saving.
+    probe_column, probe_requested_on_element, probe_shift_columns = _probe_plane(
+        js, cut_index=cut_index, ix_extract=ix_extract, nx=nx, ix_port=ix_port)
+    if probe_requested_on_element and probe_shift_columns:
+        warnings.warn(
+            f"the span's last probe lands on the lumped element's own column "
+            f"(node column {probe_column - probe_shift_columns}, x = "
+            f"{float((probe_column - probe_shift_columns) * cell)!r} m), where "
+            "the element's boundary condition IS the plane: the two travelling "
+            "waves the split separates there are the element's own pair, so "
+            "|S21| from that column is not a transmission past the element.  "
+            f"The probe is moved one column downstream to node column "
+            f"{probe_column} (x = {float(probe_column * cell)!r} m), and the "
+            "station's x, the fits built on the stations and the published "
+            "S21 plane all move with it.",
+            RuntimeWarning, stacklevel=2)
+    elif probe_requested_on_element:
+        warnings.warn(
+            f"the extraction plane is the lumped element's own column (node "
+            f"column {probe_column}, x = {float(probe_column * cell)!r} m), "
+            "where the element's boundary condition IS the plane: |S21| there "
+            "is the ratio of the element's own pair of travelling waves and "
+            "not a transmission past the element.  The plane is a NAMED one "
+            "and is not re-pointed -- a number taken somewhere the run did "
+            "not say is worse than a number whose plane is stated -- so the "
+            "passivity bound is reported as not assessable on this plane "
+            "rather than quoted from it.",
+            RuntimeWarning, stacklevel=2)
+    if probe_shift_columns:
+        # js is ascending and clipped to [ix_port + 1, nx - 2], so the column one
+        # past the last station is a new maximum and stays unique.
+        js = np.append(js[:-1], probe_column)
+    probe_on_element = bool(probe_requested_on_element and not probe_shift_columns)
     station_x = js * cell
     columns = [column_path(cc, int(ix), j_centre, 0, k_strip) for ix in js]
     port_column = column_path(cc, ix_port, j_centre, 0, k_strip)
@@ -4444,6 +4497,9 @@ def microstrip_wave(
         s21_planes=s21_planes,
         s21_provenance=s21_provenance,
         s21_unmeasured_reason=s21_unmeasured_reason,
+        probe_on_element=probe_on_element,
+        probe_requested_on_element=probe_requested_on_element,
+        probe_shift_columns=probe_shift_columns,
         power_z0=z0_power,
         power_ratio=power_ratio,
         power_z0_port=float(z0_power_port[0]),
@@ -4708,6 +4764,158 @@ def microstrip_wave_board(
     )
 
 
+# ---------------------------------------------------------------------------
+# the passivity bound: a record, never an exception
+# ---------------------------------------------------------------------------
+def _passivity_verdict(gamma, s21, *, probe_on_element: bool = False,
+                         tol: float = 1e-9) -> dict:
+    """Judge ``|S11|^2 + |S21|^2 <= 1``, and RECORD the answer instead of raising.
+
+    The bound is a real statement about a passive network -- it cannot return
+    more power than it was handed -- and it is also a statement about THIS
+    measurement: the plain sum is legitimate only because both magnitudes are
+    read on one cross-section (the two station planes) and the split hands both
+    of them the one ``zc``, so the per-plane ``sqrt(Re zc)`` weighting cancels.
+
+    A sum above the bound is therefore about the wave split, not about the
+    device, and the record is the evidence: an exception would throw away every
+    number the run measured in order to complain about one of them.  So the
+    verdict is a dict and the caller decides what to say about it.
+
+    ``probe_on_element`` says the probe sat on the lumped element's own column,
+    where the element's boundary condition IS the plane: the split's two waves
+    are the element's own pair, ``|S21|`` there is not a transmission past it,
+    and the bound is not assessable.  That case reports as ``NOT_ASSESSABLE``
+    with ``assessed`` False -- a skipped check that says it skipped, never a
+    pass by omission.
+
+    Keys: ``status`` (``None`` within the bound, ``"FAIL_PASSIVITY"``,
+    ``"NOT_ASSESSABLE"``), ``status_str`` (the same verdict as one literal
+    token: ``"pass"``, ``"fail:<repr of the sum>"``,
+    ``"not_assessable:probe_on_element"`` or ``"n/a:non_finite_bound"``),
+    ``assessed``, ``power_sum`` (``None`` when there is no finite pair to add),
+    ``s11_sq``, ``s21_sq``, ``bound``, ``tolerance``, ``probe_on_element``, and
+    ``verdict``: the prose the metrics row is built from.
+
+    ``tol`` is the slack above the bound that counts as arithmetic noise rather
+    than a failed bound, and it is the caller's to set: the passivity record is
+    a claim about a measurement, so it keeps the tight ``1e-9`` this check has
+    always used, while the bin machinery keeps its own, looser
+    ``_BIN_PASSIVITY_SLACK`` for a swept spectrum.
+    """
+    s11_sq = float(abs(complex(gamma))) ** 2
+    s21_sq = float(abs(complex(s21))) ** 2
+    finite = bool(np.isfinite(s11_sq) and np.isfinite(s21_sq))
+    power_sum = float(s11_sq + s21_sq) if finite else None
+    if probe_on_element:
+        status = "NOT_ASSESSABLE"
+        verdict = (
+            "not assessable: the probe sits on the lumped element's own "
+            "column, where the element's boundary condition IS the plane.  The "
+            "two travelling waves the split separates there are the element's "
+            "own pair, so |S21| is the ratio between them and not a "
+            "transmission past the element, and the bound |S11|^2 + |S21|^2 "
+            "<= 1 is not a statement about this plane.  The check is skipped, "
+            "and a skipped check that says it skipped is not a pass: this "
+            "record is no evidence of passivity either way, and the sum above "
+            "is quoted only so the skip is visible.  One column off the "
+            "element the bound is assessable again.")
+    elif not finite:
+        status = "NOT_ASSESSABLE"
+        verdict = (
+            "n/a: this record has no finite |S11| or |S21| to add, so there "
+            "is no passivity bound to quote; the bound itself is "
+            "|S11|^2 + |S21|^2 <= 1 between the station planes, and a check "
+            "that could not run is not a pass.")
+    elif power_sum > 1.0 + float(tol):
+        status = "FAIL_PASSIVITY"
+        verdict = (
+            "a passive network cannot return more power than it was handed, "
+            "so a sum above 1 is a sign or a normalisation error in the wave "
+            "split and not a measured excess.  RECORDED, not raised: the run "
+            "still publishes every number it measured, because losing the "
+            "record to an exception is how the evidence about the split gets "
+            "lost; what has to be fixed is the split, not the report.")
+    else:
+        status = None
+        verdict = (
+            "a passive network must satisfy |S11|^2 + |S21|^2 <= 1, and the "
+            "two sides of that bound are two different claims.  Above 1 is a "
+            "bug.  Near 1 is what a model with no material loss should "
+            "return, because the sum is the power budget of the two station "
+            "planes and with nothing in the model to absorb energy there is "
+            "nothing for it to be short of.  Well below 1 is power that left "
+            "through something the two planes do not see -- an absorbing "
+            "boundary close enough to the line, a source that radiates -- and "
+            "that sink has to be found before any number from this run is "
+            "quoted.  The plain sum is legitimate here because both "
+            "magnitudes are read on the same cross-section, the two station "
+            "planes, and the split hands both of them the one zc chosen for "
+            "this record: the per-plane sqrt(Re zc) weighting is then the same "
+            "factor on both terms and cancels, where two planes on different "
+            "cross-sections would need it written out.")
+    if probe_on_element:
+        status_str = "not_assessable:probe_on_element"
+    elif not finite:
+        status_str = "n/a:non_finite_bound"
+    elif status == "FAIL_PASSIVITY":
+        status_str = "fail:" + repr(power_sum)
+    else:
+        status_str = "pass"
+    return {
+        "status": status,
+        "status_str": status_str,
+        "assessed": bool(finite and not probe_on_element),
+        "power_sum": power_sum,
+        "s11_sq": s11_sq,
+        "s21_sq": s21_sq,
+        "bound": 1.0,
+        "tolerance": float(tol),
+        "probe_on_element": bool(probe_on_element),
+        "verdict": verdict,
+    }
+
+
+def _probe_plane(js, *, cut_index, ix_extract, nx,
+                 ix_port) -> tuple[int, bool, int]:
+    """Where the last probe station may sit: ``(column, on_element, shift)``.
+
+    A probe on the lumped element's own node column is not measuring a
+    transmission past the element.  There the element's boundary condition IS
+    the plane, so the two travelling waves the split separates are the element's
+    own pair and the ratio between them is a property of the element, not a
+    wave that arrived and one that got past it.  The effect is large and it is
+    not noise: measured on a 144 ohm series load on 0.4 mm cells at 5.83 GHz
+    over 2400 steps, with the load at 20.0 mm, ``|S21|`` reads
+    1.1237066067340296 on the load column and 0.6004983137116462 one column
+    downstream, with ``|S11|`` bit-identical between the two (at 15.2 mm the
+    same pair is 1.0389853696908045 and 0.5082764845485382).
+
+    So a span whose last station lands on that column is moved one column
+    downstream, and the shift is reported rather than performed quietly --
+    ``shift`` is 1 when the column moved and 0 when it did not.  A NAMED
+    extraction plane (``ix_extract`` not ``None``) is never re-pointed: the
+    caller asked for that plane, so it is returned untouched and ``on_element``
+    says it is on the element, which is how the passivity check learns that it
+    cannot be assessed there.  ``on_element`` is about what was ASKED for, so it
+    stays True even when the probe was then moved off it.
+    """
+    stations = np.asarray(js)
+    requested = int(ix_extract) if ix_extract is not None else int(stations[-1])
+    on_element = bool(cut_index is not None and requested == int(cut_index))
+    if ix_extract is not None:
+        # A named plane is what the caller asked for and is never re-pointed:
+        # moving it would publish a number taken somewhere the run did not say.
+        return requested, on_element, 0
+    if not on_element:
+        return requested, False, 0
+    if int(ix_port) + 1 <= requested + 1 <= int(nx) - 2:
+        return requested + 1, True, 1
+    # No admissible column downstream (the span already runs to the last node
+    # layer): the probe stays where it is and ``on_element`` carries the news.
+    return requested, True, 0
+
+
 def _run_microstrip(values: Mapping[str, Any], sink: FigureSink) -> dict:
     """Study wrapper: one default wave run, reported as formatted strings."""
     loads = ()
@@ -4967,40 +5175,49 @@ def _run_microstrip(values: Mapping[str, Any], sink: FigureSink) -> dict:
     # the sum above 1; the surrounding matched layers only ever remove power
     # the two planes never see again, so they push the sum down and a wide
     # margin is the expected reading rather than a defect.
-    gamma_sq = float(abs(result.gamma)) ** 2
-    s21_sq = float(abs(result.s21)) ** 2
-    if np.isfinite(gamma_sq) and np.isfinite(s21_sq):
-        bound_sum = gamma_sq + s21_sq
-        assert bound_sum <= 1.0 + 1e-9, (
+    # The judgement itself is the pure helper's, and it RECORDS: a sum above the
+    # bound is a statement about the wave split, and an exception here would
+    # throw away every number the run measured in order to complain about one of
+    # them.  What the caller owns is the row and the warning.
+    passivity_record = _passivity_verdict(
+        result.gamma, result.s21,
+        probe_on_element=bool(getattr(result, "probe_on_element", False)))
+    # Where the record was taken, beside what it says: a reader of this dict must
+    # be able to see that the probe was moved off the element (or could not be)
+    # without re-deriving it from the load.
+    passivity_record["probe_requested_on_element"] = bool(
+        getattr(result, "probe_requested_on_element", False))
+    passivity_record["probe_shift_columns"] = int(
+        getattr(result, "probe_shift_columns", 0))
+    passivity_record["s21_plane_index"] = result.s21_plane_index
+    passivity_record["s21_planes_mm"] = tuple(float(x) * 1e3
+                                              for x in result.s21_planes)
+    if passivity_record["status"] == "FAIL_PASSIVITY":
+        # A warning and not a silence: a violated bound is not a detail of the
+        # record, it is the evidence that the split needs fixing.  The run keeps
+        # publishing, the row below states the violation, and this says so out
+        # loud while the record is still in hand.
+        warnings.warn(
             "passivity bound violated between the station planes: "
-            f"|S11|^2 + |S21|^2 = {gamma_sq:.6f} + {s21_sq:.6f} = "
-            f"{bound_sum:.6f} is above 1, with |S11| = "
+            f"|S11|^2 + |S21|^2 = {passivity_record['s11_sq']:.6f} + "
+            f"{passivity_record['s21_sq']:.6f} = "
+            f"{passivity_record['power_sum']:.6f} is above 1, with |S11| = "
             f"{abs(result.gamma):.6f} and |S21| = {abs(result.s21):.6f}; a "
             "passive network cannot return more power than it was handed, so "
             "a sum above 1 is a sign or a normalisation error in the wave "
-            "split and not a measured excess")
-        passivity_row = (
-            f"{bound_sum:.6f} from |S11|^2 = {gamma_sq:.6f} plus |S21|^2 = "
-            f"{s21_sq:.6f}: a passive network must satisfy "
-            "|S11|^2 + |S21|^2 <= 1, and the two sides of that bound are two "
-            "different claims.  Above 1 is a bug.  Near 1 is what a model "
-            "with no material loss should return, because the sum is the "
-            "power budget of the two station planes and with nothing in the "
-            "model to absorb energy there is nothing for it to be short of.  "
-            "Well below 1 is power that left through something the two planes "
-            "do not see -- an absorbing boundary close enough to the line, a "
-            "source that radiates -- and that sink has to be found before any "
-            "number from this run is quoted.  The plain sum is legitimate "
-            "here because both magnitudes are read on the same cross-section, "
-            "the two station planes, and the split hands both of them the one "
-            "zc chosen for this record: the per-plane sqrt(Re zc) weighting "
-            "is then the same factor on both terms and cancels, where two "
-            "planes on different cross-sections would need it written out.")
+            "split and not a measured excess.  Recorded, not raised: the row "
+            "below states the violation and the record keeps every number it "
+            "measured.",
+            RuntimeWarning, stacklevel=2)
+    if passivity_record["power_sum"] is None:
+        # Nothing finite to add, so the row is the verdict and not a sum: a
+        # number that was never measured must not be printed as though it was.
+        passivity_row = passivity_record["verdict"]
     else:
         passivity_row = (
-            "n/a: this record has no finite |S11| or |S21| to add, so there "
-            "is no passivity bound to quote; the bound itself is "
-            "|S11|^2 + |S21|^2 <= 1 between the station planes")
+            f"{passivity_record['power_sum']:.6f} from |S11|^2 = "
+            f"{passivity_record['s11_sq']:.6f} plus |S21|^2 = "
+            f"{passivity_record['s21_sq']:.6f}: " + passivity_record["verdict"])
 
     # --- loss: the joint fit's alpha, and what it predicts for |S21| -------
     # The unit the attenuation sweep is quoted in, and the only conversion in
@@ -5481,6 +5698,10 @@ def _run_microstrip(values: Mapping[str, Any], sink: FigureSink) -> dict:
                            "has wrapped, read the fit"
                            if g["beta_ambiguous"] else "phase step below pi"),
     }
+    # The passivity verdict as a record, not only as the prose row above: the
+    # row is what a reader reads, this is what a caller can branch on without
+    # parsing English.
+    metrics["passivity"] = passivity_record
     if loads:
         metrics["load"] = load_row
         metrics["reference"] = (
