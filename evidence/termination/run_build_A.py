@@ -197,6 +197,56 @@ def finite_or_none(value):
     return value if math.isfinite(value) else None
 
 
+def pml_metadata(kwargs: dict) -> dict:
+    """The matched layer the library builds from ``kwargs``, and what it hides.
+
+    ``emfit/studies.py:3240-3241`` constructs ``PML(grid,
+    thickness_cells=n_pml, order=2, target=1e-4, walls=pml_walls, cc=cc,
+    audit=absorbed)``: the cell count is this script's ``n_pml``, while the two
+    grading constants are LITERALS in the library, not arguments this script
+    passes.  ``PML.__init__`` turns them into metres and siemens per metre, per
+    axis, at emfit/pml.py:515-536 --
+
+        d[axis]         = thickness_cells * min(grid.widths(axis))
+        sigma_max[axis] = -(order + 1) * ln(target) / (ETA0 * d[axis])
+
+    ``d`` follows from the cell alone (``n_pml`` cells thick, and ``cell =
+    h / n_sub`` is the one cell size this grid uses, emfit/studies.py:3041), so
+    it is recorded.
+
+    ``order``, ``target`` and ``sigma_max`` are not: the record keeps no handle
+    on the PML object, and ``MicrostripResult.geometry`` carries the layer's
+    INPUTS only -- ``n_pml`` and ``audit`` as a bool, emfit/studies.py:4277,
+    :4292 -- so the values in force exist nowhere this script can read them
+    back from.  They are written as null with the reason attached rather than
+    copied out of the source line: a number quoted from a literal is a claim
+    about the source, not a record of the run, which is the same rule the
+    ``unmeasured_reason`` fields follow.  ``sigma_max`` additionally needs
+    ``min(grid.widths(axis))`` PER WALL, which ``geometry.grid`` ([nx, ny, nz]
+    cells) and the cell size do not determine.
+    """
+    n_pml = int(kwargs["n_pml"])
+    cell_m = float(kwargs["h"]) / float(kwargs["n_sub"])
+    return {
+        "n_pml": n_pml,
+        "cell_m": cell_m,
+        "d_m": n_pml * cell_m,
+        "order": None,
+        "target": None,
+        "sigma_max": None,
+        "basis": (
+            "n_pml and d_m = n_pml * cell_m follow emfit/pml.py:532-533 with "
+            "cell = h / n_sub (emfit/studies.py:3041); order and target are "
+            "the literals order=2, target=1e-4 at emfit/studies.py:3240-3241, "
+            "which this script does not pass and the record does not carry, "
+            "so both are null here rather than quoted from the source; "
+            "sigma_max is null for the same reason and because it is per "
+            "wall, -(order + 1) * ln(target) / (ETA0 * d) with d from "
+            "min(grid.widths(axis)) at emfit/pml.py:532-536, which neither "
+            "geometry.grid nor cell_m determines."),
+    }
+
+
 def _re_im(value) -> dict | None:
     """A complex as the artefact's ``{"re", "im"}`` pair, ``None`` in and out.
 
@@ -2142,6 +2192,67 @@ def build_kwargs(args: argparse.Namespace) -> dict:
         "launch": args.launch,
         "flux_projection": bool(args.flux_projection),
     }
+
+    # --- mesh refinement, additive and off at the default --------------------
+    # One integer scales the CELL SIZE, not the box: cell = h / n_sub
+    # (emfit/studies.py:3041) and nx, ny, nz are sums of these counts
+    # (emfit/studies.py:3048-3050), so scaling all of them by N divides the
+    # cell by N and doubles every dimension at N = 2 -- the same physical
+    # domain in metres, meshed finer.  h is the SUBSTRATE thickness and is
+    # deliberately not scaled; nsteps is the caller's, because dt =
+    # cfl_dt(cell) halves with the cell and the physical duration nsteps*dt
+    # is the caller's decision.
+    if args.refine < 1:
+        raise SystemExit(
+            f"REFUSED: --refine {args.refine}: the multiplier must be a "
+            f"positive integer; 1 is the mesh every banked artefact uses")
+    if args.refine != 1:
+        # The cell counts this dict OWNS.  n_strip is not among them: it is
+        # set further down, because the library refuses a refined cell that
+        # still carries the default.  Refuse rather than skip a key that has
+        # vanished: an unscaled count is a box that quietly changed shape.
+        for key in ("n_sub", "n_pml", "n_top", "n_line", "n_air",
+                    "n_clean"):
+            if key not in kwargs:
+                # A count that quietly stopped being set is a box that
+                # quietly changed shape -- refuse, do not skip.
+                raise SystemExit(
+                    f"REFUSED: --refine {args.refine}: build_kwargs no "
+                    f"longer sets {key!r}, so the mesh cannot be scaled "
+                    f"consistently")
+            kwargs[key] = int(kwargs[key]) * args.refine
+        # n_ref is absent from this dict (it takes the library default), but
+        # it is the port plane: ix_port = n_pml + n_ref (emfit/studies.py:
+        # 3071).  Left at MS_N_REF, --refine 2 would move the port from
+        # (6 + 2) * 0.4 mm = 3.2 mm to (12 + 2) * 0.2 mm = 2.8 mm -- a
+        # refined mesh read at a different plane.  Read the default from the
+        # library so the two cannot drift.
+        from emfit import studies as _studies
+        kwargs["n_ref"] = int(_studies.MS_N_REF) * args.refine
+        # n_strip is absent from the dict above (microstrip_wave takes the
+        # default MS_N_STRIP, emfit/studies.py:2672, and :2047-2057 explains
+        # why the runner leaves it there), but a refined cell cannot be left
+        # on that default: the strip is n_strip CELLS wide and w sizes
+        # nothing in the grid (emfit/studies.py:3044-3046), while the guard
+        # at :3051-3058 refuses when n_strip * cell misses w = MS_W
+        # (emfit/studies.py:1180) by half a cell.  At --refine 2 the default
+        # 8 x 2e-4 m = 1.6e-3 m is 1.6e-3 m from w = 3.2e-3 m, so the run
+        # would die in the guard.  The doubled count, 16 x 2e-4 m =
+        # 3.2e-3 m = MS_W, is the same physical strip on a finer mesh -- the
+        # whole point of the flag.  Read the default from the library so the
+        # two cannot drift.
+        kwargs["n_strip"] = int(_studies.MS_N_STRIP) * args.refine
+    if args.n_warm is not None:
+        if not 0 <= int(args.n_warm) < int(kwargs["nsteps"]):
+            raise SystemExit(
+                f"REFUSED: --n-warm {args.n_warm} with --nsteps "
+                f"{kwargs['nsteps']}: the accumulated interval is nsteps - "
+                f"n_warm and must be positive (emfit/studies.py:2568-2575)")
+        # Absent flag => no key => microstrip_wave's own n_warm=None =>
+        # snapped_tone's nsteps // 4, byte for byte what every banked
+        # artefact was built with.
+        kwargs["n_warm"] = int(args.n_warm)
+
     if args.netlist is not None:
         # A circuit on the load's cut, parsed HERE.  parse_netlist names the
         # element and the field it objects to, and a refusal raised before the
@@ -2370,13 +2481,20 @@ def _netlist_json(doc) -> str:
 def describe_kwargs(kwargs: dict) -> dict:
     """JSON-safe view of the call, including the load specification (AC-6)."""
     from emfit.board import Load  # noqa: F401  (documented import site)
-    from emfit.studies import MS_N_STRIP  # the library's own n_strip default
+    from emfit.studies import MS_N_REF, MS_N_STRIP  # the library's defaults
 
     # ``loads`` is absent on the twin's arguments (dropped, not emptied), and
     # ``s21_plane``/``reference`` are read with ``.get`` because the twin sets
     # them to None on purpose; on the loaded call all three are present and this
     # view is what it was.
     loads = kwargs.get("loads", ())
+    # ``n_warm``'s absent-flag default is the LIBRARY's, not this file's: the
+    # study resolves it to nsteps // 4, except on excite='pulse' where it forces
+    # 0 (emfit/studies.py:3250-3251, :2568).  Resolved here for the same reason
+    # ``n_strip`` is, so a call site that omits the key still formats and the
+    # record states what the solve used.
+    n_warm = kwargs.get("n_warm", 0 if kwargs["excite"] == "pulse"
+                        else int(kwargs["nsteps"]) // 4)
     view = {
         "launch": kwargs.get("launch"),
         "flux_projection": kwargs.get("flux_projection", False),
@@ -2387,9 +2505,11 @@ def describe_kwargs(kwargs: dict) -> dict:
         "n_top": kwargs["n_top"],
         "n_clean": kwargs["n_clean"],
         "n_strip": kwargs.get("n_strip", MS_N_STRIP),
+        "n_ref": kwargs.get("n_ref", MS_N_REF),
         "n_line": kwargs["n_line"],
         "n_pml": kwargs["n_pml"],
         "nsteps": kwargs["nsteps"],
+        "n_warm": n_warm,
         "excite": kwargs["excite"],
         "s21_plane": kwargs.get("s21_plane"),
         "reference": describe_reference(kwargs.get("reference")),
@@ -2873,7 +2993,75 @@ def reference_block(twin, reference, *, artefact: Path, wall_s: float) -> dict:
     alpha = (float(twin.loss_fit.alpha)
              if twin.loss_fit is not None and twin.loss_fit.alpha is not None
              else None)
+    two = twin.loss_fit_two
+    alpha_two = (None if two is None or two.alpha is None
+                 else float(two.alpha))
     g = dict(twin.geometry)
+    # The two-wave fit, serialised ADDITIVELY: the keys are the LineFit
+    # fields a reader needs (emfit/ports.py:1043-1055), named for the record,
+    # plus fit_valid and alpha_withheld_reason, which are DERIVED here -- they
+    # are not LineFit fields.  ``alpha_sigma``, ``beta_sigma`` and ``rho`` are
+    # carried EVEN WHEN ``alpha`` is None, which is the case the library fills
+    # them in for (emfit/ports.py:1218-1245): the standard error that failed
+    # the identifiability gate is the evidence, and discarding it would leave
+    # a null with nothing behind it.  The record is ALWAYS a dict: a record
+    # with no two-wave fit keeps it with fit_valid False and every numeric
+    # field None, and no field is ever filled from a one-wave number.
+    two_fit = {
+        "fit_valid": False,
+        "n_wave": None,
+        "alpha_np_per_m": None,
+        "beta_rad_per_m": None,
+        "residual": None,
+        "alpha_sigma": None,
+        "beta_sigma": None,
+        "rho": None,
+        "station_count": None,
+        "station_span_m": None,
+        "basis": ("fit_valid is DERIVED by this runner, not a LineFit "
+                  "field: it is True only when the record carries a two-wave "
+                  "fit and that fit's beta and residual are finite.  The "
+                  "rest copy the fit verbatim: n_wave, beta [rad/m] as "
+                  "beta_rad_per_m, alpha [1/m] as alpha_np_per_m, residual, "
+                  "alpha_sigma [1/m], beta_sigma [rad/m], rho (dimensionless, "
+                  "the alpha/beta correlation), n_stations as station_count "
+                  "and span [m] as station_span_m (emfit/ports.py:1043-1055). "
+                  "alpha_np_per_m is None when the library's identifiability "
+                  "gate withheld it, and alpha_withheld_reason then carries "
+                  "the provenance (emfit/ports.py:1241-1245)."),
+        "alpha_withheld_reason": None,
+    }
+    if two is None:
+        # emfit/studies.py:3902-3905 fits only when the record carries station
+        # voltages at all, so None here is that condition, not a failure.
+        two_fit["alpha_withheld_reason"] = (
+            "no two-wave fit on this record: emfit/studies.py:3902-3905 fits "
+            "only when np.any(v_stations)")
+    elif (finite_or_none(two.beta) is None
+            or finite_or_none(two.residual) is None):
+        two_fit["alpha_withheld_reason"] = (
+            "no usable two-wave fit: its beta or its residual is not finite")
+    else:
+        two_fit.update({
+            "fit_valid": True,
+            "n_wave": int(two.n_wave),
+            "alpha_np_per_m": alpha_two,
+            "beta_rad_per_m": float(two.beta),
+            "residual": float(two.residual),
+            "alpha_sigma": (None if two.alpha_sigma is None
+                            else float(two.alpha_sigma)),
+            "beta_sigma": (None if two.beta_sigma is None
+                           else float(two.beta_sigma)),
+            "rho": None if two.rho is None else float(two.rho),
+            "station_count": int(two.n_stations),
+            "station_span_m": float(two.span),
+        })
+        if two_fit["alpha_np_per_m"] is None:
+            two_fit["alpha_withheld_reason"] = (
+                "alpha withheld by ports.py:1241-1245: alpha_sigma*span >= 1"
+                if two_fit["alpha_sigma"] is not None else
+                "alpha withheld: the fit reported no alpha_sigma "
+                "(emfit/ports.py:1218-1238)")
     return {
         "artefact": str(artefact),
         "gamma_re": float(reference.gamma.real),
@@ -2890,6 +3078,14 @@ def reference_block(twin, reference, *, artefact: Path, wall_s: float) -> dict:
             "support a loss fit (loss_fit or loss_fit.alpha is None), and "
             "LineReference.from_wave then uses exactly 0.0 -- a line with no "
             "modelled loss, not a measured zero."),
+        "alpha_two_wave_fit_np_per_m": alpha_two,
+        "alpha_two_wave_fit_np_per_m_basis": (
+            "nepers per metre of AMPLITUDE decay from the TWO-wave fit_line "
+            "alpha, over the SAME station window as alpha_np_per_m "
+            "(loss_fit_two, emfit/ports.py:1043-1055, unit 1/m).  None means "
+            "the identifiability guard refused alpha (emfit/ports.py:1241-"
+            "1245), NOT that alpha is zero."),
+        "loss_fit_two": two_fit,
         "zc_re": float(reference.zc.real),
         "zc_im": float(reference.zc.imag),
         "zc_basis": ("the twin's station_fit.z0: the impedance its own station "
@@ -3004,6 +3200,10 @@ def twin_artefact(twin, reference, *, twin_kwargs: dict, meta: dict,
             "f_hz": geom.get("f"),
             "s21_plane_index": g.get("s21_plane_index"),
         }),
+        # The matched layer this run was built with, beside the mesh it lives in:
+        # what this artefact can say about it, and null for what it cannot
+        # (see ``pml_metadata``).
+        "pml": pml_metadata(twin_kwargs),
         "s21": {
             # DR-43: the twin is a station span with no cut plane, i.e. the same
             # estimator the loaded run may no longer publish from.  Its numbers
@@ -3029,6 +3229,7 @@ def twin_artefact(twin, reference, *, twin_kwargs: dict, meta: dict,
             "magnitude": abs(s11),
             "phase_deg": float(np.degrees(np.angle(s11))),
             "deembed_distance_m": float(twin.deembed_distance),
+            "station_phasors": _station_phasor_block(twin),
             "basis": (
                 "gamma_port, the reflection moved to the port plane.  "
                 "gamma_plane is nan on every record extracted over the station "
@@ -3048,6 +3249,11 @@ def twin_artefact(twin, reference, *, twin_kwargs: dict, meta: dict,
             "gamma_im": float(complex(twin.gamma).imag),
             "alpha_np_per_m": rb["alpha_np_per_m"],
             "alpha_np_per_m_basis": rb["alpha_np_per_m_basis"],
+            "alpha_two_wave_fit_np_per_m": (
+                rb["alpha_two_wave_fit_np_per_m"]),
+            "alpha_two_wave_fit_np_per_m_basis": (
+                rb["alpha_two_wave_fit_np_per_m_basis"]),
+            "loss_fit_two": rb["loss_fit_two"],
             "station_span_m": rb["station_span_m"],
             "station_fit_span_m": rb.get("station_fit_span_m"),
             "station_fit_basis": rb.get("station_fit_basis"),
@@ -3620,6 +3826,29 @@ def main(argv: list[str] | None = None) -> int:
                          "frequency CW, so only the march length changes: the "
                          "flag exists for a step-count convergence sweep and it "
                          "is the sole knob it moves.")
+
+    ap.add_argument("--refine", type=int, default=1, metavar="N",
+                    help="multiply the cell counts this runner owns -- "
+                         "n_sub, n_pml, n_top, n_line, n_air, n_clean, "
+                         "n_ref and n_strip -- by N, and leave h and nsteps "
+                         "alone.  n_strip has to travel with them: the strip "
+                         "is that many CELLS wide, and the library refuses a "
+                         "refined cell still carrying the default count.  "
+                         "h is the "
+                         "substrate thickness, nsteps is the march length, "
+                         "and neither is this flag's business.  dt = "
+                         "cfl_dt(cell) halves with the cell, so the physical "
+                         "duration is nsteps * dt: double --nsteps to hold "
+                         "it.  The cell-index arguments (--s21-plane-col, "
+                         "--s21-plane-index) are in CELLS and do NOT scale.  "
+                         "Default 1, the mesh every banked artefact uses: at "
+                         "1 the scaling loop is skipped and nothing moves.")
+    ap.add_argument("--n-warm", type=int, default=None, metavar="N",
+                    help="CW warm-up step count (dest n_warm).  Absent keeps "
+                         "microstrip_wave's own nsteps // 4, which is what "
+                         "every banked artefact was built with; the "
+                         "accumulated interval is then nsteps - n_warm and "
+                         "must stay positive.")
 
     ap.add_argument("--dump-load-edges", action="store_true",
                     help="record the phasor on EVERY E_z edge of the load's own "
@@ -4342,6 +4571,10 @@ def main(argv: list[str] | None = None) -> int:
             "f_hz": geom.get("f"),
             "s21_plane_index": g.get("s21_plane_index"),
         }),
+        # The matched layer this run was built with, beside the mesh it lives in:
+        # what this artefact can say about it, and null for what it cannot
+        # (see ``pml_metadata``).
+        "pml": pml_metadata(loaded_kwargs),
         "s21": {
             # DR-43: numbers only when a single cut cross-section produced them.
             # With no cut plane the eight numeric keys are null rather than
