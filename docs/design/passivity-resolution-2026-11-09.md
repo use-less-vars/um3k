@@ -79,7 +79,7 @@ So yes: **when the extraction plane is named, `result.s21` moves to that plane w
 
 What that implies: the sum of squares at `emfit/studies.py:4599` is not a passivity test at a site where the extraction plane has been named. Power conservation compares a reflection and a transmission referred to the *same* cross-section; adding `|gamma|^2` at the station origin to a port-to-cut transfer ratio measures nothing physical. No step count, mesh refinement or convergence sweep can make that sum valid, and the convergence table in section 1 is consistent with that: the sum is stable, small, and unrelated to the recorded >1 values.
 
-**The `emfit/modal.py:746` case is different and is not this defect.** There, `passivity = float(np.abs(s11) ** 2 + np.abs(s21) ** 2)` combines that module's own s11 (near station, at `reference_distance`) with its own s21 (near-pair split propagated to the far end, `emfit/modal.py:742-746`). One author, one pair, one frame. Its tolerance is `passivity_tolerance = 1e-9` (`emfit/modal.py:633`) and its `passive` property follows from that. It should not be lumped in with the study-path assert.
+**The `emfit/modal.py:746` case is different and is not this defect.** There, `passivity = float(np.abs(s11) ** 2 + np.abs(s21) ** 2)` combines that module's own s11 (near station, at `reference_distance`) with its own s21 (near-pair split propagated to the far end, `emfit/modal.py:742-746`). One author, one pair, one frame. Its tolerance is `passivity_tolerance = 1e-9` (`emfit/modal.py:632`) and its `passive` property follows from that. It should not be lumped in with the study-path assert.
 
 ## 5. Plane 50 versus plane 51: the load's own column
 
@@ -368,13 +368,13 @@ belongs with whoever wires it in:
   `modal.py:742` propagates the backward wave with
   `np.exp((1j * beta + float(alpha)) * d)`, and the comment at `:740` says what
   is left of the ratio is `exp(-j beta d - alpha d)`. The split that produced
-  `v_minus` is `travelling_waves` (`ports.py:681`), which takes no `alpha` and
+  `v_minus` is `travelling_waves` (`emfit/ports.py:681`), which takes no `alpha` and
   inverts the lossless model (`a = exp(-1j*x)`, `b = exp(+1j*x)`, `:721-722`).
   The two models coincide only at `alpha = 0`.
 - **`passivity` at `:746` can sum two different reference planes.** When
   `reference_distance` is non-zero, `:730-732` moves `S11` upstream with
-  `deembed_reflection` (`ports.py:1702-1704`, `gamma * exp(-2j*beta*distance)`)
-  while `S21` at `:744` is still the ratio across `d`. `ports.py:1692-1695`
+  `deembed_reflection` (`emfit/ports.py:1702-1704`, `gamma * exp(-2j*beta*distance)`)
+  while `S21` at `:744` is still the ratio across `d`. `emfit/ports.py:1692-1695`
   says the de-embedded magnitude *grows*, so `passivity > 1` is reachable from
   the de-embedding alone, by a mechanism unrelated to the uniform-line one.
 
@@ -429,3 +429,47 @@ Two further records, so the count is not understated: one assertion inside the u
 So §8 is answered in part: the message is now reproduced on the one path that can emit it, the excess is a measured property of this extraction and not of the record-keeping, and it survives a doubled step count. The exact triple 1.344803 is still unreproduced, and finding 4 is the reason to stop describing it as a lost artefact of one run. §7's condition is met in letter, but only by a case whose probe sits on the element - which §e already declined to treat as a licence - so the assert at `emfit/studies.py:4974` stays where it is and §e stands unchanged.
 
 Citation note, since nothing above it is edited: every line number in this block is current as of this turn. The assert is at `emfit/studies.py:4974`, `_run_microstrip` at `:4711`, the registry entry at `:5970-6083` with `run=_run_microstrip` at `:6082`, and the parameter surface §8 sends the reader to is at `:5990-6081`, not `:5621-5655`.
+
+### (o) The 1.87x excess sits on the load's own node column
+
+**This block supersedes block (n) on the passivity excess, and it was measured on the tree as it stood before `1f9820d`.** The seven runs below were made while the assert was still raising, deliberately: a run that now returns a record instead of an exception cannot produce a failing row to point at, so the evidence that localises the excess had to be taken from the tree that still refused to publish it. Nothing above this heading is edited; where (n) and (o) disagree, (o) is what the measurement says.
+
+**One configuration, seven extraction choices, nothing else varied.** `load_kind` `series_r`, `load_value` 144.0, 0.4 mm cells, drive at f = 5827786408.327286 Hz, `nsteps` 2400, `nx` 62, port at node column 8. The default station span is (0.0104, 0.0200) m = columns 26..50 = 10.4..20.0 mm in 0.4 mm steps; the clean window is columns 51-55 (20.4..22.0 mm) and the absorber occupies 56-61, so column 51 is a measured column and not an extrapolation. Only `s21_plane` changes between rows.
+
+| load (mm) | `s21_plane` | extraction column (mm) | \|S11\| | \|S21\| | sum |
+|---|---|---|---|---|---|
+| 20.0 | blank (span 26..50) | 50 (20.0) | 0.5308330881677851 | 1.0455511554099781 | 1.3749609860728877 |
+| 20.0 | `"cut"` | 50 (20.0) | 0.5308330881677851 | 1.1237066067340296 | 1.5445003055114546 |
+| 20.0 | `"51"` | 51 (20.4) | 0.5308330881677851 | 0.6004983137116462 | 0.6423819922642782 |
+| 15.2 | blank (span 26..50) | 50 (20.0) | 0.599725436177741 | 0.4997178971237363 | 0.6093885755043507 |
+| 15.2 | `"cut"` | 38 (15.2) | 0.599725436177741 | 1.0389853696908045 | 1.4391611972301193 |
+| 15.2 | `"47"` | 47 (18.8) | 0.599725436177741 | 0.5148130732481334 | 0.6247030991857696 |
+| 15.2 | `"51"` | 51 (20.4) | 0.599725436177741 | 0.5082764845485382 | 0.6180155835436021 |
+
+**Addends, so the sums are auditable without a rerun.** `|S11|^2` is `0.2817837674937475` at 20.0 mm and `0.35967059879858165` at 15.2 mm, identical in every row that shares the load position. `|S21|^2` is 1.0931772185791402 (20.0 blank), 1.262716538017707 (20.0 `"cut"`), 0.36059822477053066 (20.0 `"51"`), 0.24971797670576906 (15.2 blank), 1.0794905984315377 (15.2 `"cut"`), 0.26503250038718795 (15.2 `"47"`), 0.25834498474502043 (15.2 `"51"`).
+
+**Provenance.** Harness `temp/decisive.py`, which drives the registered study through `coerce` and `run` and captures the raw `gamma`/`s21` phasors at full repr even when the assert fires; it needs `PYTHONPATH=/workspace:/workspace/.venv/lib/python3.12/site-packages`, because the script's own directory is `sys.path[0]` and the venv alone does not make `emfit` importable. The seven sources are `temp/ms_A_r144_x20p0_planeempty.json`, `temp/ms_B_r144_x20p0_planecut.json`, `temp/decisive_RUN3.json`, `temp/decisive_BASE15blank.json`, `temp/decisive_BASE15cut.json`, `temp/decisive_RUN1.json` and `temp/decisive_RUN2.json`, in that order.
+
+1. **The reflection is not implicated; only the transmission moves.** Within a load position `gamma`, `gamma_port` and `|S11|` are bit-identical across every plane: `0.5308330881677851` for all three 20.0 mm rows, `0.599725436177741` for all four 15.2 mm rows, with `gamma_sq` `0.2817837674937475` and `0.35967059879858165` repeated exactly. Whatever the excess is, it enters through `|S21|` alone, and no re-derivation of the station fit or of `deembed_reflection` can remove it.
+
+2. **The excess is on the load's own node column, and it is gone one cell later.** At 20.0 mm the load is column 50 and `|S21|` there is 1.1237066067340296; on column 51, 0.4 mm further on, it is 0.6004983137116462 - a factor 1.8713 across a single cell, with the reflection unchanged. The sum falls from 1.5445003055114546 to 0.6423819922642782 over that one cell. That is not a decay length, an absorber residual or a convergence artefact; it is what the wave split reads on a column whose boundary condition is the element itself.
+
+3. **Downstream of the element the readings form a narrow band, not a decay.** For the 15.2 mm load the three off-element readings are 0.5148130732481334 at 18.8 mm, 0.4997178971237363 on the blank 20.0 mm span and 0.5082764845485382 at 20.4 mm - inside 3 per cent of one another, and not monotone in column order - against 1.0389853696908045 on column 38. **A caveat on comparing rows:** a named plane measures from the port plane, `s21_planes` = (0.0032, x_plane), while the blank row measures the station span (0.0104, 0.0200), so the named-plane `|S21|` values are not directly comparable with the blank one. What the rows share is the estimator, not the span; the comparison this block rests on is within a load position and between neighbouring planes.
+
+4. **The blank span inherits the defect only through an endpoint.** At 20.0 mm the span ends *on* column 50, which is the load's own column, and the sum is 1.3749609860728877; at 15.2 mm the load sits at column 38, strictly inside the span, and the same blank fallback gives 0.6093885755043507. So the blank plane is not itself unsound - it is sound exactly when neither endpoint is the element.
+
+5. **`s21_plane="cut"` can never dodge it.** The cut index *is* `int(loads_used[0]["column"])` (`emfit/studies.py:3208`), and the only restriction on a named plane is that it not be upstream of the cut (`emfit/studies.py:3233-3241`), so the name resolves to the load column by construction. The advice to name the plane and the advice to use the cut are the same instruction, and on a load-at-the-end configuration both land on the element.
+
+**Reconciliation of the recorded triple, and the withdrawal of the splice reading.** 20.0 mm blank: `0.2817837674937475 + 1.0931772185791402 = 1.3749609860728877`, both addends from one run, `temp/ms_A_r144_x20p0_planeempty.json`. The 4800-step run reconciles the same way: `0.2831638571024863 + 1.0716421481760792 = 1.3548060052785655` (`temp/ms_C_r144_x20p0_nsteps4800.json`). Block (n)'s finding 4 - that the recorded number was most economically a splice of two records - is withdrawn: a single run reproduces it addend for addend, and the reason (n) could not find one is that it was looking for a configuration whose `|S11|` matched, when the number it was chasing is the blank span of a load sitting on the last station probe.
+
+**Remediation, in `1f9820d`; code read and one run observed.** The assert is retired and the judgement moved into a pure helper, `_passivity_verdict(gamma, s21, *, probe_on_element: bool = False, tol: float = 1e-9)` (`emfit/studies.py:4770-4771`), whose `status_str` is one of `pass`, `fail:<repr of the sum>`, `not_assessable:probe_on_element` or `n/a:non_finite_bound` (`emfit/studies.py:4857-4865`), with `assessed` False for the last two. The caller (`emfit/studies.py:5182-5192`) adds `probe_requested_on_element`, `probe_shift_columns`, `s21_plane_index` and `s21_planes_mm` beside the verdict, warns with a `RuntimeWarning` when the status is `FAIL_PASSIVITY` (`emfit/studies.py:5200-5213`), and the record is published regardless (`emfit/studies.py:5704`) - the run keeps every number it measured instead of losing them to an exception. The default `tol` of 1e-9 is the slack the retired assert used, so no passing case changed verdict.
+
+- **Probe placement (`emfit/studies.py:4879`, `:4904-4907`):** `_probe_plane` moves a *blank* span endpoint one column downstream when it would land on the element's own column, and never re-points a *named* plane - a named plane that sits on the element is returned untouched and warns (`emfit/studies.py:3300-3313`). `probe_on_element` is therefore True only when the probe was *asked* for on that column and could not be moved (`emfit/studies.py:3318`), and it travels into the record (`emfit/studies.py:4500`) and out through three new `MicrostripWave` fields (`emfit/studies.py:1709-1711`).
+- **Observed, not merely read:** `temp/post15cut.log` / `.json` re-runs the 15.2 mm `"cut"` configuration on the current tree. `ASSERT_FIRED` False, metrics published, one `RuntimeWarning` - "the extraction plane is the lumped element's own column (node column 38, x = 0.0152 m) ... the passivity bound is reported as not assessable on this plane rather than quoted from it" - wall 53.9 s. The configuration that raised 1.4391611972301193 in `temp/decisive_BASE15cut.json` now records `not_assessable:probe_on_element`, which is the honest verdict: the check could not be made there, and it says so rather than passing by omission.
+- **Prediction, not a measurement:** the corresponding 20.0 mm blank run is not re-run in this block. By construction it should now shift its last station from column 50 to 51 and read 0.6004983137116462 for `|S21|`, summing to 0.6423819922642782 with `probe_shift_columns` 1; the row that says so is the third line of the table above, taken on the pre-fix tree with the plane named. It is quoted as a prediction until someone runs it.
+
+**What this leaves open.** The excess is now localised and it is not a normalisation error in the split: it is the split reading a column where the element's boundary condition *is* the plane, and it disappears one cell away. Still open: whether the on-element reading can be repaired rather than declared not assessable (a one-cell extrapolation of the line model, say), and what the `0.5090`-band spread of about 3 per cent between off-element planes is owed to - the three downstream readings differ by more than the 2400-step evidence in (n) finding 2 would suggest for a converged quantity.
+
+**On block (n)'s citation of `emfit/studies.py:4974`.** After `1f9820d` that line is not the assert: it is a comment describing the load-free twin whose figures go to a throwaway sink. Block (n) is deliberately left unedited as the record of what was true when it was written, so this paragraph is the correction channel, and the resolution rule it exposes is worth stating: a cite that lands on an existing, non-blank line passes A12 even when the thing it designates has moved out from under it. The resolver can see that a target line is missing or blank; it cannot see that a line has changed meaning.
+
+**Citation note.** Every number in this block was verified at commit `1f9820d`, by the runs named above and by reading the tree for the code claims, with the two labels "observed" and "prediction" kept apart on purpose. Line numbers drift: re-grep `_passivity_verdict`, `_probe_plane` and `passivity_record` before trusting any of them. Cites here are repo-relative (`emfit/studies.py:NNNN`) rather than bare basenames, so no basename index can resolve them to the wrong file - `ports.py` exists under `infra/openems/reference/` as well as under `emfit/`, and the passivity path is entirely the latter.

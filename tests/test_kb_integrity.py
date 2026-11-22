@@ -1,4 +1,6 @@
-"""KB ingestion gate: the ten assertions A1..A10 over ``docs/kb/``.
+"""KB ingestion gate: the twelve assertions A1..A12 over ``docs/kb/`` and
+``docs/design/`` (A11 is the claim-coverage floor on ``PINS.claims[]``; A12 is
+the citation resolver over every ``<path>:<line>`` reference in both trees).
 
 Authority is ``docs/kb/PROCEDURE.md``; machine-readable pins live in
 ``docs/kb/PINS.json``; ``[FIXED-TESTED ...]`` resolves only against the pinned
@@ -6,7 +8,7 @@ Authority is ``docs/kb/PROCEDURE.md``; machine-readable pins live in
 ``def`` to resolve a tag, and never skips a check because its inputs look
 unfinished.
 
-Git-free, green anywhere: A1, A3, A5, A6, A7, A8, A9.
+Git-free, green anywhere: A1, A3, A5, A6, A7, A8, A9, A11, A12.
 Git-dependent, explicitly red without a repository: A2, A4, A10 - each fails
 with its own "git unavailable" message rather than skipping.
 """
@@ -922,3 +924,274 @@ def test_A11_claim_coverage_floor():
         "with its pin_commit and required_token in PINS.json"
     )
     print("A11 ok: %d registered claims" % len(claims))
+
+
+# ---------------------------------------------------------------------------
+# A12: every ``<path>:<line>[-<end>]`` citation in docs/design/ and docs/kb/
+# resolves against THIS tree, at that line.
+#
+# DOCTRINE.  A12 measures ONE thing: whether a citation can be FOLLOWED FROM A
+# CLEAN CHECKOUT.  That is the only property a line reference in a design
+# document has to have to be useful to a reader who cloned the repository.
+# Under that doctrine a target that exists only under an excluded/untracked
+# directory is ``missing-file`` DELIBERATELY, not accidentally: ``.scratch/`` is
+# transient scratch space deleted at will, so a claim resting on
+# ``s10118_basis.py:118`` living only in ``.scratch/logs/`` rests on something no
+# cloner has (the fix is to cite committed evidence, e.g. the JSON under
+# ``evidence/``, NOT to relax the resolver); ``.venv/`` likewise is a local
+# install, so citing ``pytest_timeout.py:26`` by that path should become a name
+# reference to the upstream package.  DO NOT "fix" a failure by widening this
+# tolerance.
+#
+# PROVENANCE OF THE CEILING BELOW: the count this scan reports is the product of
+# four RULES, not of a cleanup, and moving any one of them moves the number by an
+# order of magnitude.  Measured on this tree: 3626 raw ``<path>:<line>`` matches,
+# of which masking removes 40 (fenced blocks and inline spans that quote a tag -
+# ``_a12_mask_code``), leaving 3586 citations checked.  Under literal-path-only
+# resolution plus a strict blank rule those 3586 yield 1599 failures across 103
+# docs; under the rules below they yield 125 across 16.  The rules: a target may
+# be found by canonical location (``_A12_CANON``) or by unique path-suffix /
+# basename, not only by the literal repo-relative path the prose happens to
+# write; and a blank line fails only when the citation points at nothing at all
+# (``_a12_blank_reason``).  Without that provenance the next reader would
+# "correct" the number in either direction.
+_A12_EXCLUDE = frozenset(
+    {".git", ".venv", "__pycache__", "node_modules", ".scratch", "probes", "build", "out", "study-out", "artifacts"}
+)
+_A12_CITE = re.compile(
+    r"(?<![\w./-])([A-Za-z0-9_][A-Za-z0-9_./-]*\.(?:py|md|json|toml|txt)):(\d+)(?:-(\d+))?"
+)
+_A12_TAGISH = re.compile(r"\[(VERIFIED-BY-RUN|FIXED-TESTED|measured|closed|CITED|UNCITED)\b")
+
+#: Target string as written in a doc -> the file the citing prose describes.
+#: Each entry is hand-checked (symbol/quote present at the cited lines); these
+#: are locations, never exemptions - a bad LINE in one of these files still fails.
+_A12_CANON = {
+    # `ports.py:253-311` is `column_path` returning `cc.idx_ez(...)`: that is
+    # emfit/ports.py; infra/openems/reference/ports.py has no such function.
+    "ports.py": "emfit/ports.py",
+    # docs/design/session_close_gen7.md:112 says outright that
+    # docs/design/decisions.md does not exist and the ledger is the root file.
+    "docs/design/decisions.md": "decisions.md",
+    # theory_round2_memo.md:22 spells out `evidence/h_refine/h040.json:148`.
+    "h040.json": "evidence/h_refine/h040.json",
+    # E11's "prior-artefact precedent" is evidence/h_refine/PREREG.md:39-46.
+    "PREREG.md": "evidence/h_refine/PREREG.md",
+    # project modules the docs cite by bare basename.
+    "studies.py": "emfit/studies.py",
+    "modal.py": "emfit/modal.py",
+    "mode2d.py": "emfit/mode2d.py",
+    "poc_app.py": "server/poc_app.py",
+}
+
+#: Measured 2026-11-22 at commit 1f9820d: 125 failing citations across 16 docs,
+#: 0 of them under docs/kb/.  The lawful precedent is PROCEDURE.md §11
+#: ``uncited_baseline`` - a pinned count of known-bad items that must not grow;
+#: this is that same mechanism, not a fresh waiver.  This is a CEILING that may
+#: only fall; raising it requires the same commit to reduce the real count.
+_A12_KNOWN_STALE = 125
+
+
+def _a12_mask_inline(line: str) -> str:
+    """Blank inline code spans that QUOTE A TAG, preserving offsets.
+
+    Docs backtick paths constantly, so a code span alone is not evidence of an
+    example.  A span holding a bracketed tag is: PROCEDURE.md quotes a
+    hypothetical ``[CITED <path>:<line>]`` to teach the grammar, and a quoted tag
+    makes no claim - the same reason the KB tag scanner masks code.
+    """
+    out = list(line)
+    index, length = 0, len(line)
+    while index < length:
+        if line[index] != "`":
+            index += 1
+            continue
+        run = index
+        while run < length and line[run] == "`":
+            run += 1
+        ticks = line[index:run]
+        close = line.find(ticks, run)
+        if close == -1:
+            index = run
+            continue
+        if not _A12_TAGISH.search(line[index:close]):
+            index = close + len(ticks)
+            continue
+        for position in range(index, close + len(ticks)):
+            out[position] = " "
+        index = close + len(ticks)
+    return "".join(out)
+
+
+def _a12_mask_code(lines: list[str]) -> list[str]:
+    """Blank fenced blocks and tag-quoting code spans, preserving line count."""
+    masked: list[str] = []
+    fence = None
+    for line in lines:
+        stripped = line.lstrip()
+        if fence is None and (stripped.startswith("```") or stripped.startswith("~~~")):
+            fence = stripped[:3]
+            masked.append(" " * len(line))
+            continue
+        if fence is not None:
+            if stripped.startswith(fence):
+                fence = None
+            masked.append(" " * len(line))
+            continue
+        masked.append(_a12_mask_inline(line))
+    return masked
+
+
+def _a12_repo_files() -> list[Path]:
+    """Every tracked-in-spirit file, minus the untracked/derived trees (doctrine)."""
+    out: list[Path] = []
+    for path in REPO.rglob("*"):
+        if not path.is_file():
+            continue
+        if any(part in _A12_EXCLUDE for part in path.relative_to(REPO).parts):
+            continue
+        out.append(path)
+    return sorted(out)
+
+
+def _a12_blank_reason(rel: str, body: list[str], first: int, last: int | None) -> str | None:
+    """Blankness fails only when the citation points at NO CONTENT.
+
+    A multi-line span fails only if EVERY line of it is blank (a leading or
+    trailing blank inside the span is layout); a single-line cite fails only if
+    the line is blank AND both neighbours are blank or out of file, so a
+    one-line drift onto a separator still points at code.
+    """
+    if last is not None and last < first:
+        last = first
+    if last is not None:
+        if any(line.strip() for line in body[first - 1:last]):
+            return None
+        return "lines %d-%d of %s are blank" % (first, last, rel)
+    if body[first - 1].strip():
+        return None
+    for number in (first - 1, first + 1):
+        if 1 <= number <= len(body) and body[number - 1].strip():
+            return None
+    return "line %d of %s is blank" % (first, rel)
+
+
+def _a12_resolve(target: str, index: dict[str, list[Path]], files: list[Path]):
+    """Literal path -> canonical table -> unique suffix -> unique basename."""
+    literal = REPO / target
+    if literal.is_file():
+        return literal, None
+    for key in (target, Path(target).name):
+        hit = _A12_CANON.get(key)
+        if hit and (REPO / hit).is_file():
+            return REPO / hit, None
+    parts = Path(target).parts
+    candidates = [p for p in files if len(parts) > 1 and p.relative_to(REPO).parts[-len(parts):] == parts]
+    candidates = candidates or index.get(Path(target).name, [])
+    if not candidates:
+        return None, "no such file"
+    if len(candidates) > 1:
+        return None, "ambiguous basename: " + ", ".join(
+            sorted(str(c.relative_to(REPO)) for c in candidates)[:6]
+        )
+    return candidates[0], None
+
+
+def _a12_check(doc: Path, index: dict[str, list[Path]], files: list[Path]):
+    found: list[tuple[int, str, str]] = []
+    total = 0
+    for lineno, line in enumerate(_a12_mask_code(doc.read_text(encoding="utf-8").split("\n")), 1):
+        for match in _A12_CITE.finditer(line):
+            total += 1
+            target, first, last = match.group(1), int(match.group(2)), match.group(3)
+            shown = "%s:%d%s" % (target, first, ("-" + last) if last else "")
+            path, why = _a12_resolve(target, index, files)
+            if path is None:
+                found.append((lineno, shown, why))
+                continue
+            body = path.read_text(encoding="utf-8", errors="replace").split("\n")
+            rel = str(path.relative_to(REPO))
+            for number in [first] + ([int(last)] if last else []):
+                if number < 1 or number > len(body):
+                    found.append(
+                        (lineno, shown, "line %d is beyond the %d lines of %s" % (number, len(body), rel))
+                    )
+                    break
+            else:
+                reason = _a12_blank_reason(rel, body, first, int(last) if last else None)
+                if reason:
+                    found.append((lineno, shown, reason))
+    return total, found
+
+
+def _a12_scan():
+    """(citations checked overall, citations checked under docs/kb/, failures)."""
+    files = _a12_repo_files()
+    index: dict[str, list[Path]] = {}
+    for path in files:
+        index.setdefault(path.name, []).append(path)
+    checked = kb_checked = 0
+    failures: list[tuple[str, int, str, str]] = []
+    for pattern in ("docs/design/**/*.md", "docs/kb/**/*.md"):
+        for doc in sorted(REPO.glob(pattern)):
+            rel = str(doc.relative_to(REPO))
+            total, found = _a12_check(doc, index, files)
+            checked += total
+            if rel.startswith("docs/kb/"):
+                kb_checked += total
+            for lineno, shown, reason in found:
+                failures.append((rel, lineno, shown, reason))
+    return checked, kb_checked, failures
+
+
+def _a12_report(checked: int, failures: list[tuple[str, int, str, str]]) -> str:
+    delta = len(failures) - _A12_KNOWN_STALE
+    lines = [
+        "A12: %d citations checked, %d failing (ceiling _A12_KNOWN_STALE=%d, delta %+d)"
+        % (checked, len(failures), _A12_KNOWN_STALE, delta)
+    ]
+    if delta < 0:
+        lines.append(
+            "backlog is %d below the ceiling: lower _A12_KNOWN_STALE to %d (a ceiling may only fall)"
+            % (-delta, len(failures))
+        )
+    docs = sorted({doc for doc, _, _, _ in failures})
+    lines.append("failing documents: %d (%s)" % (len(docs), ", ".join(docs) or "none"))
+    if failures:
+        lines.append("first 20 grouped failures:")
+        for doc, lineno, shown, reason in failures[:20]:
+            lines.append("  %s:%d cites %s (%s)" % (doc, lineno, shown, reason))
+    return "\n".join(lines)
+
+
+def test_A12_citations_resolve():
+    """Every citation in docs/design/ and docs/kb/ resolves, and the known-bad
+    backlog does not grow.  A ceiling rather than a zero count so the pre-existing
+    backlog cannot redden the tree (a red gate gets deleted, and then the ratchet
+    is gone); docs/kb/ and the passivity resolution carry an absolute zero."""
+    checked, kb_checked, failures = _a12_scan()
+
+    assert len(failures) <= _A12_KNOWN_STALE, "A12 FAIL (backlog grew):\n" + _a12_report(checked, failures)
+
+    # The zero-tolerance claim below is only meaningful if the scanner actually
+    # visits docs/kb/: assert that first, so this can never rot into a false green.
+    assert kb_checked > 0, (
+        "A12 FAIL: docs/kb/ contributed 0 citations to the scan, so the zero-failure "
+        "assertion below would be vacuous; fix the scan set, not the assertion"
+    )
+    kb_failures = [f for f in failures if f[0].startswith("docs/kb/")]
+    assert not kb_failures, (
+        "A12 FAIL: docs/kb/ must stay at zero unresolved citations (checked %d):\n  " % kb_checked
+        + "\n  ".join("%s:%d cites %s (%s)" % (doc, lineno, shown, reason) for doc, lineno, shown, reason in kb_failures[:20])
+    )
+
+    passivity = "docs/design/passivity-resolution-2026-11-09.md"
+    passivity_failures = [f for f in failures if f[0] == passivity]
+    assert not passivity_failures, (
+        "A12 FAIL: %s must stay at zero unresolved citations:\n  " % passivity
+        + "\n  ".join("%s:%d cites %s (%s)" % (doc, lineno, shown, reason) for doc, lineno, shown, reason in passivity_failures[:20])
+    )
+
+    print(_a12_report(checked, failures))
+    print("A12 ok: %d citations checked, %d failing <= %d; docs/kb/ %d checked, 0 failing" % (checked, len(failures), _A12_KNOWN_STALE, kb_checked))
+
