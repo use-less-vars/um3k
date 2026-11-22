@@ -377,3 +377,35 @@ belongs with whoever wires it in:
   while `S21` at `:744` is still the ratio across `d`. `ports.py:1692-1695`
   says the de-embedded magnitude *grows*, so `passivity > 1` is reachable from
   the de-embedding alone, by a mechanism unrelated to the uniform-line one.
+
+### (m) Owner ruling on AC-6: the gamma clause is waived on a clear plane, and (k) is superseded
+
+**This block is an owner ruling, not a recommendation, and it supersedes block (k) by letter.** What (k) asserts at `:298` - that "AC-6 now passes nothing that carries a load" - and the `:306` paragraph that derives it, "with a load, AC-6 has no passing configuration", with the test `test_a_loaded_run_has_no_ac6_passing_plane` that pinned it, no longer hold and are withdrawn. The rest of (k) stands: the history at `:308` (the plane-50 hole that `03f45e8` closed, and the pre-existing failure that closing it exposed), the report keys added at `:310-316`, and the note at `:318` that the step was left to the owner of the criterion - this block is that owner taking the step. Block (e) at `:207-209` also stands: the passivity assert at `emfit/studies.py:4599` is not changed by this ruling, and no line of it moves.
+
+(i) **The criterion changed; the arithmetic did not.** `|S11|^2 + |S21|^2` and its tolerance sit exactly where they were, and no magnitude is now combined, weighted, rescaled or compared differently. What changes is which of AC-6's own conditions have to hold at the same time.
+
+(ii) **Why the old conjunction could not pass on any loaded run.** (k) quoted the two domains itself at `:306`: the admissible set of extraction planes is "`[load, nx)`", and "only column with a reflection is load's own". The clearance clause passes only on the second half of that set - `PLANE_CLEAR` needs `clearance_cells = plane_col - load_column >= 1` (`:173`), a plane strictly beyond the load. The gamma clause passes only on the first: `gamma_plane` is finite only where `b_cut / a_cut` is a reflection coefficient, and one column past the load it is not, so a loaded run leaves it `nan` with `s11_at_plane_invalid_reason == "plane_beyond_load"` (`emfit/studies.py:4055-4070`, the rule quoted in (k) at `:310-316`). Set against each other, clearance passes on `(load, nx)` and gamma passes on `{load}`, so the intersection is empty and AC-6 refused every plane of every loaded run by construction. That is a defect in the conjunction and not a measurement result - the two clauses were testing the same geometry from opposite sides.
+
+(iii) **What replaced it, and why it is not a loophole.** The gamma clause exists to stop a plane that carries no reflection from being scored as though it carried one; on a loaded run the clearance clause already refuses exactly that plane, for exactly that reason. So `ac6_pass` takes a keyword-only `gamma_unavailable_reason`, and the waiver is bounded twice over:
+
+- **Reason-gated.** A missing gamma is waived when clearance is ok and the reason is precisely `plane_beyond_load`, or absent - no reason recorded, which the same rule treats as beyond the load; `"depth_truncated"`, an empty string, or a reason this code does not know still refuses.
+- **Plane-scoped.** Only `PLANE_CLEAR` can waive. A plane inside the absorber and a run with no plane at all are refused exactly as before.
+- **Single-read binding.** The reason is bound once from `(res.geometry or {}).get("s11_at_plane_invalid_reason")` and feeds both the verdict and the new report key `gamma_plane_requirement` (`waived:plane_clear`, `waived:no_plane`, `required`), so an artefact cannot report "waived" on a run the gate refused.
+
+**The two live runs, numbers verbatim.** Both are `evidence/termination/run_build_A.py --structure C --nsteps 2400 --mem-ceiling-mb 480`, differing only by the plane.
+
+- `temp/ac6_waiver.log` / `temp/ac6_waiver.json`, default plane 51: `|s21| = 0.636123440` at 47.5181 deg, `|s11| = 8.559564e-01`, passivity `1.137314464146` against `s11.passivity.tolerance` = `0.276` (the log and the verdict string render that same float as `2.8e-01`; status `ok`), clearance `PLANE_CLEAR` with clearance_cells 1 - and AC-6 **pass true**, `gamma_plane_recorded = false`, `gamma_plane_unavailable_reason = "plane_beyond_load"`, `gamma_plane_requirement = "waived:plane_clear"`. 289168 cells, wall 104.2 s, peak RSS 349.1 MB; repeated end to end into `temp/ac6_waiver2.log` / `.json` with identical numbers, wall 137.1 s.
+- `temp/ac6_waiver_onload.log` / `temp/ac6_waiver_onload.json`, same command plus `--s21-plane-col 50`, the load's own column: clearance `PLANE_ON_ELEMENT` with clearance_cells 0, `gamma_plane_recorded = true`, `gamma_plane_requirement = "required"`, AC-6 **pass false**, and the plane-50 failure measured again - `|s21| = 1.257581500` at -4.0404 deg, passivity `2.314172662659`, `FAIL_PASSIVITY`. 289168 cells, wall 102.7 s, peak RSS 359.0 MB. The waiver did not travel to the plane it was not written for.
+
+So the waiver only ever restores a verdict the clearance clause has already earned. The absence it waives is the one the run states in words, on the default plane (`run_build_A.py:4589/4618`):
+
+"s11_at_plane is unavailable (valid = False): the extraction plane is node column 51 (x = 0.0204 m), strictly beyond the load's column 50 (x = 0.02 m). One column past the load the element is behind the probe, so the two travelling waves are the transmitted wave and what the far end returns - neither is the element's reflection, and b_cut/a_cut there is not a reflection coefficient, so gamma_plane is left nan. The S21 measured on this plane, and every s11 quantity referred to the port, are unaffected."
+
+**Two test expectations changed on this ruling, and on no other authority.** Both live in `tests/test_run_build_A_plane.py` and are named here by their old names:
+
+- `test_ac6_pass_refuses_a_clear_plane_whose_gamma_is_unavailable` asserted `is False`; it is now `test_ac6_pass_waives_the_gamma_clause_on_a_clear_plane`, asserting `is True`.
+- `test_a_loaded_run_has_no_ac6_passing_plane` asserted `is False` across load_column `{40, 50, 75}` by plane_offset `0..5`; it is now `test_a_loaded_run_passes_only_at_the_first_clear_plane`, asserting `is (plane_offset != 0)` over the same grid - one passing plane per load column, the first clear one.
+
+Two further records, so the count is not understated: one assertion inside the unchanged `test_ac6_pass_keeps_the_conditions_it_always_had` flipped (a clear plane with an infinite gamma, `is False` to `is True`), and two tests were added, `test_ac6_pass_waives_only_the_understood_absence` and `test_ac6_pass_still_refuses_a_plane_that_clears_nothing_with_a_good_gamma`.
+
+**Tally on the amended tree: `38 + 39 passed`.** The 38 is `tests/test_run_build_A_plane.py` alone, reproduced after the edit.
