@@ -3455,7 +3455,7 @@ def plane_clearance_record(plane_index, load_column,
 
 
 def ac6_pass(indices_agree, inside_xmax_pml, plane_clearance_ok,
-             gamma_plane) -> bool:
+             gamma_plane, *, gamma_unavailable_reason=None) -> bool:
     """Whether AC-6 may pass: the plane is the one asked for, clear, finite.
 
     ``plane_clearance_ok`` is False when the recorded plane sits on a lumped
@@ -3469,11 +3469,45 @@ def ac6_pass(indices_agree, inside_xmax_pml, plane_clearance_ok,
     False and None are different: None means the record carries no plane at
     all (the load-free twin), which AC-6 has never judged, so it is left
     alone here exactly as ``inside_xmax_pml is not True`` leaves it alone.
+
+    On a PLANE_CLEAR plane the reflection clause is WAIVED, not satisfied: the
+    reflection there is unavailable by construction, so a passing verdict must
+    not be read as having checked it (``gamma_plane_requirement`` says which).
+
+    Waived only for the UNDERSTOOD absence: ``gamma_unavailable_reason`` must be
+    what the library writes when it declines to form the reflection,
+    ``s11_at_plane_invalid_reason == "plane_beyond_load"`` (emfit/studies.py:
+    4055-4070), or None (the caller recorded no reason at all).  Any other
+    reason is an absence nobody here has explained, and it still refuses.
     """
     import math
 
     if plane_clearance_ok is False:
         return False
+    if plane_clearance_ok is True:
+        # The clearance clause and the reflection clause have disjoint
+        # domains.  The extraction plane may sit only at or downstream of the
+        # load's column, and beyond that column the library reports the
+        # reflection at the plane as unavailable --
+        # ``s11_at_plane_invalid_reason = "plane_beyond_load"``, gamma nan
+        # (emfit/studies.py:4055-4070).  Clearance needs one cell, so
+        # PLANE_CLEAR starts at load+1, exactly where gamma stops being
+        # measurable, and requiring both made AC-6 unpassable on every loaded
+        # run.  This branch WAIVES the reflection clause, which is nan BY
+        # CONSTRUCTION on this plane and not a failed measurement.  It does
+        # not claim the clause was satisfied; the artefact records which of
+        # the two it is, via ``gamma_plane_requirement``.
+        #
+        # The waiver covers exactly ONE absence, the one argued above.  Any
+        # other reason gamma is missing is an absence this file has not
+        # explained, and an unexplained absence must not certify the run any
+        # more than a measured bad gamma does -- so it fails here as it always
+        # did.  None means no reason was recorded, which keeps the four
+        # positional-argument call sites behaving as they did.
+        if (gamma_unavailable_reason is not None
+                and gamma_unavailable_reason != "plane_beyond_load"):
+            return False
+        return bool(indices_agree and inside_xmax_pml is not True)
     return bool(indices_agree
                 and inside_xmax_pml is not True
                 and math.isfinite(complex(gamma_plane).real)
@@ -3570,6 +3604,13 @@ def ac_block(res, *, load_mm: float, load_ohm: float, peak_mb: float,
     # artefact and the gate cannot disagree about the plane they describe.
     plane_clearance = plane_clearance_record(
         plane_index, load_column, last_clean_plane=last_clean_plane)
+    # Why gamma is not there, in the library's own words, bound ONCE: this one
+    # string feeds BOTH the ``gamma_plane_requirement`` report key below and the
+    # AC-6 verdict's waiver, so the artefact cannot read "waived" on a run the
+    # gate refused, or "required" on one it waived.
+    gamma_unavailable_reason = (
+        (res.geometry or {}).get("s11_at_plane_invalid_reason")
+        if getattr(res, "geometry", None) is not None else None)
 
     # --- AC-7's phase, and why it is the RAW one --------------------------
     # `line_s21` de-embeds with the run's OWN measured beta: `emfit/ports.py:
@@ -3778,18 +3819,34 @@ def ac_block(res, *, load_mm: float, load_ohm: float, peak_mb: float,
                 # (emfit/studies.py:4055-4070), and that is exactly the column
                 # the clearance clause demands.  Report only -- this key does
                 # not enter the AC-6 verdict.
-                "gamma_plane_unavailable_reason": (
-                    (res.geometry or {}).get("s11_at_plane_invalid_reason")
-                    if getattr(res, "geometry", None) is not None else None),
+                "gamma_plane_unavailable_reason": gamma_unavailable_reason,
+                # What the verdict did with the reflection clause, so a reader
+                # cannot mistake ``pass: true`` on a clear plane for "the
+                # reflection was checked".  On PLANE_CLEAR it is waived --
+                # gamma is unavailable there by construction, not by a failed
+                # measurement -- but only while the absence is the understood
+                # one (``plane_beyond_load``); an unexplained absence stays a
+                # requirement, which is what ``ac6_pass`` enforces below.
+                # Anywhere else it is required.  Report only -- this key does
+                # not enter the AC-6 verdict itself.
+                "gamma_plane_requirement": (
+                    "waived:plane_clear"
+                    if plane_clearance.get("ok") is True
+                    and gamma_unavailable_reason in (None, "plane_beyond_load")
+                    else "waived:no_plane" if plane_clearance.get("ok") is None
+                    else "required"),
             },
             # pass = the plane is the one that was ASKED for, it is not
-            # inside the xmax PML, gamma_plane was recorded finite, and the
-            # plane clears the element it is measured past.  The last clause is
-            # new, and it closes a hole: a plane on the load column used to pass
-            # AC-6 because inside_xmax_pml is derived from last_usable_column
-            # and cannot see a plane that is on the element.
+            # inside the xmax PML, gamma_plane was recorded finite (or its
+            # absence is the understood ``plane_beyond_load`` on a plane that
+            # clears the element), and the plane clears the element it is
+            # measured past.  The clearance clause is new, and it closes a hole:
+            # a plane on the load column used to pass AC-6 because
+            # inside_xmax_pml is derived from last_usable_column and cannot see
+            # a plane that is on the element.
             "pass": ac6_pass(indices_agree, inside_xmax_pml,
-                             plane_clearance.get("ok"), gamma_plane),
+                             plane_clearance.get("ok"), gamma_plane,
+                             gamma_unavailable_reason=gamma_unavailable_reason),
             "closable_in_run_a": True,
             "status": "scored",
         },
