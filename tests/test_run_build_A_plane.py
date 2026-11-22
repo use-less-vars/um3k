@@ -2,8 +2,9 @@
 
 Two pure functions carry it and neither starts a solver::
 
+    last_usable_column(nx, n_pml) -> int
     default_reference_column(ix_load, element_columns, last_column) -> int
-    plane_clearance_record(plane_index, load_column) -> dict
+    plane_clearance_record(plane_index, load_column, last_clean_plane=None) -> dict
 
 The first is the default plane policy (one clearance downstream of the load's
 own column, asked of ``emfit.sparams.safe_reference_column``); the second is the
@@ -12,17 +13,23 @@ own column, asked of ``emfit.sparams.safe_reference_column``); the second is the
 path, so nothing here depends on it being installed or on the solver stack.
 
 What is asserted: (a) the default column for the one load of a Run A line is
-``ix_load + 1``, i.e. the arithmetic is unchanged by the move into the library;
-(b) a plane on the element's own column reports PLANE_ON_ELEMENT / ``ok``
-False and the downstream default reports PLANE_CLEAR / ``ok`` True; (c) the
+``ix_load + 1``, i.e. the arithmetic is unchanged by the move into the library,
+and it is confined to the clean span, never to ``nx - 1``; (b) a plane on the
+element's own column reports PLANE_ON_ELEMENT / ``ok`` False, a plane past
+``last_usable_column`` reports PLANE_IN_ABSORBER / ``ok`` False, and the
+downstream default inside the span reports PLANE_CLEAR / ``ok`` True; (c) the
 numbers recorded for a plane on the element's column -- and nothing else about
-the record -- are the ones the geometric condition gives.
+the record -- are the ones the geometric condition gives; (d) the statuses are
+ordered NO_PLANE > PLANE_ON_ELEMENT > PLANE_IN_ABSORBER > PLANE_CLEAR and
+``ok`` is True for PLANE_CLEAR alone.
 """
 
 from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+
+import pytest
 
 from emfit.sparams import (MIN_REFERENCE_CLEARANCE_CELLS, PLANE_CLEAR,
                            PLANE_ON_ELEMENT)
@@ -47,6 +54,9 @@ run_build_A = _load_run_build_a()
 LAST_COLUMN = 6 + 2 + 54 - 1
 #: The load's own column on that line (the banked plane sweep's column 50).
 LOAD_COLUMN = 50
+#: The +x absorber's cell count, so the last clean column is 62 - 6 - 1 = 55.
+N_PML = 6
+LAST_CLEAN_COLUMN = 62 - N_PML - 1
 
 
 def test_default_column_for_one_load_is_one_past_the_load():
@@ -76,3 +86,79 @@ def test_plane_on_the_load_column_reports_the_same_numbers():
     assert (record["column"], record["clearance_cells"],
             record["nearest_element"], record["required_cells"]) == (
         LOAD_COLUMN, 0, LOAD_COLUMN, MIN_REFERENCE_CLEARANCE_CELLS)
+
+
+def test_last_usable_column_is_the_last_one_outside_the_absorber():
+    """(a) nx - n_pml - 1: 62 nodes and 6 absorber cells end the line at 55."""
+    assert run_build_A.last_usable_column(62, N_PML) == LAST_CLEAN_COLUMN
+    assert LAST_CLEAN_COLUMN == 55
+
+
+def test_default_column_is_confined_to_the_clean_span():
+    """(a) The default is searched in the clean span, never on the PML."""
+    ix_load = LOAD_COLUMN
+    col = run_build_A.default_reference_column(
+        ix_load, [ix_load], run_build_A.last_usable_column(62, N_PML))
+    assert col == ix_load + 1
+    assert col <= run_build_A.last_usable_column(62, N_PML) < LAST_COLUMN
+
+
+def test_default_column_refuses_a_load_with_no_clean_column_left():
+    """(a) A load on the last clean column has nowhere legal downstream."""
+    with pytest.raises(SystemExit):
+        run_build_A.default_reference_column(
+            LAST_CLEAN_COLUMN, [LAST_CLEAN_COLUMN], LAST_CLEAN_COLUMN)
+
+
+def test_plane_inside_the_absorber_is_not_clear():
+    """(b) Past the last clean column: PLANE_IN_ABSORBER, not ok."""
+    record = run_build_A.plane_clearance_record(
+        LAST_COLUMN, LOAD_COLUMN, last_clean_plane=LAST_CLEAN_COLUMN)
+    assert record["status"] == run_build_A.PLANE_IN_ABSORBER
+    assert record["ok"] is False
+    assert record["inside_clean_span"] is False
+    assert record["last_clean_plane"] == LAST_CLEAN_COLUMN
+    assert "absorber" in record["bound_rule"]
+    assert "absorber" in record["line"]
+    assert str(LAST_COLUMN) in record["line"]
+
+
+def test_plane_on_the_element_beats_the_absorber_rule():
+    """(d) A plane that is both on the element and outside the span is the
+    element's failure: PLANE_ON_ELEMENT decides."""
+    record = run_build_A.plane_clearance_record(
+        LOAD_COLUMN, LOAD_COLUMN, last_clean_plane=LOAD_COLUMN - 1)
+    assert record["status"] == PLANE_ON_ELEMENT
+    assert record["ok"] is False
+    assert record["inside_clean_span"] is False
+
+
+def test_clear_plane_records_the_span_it_was_checked_against():
+    """(d) Inside the span and clear of the element: PLANE_CLEAR alone is ok."""
+    record = run_build_A.plane_clearance_record(
+        LOAD_COLUMN + 1, LOAD_COLUMN, last_clean_plane=LAST_CLEAN_COLUMN)
+    assert record["status"] == PLANE_CLEAR
+    assert record["ok"] is True
+    assert record["inside_clean_span"] is True
+    assert record["last_clean_plane"] == LAST_CLEAN_COLUMN
+
+
+def test_a_missing_span_is_reported_not_assumed_checked():
+    """(d) No recorded span: inside_clean_span True but the line says so."""
+    record = run_build_A.plane_clearance_record(LAST_COLUMN, LOAD_COLUMN)
+    assert record["status"] == PLANE_CLEAR
+    assert record["inside_clean_span"] is True
+    assert record["last_clean_plane"] is None
+    assert "not recorded" in record["line"]
+
+
+def test_no_plane_beats_every_other_status():
+    """(d) No plane at all: NO_PLANE, ok None, whatever span was recorded."""
+    record = run_build_A.plane_clearance_record(
+        None, LOAD_COLUMN, last_clean_plane=LAST_CLEAN_COLUMN)
+    assert record["status"] == "NO_PLANE"
+    assert record["ok"] is None
+    assert record["last_clean_plane"] == LAST_CLEAN_COLUMN
+    assert record["inside_clean_span"] is None
+    assert record["bound_rule"]
+    assert "NO_PLANE" in record["line"]

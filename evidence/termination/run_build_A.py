@@ -2089,6 +2089,24 @@ def vis_selftest(path=VIS_SELFTEST_DEFAULT) -> dict:
     return summary
 
 
+def last_usable_column(nx: int, n_pml: int) -> int:
+    """The last column not inside the +x absorber.
+
+    ``nx`` counts NODE columns and the absorber owns the last ``n_pml`` cells, so
+    ``nx - n_pml - 1`` is the last column a field still belongs to the line.  A
+    plane asked for beyond it reads the PML instead of the line, so every
+    column bound in this script is this one and not ``nx - 1``.
+
+    Args:
+        nx: The number of node columns on the line [cells].
+        n_pml: The number of cells the +x absorber owns [cells].
+
+    Returns:
+        The last column outside the +x absorber [cells].
+    """
+    return int(nx) - int(n_pml) - 1
+
+
 def default_reference_column(ix_load: int, element_columns,
                             last_column: int) -> int:
     """The reference column the default plane policy asks for.
@@ -2374,9 +2392,14 @@ def build_kwargs(args: argparse.Namespace) -> dict:
         # typed here: the nearest column to ix_load + 1 that clears every
         # element by MIN_REFERENCE_CLEARANCE_CELLS and still exists on this
         # line, which for one load on an unrefined Run A line is ix_load + 1.
+        # The bound handed to the default policy is the last column NOT inside
+        # the +x absorber (``last_usable_column``, the same rule ac_block
+        # records as ``last_clean_plane``), never ``nx_cols - 1``: a plane the
+        # absorber owns reads the PML and not the line.
         col = (int(args.s21_plane_col) if args.s21_plane_col is not None
-               else default_reference_column(ix_load, element_columns,
-                                             nx_cols - 1))
+               else default_reference_column(
+                   ix_load, element_columns,
+                   last_usable_column(nx_cols, kwargs["n_pml"])))
         if col < ix_load:
             raise SystemExit(
                 "--s21-plane-col %d is UPSTREAM of the load's own column %d "
@@ -3325,7 +3348,12 @@ def twin_artefact(twin, reference, *, twin_kwargs: dict, meta: dict,
     }
 
 
-def plane_clearance_record(plane_index, load_column) -> dict:
+#: The plane clears every lumped element, but it sits inside the +x absorber.
+PLANE_IN_ABSORBER = "PLANE_IN_ABSORBER"
+
+
+def plane_clearance_record(plane_index, load_column,
+                           last_clean_plane=None) -> dict:
     """The reference plane against the clearance a travelling wave needs.
 
     ``reference_plane_verdict`` (``emfit/sparams.py``) is the whole of the
@@ -3334,6 +3362,13 @@ def plane_clearance_record(plane_index, load_column) -> dict:
     the element's near field and not a wave pair.  The verdict is recorded
     beside the two columns it is about, so a reader does not have to re-derive
     it from three ints.
+
+    A column can also clear every element and still be the wrong plane: the
+    absorber owns the last ``n_pml`` columns, so a plane past
+    ``last_clean_plane = nx - n_pml - 1`` reads the PML and not the line.  That
+    is PLANE_IN_ABSORBER, decided AFTER the element rule (a plane on the element
+    is already refused for a reason about the element) and BEFORE PLANE_CLEAR,
+    so ``ok`` stays True only for a plane that clears both.
 
     ``plane_index is None`` means the record carries no extraction plane at
     all (the load-free twin), so every number is None and the status says why.
@@ -3344,12 +3379,19 @@ def plane_clearance_record(plane_index, load_column) -> dict:
             [cells], or ``None``.
         load_column: The load's own node column [cells], or ``None`` when this
             run placed no load.
+        last_clean_plane: The last column outside the +x absorber [cells]
+            (:func:`last_usable_column`), or ``None`` when the geometry did not
+            record it.  ``None`` is NOT a pass: ``inside_clean_span`` reads
+            True because there is no bound to be outside of, and ``line`` says
+            so instead of implying the span was checked.
 
     Returns:
         A JSON-safe dict: ``status``, ``clearance_cells``, ``nearest_element``,
-        ``required_cells``, ``ok``, ``line``, and the column(s) they describe.
+        ``required_cells``, ``last_clean_plane``, ``inside_clean_span``,
+        ``bound_rule``, ``ok``, ``line``, and the column(s) they describe.
     """
-    from emfit.sparams import reference_plane_verdict
+    from emfit.sparams import (PLANE_CLEAR, PLANE_ON_ELEMENT,
+                               reference_plane_verdict)
 
     if plane_index is None:
         return {
@@ -3360,20 +3402,52 @@ def plane_clearance_record(plane_index, load_column) -> dict:
             "required_cells": None,
             "status": "NO_PLANE",
             "ok": None,
+            "last_clean_plane": (None if last_clean_plane is None
+                                 else int(last_clean_plane)),
+            # Nothing is outside the span when there is no plane at all.
+            "inside_clean_span": None,
+            "bound_rule": "no plane on this record",
             "line": ("reference plane: no plane on this record, so no "
                      "clearance to check -> NO_PLANE"),
         }
     verdict = reference_plane_verdict(
         int(plane_index), [] if load_column is None else [int(load_column)])
+    if last_clean_plane is None:
+        inside_clean_span = True
+        span_note = ("; the last clean column is not recorded, so the +x "
+                     "absorber span is NOT checked here")
+    else:
+        inside_clean_span = bool(int(plane_index) <= int(last_clean_plane))
+        span_note = ""
+    if verdict.status == PLANE_ON_ELEMENT:
+        status = PLANE_ON_ELEMENT
+        bound_rule = ("plane on a lumped element's column or inside its near "
+                      "field")
+        line = verdict.line()
+    elif not inside_clean_span:
+        status = PLANE_IN_ABSORBER
+        bound_rule = "plane inside the +x absorber"
+        line = ("reference plane: column %d is past the last clean column %d "
+                "(nx - n_pml - 1), so it sits inside the +x absorber and the "
+                "split there reads the PML and not the line -> %s"
+                % (int(plane_index), int(last_clean_plane), status))
+    else:
+        status = PLANE_CLEAR
+        bound_rule = "plane clears the element and is inside the clean span"
+        line = verdict.line() + span_note
     return {
         "column": int(verdict.column),
         "element_columns": [int(e) for e in verdict.element_columns],
         "clearance_cells": verdict.clearance_cells,
         "nearest_element": verdict.nearest_element,
         "required_cells": int(verdict.required_cells),
-        "status": verdict.status,
-        "ok": bool(verdict.ok),
-        "line": verdict.line(),
+        "status": status,
+        "ok": bool(status == PLANE_CLEAR),
+        "last_clean_plane": (None if last_clean_plane is None
+                             else int(last_clean_plane)),
+        "inside_clean_span": bool(inside_clean_span),
+        "bound_rule": bound_rule,
+        "line": line,
     }
 
 
@@ -3446,7 +3520,7 @@ def ac_block(res, *, load_mm: float, load_ohm: float, peak_mb: float,
     # is the last clean column -- a plane beyond it reads the PML, not the line.
     _nx = res.geometry.get("nx")
     _npml = res.geometry.get("n_pml")
-    last_clean_plane = (int(_nx) - int(_npml) - 1
+    last_clean_plane = (last_usable_column(_nx, _npml)
                         if _nx is not None and _npml is not None else None)
     inside_xmax_pml = (None if last_clean_plane is None or plane_index is None
                        else bool(int(plane_index) > last_clean_plane))
@@ -3644,8 +3718,9 @@ def ac_block(res, *, load_mm: float, load_ohm: float, peak_mb: float,
                 # not enforced: a plane on the element is still the right plane
                 # when the element is the device under test, and this key says
                 # which of the two the artefact is.
-                "plane_clearance": plane_clearance_record(plane_index,
-                                                          load_column),
+                "plane_clearance": plane_clearance_record(
+                    plane_index, load_column,
+                    last_clean_plane=last_clean_plane),
                 "inside_xmax_pml": inside_xmax_pml,
                 # AC-6 is NOT relaxed for a plane sweep: an acceptance gate
                 # must not be widened by the run that would benefit, and a
