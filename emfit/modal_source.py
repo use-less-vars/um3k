@@ -65,26 +65,38 @@ the 0.125 mm mesh this was calibrated on, *not* ``1.0 W`` (the mode's power is
 1 W on its own projection window; the discrete sum the mesh carries is
 0.982817 W).  ``amplitude = 1 / v_mode`` would mean "1 V on the strip".
 
-**Measured launch, and why no station reads 0.9828 W.**  What actually crosses
-a station plane (``temp/ms_dist.py``: 600 steps, 200-step ramp, 400 steps
-accumulated, ``amp = 1``, ``cell = 0.125 mm``, sheet at ``ix = 22``) is
-0.9469 W at ``ix = 28`` (0.75 mm), **0.9673 W at ``ix = 32`` (1.25 mm)**,
-0.9324 W at ``ix = 36``, 0.8835 W at ``ix = 40``, 0.8738 W at ``ix = 44``.
-So the launched power is ``0.967 W`` -- ``mode.discrete_power`` to within
-1.6 % -- and the ``discrete_power`` figure is a property of the *mode*, not a
-flux anyone can read off a plane: the nearest usable station is 6 cells from
-the sheet and still carries non-propagating content (3.6 % low at ``ix = 28``),
-while downstream the box's open lateral walls let the launched field spread
-out of the mode and out through the side PML (10 % low by ``ix = 44``), so the
-flux profile *peaks* instead of plateauing.  The CW is also still settling at
-the ~1 % level at 600 steps (``ix = 28`` reads 0.9541 W at 1600 steps), so
-quote ``0.967 W`` at the distance and step count above as the launched power,
-never ``0.9828 W`` as measured.
+**Measured launch.**  The power crossing a station plane
+(``temp/ms_settle.py``: 1800 steps, 200-step ramp, the last 450 steps kept,
+``amp = 1``, ``cell = 0.125 mm``, sheet at ``ix = 22``; re-averaged over whole
+RF periods by ``temp/ms_periods.py``) is ``0.9345 W`` -- ``0.9506`` to
+``0.9518`` of the mode's own ``mode.discrete_power`` = ``0.9828169 W``, which
+stays a property of the *mode* and is not a flux any plane can read off.
+
+**Flat transport, no near-field dip, no lateral leak.**  The same flux is
+measured at all five planes: 0.934283 W (``ix = 28``, 0.75 mm), 0.934840 W
+(``ix = 32``, 1.25 mm), 0.935430 W (``ix = 36``, 1.75 mm), 0.934840 W
+(``ix = 40``, 2.25 mm), 0.934225 W (``ix = 44``, 2.75 mm) -- constant to
+0.13 % over 2.75 mm, with no measurable loss, no near-field dip at the nearest
+plane (6 cells from the sheet) and no lateral leak.
+
+**Averaging rule.**  The flux must be averaged over an **integer number of RF
+periods**: at ``F0 = 40.0 GHz`` and ``dt = 2.38321858691374e-13 s`` one period
+is ``104.900155`` steps, so a 450-step window is 4.289 periods and its mean is
+phase-dependent -- that non-integer window alone produced a spurious
+alternating +/-7 % drift between half windows and a fake 10 % sag downstream.
+Over 1, 2, 3 or 4 whole periods each plane is stable to 0.04 %.
+
+**Lateral boundaries cost nothing measurable.**  Swapping the lateral ``y``
+walls from PML to PEC (``temp/ms_pec.py``: PEC on ``zmin``/``zmax``/``ymin``/
+``ymax``, PML only on ``xmin``/``xmax``; everything else identical) moved every
+station by less than 0.5 % -- ``ix = 28`` by 0.43 %, ``ix = 44`` by 0.03 % --
+so the open lateral walls cost under 0.5 % and no PEC walls or wider box are
+required for S-parameters.
 
 Earlier revisions claimed ``amplitude**2`` watts *exactly* while multiplying
 ``j`` and ``m`` by the dual/face areas.  That was wrong by ``cell**4``:
 at ``cell = 0.125 mm`` amplitude 1 launched ``2.31e-16 W`` instead of
-``~0.95 W``, a factor ``4.1e15``.  The area non-uniformity (``A_dual_y`` is
+``~0.93 W``, a factor ``4.1e15``.  The area non-uniformity (``A_dual_y`` is
 ``cell**2`` in the interior but half that at the outer dual cells) was
 additionally going to distort the sheet.  Do not reintroduce an area factor
 here: the ``cell`` is already in ``h`` and ``e``.
@@ -128,8 +140,9 @@ class ModalSource:
         Normal of the plane.  Only ``x`` is implemented.
     amplitude : float
         Mode scale of the launched wave; ``amplitude=1`` launches one discrete
-        mode, whose measured forward flux is ~0.97 W on the reference mesh
-        (``mode.discrete_power`` is 0.9828 W; see the module docstring).
+        mode, whose measured forward flux is 0.9345 W on the reference mesh --
+        0.9506-0.9518 of ``mode.discrete_power`` = 0.9828169 W, flat to 0.13 %
+        across the five measurement planes (see the module docstring).
     h_scale : float
         Multiplies the ``H_t`` assignment only, i.e. it rescales ``J_s`` and
         leaves ``M_s`` alone.  ``1.0`` is the physical value; the knob exists to
