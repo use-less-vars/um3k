@@ -3451,6 +3451,32 @@ def plane_clearance_record(plane_index, load_column,
     }
 
 
+def ac6_pass(indices_agree, inside_xmax_pml, plane_clearance_ok,
+             gamma_plane) -> bool:
+    """Whether AC-6 may pass: the plane is the one asked for, clear, finite.
+
+    ``plane_clearance_ok`` is False when the recorded plane sits on a lumped
+    element's column or inside the +x absorber.  AC-6 used to test only
+    ``inside_xmax_pml``, which is derived from ``last_usable_column`` and so
+    cannot see a plane that is on the element -- and a plane on the element
+    is exactly the case that corrupts |S21|, because the travelling-wave
+    split taken there is the element's near field and not a wave pair.  A
+    plane that clears nothing must not certify the run.
+
+    False and None are different: None means the record carries no plane at
+    all (the load-free twin), which AC-6 has never judged, so it is left
+    alone here exactly as ``inside_xmax_pml is not True`` leaves it alone.
+    """
+    import math
+
+    if plane_clearance_ok is False:
+        return False
+    return bool(indices_agree
+                and inside_xmax_pml is not True
+                and math.isfinite(complex(gamma_plane).real)
+                and math.isfinite(complex(gamma_plane).imag))
+
+
 def ac_block(res, *, load_mm: float, load_ohm: float, peak_mb: float,
              wall_s: float, plane_from_default_policy: bool = False) -> dict:
     """AC-1..AC-7, each with the achieved value beside its pass/fail.
@@ -3537,6 +3563,10 @@ def ac_block(res, *, load_mm: float, load_ohm: float, peak_mb: float,
     else:
         indices_agree = bool(int(plane_index)
                              == int(round(float(_s21_requested))))
+    # The clearance record AC-6 both records and grades: built once here, so the
+    # artefact and the gate cannot disagree about the plane they describe.
+    plane_clearance = plane_clearance_record(
+        plane_index, load_column, last_clean_plane=last_clean_plane)
 
     # --- AC-7's phase, and why it is the RAW one --------------------------
     # `line_s21` de-embeds with the run's OWN measured beta: `emfit/ports.py:
@@ -3718,9 +3748,7 @@ def ac_block(res, *, load_mm: float, load_ohm: float, peak_mb: float,
                 # not enforced: a plane on the element is still the right plane
                 # when the element is the device under test, and this key says
                 # which of the two the artefact is.
-                "plane_clearance": plane_clearance_record(
-                    plane_index, load_column,
-                    last_clean_plane=last_clean_plane),
+                "plane_clearance": plane_clearance,
                 "inside_xmax_pml": inside_xmax_pml,
                 # AC-6 is NOT relaxed for a plane sweep: an acceptance gate
                 # must not be widened by the run that would benefit, and a
@@ -3743,11 +3771,13 @@ def ac_block(res, *, load_mm: float, load_ohm: float, peak_mb: float,
                     and math.isfinite(complex(gamma_plane).imag)),
             },
             # pass = the plane is the one that was ASKED for, it is not
-            # inside the xmax PML, and gamma_plane was recorded finite.
-            "pass": bool(indices_agree
-                         and inside_xmax_pml is not True
-                         and math.isfinite(complex(gamma_plane).real)
-                         and math.isfinite(complex(gamma_plane).imag)),
+            # inside the xmax PML, gamma_plane was recorded finite, and the
+            # plane clears the element it is measured past.  The last clause is
+            # new, and it closes a hole: a plane on the load column used to pass
+            # AC-6 because inside_xmax_pml is derived from last_usable_column
+            # and cannot see a plane that is on the element.
+            "pass": ac6_pass(indices_agree, inside_xmax_pml,
+                             plane_clearance.get("ok"), gamma_plane),
             "closable_in_run_a": True,
             "status": "scored",
         },
@@ -5020,13 +5050,25 @@ def main(argv: list[str] | None = None) -> int:
                if s21_measure["measured"] else
                "|s21|=unmeasured(no cut plane; station-span ratio not "
                "published)")
+    # The clearance status AC-6 graded, printed for the same reason as
+    # ``passivity_txt``: the console is where a run's numbers are read from.
+    # Read out of the payload, and defensively: an artefact that carries no such
+    # key (old schema, the load-free twin, a run with no plane) prints the
+    # literal NA rather than failing at the last line of the run.
+    _ac6_achieved = ((payload.get("ac") or {}).get("AC-6") or {}).get(
+        "achieved")
+    _clearance = (_ac6_achieved.get("plane_clearance")
+                  if isinstance(_ac6_achieved, dict) else None)
+    clearance_txt = ((_clearance.get("status") or "NA")
+                     if isinstance(_clearance, dict) else "NA")
     print(f"label={label} cells={cells} wall={wall_s:.1f}s "
           f"peak_rss={peak_mb:.1f}MB "
           f"{s21_txt} "
           f"|s11|={s11_two_wave_txt} "
           f"(one-wave_station_fit |s11|={abs(s11):.6e}) "
           f"cut_plane={res.s21_plane_index} "
-          f"{passivity_txt}")
+          f"{passivity_txt} "
+          f"plane_clearance={clearance_txt}")
     return 0
 
 

@@ -5,6 +5,7 @@ Two pure functions carry it and neither starts a solver::
     last_usable_column(nx, n_pml) -> int
     default_reference_column(ix_load, element_columns, last_column) -> int
     plane_clearance_record(plane_index, load_column, last_clean_plane=None) -> dict
+    ac6_pass(indices_agree, inside_xmax_pml, plane_clearance_ok, gamma_plane) -> bool
 
 The first is the default plane policy (one clearance downstream of the load's
 own column, asked of ``emfit.sparams.safe_reference_column``); the second is the
@@ -21,7 +22,10 @@ downstream default inside the span reports PLANE_CLEAR / ``ok`` True; (c) the
 numbers recorded for a plane on the element's column -- and nothing else about
 the record -- are the ones the geometric condition gives; (d) the statuses are
 ordered NO_PLANE > PLANE_ON_ELEMENT > PLANE_IN_ABSORBER > PLANE_CLEAR and
-``ok`` is True for PLANE_CLEAR alone.
+``ok`` is True for PLANE_CLEAR alone; (e) ``ac6_pass`` -- the AC-6 gate itself
+-- demotes the criterion when that ``ok`` is False, leaves it alone when the
+record carries no plane at all (``ok`` None, the load-free twin), and is
+otherwise the plane-index and finiteness test it always was.
 """
 
 from __future__ import annotations
@@ -162,3 +166,36 @@ def test_no_plane_beats_every_other_status():
     assert record["inside_clean_span"] is None
     assert record["bound_rule"]
     assert "NO_PLANE" in record["line"]
+
+
+
+def test_ac6_pass_refuses_a_plane_that_clears_nothing():
+    """(e) A plane on the element fails AC-6 however the index checks out."""
+    assert run_build_A.ac6_pass(True, False, False, complex(0.97, 0.0)) is False
+
+
+def test_ac6_pass_accepts_the_asked_for_plane_when_it_is_clear():
+    """(e) Asked-for index, outside the absorber, clear, finite: AC-6 passes."""
+    assert run_build_A.ac6_pass(True, False, True, complex(0.97, 0.0)) is True
+
+
+def test_ac6_pass_leaves_a_run_with_no_plane_alone():
+    """(e) ``ok`` None is "no plane recorded", not "not clear": no demotion."""
+    assert run_build_A.ac6_pass(True, False, None, complex(0.97, 0.0)) is True
+
+
+def test_ac6_pass_keeps_the_conditions_it_always_had():
+    """(e) Wrong index, inside the absorber, non-finite gamma: still refused."""
+    assert run_build_A.ac6_pass(False, False, True, complex(0.97, 0.0)) is False
+    assert run_build_A.ac6_pass(True, True, True, complex(0.97, 0.0)) is False
+    assert run_build_A.ac6_pass(True, False, True,
+                                complex(float("inf"), 0.0)) is False
+
+
+def test_ac6_pass_demotes_the_plane_the_record_calls_unclear():
+    """(e) Wired to the record: a plane on the load column cannot pass AC-6."""
+    record = run_build_A.plane_clearance_record(LOAD_COLUMN, LOAD_COLUMN)
+    assert record["status"] == PLANE_ON_ELEMENT
+    assert run_build_A.ac6_pass(True, False, record["ok"],
+                                complex(0.97, 0.0)) is False
+
