@@ -59,6 +59,7 @@ from .kicad import load_board
 from .materials import C0, material_matrices
 from .microstrip import COPPER_T, Microstrip
 from .modal_harness import build_mode_plane
+from .modal_source import ModalSource, ModalStepper
 from .netlist import parse_netlist
 from .operators import CellComplex
 from .plane_phasor import PLANE_CONVENTION
@@ -2725,6 +2726,12 @@ def microstrip_wave(
     # repository was recorded with; "modal" scales that same scalar by the
     # placed microstrip mode's own E_z on that column (design 2026-11-03).
     launch: str = "lumped",
+    # The SOURCE, not the launch shape: "lumped" is the historical soft current
+    # on the port's E_z column (byte-identical to every artefact here); "sheet"
+    # replaces it with a ModalSource Huygens sheet on the port plane, stepped by
+    # ModalStepper.  "modal" is deliberately NOT a value: launch already means
+    # something else by that name.
+    source_kind: str = "lumped",
     # Design A-prime (2026-11-03): read the s21 cut's two phasors as ONE
     # modal amplitude per channel on the cut column, instead of a plain sum
     # over every edge of that column.  Off by default: every artefact in this
@@ -3253,9 +3260,22 @@ def microstrip_wave(
             "lateral": ("ymin", "ymax") + (("zmax",) if n_top else ())})
     pml = PML(grid, thickness_cells=n_pml, order=2, target=1e-4,
               walls=pml_walls, cc=cc, audit=absorbed)
+    # The SOURCE, next to the launch shape but a separate axis: "lumped" is the
+    # soft current this function has always written into ``current`` below
+    # (byte-identical to every artefact here); "sheet" replaces it with a
+    # ModalSource Huygens sheet on the port plane, stepped by ModalStepper.
+    # "modal" is deliberately not a value -- ``launch`` above already means it.
+    source_kinds = ("lumped", "sheet")
+    if source_kind not in source_kinds:
+        raise ValueError(
+            f"source_kind={source_kind!r} is not a source this run can drive: "
+            f"the two are {list(source_kinds)} -- 'lumped' (the soft current on "
+            "the port's strip column, the default) and 'sheet' (a ModalSource "
+            "Huygens sheet on the port plane).")
     stepper_kwargs = {} if m_sigma is None else {"m_sigma": m_sigma}
-    stepper = FITStepper(cc, m_eps, m_mu, dt=float(cfl_dt(grid)) * dt_scale,
-                         pec=pec, pml=pml, **stepper_kwargs)
+    stepper_cls = ModalStepper if source_kind == "sheet" else FITStepper
+    stepper = stepper_cls(cc, m_eps, m_mu, dt=float(cfl_dt(grid)) * dt_scale,
+                          pec=pec, pml=pml, **stepper_kwargs)
     dt = float(stepper.dt)
 
     # --- the record and its DFT bin ----------------------------------------
@@ -3443,7 +3463,12 @@ def microstrip_wave(
             "over the whole strip column, the default) and 'modal' (that "
             "scalar scaled by the placed microstrip E_z profile).")
     launch_profile: float | np.ndarray = 1.0
-    if launch == "modal":
+    # The placed mode, solved ONCE, here, before the loop: the launch shape and
+    # the Huygens sheet read this one object, and a second solve for the other
+    # arm would put two different planes under one record.  ``None`` unless one
+    # of the two arms asked for it.
+    mode_plane = None
+    if source_kind == "sheet" or launch == "modal":
         # check=True runs microstrip_mode_profile's rtol=1e-12 identities
         # (mode_profile.py:680: energy, C', Z0/eps_eff, strip drop, 1 W).
         # build_mode_plane's own default is check=False (modal_harness.py:68),
@@ -3453,6 +3478,7 @@ def microstrip_wave(
             n_sub=int(n_sub), k_strip=int(k_strip),
             iy_strip_centre=int(j_centre), n_clean=int(n_clean),
             n_air=int(n_air), check=True)
+    if launch == "modal":
         # port_edges is the same walk in the same order: the strip column
         # j0..j1, cells 0..k_strip-1, walked with idx_ez's own strides -- j
         # steps by nz cells and k by one, so k is fastest and j next, which
@@ -3481,6 +3507,33 @@ def microstrip_wave(
                 "a launch that is zero everywhere drives nothing, and |s21| "
                 "would then be a ratio of two runs that never started.")
         launch_profile = weights / peak
+
+    # --- the source (design 2026-11-05) ------------------------------------
+    # ONE home for both lumped write sites (the time loop and the netlist
+    # closure): a sheet that also carried the lumped column would be two
+    # sources on one port and the record could not say which launched it.
+    sheet_source = None
+
+    def _drive_lumped(value):
+        """The port column's soft current -- silent on the sheet arm."""
+        if sheet_source is not None:
+            return
+        current[port_edges] = value * launch_profile
+
+    if source_kind == "sheet":
+        # Its own time dependence, NOT drive_now: the sheet is scaled by wave()
+        # inside the stepper's Faraday/Ampere slots once per step, so the loop's
+        # scalar on top would square the drive.  t is stepper.time = n*dt, the
+        # same instant the loop evaluates its own waveform at.
+        def _sheet_wave(t):
+            if excite == "pulse":
+                return float(ricker(t, 2.0 / f_pulse, f_pulse))
+            ramp = min(1.0, (t / dt + 1.0) / max(n_warm, 1))
+            return ramp * np.sin(2.0 * np.pi * f0 * t)
+
+        sheet_source = ModalSource(cc, mode_plane, int(ix_port), axis="x",
+                                   wave=_sheet_wave, name="port")
+        stepper.add_source(sheet_source)
     # Design A-prime: the cut's extraction weights, built ONCE, here, before
     # the time loop.  A per-step rebuild is forbidden: the same plane solved
     # twice differs in the last bits, so the weights would drift under the
@@ -3489,8 +3542,8 @@ def microstrip_wave(
     # broken solve would corrupt the record in silence.  The modal arm
     # already gets a checked plane; a cut must not depend on the launch.
     if flux_projection:
-        if launch == "modal":
-            # The plane the launch already built and paid for.
+        if mode_plane is not None:
+            # The plane the launch (or the sheet) already built and paid for.
             flux_plane = mode_plane
         else:
             flux_plane = build_mode_plane(
@@ -3557,7 +3610,7 @@ def microstrip_wave(
             stepper.e[spice_edges] = e_local
             stepper.h[:] = h
             current[:] = 0.0
-            current[port_edges] = spice_drive[0] * launch_profile
+            _drive_lumped(spice_drive[0])
             stepper.step(current)
             return (np.array(stepper.e)[spice_edges].copy(),
                     np.array(stepper.h).copy())
@@ -3606,7 +3659,7 @@ def microstrip_wave(
         else:
             ramp = min(1.0, (n + 1) / max(n_warm, 1))
             drive_now = float(drive) * ramp * np.sin(2.0 * np.pi * f0 * n * dt)
-        current[port_edges] = drive_now * launch_profile
+        _drive_lumped(drive_now)
         if spice_port is None:
             stepper.step(current)
         else:
