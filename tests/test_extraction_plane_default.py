@@ -29,7 +29,6 @@ from __future__ import annotations
 import math
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -47,26 +46,16 @@ def _load_run_build_a():
 def _default_run_a_args(run_build_A, **overrides):
     """The namespace ``main()`` hands ``build_kwargs`` for a default Run A call.
 
-    The parser is built inside ``main()`` and its ``--load-ohm`` default is
-    ``None`` (resolved from ``STRUCTURES`` there), so the resolved defaults are
-    restated here: load at 20 mm, ``n_line`` the module's own default, 2400
-    steps, ``launch`` "lumped", no plane flag.  Only the plane flags are moved
-    by the tests below.
+    Taken from the driver's OWN parser (``build_parser``), so a flag added
+    there can never leave this helper silently short of an attribute again:
+    ``parse_args([])`` IS the default Run A call, as argparse builds it.
+    ``--load-ohm``'s parser default is ``None`` (``main()`` resolves it from
+    ``STRUCTURES``), so that one is filled in here; the plane flags are the only
+    knobs the tests below move.
     """
-    args = SimpleNamespace(
-        structure="A",
-        out=None,
-        load_at_mm=20.0,
-        n_line=run_build_A.N_LINE_DEFAULT,
-        load_ohm=run_build_A.STRUCTURES["A"]["load_ohm"],
-        netlist=None,
-        nsteps=2400,
-        s21_plane_index=None,
-        s21_plane_col=None,
-        ms_x_window=None,
-        launch="lumped",
-        flux_projection=False,
-    )
+    args = run_build_A.build_parser().parse_args([])
+    if args.load_ohm is None:
+        args.load_ohm = run_build_A.STRUCTURES[args.structure]["load_ohm"]
     for name, value in overrides.items():
         setattr(args, name, value)
     return args

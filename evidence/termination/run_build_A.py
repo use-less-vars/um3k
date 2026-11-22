@@ -2089,6 +2089,55 @@ def vis_selftest(path=VIS_SELFTEST_DEFAULT) -> dict:
     return summary
 
 
+def default_reference_column(ix_load: int, element_columns,
+                            last_column: int) -> int:
+    """The reference column the default plane policy asks for.
+
+    One clearance DOWNSTREAM of the load's own column: still fixed by the
+    load's position alone, still the first plane the element is behind, and no
+    longer on it.  The rule itself is ``emfit/sparams.py``'s -- a travelling
+    wave split is a decomposition of a *line* field, so a plane may not sit on
+    a lumped element's mesh column, nor within ``MIN_REFERENCE_CLEARANCE_CELLS``
+    of it -- and it is asked for here rather than restated, so the constant is
+    not typed twice and a longer line cannot buy the default a position the
+    library would refuse.
+
+    Args:
+        ix_load: The load's own node column [cells].
+        element_columns: The column of EVERY lumped element on the line
+            [cells].  One element today; the clearance is a condition on all
+            of them, so none is assumed away.
+        last_column: The last node column of the line, inclusive [cells].  The
+            search is confined to ``[0, last_column]``.
+
+    Returns:
+        The column the default plane lands on [cells].
+
+    Raises:
+        SystemExit: When no column downstream of the load clears every element
+            by the required cells, so the default has nowhere legal to sit.
+    """
+    from emfit.sparams import (MIN_REFERENCE_CLEARANCE_CELLS,
+                               safe_reference_column)
+
+    candidate = int(ix_load) + int(MIN_REFERENCE_CLEARANCE_CELLS)
+    col = safe_reference_column(candidate, element_columns,
+                                n_line=int(last_column))
+    if col is None or col <= int(ix_load):
+        raise SystemExit(
+            "the load sits on column %d and the nearest plane downstream of "
+            "it would be column %d, but no column downstream of the load "
+            "clears the element by the %d cell(s) "
+            "emfit.sparams.MIN_REFERENCE_CLEARANCE_CELLS asks for on a line "
+            "that ends at column %d: every candidate is on the element or "
+            "inside its near field, so the wave split there would read the "
+            "element and not a wave pair.  Lengthen the line (--n-line) or "
+            "move the load (--load-at-mm)."
+            % (int(ix_load), candidate, int(MIN_REFERENCE_CLEARANCE_CELLS),
+               int(last_column)))
+    return int(col)
+
+
 def build_kwargs(args: argparse.Namespace) -> dict:
     """The one call's arguments, assembled in one place so nothing is retyped.
 
@@ -2308,11 +2357,26 @@ def build_kwargs(args: argparse.Namespace) -> dict:
         cell_m = float(kwargs["h"]) / float(kwargs["n_sub"])
         ix_load = int(math.floor(float(kwargs["loads"][0].position)
                                  / cell_m + 0.5))
-        # --s21-plane-col names that same column by hand; the default
-        # expression is untouched, so a flag-off call still lands on
-        # ix_load + 1 and its kwargs are what they were.
+        # Every lumped element's own node column, by that same formula: one
+        # element today, but the clearance the default needs is a condition on
+        # all of them, so none is assumed away.
+        element_columns = [
+            int(math.floor(float(entry.position) / cell_m + 0.5))
+            for entry in kwargs["loads"]]
+        # Upper bound without the geometry object: nx = n_pml + n_ref + n_line
+        # (emfit/studies.py:2848) with n_ref = MS_N_REF = 2
+        # (emfit/studies.py:1201), and n_ref is not a kwarg this script sets.
+        # Read BEFORE the column, so the default's search is confined to the
+        # columns that exist.
+        nx_cols = int(kwargs["n_pml"]) + 2 + int(kwargs["n_line"])
+        # --s21-plane-col names the column by hand and is unchanged.  The
+        # DEFAULT goes through emfit/sparams.py instead of being ix_load + 1
+        # typed here: the nearest column to ix_load + 1 that clears every
+        # element by MIN_REFERENCE_CLEARANCE_CELLS and still exists on this
+        # line, which for one load on an unrefined Run A line is ix_load + 1.
         col = (int(args.s21_plane_col) if args.s21_plane_col is not None
-               else ix_load + 1)
+               else default_reference_column(ix_load, element_columns,
+                                             nx_cols - 1))
         if col < ix_load:
             raise SystemExit(
                 "--s21-plane-col %d is UPSTREAM of the load's own column %d "
@@ -2322,10 +2386,6 @@ def build_kwargs(args: argparse.Namespace) -> dict:
                 "load.  Ask for column %d or one downstream of it "
                 "(emfit/studies.py:2979)."
                 % (col, ix_load, float(args.load_at_mm), cell_m, ix_load))
-        # Upper bound without the geometry object: nx = n_pml + n_ref + n_line
-        # (emfit/studies.py:2848) with n_ref = MS_N_REF = 2
-        # (emfit/studies.py:1201), and n_ref is not a kwarg this script sets.
-        nx_cols = int(kwargs["n_pml"]) + 2 + int(kwargs["n_line"])
         if col >= nx_cols:
             raise SystemExit(
                 "--s21-plane-col %d is past the last node column: this call "
@@ -3265,6 +3325,58 @@ def twin_artefact(twin, reference, *, twin_kwargs: dict, meta: dict,
     }
 
 
+def plane_clearance_record(plane_index, load_column) -> dict:
+    """The reference plane against the clearance a travelling wave needs.
+
+    ``reference_plane_verdict`` (``emfit/sparams.py``) is the whole of the
+    rule: the plane may not sit on a lumped element's mesh column, nor within
+    ``MIN_REFERENCE_CLEARANCE_CELLS`` of it, because the split taken there is
+    the element's near field and not a wave pair.  The verdict is recorded
+    beside the two columns it is about, so a reader does not have to re-derive
+    it from three ints.
+
+    ``plane_index is None`` means the record carries no extraction plane at
+    all (the load-free twin), so every number is None and the status says why.
+    That is not a clear plane and must not read as one.
+
+    Args:
+        plane_index: The node column the S-parameters were extracted from
+            [cells], or ``None``.
+        load_column: The load's own node column [cells], or ``None`` when this
+            run placed no load.
+
+    Returns:
+        A JSON-safe dict: ``status``, ``clearance_cells``, ``nearest_element``,
+        ``required_cells``, ``ok``, ``line``, and the column(s) they describe.
+    """
+    from emfit.sparams import reference_plane_verdict
+
+    if plane_index is None:
+        return {
+            "column": None,
+            "element_columns": [],
+            "clearance_cells": None,
+            "nearest_element": None,
+            "required_cells": None,
+            "status": "NO_PLANE",
+            "ok": None,
+            "line": ("reference plane: no plane on this record, so no "
+                     "clearance to check -> NO_PLANE"),
+        }
+    verdict = reference_plane_verdict(
+        int(plane_index), [] if load_column is None else [int(load_column)])
+    return {
+        "column": int(verdict.column),
+        "element_columns": [int(e) for e in verdict.element_columns],
+        "clearance_cells": verdict.clearance_cells,
+        "nearest_element": verdict.nearest_element,
+        "required_cells": int(verdict.required_cells),
+        "status": verdict.status,
+        "ok": bool(verdict.ok),
+        "line": verdict.line(),
+    }
+
+
 def ac_block(res, *, load_mm: float, load_ohm: float, peak_mb: float,
              wall_s: float, plane_from_default_policy: bool = False) -> dict:
     """AC-1..AC-7, each with the achieved value beside its pass/fail.
@@ -3527,6 +3639,13 @@ def ac_block(res, *, load_mm: float, load_ohm: float, peak_mb: float,
                     None if load_column is None or plane_index is None
                     else int(plane_index) - int(load_column)),
                 "last_clean_plane": last_clean_plane,
+                # Whether the plane the numbers above came from clears the
+                # element it is measured past (emfit/sparams.py).  Recorded,
+                # not enforced: a plane on the element is still the right plane
+                # when the element is the device under test, and this key says
+                # which of the two the artefact is.
+                "plane_clearance": plane_clearance_record(plane_index,
+                                                          load_column),
                 "inside_xmax_pml": inside_xmax_pml,
                 # AC-6 is NOT relaxed for a plane sweep: an acceptance gate
                 # must not be widened by the run that would benefit, and a
@@ -3655,9 +3774,11 @@ def _force_python_from_argv(argv: list[str] | None) -> bool:
     return seen
 
 
-def main(argv: list[str] | None = None) -> int:
-    # First statement in main, on purpose: see _force_python_from_argv.
-    _force_python_from_argv(argv)
+
+def build_parser() -> argparse.ArgumentParser:
+    """The command line, built in one place so the driver's real
+    defaults can be read without being restated.
+    """
     ap = argparse.ArgumentParser(
         description=(f"Termination build: one load at p2, s21_plane='cut', one "
                      f"shot. Defaults are Run A ({LOAD_VALUE_OHM:g} ohm, "
@@ -3939,6 +4060,13 @@ def main(argv: list[str] | None = None) -> int:
              "withdraws any kernel this process already loaded, so "
              "meta.step_engine reads 'python' because that is the arithmetic "
              "that ran -- not because the build was missing")
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    # First statement in main, on purpose: see _force_python_from_argv.
+    _force_python_from_argv(argv)
+    ap = build_parser()
     args = ap.parse_args(argv)
     if args.force_python:
         _apply_force_python()   # idempotent; catches an abbreviated spelling
