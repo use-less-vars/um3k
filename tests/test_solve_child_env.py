@@ -16,7 +16,11 @@ Both halves are pinned below. The path arithmetic is tested against a
 CONTROLLED ``PYTHONPATH`` (this pytest process's own one already starts with the
 venv, so reading it in-process would prove nothing about ORDERING), and the
 claim that matters is tested by really spawning a child and importing the
-kernel - with the same child, minus the env, as the negative control.
+kernel - with the same child, minus the env, as the negative control.  Both
+children are started with ``-S`` (``NO_SITE`` below) so that neither verdict
+can be decided by the interpreter's OWN path: with its site-packages off it,
+the only route to ``emfit_core`` is ``PYTHONPATH``, which is the thing under
+test.
 
 WHY THE PATH ARITHMETIC IS HERMETIC (DR-51)
 -------------------------------------------
@@ -28,10 +32,10 @@ that needs the function to ACTUALLY APPEND points ``_VENV_SITE_PACKAGES`` at a
 ``tmp_path`` directory carrying one dummy
 ``emfit_core.cpython-312-x86_64-linux-gnu.so``. That is sufficient because the
 shipped function only GLOBS that directory - it never opens, imports or executes
-what it finds (see ``_solve_child_env``: ``glob`` then ``str(...)``). Only the
-two tests that really spawn a child and import the kernel need the genuine
-``.so``, and those are skipped - by name, with the missing thing named - when
-the venv is absent.
+what it finds (see ``_solve_child_env``: ``glob`` then ``str(...)``). Of the
+two tests that really spawn a child, only the one that must SUCCEED needs the
+genuine ``.so``, and it is skipped - by name, with the missing thing named -
+when the venv is absent; the other asserts a failure and runs everywhere.
 
 WHY THE CODE IS EXTRACTED INSTEAD OF IMPORTED
 ----------------------------------------------
@@ -164,10 +168,20 @@ def _fake_venv(tmp_path) -> Path:
 IMPORT_KERNEL = "import emfit_core\nprint('kernel imported')\n"
 
 
-def _job(script: str, env):
+#: ``-S``: the child's OWN site-packages is not on its path, so the only route
+#: to ``emfit_core`` is ``PYTHONPATH`` - exactly what ``_solve_child_env``
+#: writes.  Without it the control below would be an assertion about the
+#: MACHINE rather than about the env: an interpreter that happens to carry the
+#: venv's site-packages on its own path (one started as ``.venv/bin/python``,
+#: say) imports the kernel with no ``PYTHONPATH`` at all, and the control fails
+#: on that box while passing on every other.
+NO_SITE = "-S"
+
+
+def _job(script: str, env, *flags: str):
     """A real job: the interpreter that is running the tests, in the repo root."""
     return _solve_job_class()(
-        [sys.executable, "-c", script], cwd=str(REPO_ROOT), env=env
+        [sys.executable, *flags, "-c", script], cwd=str(REPO_ROOT), env=env
     )
 
 
@@ -246,7 +260,7 @@ def test_without_the_kernel_in_it_the_env_comes_back_unchanged(
 )
 def test_a_child_launched_with_this_env_can_import_the_kernel():
     """The whole point: ``import emfit_core`` succeeds under this env."""
-    job = _job(IMPORT_KERNEL, _child_env()())
+    job = _job(IMPORT_KERNEL, _child_env()(), NO_SITE)
     assert job.run() == "ok"
     assert "kernel imported" in job.log
 
@@ -254,15 +268,26 @@ def test_a_child_launched_with_this_env_can_import_the_kernel():
 def test_the_same_child_launched_without_this_env_cannot():
     """The control that makes the test above mean something.
 
-    ``emfit_core`` is installed ONLY in the venv's site-packages, so a child
-    given nothing but ``PATH`` must fail on the import - otherwise the test
-    above would pass whether or not the function did anything.
+    The launch the documents give - the REPOSITORY ROOT on ``PYTHONPATH`` and
+    nothing else (RUN.md, docs/kb/WORK/run.md:33-58) - must not reach the
+    kernel, or the test above would pass whether or not the function did
+    anything.
+
+    ``NO_SITE`` is what makes this a statement about ``PYTHONPATH``: with the
+    child's own site-packages off its path, nothing but the env can supply
+    ``emfit_core``, so the verdict no longer depends on which interpreter this
+    box runs the tests with.  What is passed is the documented launch, spelled
+    out, not ``os.environ`` minus an entry.
 
     NOT SKIPPED, deliberately: this test asserts a FAILURE, so it needs no
     kernel to be present and it is equally true on a checkout with no ``.venv``
     (where nothing supplies ``emfit_core`` at all). Guarding it would have
     thrown away the one assertion that survives a fresh clone.
     """
-    job = _job(IMPORT_KERNEL, {"PATH": os.environ.get("PATH", "")})
+    documented_launch = {
+        "PATH": os.environ.get("PATH", ""),
+        "PYTHONPATH": str(REPO_ROOT),
+    }
+    job = _job(IMPORT_KERNEL, documented_launch, NO_SITE)
     assert job.run() == "failed"
     assert "emfit_core" in job.log

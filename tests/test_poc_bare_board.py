@@ -302,12 +302,17 @@ def test_a_plane_stack_page_draws_its_cut_sheets_with_the_layer_off(monkeypatch)
         pytest.skip(f"the shipped field dump is absent: {LEGACY_NPZ}")
     import pyvista
 
+    # ESTABLISHED here, not assumed from the caller's shell: the layer is off
+    # because this test says so, so the boot below is the layer-OFF page on any
+    # machine (poc_app reads POC_SHOW_VOLUME at CALL time, :1216).
+    monkeypatch.delenv("POC_SHOW_VOLUME", raising=False)
     assert app.SHOW_VOLUME_LAYER_DEFAULT is False, (
         "this test reads the layer-OFF page, but the default layer is "
         f"{app.SHOW_VOLUME_LAYER_DEFAULT!r}"
     )
     assert app._volume_layer_enabled() is False, (
-        "POC_SHOW_VOLUME is set, so this boot is not the layer-OFF page"
+        "the |E| layer is on for a reason this test does not control "
+        f"({app._VOLUME_LAYER_STATE!r}), so this boot is not the layer-OFF page"
     )
 
     info = app.load_dump(LEGACY_NPZ)
