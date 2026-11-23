@@ -2819,3 +2819,93 @@ def test_the_record_says_its_verdict_in_one_literal_token():
     assert (S._passivity_verdict(float("nan"), 0.2 + 0j)["status_str"]
             == "n/a:non_finite_bound")
 
+
+
+# --- the passivity sum is taken on ONE cross-section, never two -------------
+# An ``s21_plane`` run reads |S21| on the cut/extraction plane while |S11| is
+# still the port's reflection, and the plain sum then mixes two cross-sections
+# under a bound written for one: the banked record ``build_C_plain_cut.json``
+# (plane 51, load column 50, ``s11_at_plane_valid`` False, ``gamma_plane``
+# all-nan) was reported as a PASS on that sum.  The fix hands the helper the
+# reflection measured ON that plane, and refuses the bound outright when the
+# plane has none.  The numbers below are that record's, digits and all.
+
+
+def test_a_plane_less_passivity_call_still_sums_the_two_positional_magnitudes():
+    """No plane argument: the record is the one the pre-fix code produced."""
+    from emfit import studies as S
+
+    record = S._passivity_verdict(0.32586326001662264, 0.7617054231929281)
+
+    assert record["s11_sq"] == 0.10618686422866101, record["s11_sq"]
+    assert record["s21_sq"] == 0.5801951517215177, record["s21_sq"]
+    assert record["power_sum"] == 0.6863820159501787, record["power_sum"]
+    assert record["status"] is None and record["status_str"] == "pass", record
+    assert record["assessed"] is True
+    # and spelling out the default changes nothing, which is what keeps a
+    # two-positional caller bit-identical across the fix
+    assert record == S._passivity_verdict(0.32586326001662264,
+                                          0.7617054231929281,
+                                          probe_on_element=False)
+
+
+def test_a_named_plane_sums_the_planes_own_reflection_not_the_ports():
+    from emfit import studies as S
+
+    # |S11| = 0.9 at the port would break the bound on its own (0.81 + 0.580 =
+    # 1.390, a FAIL); on the plane the reflection is 0.2 + 0.1j, and that is
+    # the pair the sum has to use because |S21| was read there.
+    record = S._passivity_verdict(0.9 + 0j, 0.7617054231929281,
+                                  s11_plane=0.2 + 0.1j, s11_plane_valid=True)
+
+    assert record["s11_sq"] == 0.05000000000000001, record["s11_sq"]
+    assert record["power_sum"] == 0.6301951517215177, record["power_sum"]
+    assert record["status"] is None and record["status_str"] == "pass", record
+    assert record["assessed"] is True
+    # The same pair summed on the port's gamma fails, which is the comparison
+    # the plane argument exists to stop being made unnoticed.
+    assert (S._passivity_verdict(0.9 + 0j,
+                                 0.7617054231929281)["status"]
+            == "FAIL_PASSIVITY")
+
+
+def test_a_plane_with_no_reflection_is_never_reported_as_a_pass():
+    """The bug: a nan plane gamma beside a port |S11| read as a clean pass."""
+    from emfit import studies as S
+
+    nan = complex(float("nan"), float("nan"))
+    # The banked record's own pair: |S11| at the port, |S21| on plane 51.
+    g, s21 = 0.32586326001662264, 0.7617054231929281
+    for kwargs in ({"s11_plane": nan},
+                   {"s11_plane": nan, "s11_plane_valid": False},
+                   {"s11_plane": 0.32586326001662264 + 0j,
+                    "s11_plane_valid": False}):
+        record = S._passivity_verdict(g, s21, **kwargs)
+        assert record["status"] == "NOT_ASSESSABLE", record
+        assert record["status_str"] == "not_assessable:cross_section_mismatch"
+        assert record["assessed"] is False, record
+        # nothing was measured on one cross-section, so no sum is quoted
+        assert record["power_sum"] is None, record
+        assert "cross-section" in record["verdict"], record["verdict"]
+    # The same pair with no plane argument is today's pass -- 0.6864 within the
+    # bound.  That is the false pass this test exists to keep out of the tree.
+    assert S._passivity_verdict(g, s21)["status"] is None
+    assert S._passivity_verdict(g, s21)["power_sum"] == 0.6863820159501787
+
+
+def test_a_probe_on_the_element_still_wins_over_the_plane_mismatch():
+    from emfit import studies as S
+
+    record = S._passivity_verdict(0.9 + 0j, 0.7617054231929281,
+                                  probe_on_element=True,
+                                  s11_plane=complex(float("nan"), 0.0),
+                                  s11_plane_valid=False)
+
+    assert record["status"] == "NOT_ASSESSABLE", record
+    # The probe's own reason is the one that names the plane it was measured
+    # on, so it stays in front of the cross-section complaint.
+    assert record["status_str"] == "not_assessable:probe_on_element"
+    assert record["assessed"] is False
+    assert record["probe_on_element"] is True
+    assert "boundary condition IS the plane" in record["verdict"]
+
