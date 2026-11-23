@@ -3478,6 +3478,86 @@ def microstrip_wave(
             n_sub=int(n_sub), k_strip=int(k_strip),
             iy_strip_centre=int(j_centre), n_clean=int(n_clean),
             n_air=int(n_air), check=True)
+    # --- the port mode on its own transverse cut (a picture, no numbers) -----
+    # ``PlaneMode.e_z`` is plane-shaped on the y-node / z-cell lattice --
+    # ``(nyn, nzn - 1)``, i.e. ``(ny + 1, nz)``, indexed ``[iy_node, kz_cell]``
+    # (emfit/modal.py:283, and the modal arm below samples exactly that
+    # indexing at :3489) -- so this is the line's (y, z) cross-section, the
+    # section the mode is a profile of, and a different cut from the (x, y)
+    # plane the midplane-ez picture draws.  Drawn here, at the solve, so the
+    # plane is the one the record was launched with rather than a second solve
+    # of the same mesh.
+    if sink is not None:
+        port_plane = mode_plane
+        if port_plane is None:
+            # A lumped drive through the scalar never needed the plane; the
+            # picture does, so one is built here on the identical arguments the
+            # arms above use -- into a local only this block reads, so the
+            # launch itself is untouched.
+            port_plane = build_mode_plane(
+                cc, h=float(h), w=float(w), eps_r=float(eps_r),
+                n_sub=int(n_sub), k_strip=int(k_strip),
+                iy_strip_centre=int(j_centre), n_clean=int(n_clean),
+                n_air=int(n_air), check=True)
+        # A colour map wants (row, col) = (z, y) with y the fast axis, so the
+        # (nyn, nz) block is transposed; the axes are y nodes and z centres.
+        y_port = np.asarray(grid.y[:cc.nyn], dtype=float) * 1e3
+        z_port = 0.5 * (np.asarray(grid.z[:cc.nz], dtype=float)
+                        + np.asarray(grid.z[1:cc.nz + 1], dtype=float)) * 1e3
+        ez_port = np.asarray(port_plane.e_z, dtype=complex)
+        strip_z = k_strip * cell * 1e3
+        y_lo, y_hi = j0 * cell * 1e3, j1 * cell * 1e3
+        fig_port, (ax_port_re, ax_port_abs) = plt.subplots(
+            1, 2, figsize=(9.2, 3.2), constrained_layout=True)
+        mesh_port = ax_port_re.pcolormesh(
+            y_port, z_port, np.real(ez_port).T, shading="nearest",
+            cmap="RdBu_r")
+        fig_port.colorbar(mesh_port, ax=ax_port_re,
+                          label=r"$\mathrm{Re}\,E_z$ [mode units]")
+        mesh_port_abs = ax_port_abs.pcolormesh(
+            y_port, z_port, np.abs(ez_port).T, shading="nearest",
+            cmap="viridis")
+        fig_port.colorbar(mesh_port_abs, ax=ax_port_abs,
+                          label=r"$|E_z|$ [mode units]")
+        for ax_port, panel in ((ax_port_re, r"$\mathrm{Re}\,E_z$"),
+                               (ax_port_abs, r"$|E_z|$")):
+            # The same metal midplane-ez annotates, seen edge-on here: the
+            # ground plane at z = 0, the strip on its own node layer j0..j1.
+            ax_port.axhline(0.0, color=viz.COL_INK, lw=1.2)
+            ax_port.plot([y_lo, y_hi], [strip_z, strip_z], color=viz.COL_INK,
+                         lw=2.4)
+            for j_edge in (j0, j1):
+                ax_port.axvline(j_edge * cell * 1e3, color=viz.COL_INK,
+                                lw=0.8, ls="--")
+            ax_port.set_xlabel("$y$ [mm]")
+            ax_port.set_ylabel("$z$ [mm]")
+            ax_port.set_xlim(float(y_port[0]), float(y_port[-1]))
+            ax_port.set_ylim(0.0, float(np.asarray(grid.z, float)[-1]) * 1e3)
+            ax_port.set_title(f"{panel}: transverse $(y, z)$ cut")
+        fig_port.suptitle(
+            f"the port mode this run launches ({launch!r} launch, "
+            f"{source_kind!r} source)")
+        sink.add_figure(
+            "port-mode",
+            "The port mode on its transverse $(y, z)$ cut",
+            fig_port,
+            caption=(
+                f"$E_z$ of the placed microstrip mode on the transverse "
+                f"lattice of the {'x'.join(str(n) for n in (nx, ny, nz))}-cell "
+                f"mesh: {ez_port.shape[0]} y nodes by {ez_port.shape[1]} z cell "
+                f"centres, {y_port[0]:.2f} to {y_port[-1]:.2f} mm in $y$ and "
+                f"{z_port[0]:.2f} to {z_port[-1]:.2f} mm in $z$. This is not "
+                "the midplane-ez cut: that is an $(x, y)$ plane at fixed $z$, "
+                "this is the $(y, z)$ section every node column of the port "
+                "shares, the section the launch weights and the Huygens sheet "
+                "are built from. Solid: the ground plane ($z = 0$) and the "
+                f"strip ($z = {strip_z:.2f}$ mm, {float(w) * 1e3:.2f} mm wide); "
+                f"dashed: its two edges at $y = {y_lo:.2f}$ and "
+                f"${y_hi:.2f}$ mm. "
+                "Zeros outside the placed mode window are the placement's own, "
+                "so the $y$ absorber columns and the air cap carry no field. "
+                f"Drawn here for the {launch!r} launch of this "
+                f"{source_kind!r} source."))
     if launch == "modal":
         # port_edges is the same walk in the same order: the strip column
         # j0..j1, cells 0..k_strip-1, walked with idx_ez's own strides -- j

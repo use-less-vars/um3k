@@ -315,6 +315,62 @@ def test_microstrip_wave_smoke():
     assert elapsed < 10.0, f"the tiny case took {elapsed:.2f} s"
 
 
+def test_a_port_mode_figure_is_the_transverse_cut_and_a_lumped_run_builds_it():
+    """The ``port-mode`` figure is the (y, z) cut, drawn by a lumped run too.
+
+    ``PlaneMode.e_z`` is plane-shaped on the y-node / z-cell lattice --
+    ``(nyn, nzn - 1)``, i.e. ``(ny + 1, nz)``, indexed ``[iy_node, kz_cell]``
+    (emfit/modal.py:283, and the modal arm samples exactly that indexing) -- so
+    the picture is a cross-section of the line and not a second ``(x, y)``
+    midplane; that is why the caption is asserted to name the two lattice
+    sizes, ``ny + 1`` by ``nz``, rather than any pixel.
+
+    The branch pinned is the lumped one: a sheet drive has already solved the
+    plane and would get the picture for free, so only the lumped run notices if
+    the figure's own build goes missing.
+    """
+    t_start = time.perf_counter()
+    sink = studies.FigureSink()
+    result = studies.microstrip_wave(
+        n_sub=1,
+        n_air=1,
+        n_strip=2,
+        n_clean=1,
+        n_pml=2,
+        n_top=0,
+        n_ref=1,
+        n_line=6,
+        x_first=6.4e-3,
+        x_last=11.2e-3,
+        n_stations=4,
+        nsteps=40,
+        source_kind="lumped",
+        sink=sink,
+    )
+    elapsed = time.perf_counter() - t_start
+
+    # --- the figure is there once, and it is a PNG ------------------------
+    slugs = sink.slugs()
+    assert slugs.count("port-mode") == 1, slugs
+    figure, = [f for f in sink.figures if f["slug"] == "port-mode"]
+    assert figure["png"].startswith(studies.PNG_MAGIC), figure["png"][:8]
+    assert len(figure["png"]) > 5_000, len(figure["png"])
+
+    # --- and it is the transverse cut, on the lattice that shape implies --
+    geo = result.geometry
+    assert "transverse" in figure["title"], figure["title"]
+    assert (f"{geo['ny'] + 1} y nodes by {geo['nz']} z cell centres"
+            in figure["caption"]), figure["caption"]
+    assert "mm in $y$" in figure["caption"], figure["caption"]
+    # Named as a different cut from the other plane picture, not a duplicate.
+    assert "midplane-ez" in figure["caption"], figure["caption"]
+    # The header says which arm drew it, so two records cannot be swapped.
+    assert "lumped" in figure["caption"], figure["caption"]
+
+    # One extra mode solve on a few hundred edges: still not a slow test.
+    assert elapsed < 30.0, f"the tiny case with a sink took {elapsed:.2f} s"
+
+
 # ---------------------------------------------------------------------------
 # the closed-form reference the tiny run is compared against
 # ---------------------------------------------------------------------------
