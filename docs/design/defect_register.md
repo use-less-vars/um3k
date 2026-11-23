@@ -1094,3 +1094,105 @@ Everything below is measured, and each line is a reading a later reader needs:
 **What closes it.** Still open after this commit, in the order they should be taken. (1) Decide the child's interpreter instead of inheriting `sys.executable`: either give `Popen` an `env` whose `PYTHONPATH` carries the venv site-packages, or resolve a `SOLVER_PYTHON` that can `import emfit_core` and use it as `argv[0]` — and correct `RUN.md` and `docs/kb/WORK/run.md:22` so the documents stop teaching the launch that cannot solve, since a document that names a failing command is part of this defect. (2) Decide the memory ceiling instead of inheriting 2000 MB: derive it from the detected cgroup limit or forward `--mem-ceiling-mb` from the Run Config form. (3) A press-time preflight that either starts or refuses in one sentence, so nobody waits two seconds to learn the shell is wrong — deliberately NOT done here, because a blocking `subprocess.run` inside a controller handler would stall the event loop `_watch_solve` rides. (4) An honest limit: nothing above is evidence that a solve SUCCEEDS anywhere. Every measurement is a failure observed in a 512 MB container, and the import half is a property of the LAUNCH rather than of the box. One unmeasured risk is recorded rather than fixed: `_start_watch` takes `asyncio.get_running_loop()` inside a `@ctrl.set` handler (`:19551-19558`), which was never verified to succeed there; if it raises, only a stderr line appears and the status stays on `solving ...` forever, which is this same defect wearing a third face.
 
 **Gates:** (1) the failure branch publishes the child's own lines and its style, and names a cause only when it recognises one — `tests/test_solve_log_panel.py` green at **13**; (2) an unrecognised failure adds no `hint:` line, so the function cannot manufacture a wrong diagnosis; (3) the ok path is untouched, asserted by a test that lands a solved job and finds the log still empty and the panel still hidden; (4) `tests/test_poc_run_config_solve.py` **12** and `tests/test_poc_playback.py` **92** unchanged; (5) still open — a test that a repaired launch lands a NEW dump, which cannot be written until a solve can complete on the machine that runs the suite.
+
+## DR-56 — a quoted `|s21|` that never crossed the load: the station-span fallback is 16 % high and still reaches `s21_abs`
+
+- **id:** DR-56
+- **title:** A record produced with no named cut plane quotes `s21_abs` = **0.9272383764626981** (sheet) / **0.9436285205872977** (lumped) from a station-span ratio whose span **ends at 0.0266667 m, before the load at column 104 = 0.0277333 m** — the same record refuses the number in `s21_unmeasured_reason`; measured with a cut plane behind the load it is **0.8002096310458402** (column 108) and **0.7866303938790967** (column 112), so the fallback is **16 % high**.
+- **status:** OPEN — the number and its own refusal coexist on the record; DR-43 closed this class on the writer's `s21.magnitude` and did not empty the key these records quote.
+- **severity:** HIGH — every conclusion resting on a no-plane record's `s21_abs` is void, including any evaluation of the target `2*Z0/(2*Z0+50)`, which was never runnable on the existing data.
+- **opened:** 2026-11-23 (this entry)
+
+**What is wrong.** A run with `s21_plane` unnamed has no single-plane transmission to report, so `emfit/studies.py` falls back to `forward_wave_amplitude[-1]/forward_wave_amplitude[0]` across the station span (`emfit/studies.py:4137-4153`), de-embedded at the run's own `beta`. That ratio carries the load's absorption plus the line loss between two probes; it is not an S21 and it is not referenced to a plane. The record says so and then quotes it anyway: `s21_unmeasured_reason` = `"unmeasured: no cut plane was named, so the only transmission this record could quote is the station-span fallback (emfit/studies.py:4137-4153)"`, while `s21_abs` carries the fallback value on the same record. The span's own endpoint settles it without any theory: `s21_planes_m` = [0.0048000000000000004, 0.02666666666666667] stops **1066.7 µm upstream of the load**, so the number describes transmission over a span that never reaches the element.
+
+**Evidence.** `temp/sheet-large/fine/result-sheet-load50-fine-3600.json` (`s21_abs` 0.9272383764626981, `s21_provenance` null, `s21_planes_m` as above, `s21_unmeasured_reason` as quoted) and `temp/sheet-large/fine/result-lumped-load50-fine-3600.json` (`s21_abs` 0.9436285205872977, same keys). Measured properly in the same configuration, 3600 steps, with the plane named: `temp/sheet-large/cut-behind-load/result-sheet-load50-cutbehind-3600.json` (`s21_abs` 0.8002096310458402, `s21_planes_m` […, 0.028800000000000003], `s21_provenance` `cut_plane@28.800mm`) and `temp/sheet-large/cut-behind-load/result-sheet-load50-cutbehind112-3600.json` (`s21_abs` 0.7866303938790967, `s21_provenance` `cut_plane@29.867mm`). The fallback is **15.9 % high** against the 4-cell cut plane and **17.9 %** against the 8-cell one; either way, a number that is 16 % wrong was carried in the key an analysis reads first.
+
+**Candidate causes.** The fallback exists because a pulse run names no plane; what this entry adds to DR-43 is that the refusal and the value are published together, so a reader who takes `s21_abs` gets a figure the record simultaneously disowns. Nothing here says the fallback is miscalculated — it is the wrong estimator, and it is labelled as such in a string rather than in the key.
+
+**What closes it.** `s21_abs` null (or absent) whenever `s21_provenance` is null, so the refusal cannot be stepped around by reading the numeric key; and every load-transmission claim re-stated from a record whose `s21_provenance` names the plane. Any evaluation of the target `2*Z0/(2*Z0+50)` must be re-run on cut-plane numbers.
+
+**Gates:** any `s21_abs` quoted from a record whose `s21_provenance` is null; any passivity sum or target evaluation built on the station-span fallback; any edit that lets a fallback magnitude survive beside `s21_unmeasured_reason`.
+
+## DR-57 — the power budget does not close at the load, and the deficit survives moving the plane downstream
+
+- **id:** DR-57
+- **title:** With the load at column 104 and `|s11|` port-referred, the two cut planes give P_load = 1 − |s11|² − |s21|² = **0.275400** (column 108) and **0.296948** (column 112) against the **0.4120456 / 0.4385225** a 50 Ω series load must absorb at Z0 = 61.12 / 52.0 Ω — a shortfall of **13.66 / 11.51 pp** that survives a 1.0667 mm downstream move, so it is not near-field contamination of the cut plane.
+- **status:** OPEN, unexplained.
+- **severity:** HIGH — 11.5–13.7 pp of the incident power is unaccounted for on a fixture that conserves energy by construction, and no current Z0 can be chosen that closes it (DR-58).
+- **opened:** 2026-11-23 (this entry)
+
+**What is wrong.** `gamma_abs` = 0.29028358075170146 and `passivity_s11_sq` = 0.08426455725402958 are **bit-identical in every run of this configuration** — the port-referred reflection does not depend on the extraction plane — so the whole of the imbalance is in `|s21|`.
+
+| plane | `s21_abs` | \|s11\|² | \|s21\|² | P_load | short of 0.4385225 (Z0 = 52.0) | short of 0.4120456 (Z0 = 61.12) |
+|---|---|---|---|---|---|---|
+| column 108, x = 28.800 mm | 0.8002096310458402 | 0.08426455725402958 | 0.6403354536185197 | **0.275400** | 16.31 pp | 13.66 pp |
+| column 112, x = 29.867 mm | 0.7866303938790967 | 0.08426455725402958 | 0.6187873765743829 | **0.296948** | 14.16 pp | 11.51 pp |
+
+A 50 Ω series load absorbs `4*Z0*R/(2*Z0+R)^2` = **0.4120456** at Z0 = 61.12 Ω and **0.4385225** at Z0 = 52.0 Ω. For the budget to close at Z0 = 61.12, `|s21|` would have to be sqrt(1 − 0.0842646 − 0.4120456) = sqrt(0.5036898) = **0.7097111**; it is **0.7866303938790967**, and at Z0 = 52.0 it would have to be **0.6908060**.
+
+**Evidence.** `temp/sheet-large/cut-behind-load/result-sheet-load50-cutbehind-3600.json` and `result-sheet-load50-cutbehind112-3600.json` (`passivity_s11_sq`, `passivity_s21_sq`, `gamma_abs`, `s21_abs`). The drift with plane, stated before any interpretation: `|s21|` **0.80021 → 0.78663**, **−1.59 %/mm** over the 1.0667 mm. It is amplitude at the plane and not a de-embed artefact: the de-embed removes `beta*Δx` = 0.2448 rad and the measured `s21_arg_rad` changes by only **−0.0190 rad**. The 8-cell plane is **not converged**: `modal_gamma_cut_abs` rises **0.016135436750878068 → 0.01834567619721201** and `modal_backward_cut_abs` **16.46518596869411 → 18.585881454134313** as the plane approaches the far end (`ix_far` 119), so the drift is a beat with the far-end return rather than physical attenuation — at −0.139 dB/mm it is ~30× the loss this line can have.
+
+**Candidate causes.** (1) Distributed loss along the line, which DR-60 states and gives a test. (2) Energy the load stamp does not absorb despite being exact (refuted, DR-59 (a)). (3) An extraction that under-counts forward flux at the cut plane. Nothing yet selects one.
+
+**What closes it.** A power budget that closes to within the passivity tolerance at some plane, or a measurement that accounts for the missing 11.5–13.7 pp — the load's own V(t)/I(t) absorption against the S-parameter product on the same record, or the load-free decay test of DR-60.
+
+**Gates:** any claim that the fixture is converged in `|s21|`; any Z0 chosen so that the budget "closes"; any use of `passivity_status_str` `pass` as evidence of energy conservation — it reports a sum **below** 1 (0.7030519338284125 at column 112), which is the deficit, not a pass.
+
+## DR-58 — Z0 is not pinned: four estimators from one pair of runs spread 27 %, and two of them are the same estimator
+
+- **id:** DR-58
+- **title:** The same two runs yield Z0 = **48.09865506799058** (analytic microstrip), **51.94 / 52.23** (wave-impedance ratio, sheet / lumped), **60.3–61.3** (reflection inverted with the verified-exact 50 Ω load) and **100.13** (`|s21|` inverted) — a **27 %** spread between the two extremes that are both impedance arguments — and the amplitude-ratio figure is `fit_station_impedance` itself, not a second measurement.
+- **status:** OPEN — no Z0 at this cross-section is established, so every de-embedding, every normalisation and the DR-57 budget inherits an unpinned constant.
+- **severity:** HIGH — the power budget's required `P_load` moves between 0.4120456 and 0.4385225 across the admissible range alone, and the `|s21|` inversion is off by a factor 2.1.
+- **opened:** 2026-11-23 (this entry)
+
+**What is wrong.** Four routes, one configuration, and no reason yet to prefer one.
+
+- **Analytic microstrip.** `z0_model_ohm` = **48.09865506799058** in every record of both arms (`temp/sheet-large/fine/result-sheet-load50-fine-3600.json`, `…lumped…`, and both cut-behind-load records).
+- **Wave-impedance ratio `|A_v|/|A_i|`.** **51.94** on the sheet arm and **52.23** on the lumped, with `|B_v|/|B_i|` = **51.64 / 52.08**. The sheet figure is the modulus of `station_fit_z0_reim` = [51.78974361897959, 4.046658439224083] in the record above; the lumped is [52.10956571748839, …].
+- **Reflection inverted through the verified-exact 50 Ω load**, `Z0 = 50*(1-|G|)/(2*|G|)` with `|G|` = 0.2887–0.2933 → **60.3–61.3 Ω**.
+- **`|s21|` inverted** through `2*Z0/(2*Z0+50)` → **100.13 Ω** (from `s21_abs` 0.8002096310458402 at column 108).
+
+**The trap, stated so it is not counted twice.** The amplitude-ratio figure and `fit_station_impedance` (`emfit/ports.py:1429`) are **THE SAME ESTIMATOR** — `station_fit_z0_reim` *is* that fit's output — so they must never be read as two agreeing measurements. The complex two-wave fit over 41 stations is well conditioned: **1.86 wavelengths of span**, so the near-singularity `fit_beta`'s docstring warns about does not apply, and the **7.7 %** gulf between its 51.79 Ω and the analytic 48.10 Ω is a real disagreement rather than an ill-conditioned fit. What is available as independent evidence is therefore the analytic value, one fit, and two inversions — not four measurements.
+
+**Candidate causes.** The `|s21|` inversion assumes a lossless 50 Ω series load and the true `|s21|` of that load, which DR-57 shows is not what the record quotes; it should be the first to fall. Between 48.1 and 61.3 nothing yet arbitrates; DR-60 offers a mechanism that would move the load-plane figure to 48.8 Ω, in the analytic value's camp.
+
+**What closes it.** A Z0 measured at this cross-section by a method that does not share an assumption with any of the four above — a load-free run's forward-wave decay and phase, or a third closed form converged at w = 3.2 mm, h = 1.6 mm, ε_r = 4.4 — and a stated ruling that the `|s21|` inversion is inadmissible until the load's real transmission is known.
+
+**Gates:** any normalisation or de-embedding that quotes a Z0 without naming which route produced it; any count of "independent" Z0 values that includes `station_fit_z0_reim` twice; any budget restated against a Z0 outside 48.1–61.3 Ω.
+
+## DR-59 — falsified causes, recorded so they are not re-tried
+
+- **id:** DR-59
+- **title:** Four candidate explanations of the DR-57 deficit are refuted by code and measurement: the load stamp is exact, the series load carries **no** fringing capacitance, station-subset selection reproduces the same `zc`/`beta` over a moving reference plane, and **0.6992 / 0.6735** are predictions for Z0 = 58.11 / 51.58 Ω rather than measurements.
+- **status:** CLOSED — each item below is refuted by the citation beside it; it re-opens only if an item is re-tried against that evidence.
+- **severity:** LOW — nothing here is a defect in the tree; its cost is the time already spent re-deriving four dead ends.
+- **opened:** 2026-11-23 (this entry)
+
+**What is wrong.** Not a defect — a record. Each item was offered as the cause of DR-57 (or of a wrong Z0) and each is refuted.
+
+**Evidence.** (a) **The load stamp.** Total stamped conductance is exactly `1/R` by construction, `emfit/studies.py:3208` `sigma[edges] += 1.0/(edges.size * float(load.value))` — one conductance over the parallel edges summing to `1/R` — and `tests/test_studies.py:1636-1713` measures R_eff = **50.000 Ω** at two cell sizes. The effective load is **not** ~12 % low. (b) **Fringing capacitance.** For `load.kind == "series_r"` no capacitance is stamped at all: `eps` is written only at `emfit/studies.py:3216` (`eps[edges] += float(load.value) * n_sub / n_strip`), inside the `else` branch for the capacitor kind, so **C = 0 exactly**; the fringing named at `:3161` is emergent mesh fringing, not an element. (c) **Station subset selection.** Over station subsets 1..6, 2..6, 3..6, 1..5, 2..5 — refitted from the recorded `station_x_m`, `v_stations_reim` and `i_stations_reim` of `temp/sheet-large/fine/result-sheet-load50-fine-3600.json` — the recorded `zc` reproduces as Re **51.30–52.20 Ω** and `beta` **229.3–231.1 rad/m** while the reference plane moves **4.800 → 15.733 mm**, so selection is not the cause. (d) **Two numbers quoted as data.** 0.6992 and 0.6735 are **predictions** for Z0 = 58.11 and 51.58 Ω (`2*Z0/(2*Z0+50)` = 0.69920 and 0.67355) and must not be cited as measurements.
+
+**Candidate causes.** Why these were tried: each is the cheapest explanation of a deficit that has none, and each is checkable without a solve — which is exactly why the four refutations, not the theories, belong in the register.
+
+**What closes it.** Done above; the arithmetic identity in (d) closes it as fully as (a)–(c).
+
+**Gates:** re-opening (a)–(c) without new evidence; citing 0.6992 or 0.6735 as a measurement; any claim that the series load carries a capacitance.
+
+## DR-60 — open hypothesis: distributed attenuation alpha ≈ 3 /m from the lateral PML walls would reconcile DR-57 and DR-58
+
+- **id:** DR-60
+- **title:** A uniform line attenuation **alpha ≈ 3 /m** (0.026 dB/mm of amplitude) explains both the 11.5–13.7 pp budget deficit and the Z0 spread at once; the loss-aware envelope fit already measures **4.111 ± 0.187 / 2.805 ± 0.055** (sheet, v / i) and those values were discounted as model misfit rather than followed up.
+- **status:** OPEN, untested — it becomes a defect if the DR-60 test returns alpha ≈ 3 /m, and it is falsified if that run shows alpha ≈ 0.
+- **severity:** HIGH if true — it would mean the line itself consumes ~14 % of the incident power over the port-to-cut span, so every S-parameter in this configuration is referred through a lossy section that nothing accounts for.
+- **opened:** 2026-11-23 (this entry)
+
+**What is wrong.** The lateral walls are PML: `emfit/studies.py:3296` `pml_walls = ("xmin","xmax","ymin","ymax") + (("zmax",) if n_top else ())`. A mode that is not perfectly confined therefore leaks into them and the whole line is uniformly lossy, which would put the missing power in the walls instead of in the load and would push a `|G|` measured at the port away from the `|G|` at the load plane.
+
+**Evidence.** The loss-aware envelope fit gives **alpha = 4.111 ± 0.187** (sheet, v) and **2.805 ± 0.055** (sheet, i) — 15–65 sigma, `fit_line.alpha` / `fit_line.alpha_sigma` in `temp/te_alpha_profile.json` — and was read as model misfit at the time. If real, over the **25.867 mm** port-to-cut span `exp(-2*alpha*d)` = **0.856**, so the port-referred `|G|` = 0.2903 corresponds to a load-plane `|G|` = **0.339**, giving `Z0 = 50*(1-|G|)/(2*|G|)` = **48.8 Ω** — matching `z0_model_ohm` 48.10 (DR-58) and the textbook Hammerstad value 48.9 for w/h = 2, ε_r = 4.4 — and the **14.4 %** of power lost over that span is the size of the DR-57 shortfall (13.66 / 11.51 pp).
+
+**Candidate causes.** One hypothesis, one mechanism: leakage into `pml_walls`, uniform along the line. Its competitor is that the extraction under-counts forward flux at the cut plane, which would leave alpha at zero.
+
+**What closes it — the named test.** A **load-free run's `|v|` against x should decay as `exp(-alpha*x)` with alpha ≈ 3 /m**. If alpha ≈ 0 the hypothesis is falsified and the DR-57 deficit is an **energy-conservation defect in the extraction** rather than line loss; if alpha ≈ 3 /m the loss is real and both DR-57 and DR-58 are re-stated as one.
+
+**Gates:** quoting alpha ≈ 3 /m as measured before the load-free decay test is run; closing DR-57 or DR-58 by appeal to this hypothesis; treating the 2.805/4.111 fits as confirmation rather than as the observation that raised it.
