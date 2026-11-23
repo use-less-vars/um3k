@@ -115,16 +115,113 @@ The load-free span gap is **2.41 %**, not 22.77 %; the passivity verdict on both
 
 ## 6. Two independent defects, separated
 
-**Defect 1 (reference plane).**  The port plane at station 0 is in the near field of the launched mode and is not a
-travelling wave in either arm (`modal_ae_over_ah_port` 2.215645 / 3.438510), so using it as the denominator of the
-transmission injects a large, arm-dependent error; the clean planes at stations 3-6 agree to hundredths of a percent.
+> **RETRACTED 2026-11-23 — falsified by code read.**
+> The claim below, that `z0_model` participates in the s21 normalisation, is
+> false. `z0_model` is assigned once at `emfit/studies.py:4766` from the
+> closed-form `Microstrip` object built at `:4264`, and its only readers are
+> the report/provenance paths at `:1783`, `:5834`, `:5890`, `:5988` and
+> `:6299`. The s21 path takes its impedance from
+> `zc = complex(station_fit.z0)` at `:4328` and its phase from the fitted
+> `beta` produced by `fit_beta(...)` at `:4110`-`:4111`. The observed
+> load-free span shortfall (6.57 % / 4.26 %) is therefore **not** a
+> normalisation defect, and the numerical coincidence
+> `z0_model / zc_fit = 0.932578` vs the observed `0.934312` carries no
+> evidential weight. This block and sections 6.1-6.3 supersede the section's
+> original text, which asserted a normalisation defect in `z0_model`; the
+> retracted claim is recorded inside the retraction itself so that the record
+> of the error survives its correction.
 
-**Defect 2 (normalisation).**  Power is conserved across the load-free span to **0.014 %**, so a lossless span
-must read |s21| = 1.0, yet the sheet arm reads **0.93431** (6.57 % low) and the lumped arm **0.95738** (4.26 %
-low).  `z0_model/zc_fit` = 48.09865506799058 / 51.57599007600265 = **0.93262**, matching the sheet arm's 0.93431
-to **0.2 %**, so the extraction normalises with `z0_model` = **48.09865506799058** rather than the impedance the
-field carries.  Separately, `z0_abs` differs twofold between arms (**28.62854444000808** vs
-**57.58245152164417**) though the fitted station impedance agrees to 0.7 %.
+### 6.1 What the code actually does
+
+`s21` is formed from water amplitudes that are split with the fitted
+characteristic impedance, not with the closed-form model:
+
+- `a = 0.5 * (v + zc * i) * exp(+gamma * x)` for the forward wave,
+- `b = 0.5 * (v - zc * i) * exp(-gamma * x)` for the backward wave,
+
+with `zc = complex(station_fit.z0)` and `station_fit` produced by
+`fit_station_impedance(...)` from the station voltages and currents of the
+same run. `z0_model` never enters this expression.
+
+### 6.2 What is actually wrong, and what is now open
+
+The load topology is settled, and it is favourable: the 50 ohm load is a
+**series** element, not a shunt.  `emfit/studies.py:3194` builds the strip's
+`E_x` edges at the load column, `:3201` removes them from the perfect-conductor
+set (`pec[edges] = False`) and `:3208` bridges exactly those edges with
+`sigma[edges] += 1.0 / (edges.size * float(load.value))`, with no path to
+ground.  The strip runs on into a six-cell PML on the far wall (`:3296`,
+`:3305`), so the element sits in an otherwise matched line.  The series forms
+`|S11| = R/(2*Z0+R)` and `|S21| = 2*Z0/(2*Z0+R)` are therefore the correct
+ones, and the ruling's target has the right shape.
+
+What is not settled is `Z0` itself:
+
+| estimator | value (declared) | value (lumped) |
+|---|---|---|
+| station fit `zc` (cut-plane record) | 51.710522587 + 3.852421259j | 51.965350467 + 3.945124066j |
+| closed-form `z0_model` (reports only) | 48.098655 | 48.098655 |
+| inverted from the load-plane reflection, series model | 58.11 | 58.95 |
+
+Two candidate explanations were tested and **both eliminated**:
+
+- *Station selection.*  `fit_beta` (`emfit/ports.py:861`) and
+  `fit_station_impedance` (`emfit/ports.py:1429`) both refuse fewer than four
+  stations, so every legal window was refitted.  Over the subsets `0..6`,
+  `1..6`, `2..6`, `3..6`, `1..5` and `2..5`, `Re zc` spans only **51.30-52.20**
+  and `beta` only 229.3-231.1 rad/m (+-0.8 %), while the reference plane moves
+  from 4.800 mm to 15.733 mm.  The fit is subset-robust, and station 0's known
+  2.1-2.4 % contamination does not cause the gap.
+- *A scaled voltage/current pair in one arm.*  Refuted.  Across the two
+  cut-plane records `|v|` and `|i|` differ between arms by the same uniform
+  factor (about 1/55, a unit convention), and the per-station
+  `Re(v*conj(i))/|i|**2` agrees at all seven stations to within **1.2 %**.  The
+  earlier 2.01x pair (28.628544 vs 57.582452) is the **port-plane** `z0_abs` of
+  the *load-free span* record, that is, the already-documented near-field
+  contamination of the port plane; and a per-station `z0_power` is a local
+  impedance on a standing wave (30-80 ohm here), not `Z0`.  Neither was ever
+  evidence of a normalisation defect.
+
+The disagreement that remains is real and constant.  The load-plane reflection
+is 0.300803 (declared) / 0.297806 (lumped), the two arms agreeing to 1.0 %,
+against a series prediction of 0.32590 / 0.32482 at the fitted `zc` - about
+**8 % low**, outside the entire subset spread.  The falsifiable target
+`2*Z0/(2*Z0+50)` therefore evaluates to **0.6735** at the fitted `zc` and to
+**0.6992** at `Z0 = 58.11`, so the target itself is uncertain by 3.8 %.
+
+`|Gamma|` is not independent of `zc`.  `b/a` is
+`(v - zc*i)/(v + zc*i)`, so it consumes the very `zc` the fit produced; for a
+fixed `(v, i)` at the load plane there is exactly one `zc` that reconciles the
+measured ratio with the series prediction, and it is 58.1.  The one absolute
+impedance in the problem is the 50 ohm constant in the code.  The fitted `zc`
+is the derived quantity, and it is the one on trial.
+
+### 6.3 The experiment that decides it
+
+`|Gamma|` becomes independent of `zc` only when read from the **standing-wave
+envelope**, `|Gamma| = (Vmax - Vmin)/(Vmax + Vmin)`, which uses `|v(x)|` alone.
+With `R = 50` exact, `Z0 = 50*(1 - |Gamma|)/(2*|Gamma|)` then follows with no
+fitted impedance anywhere in the chain.
+
+Seven stations, roughly a full standing-wave period apart, cannot do this: the
+discrete reading gives `|Gamma|` of 0.246, and a parabola through the sampled
+extrema 0.272, against 0.301 from the water split - a 9-10 % under-read that is
+sampling error, not physics.  The required run is load-free with about **41
+stations**, roughly 10 degrees of standing-wave phase between samples, reading
+`|Gamma|` and `beta` off the envelope extrema.  It needs no new physics, one
+solve, and it settles whether the fitted `zc` is 11 % low or the `Z0 = 58.11`
+inversion is.
+
+Cross-check on the same footing: a second run with `load.value` doubled to
+100 ohm.  If the conductance stamp is linear in `R`, the reflection must land
+on `R/(2*Z0+R)` for the same `Z0`; if it does not, the stamp is indicted.  The
+stamp has no cell-size term at all (`:3208` divides by `edges.size * R` only),
+while the resistive loss itself enters through `dt*sigma/eps` in
+`emfit/evolve.py:509-512`, so a discretisation-dependent effective resistance
+is exactly the thing to test.
+
+Until both are done, no cure should be fitted: it would be fitted to a target
+the evidence cannot yet choose between.
 
 ## 7. Proposed cure, NOT implemented
 
@@ -133,9 +230,11 @@ field carries.  Separately, `z0_abs` differs twofold between arms (**28.62854444
 2. **Port plane as launch plane only**, plus a warn-only near-field diagnostic that fires when |a_e/a_h| departs
    from approximately 1.07, or when the port ratio differs from the station fit by the observed factor
    (**28.6285 / 51.57599 = 0.555**; equivalently the station fit exceeds the port value by **1.80x**).
-3. **Normalise with the fitted `zc`**, not `z0_model`.
+3. **Pin Z0 before normalising anything** — the target 2*Z0/(2*Z0+50) moves 0.6735 -> 0.6992 between the fitted zc and Z0 = 58.11, so the normalisation has nothing trustworthy to normalise to (see 6.2 and 6.3).
 4. **Falsifiable test of the cure**: rerun the cut-plane pair and check that |s21| lands near the physical
-   `2*Z0/(2*Z0+50)` = **0.675** for this load in BOTH arms, instead of **1.1719** (sheet) and **0.9546** (lumped).
+   `2*Z0/(2*Z0+50)` for this load in BOTH arms, instead of **1.1719** (sheet) and **0.9546** (lumped).  That target
+   is **0.6735** at the fitted `zc` and **0.6992** at `Z0 = 58.11`, so the test is only falsifiable once `Z0` is
+   pinned (section 6.3): pin it first.
 
 Code locations: default `s21_planes = (float(station_x[0]), float(station_x[-1]))` at `emfit/studies.py:4340`;
 the cut branch overriding it to `(x_port, x_cut)` at `:4398`, inside `if ix_extract is not None:` at `:4381`;
@@ -148,7 +247,9 @@ the cut branch overriding it to `(x_port, x_cut)` at `:4398`, inside `if ix_extr
 - It does not show that the field solver disagrees between arms: the fields agree to 0.02-0.4 % on clean planes (`modal_gamma_cut` to 0.003 %).
 - It does not quantify the residual 2.41 % span gap beyond noting station 0 is still 2.1-2.4 % contaminated.
 - It does not establish which of the two defects dominates the cut-plane error.
-- It does not validate the proposed cure: the 0.675 target is a prediction, not a measurement.
+- It does not validate the proposed cure: the target `2*Z0/(2*Z0+50)` lies between **0.6735** and **0.6992**
+  depending on which `Z0` you believe, so it is a prediction resting on an impedance that is not pinned, not a
+  measurement.
 
 ## 9. Numbers recorded as given that do not close
 
@@ -158,13 +259,17 @@ the cut branch overriding it to `(x_port, x_cut)` at `:4398`, inside `if ix_extr
 - Section 3's "approximately 1.07" does not follow from the constants recorded there: `zc_fit/z0_power` =
   51.57599007600265 / 47.0263025848 = 1.09675, `z0_model/z0_power` = 1.02280.
 - `z0_model/zc_fit` recomputes to 0.932578, not 0.93262 (4e-5 apart); the 0.2 % match to 0.93431 holds either
-  way (0.186 % recomputed).  `2*Z0/(2*Z0+50)` with Z0 = `zc_fit` gives 0.673527, not 0.675.
+  way (0.186 % recomputed).  `2*Z0/(2*Z0+50)` with Z0 = `zc_fit` gives 0.673527, not 0.675.  With the reflection-implied Z0 = 58.11 the target is 0.6992, so quoting 0.675 understates its spread.
 - `power_z0_port` (sheet) 28.57367974342262 differs in the last digits from the banked record's `z0_re`
   28.573679743422613.
+- The earlier claim that one arm stores a scaled voltage/current pair (the 2.01x `z0_abs` gap) is retracted:
+  it is the port-plane value of a different record, and the station-level audit agrees to 1.2 %.
 
 ## 10. Next
 
-A ruling is needed before the extraction is changed -- this is a KB-affecting design decision: either confirm the
-reference-plane reframing (defect 1) and the normalisation change (defect 2), which authorises section 7's cure, or
-reject it and direct another approach.  Until then the modal patch stays uncommitted on disk as a diagnostic, the
+The ruling of 2026-11-23 approved the reference-plane reframing (defect 1) together with a normalisation change that
+was described as defect 2.  Defect 2 is retracted (section 6): the code already normalises with the fitted `zc`.
+What that ruling could not settle, because the evidence did not exist yet, is which value of `Z0` the approved cure
+should target.  That is now the only open decision: pin `Z0` with the two measurements in section 6.3 before any
+extraction code is changed.  Until then the modal patch stays uncommitted on disk as a diagnostic, the
 pre-existing extraction is untouched, and every pre-existing output field was verified bit-identical in both arms.
