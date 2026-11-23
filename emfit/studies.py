@@ -3246,6 +3246,17 @@ def microstrip_wave(
                 "the cut the wave has not reached the element, so the span "
                 "between the two planes does not contain the load and the "
                 "ratio stops describing it.")
+        if ix_extract > nx - 2:
+            raise ValueError(
+                f"s21_plane resolves to node column {ix_extract}, which is "
+                f"BEYOND the last column this grid can extract on: the grid "
+                f"carries {nx} point layers on x, so the furthest downstream "
+                f"plane that still has a column on either side of it is node "
+                f"column {nx - 2} (valid 0..{nx - 2}).  The extraction plane "
+                "is the cut or a plane downstream of it and it has to stay "
+                "inside the grid: past the last usable column the truncated "
+                "record holds no column to read the transmitted wave on, so "
+                "the span the ratio is taken over does not exist.")
 
     # ``walls`` replaces ``axes``: name every face, and add zmax only when a
     # top layer was actually asked for.
@@ -4901,7 +4912,8 @@ def microstrip_wave_board(
 # the passivity bound: a record, never an exception
 # ---------------------------------------------------------------------------
 def _passivity_verdict(gamma, s21, *, probe_on_element: bool = False,
-                         tol: float = 1e-9) -> dict:
+                         tol: float = 1e-9, s11_plane=None,
+                         s11_plane_valid: bool | None = None) -> dict:
     """Judge ``|S11|^2 + |S21|^2 <= 1``, and RECORD the answer instead of raising.
 
     The bound is a real statement about a passive network -- it cannot return
@@ -4935,11 +4947,35 @@ def _passivity_verdict(gamma, s21, *, probe_on_element: bool = False,
     a claim about a measurement, so it keeps the tight ``1e-9`` this check has
     always used, while the bin machinery keeps its own, looser
     ``_BIN_PASSIVITY_SLACK`` for a swept spectrum.
+
+    ``s11_plane`` is the ONE cross-section rule, and it defaults to today's
+    behaviour: ``None`` means ``s21`` was read on the station span, whose
+    ``gamma`` is already that span's own reflection, so the plain sum stands.
+    An ``s21_plane`` run puts ``s21`` on the cut/extraction plane instead, so
+    the caller hands the reflection measured THERE, and the sum is taken over
+    that plane's pair.  When that plane has no reflection to pair with it --
+    ``nan``, or ``s11_plane_valid`` False because the plane sits past the load
+    -- the two magnitudes no longer share a cross-section: summing the port's
+    ``|S11|^2`` against a plane's ``|S21|^2`` mixes two planes under a bound
+    written for one, which is a category error and not a tolerance.  That
+    reports ``NOT_ASSESSABLE`` with ``power_sum`` None, never a pass.
     """
-    s11_sq = float(abs(complex(gamma))) ** 2
+    # Which gamma is summed, and why it is the plane's when a plane was named:
+    # the sum is legitimate only as a power budget of ONE cross-section.
+    sum_gamma = gamma
+    plane_mismatch = None
+    if s11_plane is not None:
+        if s11_plane_valid is not None and not bool(s11_plane_valid):
+            plane_mismatch = "the reflection on that plane is flagged invalid"
+        elif not bool(np.isfinite(complex(s11_plane))):
+            plane_mismatch = "the reflection on that plane is nan"
+        else:
+            sum_gamma = complex(s11_plane)
+    s11_sq = float(abs(complex(sum_gamma))) ** 2
     s21_sq = float(abs(complex(s21))) ** 2
     finite = bool(np.isfinite(s11_sq) and np.isfinite(s21_sq))
-    power_sum = float(s11_sq + s21_sq) if finite else None
+    power_sum = (float(s11_sq + s21_sq)
+                 if finite and plane_mismatch is None else None)
     if probe_on_element:
         status = "NOT_ASSESSABLE"
         verdict = (
@@ -4953,6 +4989,19 @@ def _passivity_verdict(gamma, s21, *, probe_on_element: bool = False,
             "record is no evidence of passivity either way, and the sum above "
             "is quoted only so the skip is visible.  One column off the "
             "element the bound is assessable again.")
+    elif plane_mismatch is not None:
+        status = "NOT_ASSESSABLE"
+        verdict = (
+            "not assessable: |S21| on this record is read on the named "
+            "cut/extraction plane, and " + str(plane_mismatch) + ", so the "
+            "two magnitudes do not share a cross-section.  The bound "
+            "|S11|^2 + |S21|^2 <= 1 is written for ONE plane -- the plain sum "
+            "is legitimate only because the split hands both terms the one "
+            "zc, so the per-plane sqrt(Re zc) weighting cancels.  Adding the "
+            "port's |S11|^2 to a plane's |S21|^2 puts two cross-sections "
+            "under a bound that was never written for them, so there is no "
+            "number to quote here, and a bound that could not be formed is "
+            "not a pass: this record is no evidence of passivity either way.")
     elif not finite:
         status = "NOT_ASSESSABLE"
         verdict = (
@@ -4989,6 +5038,8 @@ def _passivity_verdict(gamma, s21, *, probe_on_element: bool = False,
             "cross-sections would need it written out.")
     if probe_on_element:
         status_str = "not_assessable:probe_on_element"
+    elif plane_mismatch is not None:
+        status_str = "not_assessable:cross_section_mismatch"
     elif not finite:
         status_str = "n/a:non_finite_bound"
     elif status == "FAIL_PASSIVITY":
@@ -4998,7 +5049,8 @@ def _passivity_verdict(gamma, s21, *, probe_on_element: bool = False,
     return {
         "status": status,
         "status_str": status_str,
-        "assessed": bool(finite and not probe_on_element),
+        "assessed": bool(finite and not probe_on_element
+                         and plane_mismatch is None),
         "power_sum": power_sum,
         "s11_sq": s11_sq,
         "s21_sq": s21_sq,
@@ -5331,7 +5383,11 @@ def _run_microstrip(values: Mapping[str, Any], sink: FigureSink) -> dict:
     # them.  What the caller owns is the row and the warning.
     passivity_record = _passivity_verdict(
         result.gamma, result.s21,
-        probe_on_element=bool(getattr(result, "probe_on_element", False)))
+        probe_on_element=bool(getattr(result, "probe_on_element", False)),
+        s11_plane=(getattr(result, "gamma_plane", None)
+                   if getattr(result, "s21_plane_index", None) is not None
+                   else None),
+        s11_plane_valid=getattr(result, "s11_at_plane_valid", None))
     # Where the record was taken, beside what it says: a reader of this dict must
     # be able to see that the probe was moved off the element (or could not be)
     # without re-deriving it from the load.
