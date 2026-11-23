@@ -246,7 +246,7 @@ the cut branch overriding it to `(x_port, x_cut)` at `:4398`, inside `if ix_extr
 
 - It does not show that the field solver disagrees between arms: the fields agree to 0.02-0.4 % on clean planes (`modal_gamma_cut` to 0.003 %).
 - It does not quantify the residual 2.41 % span gap beyond noting station 0 is still 2.1-2.4 % contaminated.
-- It does not establish which of the two defects dominates the cut-plane error.
+- It does not establish how much of the cut-plane error is the reference plane and how much is the unpinned `Z0`.
 - It does not validate the proposed cure: the target `2*Z0/(2*Z0+50)` lies between **0.6735** and **0.6992**
   depending on which `Z0` you believe, so it is a prediction resting on an impedance that is not pinned, not a
   measurement.
