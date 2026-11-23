@@ -1155,6 +1155,135 @@ def test_a_loaded_run_quotes_a_ratio_against_a_load_free_twin():
 
 
 # ---------------------------------------------------------------------------
+# source_kind: the launch the study hands to both of its runs
+# ---------------------------------------------------------------------------
+class _Recorded(Exception):
+    """Sentinel raised by the recording stub: no solve is wanted here."""
+
+
+def _record_the_launches(monkeypatch, values):
+    """Run ``MICROSTRIP.run`` with ``microstrip_wave`` recorded, not solved.
+
+    A loaded record makes the runner call ``microstrip_wave`` twice -- the
+    load-free twin and then the measured run -- and the assertions below are
+    about the keyword each call carried, so neither call needs to solve a
+    field.  The stub records its keyword arguments and raises on the second
+    call, by which point both records exist and nothing downstream of them has
+    run; ``LineReference.from_wave`` is stubbed out because it is the one thing
+    the runner asks of the twin's *result* between the two calls.
+    """
+    from emfit import studies as S
+
+    calls = []
+
+    def fake(**kwargs):
+        calls.append(kwargs)
+        if len(calls) == 2:
+            raise _Recorded
+        return object()
+
+    monkeypatch.setattr(S, "microstrip_wave", fake)
+    monkeypatch.setattr(S.LineReference, "from_wave",
+                        classmethod(lambda cls, wave: object()))
+    with pytest.raises(_Recorded):
+        S.MICROSTRIP.run(values, S.FigureSink())
+    assert len(calls) == 2, calls
+    return calls
+
+
+def test_both_of_the_study_runs_are_driven_by_the_launch_the_record_names(
+        monkeypatch):
+    """One knob, two calls, the same value: the twin cannot launch differently.
+
+    A loaded run divides the measured record by a load-free twin on the
+    identical mesh, and the division is only an identity while both records
+    were driven the same way.  If the knob reached the measured run alone, the
+    twin would be the soft current and the record a Huygens sheet, the quotient
+    would carry a launch difference as though it were the load's, and every
+    loaded ``|S21|`` in the report would be wrong with nothing to show for it.
+    So both calls are checked, in order -- ``keep_slice=False`` is the twin --
+    and the silent record is checked as well as the explicit one, because
+    ``lumped`` has to be *passed* rather than merely defaulted: a missing
+    keyword on the twin is exactly the bug.
+    """
+    loaded = {"f0": 5.827786, "nsteps": 300, "npml": 6,
+              "load_kind": "series_r", "load_value": 100.0}
+
+    silent = _record_the_launches(monkeypatch, dict(loaded))
+    assert [call["keep_slice"] for call in silent] == [False, True], silent
+    assert [call.get("source_kind") for call in silent] == ["lumped", "lumped"]
+
+    asked = _record_the_launches(monkeypatch,
+                                 dict(loaded, source_kind="sheet"))
+    assert [call["keep_slice"] for call in asked] == [False, True], asked
+    assert [call.get("source_kind") for call in asked] == ["sheet", "sheet"]
+
+
+def test_the_study_refuses_a_source_kind_the_solver_cannot_drive():
+    """A launch that is not one of the two is refused before the first solve.
+
+    ``modal`` is the value a caller is most likely to try, and it is not one:
+    ``microstrip_wave`` already spells that launch as ``launch='modal'``, so a
+    third name here would be two names for one thing.  The message has to name
+    both legal values, and it has to agree with the one the low-level function
+    raises -- a runner that paraphrased it would leave two refusals for one
+    mistake.
+    """
+    from emfit import studies as S
+
+    t_start = time.perf_counter()
+    with pytest.raises(ValueError) as excinfo:
+        S.MICROSTRIP.run({"f0": 5.827786, "nsteps": 300, "npml": 6,
+                          "source_kind": "modal"}, S.FigureSink())
+    elapsed = time.perf_counter() - t_start
+
+    message = str(excinfo.value)
+    assert "'modal'" in message, message
+    assert "'lumped'" in message and "'sheet'" in message, message
+    # Refused, not run: no grid is built and nothing is stepped.
+    assert elapsed < 1.0, f"the refusal took {elapsed:.2f} s: it ran the solve"
+
+    with pytest.raises(ValueError) as deep:
+        S.microstrip_wave(source_kind="modal")
+    assert str(deep.value) == message, (str(deep.value), message)
+
+
+def test_a_sheet_launch_solves_the_line_and_hands_back_numbers():
+    """The one real sheet run: the six-cell line, forty steps, finite numbers.
+
+    Cheap on purpose -- about a second on the smoke test's own grid, which is
+    the price of knowing the launch reaches the solver at all rather than being
+    accepted by the signature and dropped.  The numbers themselves are junk at
+    this size (the strip is two cells wide and the record forty steps long), so
+    only that ``beta`` is a finite positive and ``s21`` is a finite complex is
+    pinned: an exception, a NaN or a zero would each mean the sheet path is not
+    wired up.
+    """
+    t_start = time.perf_counter()
+    wave = studies.microstrip_wave(
+        n_sub=1,
+        n_air=1,
+        n_strip=2,
+        n_clean=1,
+        n_pml=2,
+        n_top=0,
+        n_ref=1,
+        n_line=6,
+        x_first=6.4e-3,
+        x_last=11.2e-3,
+        n_stations=4,
+        nsteps=40,
+        sink=None,
+        source_kind="sheet",
+    )
+    elapsed = time.perf_counter() - t_start
+
+    assert np.isfinite(wave.beta) and wave.beta > 0.0, wave.beta
+    assert np.isfinite(complex(wave.s21)), wave.s21
+    assert elapsed < 20.0, f"the sheet solve took {elapsed:.2f} s"
+
+
+# ---------------------------------------------------------------------------
 # the strip the mesh builds against the strip the closed form prices
 # ---------------------------------------------------------------------------
 def _cheap_strip_kwargs(**overrides):

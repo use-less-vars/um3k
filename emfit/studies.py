@@ -5019,6 +5019,21 @@ def _run_microstrip(values: Mapping[str, Any], sink: FigureSink) -> dict:
     band_hi = float(values.get("band_hi", MS_BAND_HI_GHZ)) * 1e9
     n_bins = int(values.get("n_bins", MS_N_BINS))
     f_pulse = float(values.get("f_pulse", MS_F_PULSE_GHZ)) * 1e9
+    # The launch, which is a separate axis from the excitation just read: what
+    # drives the line, not what waveform it is driven with.  Both calls below
+    # take it from this one name, because the loaded run divides itself by the
+    # twin -- two different launches would put a launch difference into the
+    # ratio and every loaded |S21| with it.  The two values and the wording of
+    # the refusal are ``microstrip_wave``'s own, restated here so a bad value
+    # is refused before any solve instead of inside the first one.
+    source_kind = str(values.get("source_kind", "lumped"))
+    source_kinds = ("lumped", "sheet")
+    if source_kind not in source_kinds:
+        raise ValueError(
+            f"source_kind={source_kind!r} is not a source this run can drive: "
+            f"the two are {list(source_kinds)} -- 'lumped' (the soft current on "
+            "the port's strip column, the default) and 'sheet' (a ModalSource "
+            "Huygens sheet on the port plane).")
     # A loaded run cannot measure its own line constant: the cut breaks the
     # one-onward-wave assumption the station fit rests on.  So it is given a
     # load-free twin on the identical mesh, whose decomposition supplies the
@@ -5034,7 +5049,8 @@ def _run_microstrip(values: Mapping[str, Any], sink: FigureSink) -> dict:
             n_pml=int(values["npml"]),
             n_top=int(values["npml"]),
             h=board_h, w=board_w, eps_r=board_eps, n_strip=strip_cells,
-            excite=excite, band_lo=band_lo, band_hi=band_hi,
+            excite=excite, source_kind=source_kind,
+            band_lo=band_lo, band_hi=band_hi,
             n_bins=n_bins, f_pulse=f_pulse,
             keep_slice=False,
             audit=False,
@@ -5051,6 +5067,7 @@ def _run_microstrip(values: Mapping[str, Any], sink: FigureSink) -> dict:
         eps_r=board_eps,
         n_strip=strip_cells,
         excite=excite, band_lo=band_lo, band_hi=band_hi,
+        source_kind=source_kind,
         n_bins=n_bins, f_pulse=f_pulse,
         keep_slice=True,
         audit=True,
@@ -5643,6 +5660,21 @@ def _run_microstrip(values: Mapping[str, Any], sink: FigureSink) -> dict:
                      f"at cell = {board_cell * 1e3:.4f} mm; the closed-form "
                      "curves are drawn for this same width")
 
+    # The launch this record was driven with, named only when it is not the
+    # soft current every earlier record was driven with -- the same rule as the
+    # board row above, so a run that says nothing about this is byte for byte
+    # the run it always was.  A saved record has to be able to say which launch
+    # its numbers came off: a sheet run's port is a Huygens surface on the port
+    # plane, not the strip column, and the two are not the same measurement of
+    # the same thing.
+    source_row = ""
+    if source_kind != "lumped":
+        source_row = (
+            "sheet: a ModalSource Huygens surface on the port plane, stepped "
+            "by ModalStepper. Every row above is measured on this launch, the "
+            "load-free twin included; a record with no source row is the "
+            "default lumped one, the soft current on the port's strip column")
+
     # The broadband report, when a pulse was run: one row per frequency, the
     # summaries, and the passivity figure.  It is built here, before
     # ``dump_figures``, because that figure is part of this run's output and a
@@ -5766,6 +5798,8 @@ def _run_microstrip(values: Mapping[str, Any], sink: FigureSink) -> dict:
             "impedance are used.")
     if board_changed:
         metrics["board"] = board_row
+    if source_row:
+        metrics["source"] = source_row
     if result.bins:
         metrics.update(bin_rows)
     return metrics
@@ -6352,6 +6386,19 @@ MICROSTRIP = Study(
               lo=0.1, hi=40.0, unit="GHz",
               help="Centre frequency of the Ricker wavelet the pulse run is "
                    "driven with. Read only when excite is pulse."),
+        # The launch, which is a separate axis from the excitation above: what
+        # drives the line, not what waveform it is driven with.  The default is
+        # the soft current every artefact in the tree was produced with, so a
+        # record that does not name this knob is the record it always was.
+        Param("source_kind", "Source", "choice", "lumped",
+              choices=("lumped", "sheet"),
+              help="How the line is launched. lumped is the soft current on "
+                   "the port's strip column -- the default, and byte-identical "
+                   "to every earlier record; sheet is a ModalSource Huygens "
+                   "surface on the port plane, stepped by ModalStepper. "
+                   "'modal' is deliberately not a value here: microstrip_wave "
+                   "already spells that launch as launch='modal', and one "
+                   "name for one thing is the whole point of this knob."),
     ),
     run=_run_microstrip,
 )
