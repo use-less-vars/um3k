@@ -238,11 +238,13 @@ And there are **two defects, not one**:
 
 Falsifiable predictions, stated before the numbers exist:
 
-- If vacuum β → k₀ as distance from the source grows **and** microstrip ε_eff settles near 3.50,
-  the whole dispute was a near-field artefact and emfit's number was right. The fix is then
-  methodological: fit β only over a verified-clean station band — where "clean" means small
-  rms/\|A\| *and* small \|B/A\| *and* β stable under a shift of the window — instead of one fit over a
-  contaminated 25 mm span.
+- If vacuum β → k₀ as distance from the source grows **and** microstrip ε_eff settles on a
+  window-shift-stable plateau, then the near-source contamination was the dominant defect and the
+  fix is methodological: fit β only over a verified-clean station band — where "clean" means small
+  rms/|A| *and* small |B/A| *and* β stable under a shift of the window — instead of one fit over a
+  contaminated 25 mm span. **This does not by itself vindicate the published number**: see §13.1,
+  which splits this branch into the three mutually exclusive outcomes it actually contains.
+  Vindicating the solver is not vindicating the value.
 - If microstrip keeps climbing past 3.85 while vacuum converges, there is a genuine far-end defect.
   No estimator work will fix it; the geometry or the PML must change.
 - If neither happens, the contamination is not distance-driven at all and the model in §8 is wrong.
@@ -292,3 +294,111 @@ the last.
   via `portsolve3.solve_global`.
 - dumps: vacuum `dump_epsr1_planes.npz`; far-source `dump_epsr1_srcfar.npz`; microstrip
   `dump_A_lumped_nc18_planes.npz`; long runs `dump_epsr1_long.npz`, `dump_ms44_long.npz`.
+
+## 13. Correction and decision protocol
+
+*Added 26 November, after review, before the two long runs returned. The purpose is to fix the interpretation in advance, so that no outcome can be renegotiated once the numbers exist.*
+
+### 13.1 Correction to the first prediction of §9
+
+§9's first bullet read: *"If vacuum β → k₀ as distance from the source grows and microstrip ε_eff settles near 3.50, the whole dispute was a near-field artefact and emfit's number was right."*
+
+That is ambiguous and is withdrawn, because "3.50" and "emfit's number" are two different numbers: production reports **3.5655**, while 3.50 is what the *competing* references give (openEMS 3.4870, Kirschning–Jansen 3.5038). One measurement cannot vindicate both. The words "emfit's number was right" are removed because they cannot be made definite, and the branch is split into three mutually exclusive outcomes. The plateau value P is defined in §13.4.
+
+| outcome | condition | what it means | published 3.5655 becomes |
+|---|---|---|---|
+| S1 | P ≤ 3.520 | the *solver* is vindicated: the near-field/far-field contamination was the whole defect | **retracted** — it was a window artefact, and we now agree with openEMS and Kirschning–Jansen |
+| S2 | P > 3.520 | a real disagreement with both references survives a clean measurement | stands, and the question moves to the *model definition* (PEC lid at 8.8 mm, strip thickness, dispersion), not to the extraction |
+| S3 | no stable plateau | neither — see label C, §13.4 | unknown, and stays unknown |
+
+S1 is the good outcome, and it costs us the published value. That is the point of it.
+
+### 13.2 Withdrawn: "physically settled to seven digits"
+
+Withdrawn. The earlier agreement between three estimators to 0.0016 % — and between ten no-load runs to 5e-5 — established **repeatability under fixed measurement conditions**, not accuracy. A systematic error that is a function of geometry, window or source distance is identically present in every repetition and cancels out of any agreement statistic. The two were conflated, and the conflation is exactly what made a 1.67 % error look like a settled result.
+
+Standing rule: no claim of the form "this value is correct / settled to N digits" may rest on agreement between runs, estimators or implementations. It must rest on either (a) recovery of a known answer, or (b) displacement of the suspected cause, with the symptom following or not following the displacement. §10 already said this; §13.2 makes it binding on the β question.
+
+### 13.3 Admission rule for experiments
+
+No further experiment is authorised unless it **discriminates between at least two explicitly stated competing explanations**. Every proposal must state, in writing and before it runs:
+
+1. **one** primary question — one sentence, one unknown;
+2. one **prediction per explanation**, mutually exclusive and numeric;
+3. the **pass/fail threshold for each**, numeric, fixed before the data exist;
+4. the **decision rule** — which label the outcome assigns, and what happens next.
+
+An experiment that can only confirm is not an experiment. An experiment whose interpretation depends on the result is not an experiment. The rule applies to the operator, to the agent, and to any worker.
+
+### 13.4 Predefined pass/fail for the two runs in flight
+
+Fixed now. Nothing below may be changed once the numbers are visible.
+
+**Vacuum, `dump_epsr1_long.npz`.** Primary question: *is the +1.67 % β bias entirely a function of distance from the source, or does a residual systematic survive at large source distance?*
+
+Competing explanations: **E1** near-source contamination only; **E2** an additional systematic independent of source distance.
+
+Bands, by source distance = cell index − 7, over the 406 stations at cells 18…423:
+
+| band | source distance | cells | length |
+|---|---|---|---|
+| W_mid | 100–250 | 107…257 | 40.0 mm (0.78 λ₀) |
+| W_outer | 250–416 | 257…423 | 44.3 mm (0.86 λ₀) |
+| W_all | 11–416 | 18…423 | 108.0 mm (2.10 λ₀) |
+
+Two-wave global fit, `portsolve3` settings identical to production (`--cell 2.6666666666666667e-4 --n-strip 12`, npz positional, V observable only):
+
+- **PASS for E1** iff on W_outer: |β/k₀ − 1| ≤ **0.10 %**, and |B/A| ≤ **0.005**, and rms/|A| ≤ **0.5 %**, and the W_mid β agrees with the W_outer β to within **0.10 %**.
+- **PASS for E2** iff on W_outer |β/k₀ − 1| > **0.10 %** while β is **window-shift stable**: moving the band start by ±25 cells changes β by < **0.03 %**.
+- **INCONCLUSIVE** otherwise — in particular if W_mid and W_outer disagree by more than 0.10 %, which means β is still drifting and the line is simply too short. Inconclusive is reported as inconclusive. It does not licence a longer run except under §13.3.
+
+**Microstrip, `dump_ms44_long.npz`.** Primary question: *is the climb of ε_eff tied to the far boundary, or is it a function of distance from the source, or a second component?*
+
+Competing explanations: **E1** distance-from-source only; **E2** far-boundary contamination; **E3** a second propagating component.
+
+**D1 — the discriminator, available with no new run.** The long dump's first 95 stations sit at the *same cell indices 18…112* (same x, 4.80 → 29.867 mm) as production, but are ~321 cells from the start of the xmax PML instead of 0. Same x, same station set, same solver, same fitter; only the boundary distance differs.
+
+- E1 predicts the equal-x ε_eff **agrees** with production, ratio within **0.3 %**: under E1 the value depends on source distance alone, and the source distances are identical in the two dumps.
+- E2 predicts the equal-x ε_eff is **lower** in the long dump, with the deficit growing as x approaches 29.867 mm: production's 3.56 → 3.81 climb was the boundary being approached, so moving the boundary away must pull the same-x values back.
+- E3 predicts the equal-x values **agree** (as in E1) *and* that |B/A| grows with x in both dumps at a similar rate.
+
+D1 decision, applied over x ≥ 20 mm (the last ~40 production stations):
+
+- |ratio − 1| ≤ 0.3 % everywhere in that range ⇒ **E2 excluded**, far-end boundary innocent.
+- ratio < 0.997 with the deficit increasing with x ⇒ **E2 supported**.
+- anything else ⇒ inconclusive.
+
+**Plateau test**, long dump only. Far band = source distance ≥ 250 cells (cells 257…393; the last station is 106.67 mm), giving 36.3 mm ≈ 1.34 λ_g.
+
+- A plateau P exists iff ε_eff is stable from W_mid to W_outer to ≤ **0.3 %**, with |B/A| ≤ **0.005** and rms/|A| ≤ **0.5 %** on W_outer.
+- If P exists, §13.1 applies: P ≤ 3.520 ⇒ **S1**; P > 3.520 ⇒ **S2**.
+- If no plateau ⇒ **S3**.
+
+**Decision labels.** **A** — a clean measurement region is found and is defensible under the criteria above. **B** — the far-end anomaly follows the boundary (D1 gives "E2 supported"); then, and only then, design exactly **one** targeted experiment under §13.3. **C** — neither: the window is not the problem. Stop adjusting windows and investigate field generation and propagation numerics. **There is no automatic fourth round.** This is round three.
+
+One further anchor worth stating plainly: **the absolute reference for the microstrip number is the vacuum run, not openEMS.** εr = 1 admits only a TEM wave, so ε_eff ≡ 1.000000 exactly. Whatever convergence the vacuum run reaches bounds the credibility of every microstrip number extracted the same way. openEMS stays as an independent implementation and a sanity reference, not as a judge — its own lateral-size sweep moves by 0.5 % (4.8 → 3.4848, 20 → 3.5025), which is larger than several of the effects under discussion.
+
+### 13.5 Three independent tracks
+
+Separate problems. A clean β does **not** close the other two, and neither may be charged to the β investigation.
+
+| track | question | status |
+|---|---|---|
+| **T1 — propagation constant** | is β, hence ε_eff, correct? | this investigation; long runs in flight; criteria in §13.4 |
+| **T2 — power and energy** | does the line attenuate correctly, and does power balance? | unresolved; untouched by T1; does not inherit a β fix |
+| **T3 — impedance and S-parameters** | why do the three Z₀ estimates disagree by 1.80×, and why is the transmitted power fraction 0.875 (non-passive)? | parked, DR-43; port normalisation, not extraction |
+
+### 13.6 Constraints in force
+
+- No kernel changes. No mesh refinement. Phase B paused.
+- No new experiment without §13.3. No new knob, lever, window or parameter without a stated competing explanation it separates.
+- Long solves run on the host, in the foreground, restartable, with visible progress — never as an unobservable background job.
+- Every claim in this document must name its evidence class: known-answer recovery, displacement test, or agreement. Agreement alone is not evidence (§13.2).
+- No source file, no test, no kernel touched by this document. It records measurement and reasoning only.
+
+---
+
+## 14. Change log
+
+- **v1** (26 Nov, commit `12340f2`): §1–§12 — the investigation as it stood: arbiter test, ruled-out table, known-answer recovery, lever arm, source dependence, two anatomies, current picture, predictions, retractions, parked items, exact configuration.
+- **v2** (26 Nov): §13 added after review — §9's first prediction corrected and split (13.1); "settled to seven digits" formally withdrawn (13.2); experiment admission rule (13.3); predefined numeric pass/fail for both runs in flight, plus discriminator D1 (13.4); three-track separation (13.5); constraints (13.6). No measurement was redone and no number changed.
