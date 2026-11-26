@@ -835,8 +835,8 @@ Four contiguous 101-station blocks, M=2 pencil per block, independent fits:
 |---|---|---|---|---|---|
 | base (vacuum) | 123.666 | 123.060 | 122.985 | 122.944 | -5836 |
 | ms60 | 230.714 | 230.448 | 230.421 | 230.347 | -1591 |
-| ms96 | (b1) | (b2) | (b3) | (b4) | -2218 |
-| ms144 | (b1) | (b2) | (b3) | (b4) | -2590 |
+| ms96 | 230.055 | 229.759 | 229.547 | 229.544 | -2218 |
+| ms144 | 230.048 | 229.645 | 229.387 | 229.452 | -2590 |
 
 In every variant the nearest block has the **highest** beta and the **lowest** alpha, alpha rises
 monotonically outward, and |A2/A1| falls from 0.020-0.039 in block 1 to 0.005-0.011 in block 4.
