@@ -772,3 +772,139 @@ that: at station 300, |Ez|^2 = 0 at both walls, maxima at iy = 7 and iy = 53, an
 peak at the centre -- an edge-loaded ridge mode, not a parallel plate. My section 17.3 caveat
 that fringing would be "small" was wrong by a factor ~130. Nothing in section 17's outcome
 survives; the test is withdrawn rather than reinterpreted.
+
+## 20. The estimator, not the box: source near-field, model class, and a retraction
+
+### 20.1 Question
+
+Section 19 corrected eps_eff by 0.80 %, but every microstrip row still fitted at 5.5-8.2 % rms
+against a <= 2 % fitness gate. Two hypotheses were on the table: **H1**, the lumped source leaks
+power / radiates into a continuum that a two-wave model cannot represent; **H2**, the model is
+missing a third discrete (evanescent) mode. Post-processing only -- no FDTD run -- on the
+already-existing dumps.
+
+### 20.2 Method, and an independent check of the reduction
+
+Matrix pencil (Prony/ESPRIT class) on the complex along-x profile V(x), pure numpy, poles left
+unconstrained. This is a deliberately different estimator from the registered nonlinear two-wave
+fit, so before anything else it was checked against it: the reduction
+`V(x) = -sum_{k=0..5} Ez(x, iy_node, k) * cell` re-implemented from `box_verdict.py` reproduces
+the registered beta on all four dumps to **+0.03 / -0.02 / -0.00 / -0.01 ppm** (base, ms60, ms96,
+ms144). The reduction and the fit window are therefore not the problem.
+
+Two scripts: `temp/sheet-large/host_runs/estimator_probe.py` and `estimator_probe2.py`, with
+output in the matching `.txt` files.
+
+### 20.3 The 8 % residual is a model class, not missing physics -- but that does not rescue it
+
+**Within the registered window (cells 257..393)**, two *unconstrained* complex poles describe
+V(x) to **0.372 % rms on ms60**, against the registered fit's **8.184 %** -- a factor 22 with the
+same number of modes. (`base` 0.031 %, `ms96` 0.385 %, `ms144` 0.380 %.) The principal pole
+barely moves: ms60 beta 230.42005 -> 230.37672 (**-188 ppm**), alpha 7.757 -> 7.826 Np/m.
+
+So the <= 2 % gate is passable after all, by relaxing the constraint -- and that is the whole
+of the good news, because of what does the absorbing. The freed second pole comes out at
+Re(gamma) = **-15.3 Np/m**, Im = -233.4: a *growing* wave, ordered wrong for a passive
+structure, i.e. an unphysical companion. Its amplitude is only 0.6 % of the forward wave, but a
+0.6 % term with a 15 Np/m trend is exactly what a decaying continuum looks like when it is
+squeezed into two exponentials.
+
+**Recorded consequence.** The standing caveat that every microstrip row fits at 5.5-8.2 % is a
+property of the *constrained* estimator, not of the field. It must not be repeated as "the field
+solver does not fit". It is also not evidence of correctness either way: an rms of 0.4 % here is
+bought with an unphysical pole and therefore proves nothing about eps_eff.
+
+### 20.4 The third mode (H2) is not a physical mode
+
+M=3 on the registered window produces a pole that is not evanescent at all: beta/k0 ~ 1.99-2.02
+with 30-43 % of the principal amplitude (ms60: Re gamma = +15.3, Im = +243.0, |A2/A1| = 0.43;
+ms96: +11.0, +246.2, 0.30; ms144: +13.9, +245.0, 0.30). Its decay rate is not box-invariant
+(15.3 / 11.0 / 13.9 Np/m across ny = 60/96/144), and admitting it **splits the principal pole**:
+ms60 beta moves 230.377 -> 225.386 (-2.2 %), vacuum moves 122.949 -> 124.152 (+1.0 %).
+
+On the full 406-station record there is no model order at which the principal pole is stable:
+successive-M drift is 1e3-6e4 ppm all the way to M = 5 (ms60: 230.320, 237.005, 222.689,
+227.017, 226.695 for M = 1..5). Classic near-degenerate-pole ill-conditioning. **H2 is not
+supported and no 3-mode decomposition from this work is quotable.**
+
+### 20.5 H1 is supported, by spatial signature rather than by fit quality
+
+Four contiguous 101-station blocks, M=2 pencil per block, independent fits:
+
+| variant | block 1 beta | block 2 | block 3 | block 4 | span (ppm) |
+|---|---|---|---|---|---|
+| base (vacuum) | 123.666 | 123.060 | 122.985 | 122.944 | -5836 |
+| ms60 | 230.714 | 230.448 | 230.421 | 230.347 | -1591 |
+| ms96 | (b1) | (b2) | (b3) | (b4) | -2218 |
+| ms144 | (b1) | (b2) | (b3) | (b4) | -2590 |
+
+In every variant the nearest block has the **highest** beta and the **lowest** alpha, alpha rises
+monotonically outward, and |A2/A1| falls from 0.020-0.039 in block 1 to 0.005-0.011 in block 4.
+A probe near-field must weaken with distance from the feed; this does, in all four geometries,
+with the right ordering in eps_r. The drift is also far larger in vacuum than in the microstrip,
+which is what a weakly guided mode's near field would do. **This is the H1 signature and it is
+the reason the drift is not a bug.**
+
+### 20.6 The section-19 box scaling survives, independently
+
+The fifth block result is the important one. Taking only the **far block (stations 303..405)**, where
+the near-field is weakest, and running M=2 there alone, the ny-deltas come out
+
+| delta (ppm) | registered | far-block M=2 | full-record M=1 | difference |
+|---|---|---|---|---|
+| 60 -> 96 | -3538.8 | -3483.2 | -3204 | 56 ppm / 335 ppm |
+| 96 -> 144 | -445.8 | -401.5 | -440 | 44 ppm / 6 ppm |
+| 60 -> 144 | -3983.0 | -3883.2 | -3643 | 100 ppm / 340 ppm |
+
+Two independent estimator/record choices land within **340 ppm** of the registered deltas (worst
+case; the far-block values agree to 44-100 ppm).
+The scaling is therefore not an artefact of the fit window, and the sign and ordering are
+estimator-independent. d(60->144) = -3900 +/- 100 ppm stands. Box bias at ny = 60 is **0.39 % in
+beta, 0.78 % in eps_eff**, as section 19.6 said.
+
+What does *not* survive: the magnitude table. The same three deltas under the unconstrained
+full-record M=2 pencil read -20430 / -1364 / -21766 ppm -- 5x too large, because that fit's
+second pole carries 60 % of the amplitude on the full record (|A2/A1| = 0.5997 for ms60 versus
+~1e-3 inside the window). Full-record M>=2 is actively harmful; the safe recipes are M <= 2 on
+stations >= ~250, or M = 1 on the full record.
+
+### 20.7 Retraction: the convergence law of section 19.5
+
+`p = 2.8246`, `R_inf = 1.878729631` is an **exact three-point interpolation of the registered
+estimator on the 137-sample window, and nothing more.** It is not a transferable law. Refitting
+the same functional form to the same three geometries under a different (estimator, record) pair
+gives p = 3.8193, R_inf = 1.897747, eps_eff_inf = 3.6014 -- a **+10122 ppm** shift in the
+intercept.
+
+That shift is not a script defect, and the control proves it: on `dump_ms44_long.npz`, M=2
+restricted to cells 257..393 reproduces the published value to **-56 ppm**, while the same
+estimator on the full 383 stations moves by -27011 ppm. Estimator effect inside the window ~56
+ppm; record effect ~27 k ppm. The intercept is hostage to the near-field, so **section 19.6's
+"box residual <= 137 ppm at ny = 144" is withdrawn.** The method's resolution along x is
+100-300 ppm, not 137, and the honest statement is a bound at ~300 ppm (0.06 % in eps_eff).
+
+### 20.8 What changes and what does not
+
+- **eps_eff = 3.531 stands** (band 3.517-3.531 from the three estimators). The near-field bias on
+the *differences* is bounded at 100-340 ppm, and the absolute value was always quoted to no
+better than 0.15 %.
+- **The comparison to the references stands**: +1.22 % versus openEMS 3.4870, +0.74 % versus
+Kirschning-Jansen 3.5038; +0.86 % / +0.38 % at the low end of the band.
+- **alpha is not attenuation.** It rises monotonically with x in all four runs, and it is
+  1.4-2.0 Np/m in a vacuum box with no loss mechanism whatsoever. Any quoted alpha in this
+  project so far is a model-class artefact, not dissipation.
+- **The box is closed as a line of enquiry.** The limiting error is now the along-x extraction,
+  and enlarging the box further cannot address it.
+- **The box law's exponent** is not measured, was never measured, and would need both the fourth
+  grid point (ny = 240) *and* a near-field-aware estimator to be measured. Recorded as such.
+
+### 20.9 Open question handed to the theory review
+
+Should the along-x extraction model be a **mode sum** at all? The evidence says the profile in
+the measurement window is well described by two exponentials plus a decaying residual whose
+spatial footprint is 100+ stations and whose weight scales with eps_r -- i.e. the aperture
+near-field of the lumped source, not a bound mode. If so, the correct estimator is a
+near-field-plus-guided-mode model (current-sheet / aperture field), which would set eps_eff
+from the guided pole alone and leave the companion free with a *predicted* rather than a fitted
+decay. That is a modelling decision, not a measurement, and it is put to the theory review
+rather than assumed here.
