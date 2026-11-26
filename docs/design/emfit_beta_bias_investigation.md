@@ -398,7 +398,239 @@ Separate problems. A clean β does **not** close the other two, and neither may 
 
 ---
 
-## 14. Change log
+## 15. Round three: what the pre-registered test returned
+
+*Added 26 November, after both long dumps returned. §13.4 was written before these numbers existed and is not amended below. Where my own pass criterion turns out to have been badly set, that is recorded as a defect in the criterion, not used as a licence to move it.*
+
+### 15.1 What ran
+
+Two runs, identical in everything the question did not need to change: cell 2.6666666666666667e-4 m; cross-section n_sub 6, n_air 27, n_top 0 (PEC lid), n_strip 12, n_clean 18, n_pml 6, ny 60, nz 33; port n_ref 1, ix_port 7, lumped current source across the strip width; warm 2400 then accumulate 1350, 3750 steps in total; dt 5.084199652082656e-13 s, which is exactly 0.99*dx/(c*sqrt(3)); f0 5.827786408 GHz; same estimator settings throughout (two-wave fit, V observable, cell as above, n_strip 12).
+
+| case | eps_r | nx | stations | span | wall clock |
+|---|---|---|---|---|---|
+| vacuum | 1.0 | 440 | 406, cells 18...423 | 108.0 mm = 2.10 lambda0 | 1752.5 s |
+| microstrip | 4.4 | 417 | 383, cells 18...400 | 101.9 mm = 3.74 lambda_g | 1719.2 s |
+
+Production is nx 119 with 95 stations at cells 18...112. The same station cells therefore sit 321 (vacuum) and 298 (microstrip) cells further from the first node of the xmax matched layer. That distance is the only thing these two runs were built to change.
+
+### 15.2 D1, microstrip: the field follows the boundary, not the source
+
+Same x, same station set, same solver, same fitter; only the distance to the far boundary differs. Equal-x epsilon_eff:
+
+| window (cells) | x span | production | long | ratio long/prod | difference |
+|---|---|---|---|---|---|
+| 18...40 | 4.8-10.7 mm | 3.756478 | 3.752810 | 0.999024 | -0.098 % |
+| 18...78 | 4.8-20.8 mm | 3.572587 | 3.580257 | 1.002147 | +0.215 % |
+| 18...112 | 4.8-29.9 mm | 3.561504 | 3.548516 | 0.996353 | -0.365 % |
+| 58...112 | 15.5-29.9 mm | 3.599540 | 3.537842 | 0.982859 | -1.714 % |
+| 88...112 | 23.5-29.9 mm | 3.727564 | 3.545537 | 0.951167 | **-4.883 %** |
+
+The deficit grows monotonically as x approaches the production boundary. §13.4 fixed the D1 decision in advance: a ratio below 0.997 with the deficit increasing with x means E2 is supported. That is what happened, in exactly that form, on the pre-registered window set. **E2 supported. LABEL B.** The far-end anomaly is the boundary being approached, and production's 3.56 to 3.81 climb was that approach.
+
+The same experiment on vacuum, recorded for completeness (no decision was pre-registered for this case):
+
+| window (cells) | production | long | ratio | difference |
+|---|---|---|---|---|
+| 18...40 | 1.043653 | 1.043692 | 1.000037 | +0.004 % |
+| 18...78 | 1.022521 | 1.022219 | 0.999705 | -0.030 % |
+| 18...112 | 1.016635 | 1.016697 | 1.000061 | +0.006 % |
+| 58...112 | 1.008431 | 1.010476 | 1.002028 | +0.203 % |
+| 88...112 | 1.003441 | 1.009007 | 1.005547 | +0.555 % |
+
+In the last 25 mm the boundary moves the vacuum reading by +0.555 % and the microstrip reading by -4.883 %: opposite sign, and a factor 8.8 in magnitude. The boundary is therefore not a common-mode effect and cannot be removed by a single correction factor. It is a local distortion of the phase slope, and it depends on the cross-section.
+
+### 15.3 The far windows, as pre-registered
+
+Two-wave fit, the windows exactly as §13.4 named them:
+
+| case | window | cells | value | abs(B/A) | rms percent |
+|---|---|---|---|---|---|
+| vacuum | V_mid | 107...257 | beta/k0 = 1.007310 | 0.0028 | 1.6635 |
+| vacuum | V_outer | 257...423 | beta/k0 = 1.006264 | 0.0065 | 2.4433 |
+| vacuum | V_all | 18...423 | beta/k0 = 1.007779 | 0.0066 | 5.2207 |
+| microstrip | M_mid | 107...257 | eps_eff = 3.559387 | 0.0124 | 6.052 |
+| microstrip | M_outer | 257...393 | eps_eff = 3.557270 | 0.0007 | 8.300 |
+| microstrip | M_outer2 | 257...400 | eps_eff = 3.558311 | 0.0083 | 8.799 |
+| microstrip | M_all | 18...400 | eps_eff = 3.555598 | 0.0038 | 16.442 |
+| microstrip | production | 18...112 | eps_eff = 3.561504 | 0.0016 | 2.2845 |
+
+Window-shift stability, the second half of the vacuum E2 criterion, on bands whose start is moved by plus or minus 25 cells:
+
+| case | start 232 | start 257 | start 282 | largest change |
+|---|---|---|---|---|
+| vacuum beta/k0 | 1.006265 | 1.006264 | 1.006409 | 0.0145 % |
+| microstrip eps_eff | 3.557575 | 3.558311 | 3.557908 | 0.021 % |
+
+### 15.4 The vacuum decision, applied as written
+
+E1 (near-source contamination only) required on W_outer: deviation at most 0.10 %, abs(B/A) at most 0.005, rms at most 0.5 %, and W_mid agreeing with W_outer to 0.10 %. It fails two of those clauses outright: rms is 2.4433 % and abs(B/A) is 0.0065. E1 is excluded.
+
+E2 (an additional systematic independent of source distance) required on W_outer: deviation greater than 0.10 % while the band-start shift changes beta by less than 0.03 %. Deviation is 0.626 % and the largest start-shift change is 0.0145 %. Both clauses are met. **E2 passes.**
+
+One number must be recorded against this, because it sits on the boundary: W_mid reads 1.007310 and W_outer 1.006264, a difference of 0.1039 %, which is 0.0039 % beyond the 0.10 % that the inconclusive clause names as evidence of drift. I read the shift test as the operative one, because it moves the band by 25 cells and the drift there is 0.0145 %, twice inside its threshold, whereas the mid-to-outer comparison moves it 150 cells. The 0.10 % is slow drift over a long displacement, not instability. That reading is written down here so it can be challenged, and the alternative reading is: E2 inconclusive by 0.004 %. Either way E1 is excluded, and neither reading reproduces a beta that approaches k0.
+
+### 15.5 The plateau test: no plateau, S3
+
+§13.4 defined a plateau P as existing only if epsilon_eff is stable from W_mid to W_outer to 0.3 %, with abs(B/A) at most 0.005 and rms at most 0.5 % on W_outer.
+
+| clause | required | measured | verdict |
+|---|---|---|---|
+| stability W_mid to W_outer | at most 0.3 % | 0.0595 % | pass |
+| abs(B/A) on W_outer | at most 0.005 | 0.0007 | pass |
+| rms on W_outer | at most 0.5 % | 8.300 % | **fail, by 16.6x** |
+
+No plateau exists by that definition. §13.4 then fixes the label: no plateau means **S3**, and §13.1 says S3 means the number is unknown and stays unknown.
+
+The rms clause was set tighter than any configuration this estimator has ever produced, production included (2.2845 %). Stated plainly: the threshold was wrong when I wrote it, and it could not have been met. It is not waived. Two consequences are recorded instead.
+
+First, the 0.06 % spread across W_mid, W_outer and M_outer2 was stable and I was about to call it P = 3.556 +/- 0.002 and hence S2. §13.4 forbids that: §13.2 already says that stability of a biased estimator is repeatability, not accuracy, and a fit whose own residual is 8.3 % is not a measurement of a two-wave field at the 0.06 % level. The plateau is withdrawn before it was ever committed to this document.
+
+Second, the counterfactual is recorded so it cannot be used silently later: had the rms clause been set at any value this estimator has ever achieved, the outcome would have been S2 with P = 3.556 +/- 0.002, openEMS 3.4870 reading 2.0 % low. That is what the data would say under a looser criterion. It is not the result, and it is not quoted as one.
+
+### 15.6 Three facts that survived, and are not explained
+
+**The vacuum arbiter still fails.** beta/k0 = 1.006264 on the far band, flat to 0.0145 % under window shifts and to 0.0004 in local slope beyond x = 55 mm, and it never approaches 1.000000. The arbiter that was supposed to be the one clean absolute test is off by +0.63 % and is stable about it.
+
+**There is no standing wave anywhere in the far half.** Zero interior maxima of abs(V) in all four far halves; ripple max/min is 1.101 (vacuum long), 1.470 (microstrip long), 1.016 and 1.061 (production). abs(V) falls monotonically. So the far-end corruption in §15.2 is not a reflection with a phase, which is what E2's simplest reading would predict. The production local beta at cell 112 is 240.98 rad/m against 228.76 in the long dump: the boundary distorts the local phase slope, it does not create a second wave.
+
+**Both lines attenuate in a lossless structure.** OLS of ln abs(V) against x: vacuum long 1.67272 Np/m (r2 0.9936), microstrip long 5.71056 Np/m (r2 0.972), production 1.91096 and 2.57995. PEC walls, tan_delta 0, eps_r real: the exact alpha is zero. Over the long lines that is 16 % and 43 % of the amplitude gone, alpha/beta = 1.36 % and 2.48 %. Numerical loss cannot be a single global damping either, because the two cases differ by 3.4x on the same mesh.
+
+**The fit residual is U-shaped, not exponential.** Absolute residual is smallest at the centre of the span and rises toward both ends (vacuum 0.0025 to 0.108 and 0.0946; microstrip 0.0110 to 0.213 and 0.315). Its phase slope from a linear fit is -166.564 rad/m (vacuum long, se 1.03) and -276.303 rad/m (microstrip long, se 1.37) against fitted betas of 122.9 and 230.4. A constant-beta error would be absorbed by least squares; a U shape means the phase error is a chirp that the constant-beta two-wave model cannot represent. The residual amplitude does not fit an exponential (r2 between 1.9e-5 and 3.4e-2), so a decay constant must not be quoted for the residual.
+
+### 15.7 What round three licenses, and what it does not
+
+LABEL B in §13.4 carries one authorisation and no others: design exactly one targeted experiment under §13.3. It is §17. It is not a licence to adjust windows, which §13.4 closes by saying there is no fourth round on windows.
+
+What is now excluded by measurement: that the far-end anomaly is a function of source distance (D1), that the production value 3.5655 is a measurement of the line, that the two-wave least-squares residual is small enough for a 0.06 % window spread to mean anything, and that alpha is zero.
+
+What is not excluded by anything measured so far: that the estimator itself, or the V observable it is fed, is the reason beta on a homogeneous line sits at 1.0063 instead of 1.0000. That is the question §17 asks, and it has an exact answer.
+
+---
+
+## 16. Pre-registered re-analysis: does beta depend on allowing the decay?
+
+*Written 26 November, before the fit was run. No new run, no new knob: the same four dumps, the same station cells, the same observable, one extra real parameter. It is pre-registered anyway, because §13.2 binds re-analyses no less than experiments.*
+
+### 16.1 Why this is the next question, and why it is not a new experiment
+
+§15.6 records three things at once: the mode decays where the exact solution cannot (alpha/beta of 1.36 % and 2.48 %), the two-wave residual is U-shaped with a residual phase slope of -166 to -276 rad/m, and the residual amplitude is not exponential. The estimator that publishes epsilon_eff models the field as a sum of two constant-amplitude waves. If the field in the dump is a sum of two decaying waves, the constant-amplitude model is misspecified, and a misspecified least-squares fit puts its error wherever it is cheapest. Whether the phase is where it is cheapest is a question with a number attached, and the number is already on disk.
+
+### 16.2 Competing explanations, stated before the fit
+
+E-M1, phase and amplitude are separable. The decay is real but additive; beta does not depend on whether the model carries alpha, because the phase information is local and the amplitude freedom absorbs the envelope.
+
+E-M2, the constant-amplitude model trades decay against interference. Allowing alpha changes beta, because what the current fit reports as a small second wave is the decaying envelope being represented by a constant-amplitude backward wave.
+
+They are mutually exclusive in the numeric sense fixed in §16.4.
+
+### 16.3 Two models, same data
+
+M1, current and unchanged: V(x) = A exp(-i beta x) + B exp(+i beta x), A and B complex, beta real; four real parameters. This is the fit that produced every number in §15.
+
+M2, new: V(x) = A exp(-(alpha + i beta) x) + B exp(+(alpha + i beta) x), the same four plus alpha; five real parameters, and M1 is the special case alpha = 0.
+
+Windows: V_outer (cells 257...423) and M_outer2 (cells 257...400) exactly as named in §15.3, plus V_all (18...423) and M_all (18...400). Same loader, same station cells, same V observable, same weights as the production fit. Only the model changes.
+
+### 16.4 Pass and fail, fixed now
+
+For each window, report beta(M1), beta(M2), alpha(M2), rms(M1), rms(M2), and abs(B/A) in both models.
+
+- R1 if, on BOTH V_outer and M_outer2, the relative change in beta, (beta(M2) - beta(M1)) / beta(M1), is 0.05 % or less in absolute value. Meaning: the decay does not couple into the phase; alpha stays a separate defect belonging to T2 in §13.5.
+- R2 if, on EITHER window, that change is 0.20 % or more in absolute value. Meaning: the published beta values are a function of the model, and no number from M1 may be quoted again until the model question is settled.
+- R3, between 0.05 % and 0.20 %: inconclusive. Both models are reported side by side and no conclusion is drawn.
+- The sign of the change is reported and is never used to choose a label. 0.05 % is six times below the fitted beta's own standard error on the microstrip windows (sigma 0.68 rad/m on beta 230.4 rad/m, 0.30 %), so R1 is a claim of decoupling relative to a declared sensitivity, not a claim of exactness.
+- One signature is recorded but is not decisive: under E-M2, rms(M2) should fall well below rms(M1) on the same window, because the envelope was the misfit; under E-M1 it should barely move. A large change in beta with no improvement in rms is a contradiction between the two signatures and must be reported as one, not resolved by preferring the number one likes.
+
+### 16.5 What each outcome licenses
+
+R1: alpha is a real, separate, unexplored effect; the estimator is not misspecified in the way that matters; the experiment in §17 stands unchanged and is analysed with M1 as planned.
+
+R2: the PPW run of §17 must be analysed with M2, with the M1 numbers quoted for reference only, and the statement epsilon_eff = 3.556 acquires a second, independent reason to be withheld.
+
+Neither outcome can certify a value. Neither window has a known answer; only §17 does. This section decides what the estimator is sensitive to, not what the line is.
+
+---
+
+## 17. The one experiment round three authorises: known-answer recovery on the discretised parallel-plate guide
+
+*Written 26 November, before the run. This is the single targeted experiment that LABEL B in §13.4 authorises, admitted under §13.3. Its pass and fail bands in §17.5 are fixed now and are not revisable once data exists.*
+
+### 17.1 The primary question
+
+Is the +0.63 % excess of measured beta over k0 on a homogeneous vacuum line produced by the extraction - the estimator and the V observable it is fed - or by the transverse discretisation of a finite-width strip on this mesh?
+
+### 17.2 Why one geometry has an exact answer and the other does not
+
+For a microstrip in vacuum the exact continuum answer is beta = k0 at any width, because the medium is homogeneous and the mode is TEM. But that answer is a property of the continuum, not of the mesh. The discretised strip is not exactly TEM and nothing in this document bounds how far its beta sits from k0. The microstrip therefore cannot arbitrate its own case: +0.63 % and +0.000 % are both unrefuted by it.
+
+Let the strip span the whole usable y width instead. Then the field carries no y dependence: E_z and H_y vary with x alone, every row carries an identical field, the curl equations for that pair decouple, and the discrete system collapses exactly onto the one-dimensional Yee line. Its propagation constant is closed-form and can be written down in advance:
+
+beta_yee = (2/dx) * asin( (dx/(c dt)) * sin(pi f0 dt) )
+
+With the mesh these runs actually use, dx = 2.6666666666666667e-4 m and dt = 5.084199652082656e-13 s (exactly 0.99 of dx/(c sqrt 3)), at f0 = 5.827786408 GHz:
+
+| quantity | value |
+|---|---|
+| c dt / dx, the Courant number | 0.5715767664977266 |
+| its product with sqrt 3 | 0.9899999999999949, so dt is exactly 0.99 of the 3-D diagonal limit |
+| k0 | 122.14137132204472 rad/m |
+| beta_yee | 122.14500689753774 rad/m |
+| beta_yee / k0 | 1.0000297653076404, that is +29.8 ppm |
+
+Under P2 the expected reading is beta/k0 = 1.000030; under P1 it is 1.006264. They are 0.62 % apart while the measurement being tested resolves 0.0145 % (§15.3). The separation is 43 times the resolution, which is what makes this worth one 29-minute run rather than another window study.
+
+### 17.3 One caveat, stated before the run
+
+The reduction to the one-dimensional line is exact only if the transverse structure is trivial. The builder refuses n_clean below 1 (`emfit/studies.py:3057`, and again at `:3090`), so the widest strip that does not touch the lateral matched layer is n_strip 46 with n_clean 1: ny stays 60, one clear cell on each side, the matched layer untouched, and the V column sits 23 cells from either strip edge. Edge fringing therefore perturbs the ideal answer by an amount this document does not bound analytically. That is why the thresholds in §17.5 are 0.05 % and 0.30 % and not 1 ppm: they sit at least an order of magnitude above any plausible fringing effect at a sample 23 cells from an edge across a 1.6 mm gap, and 10 to 12 times below the effect being tested.
+
+### 17.4 The run
+
+Identical to the vacuum long run in every respect except the strip cross-section. One thing must change with it: `w` is checked against n_strip times cell and the builder raises when they disagree by half a cell or more (`emfit/studies.py:3105-3112`), so w has to be passed as 1.2266666666666667e-2 m. Beyond that guard the strip width feeds only the modal mode-plane solve and the closed-form reference (`studies.py:3544`, `:3565`, `:3697`, `:4265`); it never enters the FDTD update or a port normalisation.
+
+| parameter | vacuum long run | this run |
+|---|---|---|
+| eps_r | 1.0 | 1.0 |
+| n_strip | 12 | 46 |
+| n_clean | 18 | 1 |
+| w | 3.2 mm | 12.2666666667 mm |
+| nx / ny / nz | 440 / 60 / 33 | 440 / 60 / 33 |
+| n_pml / n_ref | 6 / 1 | 6 / 1 |
+| stations | 406, cells 18 to 423 | unchanged |
+| warm / acc | 2400 / 1350 | unchanged |
+| source | lumped current across the strip width | unchanged |
+| dump | dump_epsr1_long.npz | dump_ppw_long.npz |
+| estimator | two-wave on V, cell, n_strip 12 | same, with n_strip 46 |
+
+Cell, dt, f0, port plane, PEC ground, PEC lid and lateral matched layers are all unchanged. Wall clock near 1750 s on the evidence of the vacuum run's own log. Foreground, one progress line every 25 of the 3750 steps with elapsed time and estimate, restartable by relaunching the same command, output under temp/sheet-large/host_runs/.
+
+### 17.5 Predictions and decision, fixed now
+
+P1, the extraction is responsible. beta/k0 measures 1.0063 +/- 0.002, the same +0.63 % as the vacuum microstrip run, so the deviation from beta_yee is at least 0.30 %. Under P1 the signature already recorded in §15.6 must reappear on a field with no transverse structure at all: abs(B/A) above 0.005, rms above 2 %, a U-shaped residual, and a decay of order 1.7 Np/m that the geometry cannot produce.
+
+P2, the discretised cross-section is responsible. beta/k0 measures 1.00003 +/- 0.0005, so the deviation from beta_yee is at most 0.05 %, with abs(B/A) at most 0.002, rms at most 0.5 %, and alpha at most 0.2 Np/m.
+
+Decision, in this order and no other:
+
+- deviation of beta from beta_yee at most 0.05 % means P2;
+- deviation at least 0.30 % means P1;
+- anything between means inconclusive, with no extension without new authorisation and no further window work.
+
+Reported alongside and not decisive: alpha, abs(B/A), rms, and whether the residual is U-shaped. One combination must be flagged rather than smoothed: a P2 beta together with an alpha of order 1.7 Np/m would mean the loss is not transverse, which is a separate defect in the same class as §15.6 and would be reported as such.
+
+### 17.6 My prediction, on the record
+
+P1. In a homogeneous medium a microstrip is exactly TEM, so beta equals k0 at any width, and +0.63 % cannot be geometry-driven in the continuum limit. The counter-argument, and the reason this test is worth the run: the staircase edge of a 12-cell strip carries a field singularity, the discrete capacitance per unit length near that edge is resolved crudely, and the discrete product of L and C equals mu epsilon only in the one-dimensional limit. That argument is precisely what the parallel-plate case tests. If it holds, P1 is wrong and the mesh is the suspect.
+
+### 17.7 What each outcome means for the numbers
+
+P1: no epsilon_eff this tool has produced measures the line. Every published value is then a property of the extraction, the fix is in the extraction, and the mesh is not implicated.
+
+P2: +0.63 % on beta at eps_r = 1 becomes a measured property of this cross-section at this cell size. It is the same order as the 2.0 % disagreement with openEMS, the mesh becomes the prime suspect, and mesh refinement returns to the table as an operator decision. It is paused by §13.6 and this document does not un-pause it.
+
+---
+
+## 18. Change log
 
 - **v1** (26 Nov, commit `12340f2`): §1–§12 — the investigation as it stood: arbiter test, ruled-out table, known-answer recovery, lever arm, source dependence, two anatomies, current picture, predictions, retractions, parked items, exact configuration.
 - **v2** (26 Nov): §13 added after review — §9's first prediction corrected and split (13.1); "settled to seven digits" formally withdrawn (13.2); experiment admission rule (13.3); predefined numeric pass/fail for both runs in flight, plus discriminator D1 (13.4); three-track separation (13.5); constraints (13.6). No measurement was redone and no number changed.
+- **v3** (26 Nov): §15 added after both long runs returned - D1 gives E2 supported and LABEL B; the pre-registered plateau test fails on its own rms clause, so S3 (no plateau) rather than S2; the published 3.5655 is retracted as a measurement of the line and its replacement is not established; alpha, the absent standing wave and the U-shaped residual are recorded as unexplained. §16 added (pre-registered complex-gamma re-analysis, R1/R2/R3). §17 added (pre-registered parallel-plate known-answer test, P1/P2, thresholds 0.05 % and 0.30 %). Change log renumbered from 14 to 18 so that it stays last. No section from 1 to 13 altered.
