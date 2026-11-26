@@ -634,3 +634,141 @@ P2: +0.63 % on beta at eps_r = 1 becomes a measured property of this cross-secti
 - **v1** (26 Nov, commit `12340f2`): §1–§12 — the investigation as it stood: arbiter test, ruled-out table, known-answer recovery, lever arm, source dependence, two anatomies, current picture, predictions, retractions, parked items, exact configuration.
 - **v2** (26 Nov): §13 added after review — §9's first prediction corrected and split (13.1); "settled to seven digits" formally withdrawn (13.2); experiment admission rule (13.3); predefined numeric pass/fail for both runs in flight, plus discriminator D1 (13.4); three-track separation (13.5); constraints (13.6). No measurement was redone and no number changed.
 - **v3** (26 Nov): §15 added after both long runs returned - D1 gives E2 supported and LABEL B; the pre-registered plateau test fails on its own rms clause, so S3 (no plateau) rather than S2; the published 3.5655 is retracted as a measurement of the line and its replacement is not established; alpha, the absent standing wave and the U-shaped residual are recorded as unexplained. §16 added (pre-registered complex-gamma re-analysis, R1/R2/R3). §17 added (pre-registered parallel-plate known-answer test, P1/P2, thresholds 0.05 % and 0.30 %). Change log renumbered from 14 to 18 so that it stays last. No section from 1 to 13 altered.
+
+## 19. Lateral box size: the y-boundary bias, measured (three vacuum + three microstrip runs)
+
+### 19.1 Why
+
+Section 4 left a 0.63 % anomaly (measured beta/k0 = 1.0063 in vacuum) that survived every
+candidate explanation and was eventually attributed to the lateral (y) box being too tight
+(n_clean = 18 cells between the strip edge and the PML). That attribution had never been
+measured. This section measures it by receding the lateral boundary and watching the
+extracted propagation constant converge.
+
+### 19.2 Method
+
+Single driver, `temp/sheet-large/host_runs/boxstudy.py`, one geometry family, one estimator.
+Box width scales as `ny = 2*n_pml + n_strip + 2*n_clean` (n_pml = 6, n_strip = 12), so the
+clearance is `n_clean`; the monitor node sits at `iy_node = n_pml + n_clean + 5`. Fixed:
+nx = 440, nz = 33, 406 stations (cells 18..423), warm-up 2400 steps, accumulation 1350 steps.
+`ms60` is bit-identical to `base` except for the substrate (`--eps-r 4.4`, module default
+`emfit.studies.MS_EPS_R`), which makes it a direct A/B control.
+
+Estimator: the frozen registered one (`box_verdict.py`, unmodified) -- voltage
+`V(x) = -sum_{k=0..5} Ez(station, iy_node, k) * cell`, two-wave fit over window 257..393.
+Two fit-free companions are recorded in the same pass: `bph` (slope of the unwrapped phase)
+and `bphls` (local phase slope). Three estimators, so that no conclusion rests on the fit
+alone.
+
+### 19.3 Gate: does the new driver reproduce the production number?
+
+The published record is `dump_ms44_long.npz` (383 stations, cells 18..400), re-derived here
+to 3e-8 and matching line 452 exactly (eps_eff = 3.557270, rms 8.300 %).
+
+`ms60` gives beta/k0 = 1.88650285 against the production run's 1.88607258: **+0.0228 %**,
+i.e. 460 ppm in eps_eff, against a pre-registered gate of 0.05 %. Gate passed. The residual
+is consistent with the different x-extent (406 vs 383 stations), which shifts the fit window.
+Two vacuum anchors (`base`, `wide`) were reproduced to 1e-9 during the estimator port, so the
+port itself is not in question.
+
+### 19.4 Results
+
+| run | ny | clearance | beta (rad/m) | beta/k0 | eps_eff | alpha (Np/m) | rms % | sigma_beta | y-scatter |
+|---|---|---|---|---|---|---|---|---|---|
+| base (vacuum) | 60 | 18 | 122.88336 | 1.0060749 | — | 1.941 | 2.041 | 0.166 | — |
+| wide (vacuum) | 96 | 36 | 122.18928 | 1.0003922 | — | 1.256 | 1.325 | 0.108 | 1501 ppm |
+| ms60 | 60 | 18 | 230.42005 | 1.88650285 | 3.5589 | 7.757 | 8.184 | 0.678 | 52.4 ppm |
+| ms96 | 96 | 36 | 229.60464 | 1.87982693 | 3.5337 | 5.459 | 5.831 | 0.482 | 52.8 ppm |
+| ms144 | 144 | 60 | 229.50228 | 1.87898888 | 3.5306 | 5.166 | 5.528 | 0.457 | 272 ppm |
+
+(`ms144`: 6056 s, dump 188,689,515 B. A `lid` variant with nz = 66 was also run for the
+section 4 question; it is not part of the box law and is not quoted here.)
+
+Changes in beta, under the three estimators:
+
+| step | fitted | phase slope | local slope |
+|---|---|---|---|
+| 60 -> 96 | -0.3539 % | -0.4811 % | -0.3204 % |
+| 96 -> 144 | -0.0446 % | -0.1049 % | -0.1757 % |
+| **60 -> 144** | **-0.3983 %** | **-0.5855 %** | **-0.4955 %** |
+
+The step shrinks by a factor 7.9 for a clearance growth of 1.67x. The vacuum box, for
+comparison, shrinks its step by 15.5x over the same clearance ratio.
+
+### 19.5 The convergence law, and the assumption it falsifies
+
+A three-parameter law `R(c) = R_inf + A * c^-p` on R = beta/k0 fits the three microstrip
+points exactly (3 points, 3 parameters, **0 degrees of freedom**):
+
+    p    = 2.8246
+    R_inf = 1.878729631
+    eps_eff_inf = R_inf^2 = 3.5296
+    R(c = 108) predicted = 1.878779  (+115 ppm over ms144)
+
+Two honesty clauses attach to this number.
+
+First, the exponent is an interpolation, not a measurement: with zero degrees of freedom the
+functional form is an assumption. The pre-registered fourth point (ny = 240) is what would
+turn p into a measured exponent.
+
+Second, and worse, my pre-registered branch brackets were themselves derived from the
+*vacuum* convergence exponent (which implies p ~ 3.95). The data returned
+R(144) = 1.87898888, which lies **below** the lower edge of the P1 bracket (1.8792) by
+2.11e-4, i.e. 0.021 % in beta/k0. So the pre-registered outcome is **P3**: the bias falls
+faster than a c^-4 law permits. The correct reading is not that the box is worse than
+hoped; it is that **the c^-4 exponent does not transfer from vacuum to the microstrip, and my
+bracket was wrong because it assumed that it would.** The third point earned its 6056 s by
+falsifying that assumption.
+
+### 19.6 Verdict
+
+**The lateral box is no longer the limiting error.**
+
+- Registered number: eps_eff = 3.5306 at ny = 144; the fitted law puts the infinite-box limit
+  137 ppm lower (3.5296).
+- Estimator spread on the same correction: the three estimators disagree by 4000-5900 ppm per
+  row, so eps_eff (true) sits in **3.517 - 3.531**.
+- The box residual at ny = 144 (<= 137 ppm) is thus ~40x smaller than the estimator
+  systematic (4000-5900 ppm). Further box enlargement buys nothing measurable.
+
+Consequences:
+
+- Line 452's eps_eff = 3.557270 is a *ny = 60* number and is biased high by **+0.80 %**
+  (+1.16 % on the fit-free estimators' reading). It is left in place as the published record;
+  the corrected value is 3.531.
+- Against the references the gap narrows from +2.02 % to **+1.22 %** versus openEMS (3.4870)
+  and from +1.53 % to **+0.74 %** versus Kirschning-Jansen (3.5038) -- or +0.86 % / +0.38 %
+  at the low end of the estimator band. **The box explains ~0.8 percentage points of a ~2
+  percentage point disagreement. Roughly 1.2 pp is genuine and remains unexplained.**
+
+The section 4 vacuum anomaly behaves correctly under the same treatment: beta/k0 goes
+1.0060749 -> 1.0003922 as the clearance doubles, i.e. the vacuum converges onto the Yee value
+(1.00002977) from above, as a wall-loaded guide should.
+
+### 19.7 One unregistered observation (reported, not claimed)
+
+alpha falls monotonically with wall clearance: 7.757 -> 5.459 -> 5.166 Np/m, a drop of 33 %.
+That is what wall loading of a lossy-ish mode would look like, and it is the first time alpha
+in this project has moved in a physically interpretable direction. But it was **not**
+pre-registered, and the residual rms (7.8 % at ny = 60) is of the same order as the effect
+being discussed, so it is recorded here as an observation and not as a result.
+
+### 19.8 What this section does not do
+
+- It does not make the microstrip rows fit. Every microstrip row here, including ms144, has
+  rms 5.5-8.2 % against this project's <= 2 % fitness gate. The *differences* between rows
+  are credible (three independent estimators agree on sign and magnitude order); the
+  *absolute* eps_eff inherits the unfit.
+- It does not resolve the estimator systematic. That is now the dominant error in the whole
+  microstrip chain and it is attacked (if at all) by improving the model along x, not by
+  making the box bigger.
+
+### 19.9 Section 17 is VOID (my defect)
+
+The plane-parallel-plate test pre-registered in section 17 cannot work in this codebase, and
+the run `dump_ppw_long.npz` is recorded as **VOID**. The lateral boundary is PEC and Ez is
+tangential to it, so a y-uniform TEM mode is not representable at all. The dump shows exactly
+that: at station 300, |Ez|^2 = 0 at both walls, maxima at iy = 7 and iy = 53, and 0.63 of the
+peak at the centre -- an edge-loaded ridge mode, not a parallel plate. My section 17.3 caveat
+that fringing would be "small" was wrong by a factor ~130. Nothing in section 17's outcome
+survives; the test is withdrawn rather than reinterpreted.
