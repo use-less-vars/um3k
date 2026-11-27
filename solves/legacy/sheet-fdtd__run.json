@@ -1,0 +1,103 @@
+{
+  "code": {
+    "argv": null,
+    "dirty": null,
+    "dirty_files": null,
+    "dirty_fingerprint": null,
+    "entrypoint": null,
+    "git_branch": null,
+    "git_head": null,
+    "imported_module_sha256": null
+  },
+  "config": {
+    "beta_rad_per_m": 264.16727596168624,
+    "cell_m": 0.0002666666666666667,
+    "cells": 50112,
+    "eps_eff": 4.677700937820078,
+    "f_hz": 5827786408.327281,
+    "fit_residual": 0.14998646706526433,
+    "mesh": "87x24x24",
+    "n_acc": 2700,
+    "n_air": 18,
+    "n_pml": 6,
+    "n_ref": 1,
+    "n_stations": 6,
+    "n_strip": 8,
+    "n_sub": 6,
+    "n_top": 0,
+    "n_warm": 900,
+    "nsteps": 3600,
+    "nx": 87,
+    "ny": 24,
+    "nz": 24,
+    "s21_db": -4.110150387645936,
+    "z0_abs": 25.531614490826534
+  },
+  "created_utc": null,
+  "duplicates": [],
+  "finished_utc": "2026-11-23T00:56:31Z",
+  "host": {
+    "blas_threads": null,
+    "hostname": null,
+    "nproc": null,
+    "numpy": null,
+    "python": null,
+    "scipy": null,
+    "user": null
+  },
+  "intent": {
+    "family": "sheet-fdtd",
+    "on_fail": null,
+    "on_pass": null,
+    "pre_declared_gate": null,
+    "question": "what does run.log record (None)"
+  },
+  "notes": [
+    "the RESULT payload carries no tag and the line carries no [tag] prefix, so the run is identified by the log file it printed to",
+    "no npz path is printed in the RESULT record, so outputs[] is empty (R8)"
+  ],
+  "outputs": [],
+  "provenance": {
+    "code.argv": "absent",
+    "code.dirty": "absent",
+    "code.dirty_files": "absent",
+    "code.dirty_fingerprint": "absent",
+    "code.entrypoint": "absent",
+    "code.git_branch": "absent",
+    "code.git_head": "absent",
+    "code.imported_module_sha256": "absent",
+    "config": "log",
+    "created_utc": "absent",
+    "finished_utc": "mtime",
+    "host": "absent",
+    "intent.on_fail": "absent",
+    "intent.on_pass": "absent",
+    "intent.pre_declared_gate": "absent",
+    "intent.question": "log",
+    "outputs": "absent",
+    "solve_id": "filename",
+    "status": "log",
+    "verdict": "log",
+    "wall_s": "log"
+  },
+  "reconstruction": {
+    "extractor": "sheet-result",
+    "line": 13,
+    "log": "temp/sheet-large/run.log",
+    "note": "parsed from an existing log; nothing here was recorded by the recorder",
+    "record_index": 0,
+    "records_in_log": 1
+  },
+  "schema": "solve-manifest/1",
+  "solve_id": "sheet-fdtd__run",
+  "status": "finished",
+  "superseded_by": null,
+  "supersedes": null,
+  "trust": "reconstructed",
+  "verdict": {
+    "measured": null,
+    "note": "s21_db=-4.110150387645936",
+    "passed": null
+  },
+  "wall_s": 13.3893
+}

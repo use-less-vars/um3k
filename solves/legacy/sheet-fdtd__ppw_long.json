@@ -1,0 +1,102 @@
+{
+  "code": {
+    "argv": null,
+    "dirty": null,
+    "dirty_files": null,
+    "dirty_fingerprint": null,
+    "entrypoint": null,
+    "git_branch": null,
+    "git_head": null,
+    "imported_module_sha256": null
+  },
+  "config": {
+    "cell": 0.266667,
+    "eps_r": 1.0,
+    "f0": 5.827786408,
+    "n_line": 433.0,
+    "n_pml": 6.0,
+    "n_ref": 1.0,
+    "n_stations": 406.0,
+    "ny": 60.0,
+    "nz": 33.0,
+    "span": 108.0,
+    "x_first": 18.0,
+    "x_last": 423.0,
+    "x_port": 1.8667
+  },
+  "created_utc": null,
+  "duplicates": [],
+  "finished_utc": "2026-11-26T03:22:07Z",
+  "host": {
+    "blas_threads": null,
+    "hostname": null,
+    "nproc": null,
+    "numpy": null,
+    "python": null,
+    "scipy": null,
+    "user": null
+  },
+  "intent": {
+    "family": "sheet-fdtd",
+    "on_fail": null,
+    "on_pass": null,
+    "pre_declared_gate": null,
+    "question": "what does the sheet-fdtd host run ppw_long produce"
+  },
+  "notes": [],
+  "outputs": [
+    {
+      "bytes": 58838347,
+      "path": "temp/sheet-large/host_runs/dump_ppw_long.npz",
+      "path_as_written": "/home/jojo/PycharmProjects/EE/temp/sheet-large/host_runs/dump_ppw_long.npz",
+      "sha256": null
+    }
+  ],
+  "provenance": {
+    "code.argv": "absent",
+    "code.dirty": "absent",
+    "code.dirty_files": "absent",
+    "code.dirty_fingerprint": "absent",
+    "code.entrypoint": "absent",
+    "code.git_branch": "absent",
+    "code.git_head": "absent",
+    "code.imported_module_sha256": "absent",
+    "config": "log",
+    "created_utc": "absent",
+    "finished_utc": "mtime",
+    "host": "absent",
+    "intent.on_fail": "absent",
+    "intent.on_pass": "absent",
+    "intent.pre_declared_gate": "absent",
+    "intent.question": "log",
+    "outputs": "log",
+    "solve_id": "filename",
+    "status": "log",
+    "verdict": "log",
+    "wall_s": "log"
+  },
+  "reconstruction": {
+    "artifact_path_remap": {
+      "path": "temp/sheet-large/host_runs/dump_ppw_long.npz",
+      "path_as_written": "/home/jojo/PycharmProjects/EE/temp/sheet-large/host_runs/dump_ppw_long.npz"
+    },
+    "extractor": "longline",
+    "line": 2479,
+    "log": "temp/sheet-large/host_runs/ppw_long.log",
+    "note": "parsed from an existing log; nothing here was recorded by the recorder",
+    "record_index": 0,
+    "records_in_log": 1
+  },
+  "schema": "solve-manifest/1",
+  "solve_id": "sheet-fdtd__ppw_long",
+  "status": "finished",
+  "superseded_by": null,
+  "supersedes": null,
+  "trust": "reconstructed",
+  "verdict": {
+    "measured": null,
+    "note": "ppw_long: OK",
+    "passed": null
+  },
+  "wall_s": 1244.4
+}

@@ -1,0 +1,99 @@
+{
+  "code": {
+    "argv": null,
+    "dirty": null,
+    "dirty_files": null,
+    "dirty_fingerprint": null,
+    "entrypoint": null,
+    "git_branch": null,
+    "git_head": null,
+    "imported_module_sha256": null
+  },
+  "config": {
+    "cell": 0.0002666666666666667,
+    "dt": 5.084199652082656,
+    "eps_r": 4.4,
+    "f0": 5.827786408,
+    "ix_port": 7.0,
+    "j_centre": 72.0,
+    "n_air": 27.0,
+    "n_clean": 60.0,
+    "n_pml": 6.0,
+    "n_strip": 12.0,
+    "n_sub": 6.0,
+    "ny": 2.0,
+    "nz": 6.0,
+    "span": 108.0,
+    "x_last": 423.0
+  },
+  "created_utc": null,
+  "duplicates": [],
+  "finished_utc": "2026-11-26T17:39:40Z",
+  "host": {
+    "blas_threads": null,
+    "hostname": null,
+    "nproc": null,
+    "numpy": null,
+    "python": null,
+    "scipy": null,
+    "user": null
+  },
+  "intent": {
+    "family": "box3d",
+    "on_fail": null,
+    "on_pass": null,
+    "pre_declared_gate": null,
+    "question": "what does the box study variant ms144 produce"
+  },
+  "notes": [],
+  "outputs": [
+    {
+      "bytes": 188689515,
+      "path": "temp/sheet-large/host_runs/dump_box_ms144.npz",
+      "sha256": null
+    }
+  ],
+  "provenance": {
+    "code.argv": "absent",
+    "code.dirty": "absent",
+    "code.dirty_files": "absent",
+    "code.dirty_fingerprint": "absent",
+    "code.entrypoint": "absent",
+    "code.git_branch": "absent",
+    "code.git_head": "absent",
+    "code.imported_module_sha256": "absent",
+    "config": "log",
+    "created_utc": "absent",
+    "finished_utc": "mtime",
+    "host": "absent",
+    "intent.on_fail": "absent",
+    "intent.on_pass": "absent",
+    "intent.pre_declared_gate": "absent",
+    "intent.question": "log",
+    "outputs": "log",
+    "solve_id": "filename",
+    "status": "log",
+    "verdict": "log",
+    "wall_s": "log"
+  },
+  "reconstruction": {
+    "extractor": "box",
+    "line": 7912,
+    "log": "temp/sheet-large/host_runs/box_ms.log",
+    "note": "parsed from an existing log; nothing here was recorded by the recorder",
+    "record_index": 0,
+    "records_in_log": 3
+  },
+  "schema": "solve-manifest/1",
+  "solve_id": "box3d__ms144",
+  "status": "finished",
+  "superseded_by": null,
+  "supersedes": null,
+  "trust": "reconstructed",
+  "verdict": {
+    "measured": null,
+    "note": "box_ms144: OK",
+    "passed": null
+  },
+  "wall_s": 6056.3
+}

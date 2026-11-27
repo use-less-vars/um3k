@@ -1,0 +1,94 @@
+{
+  "code": {
+    "argv": null,
+    "dirty": null,
+    "dirty_files": null,
+    "dirty_fingerprint": null,
+    "entrypoint": null,
+    "git_branch": null,
+    "git_head": null,
+    "imported_module_sha256": null
+  },
+  "config": {
+    "case": "sim_c20mm_dielectric",
+    "operator_threads": 12,
+    "output_dir": "openems_out9"
+  },
+  "created_utc": null,
+  "duplicates": [],
+  "finished_utc": "2026-11-25T19:16:50Z",
+  "host": {
+    "blas_threads": null,
+    "hostname": null,
+    "nproc": null,
+    "numpy": null,
+    "python": null,
+    "scipy": null,
+    "user": null
+  },
+  "intent": {
+    "family": "openems",
+    "on_fail": null,
+    "on_pass": null,
+    "pre_declared_gate": null,
+    "question": "what does the openEMS case sim_c20mm_dielectric in openems_out9 compute"
+  },
+  "notes": [
+    "openEMS prints no dump path, so outputs[] is empty and no directory was listed to invent one (R8)",
+    "wall time and host environment are not printed by the engine; host and wall_s stay absent (R8)"
+  ],
+  "outputs": [],
+  "provenance": {
+    "code.argv": "absent",
+    "code.dirty": "absent",
+    "code.dirty_files": "absent",
+    "code.dirty_fingerprint": "absent",
+    "code.entrypoint": "absent",
+    "code.git_branch": "absent",
+    "code.git_head": "absent",
+    "code.imported_module_sha256": "absent",
+    "config": "log",
+    "created_utc": "absent",
+    "finished_utc": "mtime",
+    "host": "absent",
+    "intent.on_fail": "absent",
+    "intent.on_pass": "absent",
+    "intent.pre_declared_gate": "absent",
+    "intent.question": "log",
+    "outputs": "absent",
+    "solve_id": "filename",
+    "status": "log",
+    "verdict": "log",
+    "wall_s": "absent"
+  },
+  "reconstruction": {
+    "cells": 9153339.0,
+    "engine_versions": [
+      "5fecbb5"
+    ],
+    "engine_versions_note": "openEMS/CSXCAD build ids as printed by the engine, not interpreter versions",
+    "extractor": "openems",
+    "line": 4,
+    "log": "temp/sheet-large/host_runs/openems_out9/sim_c20mm_dielectric/run_stdout.log",
+    "note": "parsed from an existing log; nothing here was recorded by the recorder",
+    "operator_threads": 12,
+    "outcome_line": 210,
+    "record_index": 0,
+    "records_in_log": 1,
+    "step_seconds": 755.4,
+    "step_seconds_note": "engine-reported FDTD stepping time, not the process wall time",
+    "timing_line": 211
+  },
+  "schema": "solve-manifest/1",
+  "solve_id": "openems__openems_out9-sim_c20mm_dielectric",
+  "status": "finished",
+  "superseded_by": null,
+  "supersedes": null,
+  "trust": "reconstructed",
+  "verdict": {
+    "measured": null,
+    "note": "end-criteria -45.00dB at 22572 timesteps",
+    "passed": null
+  },
+  "wall_s": null
+}

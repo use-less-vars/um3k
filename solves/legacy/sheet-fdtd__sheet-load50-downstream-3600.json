@@ -1,0 +1,103 @@
+{
+  "code": {
+    "argv": null,
+    "dirty": null,
+    "dirty_files": null,
+    "dirty_fingerprint": null,
+    "entrypoint": null,
+    "git_branch": null,
+    "git_head": null,
+    "imported_module_sha256": null
+  },
+  "config": {
+    "beta_rad_per_m": 234.30952856962696,
+    "cell_m": 0.0002666666666666667,
+    "cells": 235620,
+    "eps_eff": 3.680055064928114,
+    "f_hz": 5827786408.327289,
+    "fit_residual": 0.2920426173037555,
+    "mesh": "119x60x33",
+    "n_acc": 2700,
+    "n_air": 27,
+    "n_pml": 6,
+    "n_ref": 1,
+    "n_stations": 48,
+    "n_strip": 12,
+    "n_sub": 6,
+    "n_top": 0,
+    "n_warm": 900,
+    "nsteps": 3600,
+    "nx": 119,
+    "ny": 60,
+    "nz": 33,
+    "passivity_status": null,
+    "s21_db": -4.100147452525126,
+    "z0_abs": 59.646805131080036
+  },
+  "created_utc": null,
+  "duplicates": [],
+  "finished_utc": "2026-11-23T05:54:10Z",
+  "host": {
+    "blas_threads": null,
+    "hostname": null,
+    "nproc": null,
+    "numpy": null,
+    "python": null,
+    "scipy": null,
+    "user": null
+  },
+  "intent": {
+    "family": "sheet-fdtd",
+    "on_fail": null,
+    "on_pass": null,
+    "pre_declared_gate": null,
+    "question": "what does downstream_run.log record (sheet-load50-downstream-3600)"
+  },
+  "notes": [
+    "no npz path is printed in the RESULT record, so outputs[] is empty (R8)"
+  ],
+  "outputs": [],
+  "provenance": {
+    "code.argv": "absent",
+    "code.dirty": "absent",
+    "code.dirty_files": "absent",
+    "code.dirty_fingerprint": "absent",
+    "code.entrypoint": "absent",
+    "code.git_branch": "absent",
+    "code.git_head": "absent",
+    "code.imported_module_sha256": "absent",
+    "config": "log",
+    "created_utc": "absent",
+    "finished_utc": "mtime",
+    "host": "absent",
+    "intent.on_fail": "absent",
+    "intent.on_pass": "absent",
+    "intent.pre_declared_gate": "absent",
+    "intent.question": "log",
+    "outputs": "absent",
+    "solve_id": "filename",
+    "status": "log",
+    "verdict": "log",
+    "wall_s": "log"
+  },
+  "reconstruction": {
+    "extractor": "sheet-result",
+    "line": 16,
+    "log": "temp/sheet-large/downstream_run.log",
+    "note": "parsed from an existing log; nothing here was recorded by the recorder",
+    "record_index": 0,
+    "records_in_log": 1
+  },
+  "schema": "solve-manifest/1",
+  "solve_id": "sheet-fdtd__sheet-load50-downstream-3600",
+  "status": "finished",
+  "superseded_by": null,
+  "supersedes": null,
+  "trust": "reconstructed",
+  "verdict": {
+    "measured": null,
+    "note": "s21_db=-4.100147452525126",
+    "passed": null
+  },
+  "wall_s": 62.6323
+}

@@ -1,0 +1,93 @@
+{
+  "code": {
+    "argv": null,
+    "dirty": null,
+    "dirty_files": null,
+    "dirty_fingerprint": null,
+    "entrypoint": null,
+    "git_branch": null,
+    "git_head": null,
+    "imported_module_sha256": null
+  },
+  "config": {
+    "cell": 0.266667,
+    "eps_r": 4.4,
+    "f0": 5.827786408,
+    "n_line": 410.0,
+    "n_pml": 6.0,
+    "n_ref": 1.0,
+    "n_stations": 383.0,
+    "ny": 60.0,
+    "nz": 33.0,
+    "span": 101.8667,
+    "x_first": 18.0,
+    "x_last": 400.0,
+    "x_port": 1.8667
+  },
+  "created_utc": null,
+  "duplicates": [],
+  "finished_utc": "2026-11-26T02:02:33Z",
+  "host": {
+    "blas_threads": null,
+    "hostname": null,
+    "nproc": null,
+    "numpy": null,
+    "python": null,
+    "scipy": null,
+    "user": null
+  },
+  "intent": {
+    "family": "sheet-fdtd",
+    "on_fail": null,
+    "on_pass": null,
+    "pre_declared_gate": null,
+    "question": "what does the sheet-fdtd host run ms44_long produce"
+  },
+  "notes": [
+    "the process died before printing its outcome line; wall_s is absent (R8)"
+  ],
+  "outputs": [],
+  "provenance": {
+    "code.argv": "absent",
+    "code.dirty": "absent",
+    "code.dirty_files": "absent",
+    "code.dirty_fingerprint": "absent",
+    "code.entrypoint": "absent",
+    "code.git_branch": "absent",
+    "code.git_head": "absent",
+    "code.imported_module_sha256": "absent",
+    "config": "log",
+    "created_utc": "absent",
+    "finished_utc": "mtime",
+    "host": "absent",
+    "intent.on_fail": "absent",
+    "intent.on_pass": "absent",
+    "intent.pre_declared_gate": "absent",
+    "intent.question": "log",
+    "outputs": "absent",
+    "solve_id": "filename",
+    "status": "log",
+    "verdict": "log",
+    "wall_s": "absent"
+  },
+  "reconstruction": {
+    "extractor": "longline",
+    "line": 5,
+    "log": "temp/sheet-large/host_runs/ms44_long.log",
+    "note": "parsed from an existing log; nothing here was recorded by the recorder",
+    "record_index": 0,
+    "records_in_log": 1
+  },
+  "schema": "solve-manifest/1",
+  "solve_id": "sheet-fdtd__ms44_long",
+  "status": "failed",
+  "superseded_by": null,
+  "supersedes": null,
+  "trust": "reconstructed",
+  "verdict": {
+    "measured": null,
+    "note": "no outcome line: traceback (recorded run, not a solve)",
+    "passed": null
+  },
+  "wall_s": null
+}

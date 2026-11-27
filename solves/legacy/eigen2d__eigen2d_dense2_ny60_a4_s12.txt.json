@@ -1,0 +1,94 @@
+{
+  "code": {
+    "argv": null,
+    "dirty": null,
+    "dirty_files": null,
+    "dirty_fingerprint": null,
+    "entrypoint": "eigen2d_dense2.py",
+    "git_branch": null,
+    "git_head": null,
+    "imported_module_sha256": null
+  },
+  "config": {
+    "entrypoint": "eigen2d_dense2.py",
+    "params": "ny=60 n_air=4 n_sub=12 beta=230 dy_mult=1"
+  },
+  "created_utc": "2026-11-27T00:20:59Z",
+  "duplicates": [
+    {
+      "md5": "2a7b9ed5b1fa3ad2bb64a84b34221baa",
+      "note": "same execution, separate capture (bytes differ)",
+      "path": "/workspace/temp/sheet-large/host_runs/ladder_a4_s12.stdout.txt"
+    },
+    {
+      "md5": "44c88c278f7a07c70c72a2a4c6d340a0",
+      "note": "same execution, separate capture (bytes differ)",
+      "path": "/workspace/temp/sheet-large/host_runs/ladder_run_stage8.log"
+    }
+  ],
+  "finished_utc": "2026-11-26T23:24:04Z",
+  "host": {
+    "blas_threads": null,
+    "hostname": null,
+    "nproc": null,
+    "numpy": null,
+    "python": null,
+    "scipy": null,
+    "user": null
+  },
+  "intent": {
+    "family": "eigen2d",
+    "on_fail": null,
+    "on_pass": null,
+    "pre_declared_gate": null,
+    "question": "does eigen2d_dense2.py find a branch mode (ny=60 n_air=4 n_sub=12 beta=230 dy_mult=1)"
+  },
+  "notes": [
+    "3 captures of this run exist; this log is the canonical capture and the other 2 are listed under duplicates"
+  ],
+  "outputs": [],
+  "provenance": {
+    "code.argv": "absent",
+    "code.dirty": "absent",
+    "code.dirty_files": "absent",
+    "code.dirty_fingerprint": "absent",
+    "code.entrypoint": "absent",
+    "code.git_branch": "absent",
+    "code.git_head": "absent",
+    "code.imported_module_sha256": "absent",
+    "config": "log",
+    "created_utc": "log",
+    "finished_utc": "mtime",
+    "host": "absent",
+    "intent.on_fail": "absent",
+    "intent.on_pass": "absent",
+    "intent.pre_declared_gate": "absent",
+    "intent.question": "log",
+    "outputs": "absent",
+    "solve_id": "filename",
+    "status": "log",
+    "verdict": "log",
+    "wall_s": "log"
+  },
+  "reconstruction": {
+    "extractor": "eigen2d",
+    "line": 2,
+    "log": "temp/sheet-large/host_runs/eigen2d_dense2_ny60_a4_s12.txt",
+    "note": "parsed from an existing log; nothing here was recorded by the recorder",
+    "outcome_line": 490,
+    "record_index": 0,
+    "records_in_log": 1
+  },
+  "schema": "solve-manifest/1",
+  "solve_id": "eigen2d__eigen2d_dense2_ny60_a4_s12.txt",
+  "status": "finished",
+  "superseded_by": null,
+  "supersedes": null,
+  "trust": "reconstructed",
+  "verdict": {
+    "measured": null,
+    "note": "eigen2d_dense2 ny=60 n_air=4 n_sub=12 beta=230",
+    "passed": null
+  },
+  "wall_s": 185.0
+}

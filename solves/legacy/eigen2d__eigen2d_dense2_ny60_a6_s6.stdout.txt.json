@@ -1,0 +1,82 @@
+{
+  "code": {
+    "argv": null,
+    "dirty": null,
+    "dirty_files": null,
+    "dirty_fingerprint": null,
+    "entrypoint": "eigen2d_dense2.py",
+    "git_branch": null,
+    "git_head": null,
+    "imported_module_sha256": null
+  },
+  "config": {
+    "entrypoint": "eigen2d_dense2.py",
+    "params": "ny=60 n_air=6 n_sub=6 beta=230 nb=400"
+  },
+  "created_utc": "2026-11-26T21:33:52Z",
+  "duplicates": [],
+  "finished_utc": "2026-11-26T21:34:04Z",
+  "host": {
+    "blas_threads": null,
+    "hostname": null,
+    "nproc": null,
+    "numpy": null,
+    "python": null,
+    "scipy": null,
+    "user": null
+  },
+  "intent": {
+    "family": "eigen2d",
+    "on_fail": null,
+    "on_pass": null,
+    "pre_declared_gate": null,
+    "question": "does eigen2d_dense2.py find a branch mode (ny=60 n_air=6 n_sub=6 beta=230 nb=400)"
+  },
+  "notes": [
+    "the log ends without a 'done in' line: wall_s absent, the run was not observed to finish (R8)"
+  ],
+  "outputs": [],
+  "provenance": {
+    "code.argv": "absent",
+    "code.dirty": "absent",
+    "code.dirty_files": "absent",
+    "code.dirty_fingerprint": "absent",
+    "code.entrypoint": "absent",
+    "code.git_branch": "absent",
+    "code.git_head": "absent",
+    "code.imported_module_sha256": "absent",
+    "config": "log",
+    "created_utc": "log",
+    "finished_utc": "mtime",
+    "host": "absent",
+    "intent.on_fail": "absent",
+    "intent.on_pass": "absent",
+    "intent.pre_declared_gate": "absent",
+    "intent.question": "log",
+    "outputs": "absent",
+    "solve_id": "filename",
+    "status": "log",
+    "verdict": "log",
+    "wall_s": "absent"
+  },
+  "reconstruction": {
+    "extractor": "eigen2d",
+    "line": 2,
+    "log": "temp/sheet-large/host_runs/eigen2d_dense2_ny60_a6_s6.stdout.txt",
+    "note": "parsed from an existing log; nothing here was recorded by the recorder",
+    "record_index": 0,
+    "records_in_log": 1
+  },
+  "schema": "solve-manifest/1",
+  "solve_id": "eigen2d__eigen2d_dense2_ny60_a6_s6.stdout.txt",
+  "status": "abandoned",
+  "superseded_by": null,
+  "supersedes": null,
+  "trust": "reconstructed",
+  "verdict": {
+    "measured": null,
+    "note": "no result line",
+    "passed": null
+  },
+  "wall_s": null
+}

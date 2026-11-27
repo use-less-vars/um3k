@@ -1,0 +1,90 @@
+{
+  "code": {
+    "argv": null,
+    "dirty": null,
+    "dirty_files": null,
+    "dirty_fingerprint": null,
+    "entrypoint": null,
+    "git_branch": null,
+    "git_head": null,
+    "imported_module_sha256": null
+  },
+  "config": {
+    "case": "v3",
+    "operator_threads": 12,
+    "output_dir": "openems_port_probe_out"
+  },
+  "created_utc": null,
+  "duplicates": [],
+  "finished_utc": "2026-11-24T23:16:07Z",
+  "host": {
+    "blas_threads": null,
+    "hostname": null,
+    "nproc": null,
+    "numpy": null,
+    "python": null,
+    "scipy": null,
+    "user": null
+  },
+  "intent": {
+    "family": "openems",
+    "on_fail": null,
+    "on_pass": null,
+    "pre_declared_gate": null,
+    "question": "what does the openEMS case v3 in openems_port_probe_out compute"
+  },
+  "notes": [
+    "openEMS prints no dump path, so outputs[] is empty and no directory was listed to invent one (R8)",
+    "wall time and host environment are not printed by the engine; host and wall_s stay absent (R8)",
+    "setup-only port probe: Run() was never asked to step in time"
+  ],
+  "outputs": [],
+  "provenance": {
+    "code.argv": "absent",
+    "code.dirty": "absent",
+    "code.dirty_files": "absent",
+    "code.dirty_fingerprint": "absent",
+    "code.entrypoint": "absent",
+    "code.git_branch": "absent",
+    "code.git_head": "absent",
+    "code.imported_module_sha256": "absent",
+    "config": "log",
+    "created_utc": "absent",
+    "finished_utc": "mtime",
+    "host": "absent",
+    "intent.on_fail": "absent",
+    "intent.on_pass": "absent",
+    "intent.pre_declared_gate": "absent",
+    "intent.question": "log",
+    "outputs": "absent",
+    "solve_id": "filename",
+    "status": "log",
+    "verdict": "log",
+    "wall_s": "absent"
+  },
+  "reconstruction": {
+    "engine_versions": [
+      "5fecbb5"
+    ],
+    "engine_versions_note": "openEMS/CSXCAD build ids as printed by the engine, not interpreter versions",
+    "extractor": "openems",
+    "line": 6,
+    "log": "temp/sheet-large/host_runs/openems_port_probe_out/v3/engine_stdout.log",
+    "note": "parsed from an existing log; nothing here was recorded by the recorder",
+    "operator_threads": 12,
+    "record_index": 0,
+    "records_in_log": 1
+  },
+  "schema": "solve-manifest/1",
+  "solve_id": "openems__openems_port_probe_out-v3",
+  "status": "finished",
+  "superseded_by": null,
+  "supersedes": null,
+  "trust": "reconstructed",
+  "verdict": {
+    "measured": null,
+    "note": "setup-only probe",
+    "passed": null
+  },
+  "wall_s": null
+}
