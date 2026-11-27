@@ -30,6 +30,13 @@ n_air, n_top, n_strip, n_clean, n_pml, n_ref, n_line), so nothing is renamed.
 dt is not a knob: dt = cfl_dt(grid) = 0.99*cell/(c0*sqrt 3) on the isotropic
 grid (emfit/evolve.py:74), so every variant shares cell, dt and f0.
 
+--n-sub IS the one knob that moves cell (= T.H / n_sub) and with it dt.  It
+scales every cell count in the same breath (_resolve, the [n-sub] banner), so
+the physical box and the simulated duration are held and only h changes; at a
+fixed count the same knob would move the box instead of refining it, which is
+why the counts follow it and why a factor that cannot be split into cells is
+refused rather than rounded.
+
 eps_r is forced (and the strip geometry re-forced) by wrapping
 emfit.studies.microstrip_wave; the box is injected by patching the
 trackA_energy module globals that run() forwards as keywords, so run()'s own
@@ -50,6 +57,7 @@ import inspect
 import os
 import sys
 import time
+from fractions import Fraction
 
 import numpy as np
 
@@ -194,6 +202,16 @@ _PML_CLI = None
 #: deliberately NOT a number; see _resolve's nclean_override branch.
 _NCLEAN_CLI = None
 
+#: --n-sub: cells through the substrate, i.e. the cell itself, cell = T.H /
+#: n_sub.  ``None`` means "whatever the variant pre-registers" (6 in every row
+#: of _GEOM); a literal default of 6 would be a lie the day a variant carries a
+#: different value, so the default is NOT a number.  This is the fourth and last
+#: knob, and the only one that does not simply keep the other counts fixed: a
+#: finer cell at an unchanged cell COUNT shortens every physical length in the
+#: box, so _resolve scales every count with it and refuses a factor the counts
+#: cannot be split by.  main() is the only writer.
+_NSUB_CLI = None
+
 
 def _set_fill(eps_top) -> None:
     """Arm (eps_top != 1.0) or disarm the homogeneous cross-section fill.
@@ -288,6 +306,24 @@ def _parser() -> argparse.ArgumentParser:
                         " 2*n_clean, so the clearance widens around an"
                         " unchanged strip; the dump default then becomes"
                         " dump_box_<variant>_nc<N>.npz")
+    p.add_argument("--n-sub", type=int, default=None,
+                   help="substrate cells through T.H = 1.6 mm, i.e. the CELL"
+                        " itself: cell = T.H/n_sub (default: the variant's own"
+                        " value -- 6 in every row of _GEOM -- for the same"
+                        " reason --n-clean's default is not a number).  This is"
+                        " NOT a refinement on its own: every other knob here is"
+                        " a CELL COUNT, so a finer cell at a fixed count"
+                        " SHORTENS the box, the strip, the clearance, both PML"
+                        " thicknesses, the air column, the line and the station"
+                        " window.  --n-sub K therefore scales ALL of those"
+                        " counts by K/n_sub as well (and the step counts, so"
+                        " the simulated duration and the warm/acc split are"
+                        " held): the physical geometry is unchanged and only h"
+                        " moves.  Any count that does not land on an exact"
+                        " integer REFUSES the run -- on the production geometry"
+                        " n_ref=1 and n_line=433 are why K must be a multiple of"
+                        " 6.  The dump default then becomes"
+                        " dump_box_<variant>_sub<K>.npz")
     p.add_argument("--eps-r", type=float, default=None,
                    help="substrate relative permittivity, override for EVERY"
                         " variant (default: the variant's own value; ms96"
@@ -358,6 +394,49 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
     nclean_override = n_clean != n_clean_reg
     n_ref = int(g["n_ref"])
     n_sub, n_air, n_top = int(g["n_sub"]), int(g["n_air"]), int(g["n_top"])
+    # The cell itself is the FOURTH knob (--n-sub), and it is the only one that
+    # is not self-contained: every other count in this file is a CELL COUNT, so
+    # halving the cell at a fixed count halves the physical length.  n_sub alone
+    # is therefore a BOX CHANGE, not a refinement.  To make it a refinement the
+    # factor is applied to every physical-anchored count at once -- the box
+    # (n_pml, n_air, n_top), the strip (n_strip), the clearance (n_clean), the
+    # port offset (n_ref), the x line and the station window -- and to the step
+    # counts, so h is the only thing that moves.  A count that does not land on
+    # an exact integer means some physical position CANNOT be preserved at this
+    # n_sub; that is refused here rather than rounded, because a rounded box is
+    # a different experiment wearing a refinement's name.
+    if _NSUB_CLI is not None and int(_NSUB_CLI) < 1:
+        raise SystemExit("--n-sub %d is not a positive cell count"
+                         % int(_NSUB_CLI))
+    nsub_override = (_NSUB_CLI is not None
+                     and int(_NSUB_CLI) != int(g["n_sub"]))
+    _fac = (Fraction(int(_NSUB_CLI), int(g["n_sub"])) if nsub_override
+            else Fraction(1))
+    _nref_reg = int(g["n_ref"])
+
+    def _sc(what: str, n: int) -> int:
+        """``n`` cells scaled to the --n-sub factor, or refuse the run."""
+        m = Fraction(int(n)) * _fac
+        if m.denominator != 1:
+            raise SystemExit(
+                "--n-sub %d (cell %r m, variant pre-registers %d -> %r m):"
+                " %s = %d production cells x %s = %s cells is NOT an integer,"
+                " so that physical length cannot be held; %d and %d do not"
+                " share the factor %s.  Only n_sub multiples of %d preserve"
+                " this variant's geometry exactly"
+                % (int(_NSUB_CLI), T.H / int(_NSUB_CLI), int(g["n_sub"]),
+                   T.H / int(g["n_sub"]), what, int(n), _fac, m, int(_NSUB_CLI),
+                   int(g["n_sub"]), _fac, int(g["n_sub"])))
+        return int(m)
+
+    if nsub_override:
+        n_strip = _sc("n_strip (strip width)", n_strip)
+        n_clean = _sc("n_clean (y clearance)", n_clean)
+        n_pml = _sc("n_pml (PML thickness)", n_pml)
+        n_ref = _sc("n_ref (port offset)", n_ref)
+        n_sub = _sc("n_sub (substrate)", n_sub)
+        n_air = _sc("n_air (air column)", n_air)
+        n_top = _sc("n_top (z lid PML)", n_top)
     if smoke:
         # The smoke line is only 40 interior cells long, so it has to SLIDE with
         # the PML instead of staying pinned: studies clips the stations to
@@ -366,20 +445,27 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
         # thicker PML ("two stations coincide").  Shifting both ends by the same
         # (n_pml - n_pml_reg) keeps the span and the station spacing identical
         # at every thickness, which is all the build-only smoke needs.
-        x_first = int(_SMOKE["x_first"]) + (n_pml - n_pml_reg)
-        x_last = int(_SMOKE["x_last"]) + (n_pml - n_pml_reg)
+        _pml_shift = n_pml - _sc("n_pml (pre-registered)", n_pml_reg)
+        x_first = _sc("smoke x_first", _SMOKE["x_first"]) + _pml_shift
+        x_last = _sc("smoke x_last", _SMOKE["x_last"]) + _pml_shift
         n_stations = int(_SMOKE["n_stations"])
-        n_line = int(_SMOKE["n_line"])
+        n_line = _sc("smoke n_line", _SMOKE["n_line"])
     else:
-        x_first = X_FIRST
         # The x layout is pinned to the variant's OWN n_pml, not to the override:
         # a thicker PML must not move the station window (18..423), because the
         # extraction window 257..393 has to be identical across the whole sweep
         # for the ppm values to be comparable.  n_line still carries the
         # override, so nx = n_pml + n_ref + n_line = NX for every n_pml.
-        x_last = NX - (n_pml_reg + n_ref + 10)    # 423: 10 cells clear of xmax
-        n_stations = x_last - x_first + 1          # 406
-        n_line = NX - n_pml - n_ref                # 433
+        # Under --n-sub the x layout scales with the cell too: same line, same
+        # station window, same 10-cell clearance off xmax, in cells twice as
+        # fine.  n_stations follows the mesh (no separate knob): 406 -> 811 at
+        # n_sub 12, one plane per cell as before.
+        x_first = _sc("x_first", X_FIRST)
+        x_last = (_sc("nx (NX)", NX) - _sc("n_pml (pre-registered)", n_pml_reg)
+                  - _sc("n_ref (pre-registered)", _nref_reg)
+                  - _sc("x clearance off xmax (10 cells)", 10))
+        n_stations = x_last - x_first + 1
+        n_line = _sc("nx (NX)", NX) - n_pml - n_ref
     nx = n_pml + n_ref + n_line
     # studies.py:3115-3117
     ny = 2 * n_pml + n_strip + 2 * n_clean
@@ -387,13 +473,17 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
     # nz never depends on the strip width, so it is gated for every width.  ny
     # is gated only at the pre-registered width: at any other width the derived
     # ny IS the definition of the variant, and the box grows with the strip.
-    if nz != int(g["nz"]) or (not (width_override or pml_override
-                                    or nclean_override)
-                               and ny != int(g["ny"])):
+    # Under --n-sub both pre-registered counts are compared in the scaled
+    # geometry, so "the variant as pre-registered, h/n_sub finer" is the
+    # reference, not the production counts.
+    ny_reg, nz_reg = _sc("pre-registered ny", g["ny"]), _sc("pre-registered nz",
+                                                            g["nz"])
+    if nz != nz_reg or (not (width_override or pml_override or nclean_override)
+                        and ny != ny_reg):
         raise SystemExit("variant %r: n_clean=%d n_air=%d n_strip=%d n_pml=%d give"
                          " ny=%d nz=%d, pre-registered (%d, %d)%s"
                          % (variant, n_clean, n_air, n_strip, n_pml, ny, nz,
-                            int(g["ny"]), int(g["nz"]),
+                            ny_reg, nz_reg,
                             "" if not (width_override or pml_override
                                        or nclean_override) else
                             " [ny derived: %s override]"
@@ -427,6 +517,51 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
                  j0, j1 - 1, j0, n_strip, j0 + (n_strip - 1) // 2), flush=True)
     cell = T.H / n_sub
     grid = S.Grid.uniform(nx, ny, nz, nx * cell, ny * cell, nz * cell)
+    cell_dt = float(cfl_dt(grid))
+    warm, acc = _sc("warm-up steps", WARM), _sc("accumulation steps", ACC)
+    if nsub_override:
+        # Loud, and in mm: the log has to carry the geometry the run IS, not
+        # just the cell.  ``was`` refolds the exact factor, so a row that did
+        # not hold would print MOVED instead of ok.
+        _was_cell = cell * _fac
+        print("=" * 72, flush=True)
+        print("[n-sub] --n-sub %d (variant %r pre-registers %d): cell = T.H/n_sub"
+              " = %r -> %r m (x%s); nx=%d ny=%d nz=%d (production 440/60/33 x%s);"
+              " nx/ny/nz FOLLOW the factor, not just nz"
+              % (n_sub, variant, int(g["n_sub"]), T.H / int(g["n_sub"]),
+                 cell, _fac, nx, ny, nz, _fac), flush=True)
+        print("[n-sub] which dims follow (all as CELL COUNTS x %s): n_strip %d,"
+              " n_clean %d, n_pml %d, n_ref %d, n_air %d, n_top %d, the x line"
+              " (nx %d) and the station window; only n_sub itself sets the cell"
+              % (_fac, n_strip, n_clean, n_pml, n_ref, n_air, n_top, nx),
+              flush=True)
+        _rows = (
+            ("substrate h", n_sub, int(g["n_sub"])),
+            ("strip w", n_strip, int(g["n_strip"])),
+            ("y clearance", n_clean, int(g["n_clean"])),
+            ("y PML inner face", n_pml + n_clean,
+             int(g["n_pml"]) + int(g["n_clean"])),
+            ("y PML thickness", n_pml, int(g["n_pml"])),
+            ("air column", n_air, int(g["n_air"])),
+            ("PEC lid (nz)", nz, int(g["nz"])),
+            ("x PML inner face", n_pml, int(g["n_pml"])),
+            ("x port plane", n_pml + n_ref, int(g["n_pml"]) + _nref_reg),
+            ("x line", n_line, NX - int(g["n_pml"]) - _nref_reg),
+            ("x PML thickness", n_pml, int(g["n_pml"])),
+        )
+        for _nm, _now, _was in _rows:
+            _a, _b = _now * cell * 1e3, _was * _was_cell * 1e3
+            print("[n-sub]   %-17s %6d cells = %10.6f mm   (was %6d cells ="
+                  " %10.6f mm)  %s"
+                  % (_nm, _now, _a, _was, _b,
+                     "ok" if abs(_a - _b) <= 1e-9 else "MOVED"), flush=True)
+        print("[n-sub] dt = %r s (was %r, x1/%s); same physical duration needs"
+              " warm %d + acc %d = %d steps (was %d + %d = %d): the 2400/1350"
+              " split is held and n_acc*dt is INVARIANT, so the tone the builder"
+              " snaps does not move"
+              % (cell_dt, cell_dt * _fac, _fac, warm, acc, warm + acc,
+                 WARM, ACC, WARM + ACC), flush=True)
+        print("=" * 72, flush=True)
     return dict(
         variant=variant, note=g["note"], eps_r=eps_r, eps_src=eps_src,
         eps_top=eps_top, width_override=width_override,
@@ -441,7 +576,8 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
         # node layer under the strip centre cell: strip cells are j0..j0+n_strip-1,
         # so cell 24..35 -> iy_node = 24 + (12-1)//2 = 29 (production value).
         iy_node=j0 + (n_strip - 1) // 2,
-        cell=cell, dt=float(cfl_dt(grid)), f0=float(T.F0),
+        cell=cell, dt=cell_dt, f0=float(T.F0),
+        warm=warm, acc=acc, nsub_override=nsub_override,
         x_first=x_first, x_last=x_last, n_stations=n_stations,
         lid_cells_above=nz - k_strip,              # z cells strip top -> lid
         total_cells=nx * ny * nz,
@@ -505,7 +641,7 @@ def _banner(res: dict, npz_out: str, smoke: bool = False) -> None:
           % (res["total_cells"], res["ref_cells"],
              res["total_cells"] / res["ref_cells"]), flush=True)
     print("nsteps          = warm %d + acc %d = %d   source=lumped"
-          % (WARM, ACC, WARM + ACC), flush=True)
+          % (res["warm"], res["acc"], res["warm"] + res["acc"]), flush=True)
     print("npz_out         = %s" % npz_out, flush=True)
     print("=" * 72, flush=True)
 
@@ -595,12 +731,14 @@ def _smoke() -> int:
 
 
 def main(argv=None) -> int:
-    global EPS_R_CLI, FILL_EPS_CLI, _STRIP_CLI, _PML_CLI, _NCLEAN_CLI
+    global EPS_R_CLI, FILL_EPS_CLI, _STRIP_CLI, _PML_CLI, _NCLEAN_CLI, _NSUB_CLI
     args = _parser().parse_args(argv)
     _STRIP_CLI = int(args.strip_cells)
     _PML_CLI = int(args.n_pml)
     # None = "the variant's own clearance"; only an explicit --n-clean overrides.
     _NCLEAN_CLI = None if args.n_clean is None else int(args.n_clean)
+    # None = "the variant's own n_sub"; only an explicit --n-sub overrides.
+    _NSUB_CLI = None if args.n_sub is None else int(args.n_sub)
     if args.eps_r is not None:
         if not args.eps_r > 0.0:
             raise SystemExit("--eps-r %r is not a positive permittivity"
@@ -626,6 +764,8 @@ def main(argv=None) -> int:
         _tag += "_pml%d" % res["n_pml"]
     if res["nclean_override"]:
         _tag += "_nc%d" % res["n_clean"]
+    if res["nsub_override"]:
+        _tag += "_sub%d" % res["n_sub"]
     npz_out = args.npz_out or os.path.join(_HERE, "dump_box_%s.npz" % _tag)
     _banner(res, npz_out)
     _set_fill(res["eps_top"])         # loud banner when the box is filled
@@ -634,6 +774,13 @@ def main(argv=None) -> int:
     # patch BEFORE run() so run()'s keyword forwarding and its _n_grid /
     # _station_cells assertions all see the same numbers.
     T.N_AIR = res["n_air"]                # nz comes from here (run() reads it)
+    # --n-sub moves the cell, so the substrate count must reach trackA too:
+    # run() converts x_first/x_last to metres with H/N_SUB (trackA_energy.py:973)
+    # and _n_grid() takes nz = N_SUB + N_AIR + N_TOP, which run() asserts the
+    # built mesh against.  Patching N_SUB (not just passing n_sub to the
+    # builder) is what keeps that assertion describing the same grid.
+    T.N_SUB = res["n_sub"]
+    T.N_TOP = res["n_top"]
     # run() asserts the built mesh against trackA._n_grid(), which reads N_PML
     # and N_STRIP off trackA_energy as well as N_REF/N_LINE/N_AIR: without these
     # two the assertion compares the production (440, 60, 33) against a box that
@@ -668,9 +815,9 @@ def main(argv=None) -> int:
         ("n_clean", n_clean),
         ("n_clean_lo", n_clean),
         ("n_clean_hi", n_clean),
-        ("w", res["n_strip"] * T.H / T.N_SUB),
+        ("w", res["n_strip"] * res["cell"]),
     )
-    _NSTEPS_TOTAL = WARM + ACC        # as handed to T.run below
+    _NSTEPS_TOTAL = res["warm"] + res["acc"]     # as handed to T.run below
     _clock = {"n": 0, "t0": 0.0}
 
     def _mw(**kw):
@@ -709,8 +856,8 @@ def main(argv=None) -> int:
     T.S = S
     try:
         rc = T.run(
-            warm=WARM,
-            acc=ACC,
+            warm=res["warm"],
+            acc=res["acc"],
             source="lumped",
             dump_planes=True,
             npz_out=npz_out,
