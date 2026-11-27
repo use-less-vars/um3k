@@ -141,7 +141,8 @@ def test_happy_path_records_finished_run_with_verdict_and_output(tmp_path: Path)
     assert float(verdict["measured"]) == pytest.approx(15650.17)
 
     outputs = manifest["outputs"]
-    assert len(outputs) == 1
+    # The declared glob hit plus the run log, which is always recorded.
+    assert len(outputs) == 2
     digests = [
         value
         for entry in outputs
@@ -185,6 +186,101 @@ def test_dry_run_writes_no_manifest_and_no_ledger(tmp_path: Path) -> None:
     ledger = root / "solves" / "LEDGER.jsonl"
     assert not ledger.exists() or ledger.read_text(encoding="utf-8").strip() == ""
     assert not (root / "out").exists()
+
+
+def test_run_log_is_recorded_even_without_outputs_or_verdict(
+    tmp_path: Path,
+) -> None:
+    root = _repo(tmp_path)
+    spec = _spec(root, outputs=[], verdict=None)
+    child = _child(root)
+
+    result = _run_tool(root, spec, [sys.executable, str(child)])
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    manifests = _manifests(root)
+    assert len(manifests) == 1
+    manifest = load_manifest(manifests[0])
+    assert manifest["status"] == "finished"
+    assert manifest["verdict"]["passed"] is None
+
+    outputs = manifest["outputs"]
+    assert len(outputs) == 1
+    paths = [
+        value
+        for entry in outputs
+        for value in entry.values()
+        if isinstance(value, str) and value.endswith("run.log")
+    ]
+    assert paths, outputs
+    digests = [
+        value
+        for entry in outputs
+        for value in entry.values()
+        if isinstance(value, str) and SHA256_RE.fullmatch(value)
+    ]
+    assert digests, outputs
+
+
+def test_two_sided_verdict_matches_the_target_in_both_directions(
+    tmp_path: Path,
+) -> None:
+    root = _repo(tmp_path)
+    child = _child(root)
+
+    def spec_with(target: float, tol: float) -> Path:
+        return _spec(
+            root,
+            outputs=[],
+            verdict={
+                "regex": r"^RESULT\s+([0-9.]+)",
+                "group": 1,
+                "target": target,
+                "tol": tol,
+            },
+        )
+
+    # The child prints RESULT 15650.17: on the target it passes, and the note
+    # names the absolute error and the tolerance it was compared against.
+    first = _run_tool(root, spec_with(15650.17, 1e-4), [sys.executable, str(child)])
+    assert first.returncode == 0, first.stdout + first.stderr
+    verdict = load_manifest(_manifests(root)[0])["verdict"]
+    assert verdict["passed"] is True
+    # Evidence keeps its digits: the note carries twelve significant figures.
+    assert verdict["note"].startswith("measured 15650.17 abs(err)")
+    assert "tolerance on 15650.17" in verdict["note"]
+
+    # A value BELOW the target fails exactly as one above it does.
+    time.sleep(1.05)
+    second = _run_tool(
+        root, spec_with(15651.0, 1e-4), [sys.executable, str(child)], "--force"
+    )
+    assert second.returncode == 0, second.stdout + second.stderr
+    manifests = _manifests(root)
+    assert len(manifests) == 2
+    repeat = load_manifest(manifests[1])
+    assert repeat["status"] == "finished"
+    assert repeat["verdict"]["passed"] is False
+
+
+def test_verdict_supplying_both_forms_is_refused(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    spec = _spec(
+        root,
+        verdict={
+            "regex": r"^RESULT\s+([0-9.]+)",
+            "group": 1,
+            "target": 15650.17,
+            "tol": 1e-4,
+            "threshold": 15660.0,
+        },
+    )
+    child = _child(root)
+
+    result = _run_tool(root, spec, [sys.executable, str(child)])
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "BOTH forms" in result.stderr, result.stderr
+    assert _manifests(root) == []
 
 
 def test_second_identical_run_is_skipped(tmp_path: Path) -> None:

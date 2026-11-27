@@ -43,10 +43,22 @@ with or without ``--force``: a killed attempt is not a repeat.
 
 Spec keys (JSON object): ``slug``, ``family``, ``question``, ``gate``,
 ``on_pass``, ``on_fail`` (all required, as ``SolveRecorder`` wants them), plus
-optional ``entrypoint``, ``config``, ``modules``, ``outputs`` (globs resolved
-against ``--out-dir``, default the repository root) and ``verdict``
-(``{"regex", "group", "direction": "below"|"above", "threshold"}``) and
-``progress`` (``{"regex"}``; groups 1 and 2 are read as done/total).
+optional ``entrypoint``, ``config``, ``modules``, ``notes``, ``outputs`` (globs
+resolved against ``--out-dir``, default the repository root), ``progress``
+(``{"regex"}``; groups 1 and 2 are read as done/total), and a ``verdict`` block
+in exactly ONE of two forms:
+
+* one-sided ceiling/floor -- ``{"regex", "group": 1, "direction":
+  "below"|"above", "threshold"}``: pass iff the captured number is ``<=`` /
+  ``>=`` the threshold.
+* two-sided reproducibility gate -- ``{"regex", "group": 1, "target", "tol"}``:
+  pass iff ``abs(measured - target) <= tol``.  This is the form a *repeat* needs:
+  the re-measured value must match a previously recorded one, so being too low
+  fails exactly as loudly as being too high.  ``direction`` must be absent here
+  (either side is a failure, so it would be noise).
+
+The solve's own ``run.log`` is hashed as an output too (before any ``outputs``
+glob), so the manifest proves what the solver actually printed.
 
 Exit codes: ``0`` recorded (or skipped as already recorded, or recorded as a
 forced repeat, or ``--dry-run``), ``2`` refusal/usage, ``4`` manifest error,
@@ -86,6 +98,15 @@ MANIFEST_ERROR_EXIT = 4
 
 REQUIRED_SPEC_KEYS = ("slug", "family", "question", "gate", "on_pass", "on_fail")
 NUMBER_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def two_sided(block: dict[str, Any] | None) -> bool:
+    """True when a ``verdict`` block is the two-sided ``target``/``tol`` form."""
+    return bool(block) and ("target" in block or "tol" in block)
 
 
 class SpecError(ValueError):
@@ -131,10 +152,43 @@ def check_spec(spec: dict[str, Any], path: Path) -> None:
             raise SpecError(f"spec {path}: '{key}.regex' does not compile: {exc}") from exc
     verdict = spec.get("verdict")
     if verdict is not None:
-        if not isinstance(verdict.get("threshold"), (int, float)):
-            raise SpecError(f"spec {path}: 'verdict.threshold' must be a number")
-        if verdict.get("direction", "below") not in ("below", "above"):
-            raise SpecError(f"spec {path}: 'verdict.direction' must be 'below' or 'above'")
+        has_target_form = "target" in verdict or "tol" in verdict
+        has_threshold_form = "threshold" in verdict
+        if has_target_form and has_threshold_form:
+            raise SpecError(
+                f"spec {path}: 'verdict' supplies BOTH forms -- 'threshold' "
+                "(one-sided) and 'target'+'tol' (two-sided); keep exactly one"
+            )
+        if has_target_form:
+            for key in ("target", "tol"):
+                if key not in verdict:
+                    raise SpecError(
+                        f"spec {path}: 'verdict.{key}' is required in the "
+                        "two-sided 'target'+'tol' form"
+                    )
+                if not _is_number(verdict[key]):
+                    raise SpecError(f"spec {path}: 'verdict.{key}' must be a number")
+            if float(verdict["tol"]) <= 0:
+                raise SpecError(f"spec {path}: 'verdict.tol' must be > 0")
+            if "direction" in verdict:
+                raise SpecError(
+                    f"spec {path}: 'verdict.direction' must be absent in the "
+                    "two-sided 'target'+'tol' form (being low OR high is a "
+                    "failure, so a direction would be noise); drop it or use "
+                    "the one-sided form"
+                )
+        elif has_threshold_form:
+            if not _is_number(verdict["threshold"]):
+                raise SpecError(f"spec {path}: 'verdict.threshold' must be a number")
+            if verdict.get("direction", "below") not in ("below", "above"):
+                raise SpecError(
+                    f"spec {path}: 'verdict.direction' must be 'below' or 'above'"
+                )
+        else:
+            raise SpecError(
+                f"spec {path}: 'verdict' must supply either 'threshold' "
+                "(one-sided) or 'target'+'tol' (two-sided)"
+            )
     outputs = spec.get("outputs") or []
     if not isinstance(outputs, list) or not all(isinstance(p, str) for p in outputs):
         raise SpecError(f"spec {path}: 'outputs' must be a list of glob strings")
@@ -350,8 +404,6 @@ def evaluate_verdict(
         return True, None, "no verdict declared; the run is recorded unevaluated"
     pattern = re.compile(block["regex"])
     group = int(block.get("group", 1))
-    direction = block.get("direction", "below")
-    threshold = float(block["threshold"])
     measured: float | None = None
     for line in hits:
         match = pattern.search(line)
@@ -363,9 +415,23 @@ def evaluate_verdict(
             continue
     if measured is None:
         return False, None, f"verdict regex {block['regex']!r} matched no numeric value"
+    if two_sided(block):
+        # Reproducibility gate: the re-measured value must match the recorded
+        # one, so a value below the target fails exactly as a value above does.
+        target = float(block["target"])
+        tol = float(block["tol"])
+        error = abs(measured - target)
+        return (
+            error <= tol,
+            measured,
+            f"measured {measured:.12g} abs(err) {error:.1e} <= {tol:.12g} "
+            f"tolerance on {target:.12g}",
+        )
+    direction = block.get("direction", "below")
+    threshold = float(block["threshold"])
     comparator = "<=" if direction == "below" else ">="
     passed = measured <= threshold if direction == "below" else measured >= threshold
-    return passed, measured, f"measured {measured:g} {comparator} {threshold:g}"
+    return passed, measured, f"measured {measured:.12g} {comparator} {threshold:.12g}"
 
 
 def expand_outputs(globs: Sequence[str], base: Path) -> list[Path]:
@@ -459,11 +525,20 @@ def dry_run_plan(
         print(f"[dry-run] outputs   {pattern} -> {count} match(es) under {base}")
     verdict = spec.get("verdict")
     if verdict:
-        print(
-            "[dry-run] verdict   "
-            f"/{verdict['regex']}/ group {verdict.get('group', 1)} "
-            f"{verdict.get('direction', 'below')} {verdict['threshold']}"
-        )
+        if two_sided(verdict):
+            print(
+                "[dry-run] verdict   "
+                f"/{verdict['regex']}/ group {verdict.get('group', 1)} "
+                f"two-sided |measured - {float(verdict['target']):g}| <= "
+                f"{float(verdict['tol']):g} (a value BELOW the target fails "
+                "exactly as one above it does)"
+            )
+        else:
+            print(
+                "[dry-run] verdict   "
+                f"/{verdict['regex']}/ group {verdict.get('group', 1)} "
+                f"{verdict.get('direction', 'below')} {verdict['threshold']}"
+            )
     progress = spec.get("progress")
     if progress:
         print(f"[dry-run] progress  /{progress['regex']}/")
@@ -582,6 +657,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             if spec.get("verdict"):
                 recorder.set_verdict(passed=passed, measured=measured, note=note)
                 print(f"[verdict] {'PASS' if passed else 'FAIL'} {note}", flush=True)
+            # The run log is the primary evidence: hash it even when the spec
+            # declares no outputs and even when the verdict regex matched
+            # nothing, so the manifest can prove what the solver printed.
+            run_log = relative_to_root(log_path, root)
+            recorder.add_output(run_log)
+            print(f"[output] {run_log}", flush=True)
             for path in expand_outputs(spec.get("outputs") or [], base):
                 recorded = relative_to_root(path, root)
                 recorder.add_output(recorded)

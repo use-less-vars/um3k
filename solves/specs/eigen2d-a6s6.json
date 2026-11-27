@@ -1,0 +1,31 @@
+{
+  "slug": "a6_s6-repro",
+  "family": "eigen2d",
+  "question": "Re-running host ladder stage a6_s6 (ny=60, n_air=6, n_sub=6, beta=230) with the very same script and command, does eps_eff reproduce the recorded 3.425216 (lam 15444.279896 m) to within 5e-6 relative? The engine file is currently untracked under temp/, so this manifest pins its bytes but cannot diff them against a commit.",
+  "gate": {
+    "metric": "eps_eff",
+    "target": 3.425216,
+    "tol": 1.71e-05,
+    "kind": "abs"
+  },
+  "on_pass": "Solver and extraction are bit-reproducible on this host: the recorded eps_eff can be cited as reproduced, and the recording loop is validated end to end.",
+  "on_fail": "The identical command did not reproduce its own recorded number, so the solve is non-deterministic here (eigh against a different BLAS or interpreter, or a different tree) or the recorder captured the wrong command; no eps_eff from this family may be trusted until that is explained.",
+  "config": {
+    "ny": 60,
+    "n_air": 6,
+    "n_sub": 6,
+    "beta": 230,
+    "nb": 400,
+    "dy_mult": 1,
+    "eps_sub": 4.4
+  },
+  "modules": [
+    "temp/sheet-large/host_runs/eigen2d_dense2.py"
+  ],
+  "verdict": {
+    "regex": "^  eps_eff = beta\\^2/lam = ([0-9]+\\.[0-9]+)$",
+    "group": 1,
+    "target": 3.425216,
+    "tol": 1.71e-05
+  }
+}
