@@ -175,6 +175,11 @@ _SIG_MM = inspect.signature(_orig_material_matrices)
 #: _set_fill() is the only writer.
 _FILL_EPS = None
 
+#: --strip-cells: width of the PEC sheet in y cells.  12 is the production strip
+#: every variant in _GEOM pre-registers, so the default resolves EXACTLY as it
+#: did before this knob existed (see _resolve's width_override branch).
+_STRIP_CLI = 12
+
 
 def _set_fill(eps_top) -> None:
     """Arm (eps_top != 1.0) or disarm the homogeneous cross-section fill.
@@ -244,6 +249,13 @@ def _parser() -> argparse.ArgumentParser:
                    choices=sorted(_GEOM),
                    help="which box to run: %s (default base)"
                         % " | ".join(sorted(_GEOM)))
+    p.add_argument("--strip-cells", type=int, default=12,
+                   help="width of the PEC sheet in y cells (default 12 = the"
+                        " production strip every variant pre-registers).  Any"
+                        " other width keeps n_clean fixed and DERIVES ny ="
+                        " 2*n_pml + n_strip + 2*n_clean, so the strip widens"
+                        " inside the same lateral clearance; the dump default"
+                        " then becomes dump_box_<variant>_w<N>.npz")
     p.add_argument("--eps-r", type=float, default=None,
                    help="substrate relative permittivity, override for EVERY"
                         " variant (default: the variant's own value; ms96"
@@ -272,7 +284,17 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
         eps_r, eps_src = float(EPS_R_CLI), "cli"
     if FILL_EPS_CLI is not None:
         eps_top = float(FILL_EPS_CLI)
-    n_strip, n_clean = int(g["n_strip"]), int(g["n_clean"])
+    n_strip_reg = int(g["n_strip"])
+    n_strip, n_clean = n_strip_reg, int(g["n_clean"])
+    # The strip width is a knob (--strip-cells).  A width other than the one the
+    # variant pre-registers keeps the lateral clearance n_clean FIXED and lets
+    # the box follow the strip: ny is DERIVED below rather than pre-registered.
+    if _STRIP_CLI is not None:
+        n_strip = int(_STRIP_CLI)
+    if n_strip < 1:
+        raise SystemExit("--strip-cells %d is not a positive cell count"
+                         % n_strip)
+    width_override = n_strip != n_strip_reg
     n_pml, n_ref = int(g["n_pml"]), int(g["n_ref"])
     n_sub, n_air, n_top = int(g["n_sub"]), int(g["n_air"]), int(g["n_top"])
     if smoke:
@@ -289,21 +311,35 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
     # studies.py:3115-3117
     ny = 2 * n_pml + n_strip + 2 * n_clean
     nz = n_sub + n_air + n_top
-    if (ny, nz) != (int(g["ny"]), int(g["nz"])):
-        raise SystemExit("variant %r: n_clean=%d n_air=%d give ny=%d nz=%d,"
-                         " pre-registered (%d, %d)"
-                         % (variant, n_clean, n_air, ny, nz,
-                            int(g["ny"]), int(g["nz"])))
+    # nz never depends on the strip width, so it is gated for every width.  ny
+    # is gated only at the pre-registered width: at any other width the derived
+    # ny IS the definition of the variant, and the box grows with the strip.
+    if nz != int(g["nz"]) or (not width_override and ny != int(g["ny"])):
+        raise SystemExit("variant %r: n_clean=%d n_air=%d n_strip=%d give ny=%d"
+                         " nz=%d, pre-registered (%d, %d)%s"
+                         % (variant, n_clean, n_air, n_strip, ny, nz,
+                            int(g["ny"]), int(g["nz"]),
+                            "" if not width_override else
+                            " [ny derived: strip width override]"))
     ix_port = n_pml + n_ref                        # node layer of the port
     k_strip = n_sub                                # node layer of the strip
     j0 = n_pml + n_clean                           # first strip cell layer
     j1 = j0 + n_strip                              # one past the last
+    if width_override:
+        print("[strip] --strip-cells %d (variant %r pre-registers %d): n_clean"
+              " held at %d, ny DERIVED = 2*%d + %d + 2*%d = %d (pre-registered"
+              " %d, delta %+d); strip y cells %d..%d; iy_node = %d + (%d-1)//2"
+              " = %d"
+              % (n_strip, variant, n_strip_reg, n_clean, n_pml, n_strip,
+                 n_clean, ny, int(g["ny"]), ny - int(g["ny"]), j0, j1 - 1,
+                 j0, n_strip, j0 + (n_strip - 1) // 2), flush=True)
     cell = T.H / n_sub
     grid = S.Grid.uniform(nx, ny, nz, nx * cell, ny * cell, nz * cell)
     return dict(
         variant=variant, note=g["note"], eps_r=eps_r, eps_src=eps_src,
-        eps_top=eps_top,
-        n_strip=n_strip, n_clean=n_clean, n_pml=n_pml, n_ref=n_ref,
+        eps_top=eps_top, width_override=width_override,
+        n_strip=n_strip, n_strip_reg=n_strip_reg, n_clean=n_clean,
+        n_pml=n_pml, n_ref=n_ref,
         n_sub=n_sub, n_air=n_air, n_top=n_top,
         nx=nx, ny=ny, nz=nz, n_line=n_line,
         ix_port=ix_port, k_strip=k_strip,
@@ -465,8 +501,9 @@ def _smoke() -> int:
 
 
 def main(argv=None) -> int:
-    global EPS_R_CLI, FILL_EPS_CLI
+    global EPS_R_CLI, FILL_EPS_CLI, _STRIP_CLI
     args = _parser().parse_args(argv)
+    _STRIP_CLI = int(args.strip_cells)
     if args.eps_r is not None:
         if not args.eps_r > 0.0:
             raise SystemExit("--eps-r %r is not a positive permittivity"
@@ -481,8 +518,12 @@ def main(argv=None) -> int:
         return _smoke()
 
     res = _resolve(args.variant, smoke=False)
-    npz_out = args.npz_out or os.path.join(_HERE,
-                                           "dump_box_%s.npz" % args.variant)
+    # A non-production strip width gets its own default dump name, so a width
+    # sweep can never overwrite the control dump (dump_box_base.npz) it is read
+    # against.
+    _tag = (args.variant if not res["width_override"]
+            else "%s_w%d" % (args.variant, res["n_strip"]))
+    npz_out = args.npz_out or os.path.join(_HERE, "dump_box_%s.npz" % _tag)
     _banner(res, npz_out)
     _set_fill(res["eps_top"])         # loud banner when the box is filled
 
