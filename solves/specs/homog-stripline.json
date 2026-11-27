@@ -1,0 +1,51 @@
+{
+  "slug": "homog-fill-box60",
+  "family": "boxstudy",
+  "question": "Production box (ny=60, nz=33): a 12-cell strip at z=1.6 mm inside a box whose WHOLE 8.8 mm cross-section is eps_r=4.4. The mode is then TEM in a uniform medium, so the exact answer is beta/k0 = sqrt(4.4) = 2.0976177 for ANY strip width and position. Gate: 0.1 % (tol 2.1e-3 absolute, two-sided). Verdict column is the strip-centre y node iy=29 over station cells 257..393. This is the ONE case in the campaign where Pipeline B is validated with a dielectric in the box: with vacuum the same estimator is biased +6075 ppm (box_base) and the fill is the ground truth that says whether that bias is box loading (it is not) or solver error.",
+  "gate": {
+    "metric": "beta_over_k0",
+    "target": 2.0976177,
+    "tol": 0.0021,
+    "kind": "abs"
+  },
+  "on_pass": "Pipeline B (build -> record V(x) -> global fit) is confirmed on a filled box to 0.1 %: the vacuum excesses measured on the same boxes are attributable to the vacuum case itself, not to a systematic error of the extractor, and beta from a homogeneous fill can be cited as validated.",
+  "on_fail": "The extracted beta/k0 of a TEM mode in a uniform dielectric is outside 0.1 % of sqrt(4.4). Both sides matter: too low means the fill did not reach material_matrices (m_eps is frozen into the compiled kernel at studies.py:3321, so a late eps edit is silently ignored) or the wrong column/mode was read; too high means the same solver bias that the vacuum runs show is NOT box loading. Until this is explained no dielectric-filled box result from this campaign may be trusted.",
+  "entrypoint": "python3 tools/host/box/homog_run.py",
+  "config": {
+    "variant": "homog",
+    "ny": 60,
+    "nz": 33,
+    "n_strip": 12,
+    "n_sub": 6,
+    "n_air": 27,
+    "n_top": 0,
+    "n_pml": 6,
+    "n_ref": 1,
+    "eps_r": 4.4,
+    "eps_top": 4.4,
+    "exact_beta_over_k0": 2.0976177,
+    "verdict_iy": 29,
+    "window_cells": [
+      257,
+      393
+    ],
+    "gate": 0.001
+  },
+  "notes": "Solver-side caveat: this needs the compiled emfit_core (PYTHONPATH=<repo>/.venv/lib/python3.12/site-packages), else emfit/evolve.py refuses to fall back to the Python reference. The dump npz is ~1 GB and the run is ~40 min; homog_run.py --reuse analyses an existing dump without re-running. k0 is the measured one, 2*pi*plane_f/c0, not a constant.",
+  "modules": [
+    "tools/host/box/homog_run.py",
+    "tools/host/box/homog_check.py",
+    "tools/host/box/boxstudy.py",
+    "tools/host/box/trackA_energy.py",
+    "tools/host/fit/portsolve3.py"
+  ],
+  "outputs": [
+    "temp/sheet-large/host_runs/dump_box_homog.npz"
+  ],
+  "verdict": {
+    "regex": "^HOMOG SUMMARY: column iy=\\d+ window=\\d+:\\d+ beta_over_k0=([0-9]+\\.[0-9]+)",
+    "group": 1,
+    "target": 2.0976177,
+    "tol": 0.0021
+  }
+}

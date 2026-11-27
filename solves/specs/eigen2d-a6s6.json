@@ -1,7 +1,7 @@
 {
   "slug": "a6_s6-repro",
   "family": "eigen2d",
-  "question": "Re-running host ladder stage a6_s6 (ny=60, n_air=6, n_sub=6, beta=230) with the very same script and command, does eps_eff reproduce the recorded 3.425216 (lam 15444.279896 m) to within 5e-6 relative? The engine file is currently untracked under temp/, so this manifest pins its bytes but cannot diff them against a commit.",
+  "question": "Re-running host ladder stage a6_s6 (ny=60, n_air=6, n_sub=6, beta=230) with the very same script and command, does eps_eff reproduce the recorded 3.425216 (lam 15444.279896, the dimensionless k0^2 eigenvalue -- not a length) to within 5e-6 relative? The engine file is currently untracked under temp/, so this manifest pins its bytes but cannot diff them against a commit.",
   "gate": {
     "metric": "eps_eff",
     "target": 3.425216,
