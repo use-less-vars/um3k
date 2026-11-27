@@ -1,0 +1,35 @@
+{
+  "slug": "stripw-12-pml12",
+  "family": "box3d",
+  "question": "boxstudy variant base at the 12-cell PEC sheet (n_strip = 12, n_clean held at 18) but with the PML thickened from 6 to 12 cells on every side: nx stays 440 because the extra PML is taken out of the interior line count (n_line = nx - n_pml - n_ref), while ny is DERIVED = 2*12 + 12 + 2*18 = 72 and nz stays 33. eps_r = 1.0. Does the +6074.86 ppm excess measured for this exact width at n_pml = 6 shrink when the absorbing layer is doubled, i.e. is any part of it reflection off a too-thin PML? This is the ONE point on the PML axis of the width/PML sweep; it is not a width point and box_width_verdict.py deliberately refuses to pair it with the n_pml = 6 widths.",
+  "gate": {
+    "metric": "beta_k0",
+    "target": 1.0,
+    "tol": 0.001,
+    "kind": "abs"
+  },
+  "on_pass": "beta/k0 = 1.0 to 1000 ppm at 12 cells with a 12-cell PML: the excess at this width was PML-side and the default 6-cell layer is too thin for the vacuum box.",
+  "on_fail": "beta/k0 misses 1.0 by more than 1000 ppm at 12 cells with a 12-cell PML: thickening the PML does not remove the excess, so it is not a reflection artefact of the default layer. The size of the ppm difference against the n_pml = 6 control at the same width is what the sweep reads; a FAIL here is expected if the error is solver-side and is NOT by itself evidence against the run.",
+  "config": {
+    "variant": "base",
+    "strip_cells": 12,
+    "n_pml": 12,
+    "n_clean": 18,
+    "ny": 72,
+    "nz": 33,
+    "eps_r": 1.0,
+    "warm": 2400,
+    "acc": 1350
+  },
+  "modules": [
+    "tools/host/box/boxstudy.py",
+    "tools/host/box/trackA_energy.py",
+    "tools/host/box/box_width_verdict.py"
+  ],
+  "outputs": [
+    "temp/box_width/dump_box_base_w12_pml12.npz"
+  ],
+  "progress": {
+    "regex": "^step [0-9]+/3750 "
+  }
+}

@@ -180,6 +180,13 @@ _FILL_EPS = None
 #: did before this knob existed (see _resolve's width_override branch).
 _STRIP_CLI = 12
 
+#: --n-pml: PML thickness in cells on every wall the builder opens.  6 is the
+#: thickness every variant in _GEOM pre-registers, so the default resolves
+#: EXACTLY as it did before this knob existed (see _resolve's pml_override
+#: branch).  It moves ny = 2*n_pml + n_strip + 2*n_clean and nothing else in the
+#: y geometry: n_clean stays 18 and nz stays 33.
+_PML_CLI = None
+
 
 def _set_fill(eps_top) -> None:
     """Arm (eps_top != 1.0) or disarm the homogeneous cross-section fill.
@@ -256,6 +263,13 @@ def _parser() -> argparse.ArgumentParser:
                         " 2*n_pml + n_strip + 2*n_clean, so the strip widens"
                         " inside the same lateral clearance; the dump default"
                         " then becomes dump_box_<variant>_w<N>.npz")
+    p.add_argument("--n-pml", type=int, default=6,
+                   help="PML thickness in cells (default 6 = the thickness every"
+                        " variant in _GEOM pre-registers).  Any other value"
+                        " DERIVES ny = 2*n_pml + n_strip + 2*n_clean with"
+                        " n_clean still 18 and nz still 33, so the lateral PML"
+                        " thickens at a FIXED strip width; the dump default"
+                        " then becomes dump_box_<variant>_pml<N>.npz")
     p.add_argument("--eps-r", type=float, default=None,
                    help="substrate relative permittivity, override for EVERY"
                         " variant (default: the variant's own value; ms96"
@@ -295,16 +309,37 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
         raise SystemExit("--strip-cells %d is not a positive cell count"
                          % n_strip)
     width_override = n_strip != n_strip_reg
-    n_pml, n_ref = int(g["n_pml"]), int(g["n_ref"])
+    # The PML thickness is the SECOND knob (--n-pml).  Like the width it keeps
+    # everything else the variant owns fixed: n_clean (18) and nz (33) are
+    # untouched, so only the y PML grows and ny = 2*n_pml + n_strip + 2*n_clean
+    # with it -- a thicker lateral absorber at an UNCHANGED strip width.
+    n_pml_reg = int(g["n_pml"])
+    n_pml = n_pml_reg if _PML_CLI is None else int(_PML_CLI)
+    if n_pml < 1:
+        raise SystemExit("--n-pml %d is not a positive cell count" % n_pml)
+    pml_override = n_pml != n_pml_reg
+    n_ref = int(g["n_ref"])
     n_sub, n_air, n_top = int(g["n_sub"]), int(g["n_air"]), int(g["n_top"])
     if smoke:
-        x_first = int(_SMOKE["x_first"])
-        x_last = int(_SMOKE["x_last"])
+        # The smoke line is only 40 interior cells long, so it has to SLIDE with
+        # the PML instead of staying pinned: studies clips the stations to
+        # [ix_port + 1, nx - 2] with ix_port = n_pml + n_ref, so a station window
+        # left at its 6-cell position would collapse onto one column under a
+        # thicker PML ("two stations coincide").  Shifting both ends by the same
+        # (n_pml - n_pml_reg) keeps the span and the station spacing identical
+        # at every thickness, which is all the build-only smoke needs.
+        x_first = int(_SMOKE["x_first"]) + (n_pml - n_pml_reg)
+        x_last = int(_SMOKE["x_last"]) + (n_pml - n_pml_reg)
         n_stations = int(_SMOKE["n_stations"])
         n_line = int(_SMOKE["n_line"])
     else:
         x_first = X_FIRST
-        x_last = NX - (n_pml + n_ref + 10)        # 423: 10 cells clear of xmax
+        # The x layout is pinned to the variant's OWN n_pml, not to the override:
+        # a thicker PML must not move the station window (18..423), because the
+        # extraction window 257..393 has to be identical across the whole sweep
+        # for the ppm values to be comparable.  n_line still carries the
+        # override, so nx = n_pml + n_ref + n_line = NX for every n_pml.
+        x_last = NX - (n_pml_reg + n_ref + 10)    # 423: 10 cells clear of xmax
         n_stations = x_last - x_first + 1          # 406
         n_line = NX - n_pml - n_ref                # 433
     nx = n_pml + n_ref + n_line
@@ -314,32 +349,37 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
     # nz never depends on the strip width, so it is gated for every width.  ny
     # is gated only at the pre-registered width: at any other width the derived
     # ny IS the definition of the variant, and the box grows with the strip.
-    if nz != int(g["nz"]) or (not width_override and ny != int(g["ny"])):
-        raise SystemExit("variant %r: n_clean=%d n_air=%d n_strip=%d give ny=%d"
-                         " nz=%d, pre-registered (%d, %d)%s"
-                         % (variant, n_clean, n_air, n_strip, ny, nz,
+    if nz != int(g["nz"]) or (not (width_override or pml_override)
+                               and ny != int(g["ny"])):
+        raise SystemExit("variant %r: n_clean=%d n_air=%d n_strip=%d n_pml=%d give"
+                         " ny=%d nz=%d, pre-registered (%d, %d)%s"
+                         % (variant, n_clean, n_air, n_strip, n_pml, ny, nz,
                             int(g["ny"]), int(g["nz"]),
-                            "" if not width_override else
-                            " [ny derived: strip width override]"))
+                            "" if not (width_override or pml_override) else
+                            " [ny derived: %s override]"
+                            % "/".join([s for s, o in
+                                        (("strip width", width_override),
+                                         ("n_pml", pml_override)) if o])))
     ix_port = n_pml + n_ref                        # node layer of the port
     k_strip = n_sub                                # node layer of the strip
     j0 = n_pml + n_clean                           # first strip cell layer
     j1 = j0 + n_strip                              # one past the last
-    if width_override:
-        print("[strip] --strip-cells %d (variant %r pre-registers %d): n_clean"
-              " held at %d, ny DERIVED = 2*%d + %d + 2*%d = %d (pre-registered"
-              " %d, delta %+d); strip y cells %d..%d; iy_node = %d + (%d-1)//2"
-              " = %d"
-              % (n_strip, variant, n_strip_reg, n_clean, n_pml, n_strip,
-                 n_clean, ny, int(g["ny"]), ny - int(g["ny"]), j0, j1 - 1,
-                 j0, n_strip, j0 + (n_strip - 1) // 2), flush=True)
+    if width_override or pml_override:
+        print("[strip] --strip-cells %d --n-pml %d (variant %r pre-registers"
+              " %d / %d): n_clean held at %d, nz held at %d, ny DERIVED = 2*%d"
+              " + %d + 2*%d = %d (pre-registered %d, delta %+d); strip y cells"
+              " %d..%d; iy_node = %d + (%d-1)//2 = %d"
+              % (n_strip, n_pml, variant, n_strip_reg, n_pml_reg, n_clean, nz,
+                 n_pml, n_strip, n_clean, ny, int(g["ny"]), ny - int(g["ny"]),
+                 j0, j1 - 1, j0, n_strip, j0 + (n_strip - 1) // 2), flush=True)
     cell = T.H / n_sub
     grid = S.Grid.uniform(nx, ny, nz, nx * cell, ny * cell, nz * cell)
     return dict(
         variant=variant, note=g["note"], eps_r=eps_r, eps_src=eps_src,
         eps_top=eps_top, width_override=width_override,
+        pml_override=pml_override,
         n_strip=n_strip, n_strip_reg=n_strip_reg, n_clean=n_clean,
-        n_pml=n_pml, n_ref=n_ref,
+        n_pml=n_pml, n_pml_reg=n_pml_reg, n_ref=n_ref,
         n_sub=n_sub, n_air=n_air, n_top=n_top,
         nx=nx, ny=ny, nz=nz, n_line=n_line,
         ix_port=ix_port, k_strip=k_strip,
@@ -501,9 +541,10 @@ def _smoke() -> int:
 
 
 def main(argv=None) -> int:
-    global EPS_R_CLI, FILL_EPS_CLI, _STRIP_CLI
+    global EPS_R_CLI, FILL_EPS_CLI, _STRIP_CLI, _PML_CLI
     args = _parser().parse_args(argv)
     _STRIP_CLI = int(args.strip_cells)
+    _PML_CLI = int(args.n_pml)
     if args.eps_r is not None:
         if not args.eps_r > 0.0:
             raise SystemExit("--eps-r %r is not a positive permittivity"
@@ -518,11 +559,15 @@ def main(argv=None) -> int:
         return _smoke()
 
     res = _resolve(args.variant, smoke=False)
-    # A non-production strip width gets its own default dump name, so a width
-    # sweep can never overwrite the control dump (dump_box_base.npz) it is read
-    # against.
-    _tag = (args.variant if not res["width_override"]
-            else "%s_w%d" % (args.variant, res["n_strip"]))
+    # A non-production strip width or PML thickness gets its own default dump
+    # name, so a sweep can never overwrite the control dump (dump_box_base.npz)
+    # it is read against.  The default (width and n_pml as pre-registered) keeps
+    # the plain dump_box_<variant>.npz pattern, so existing dumps are still found.
+    _tag = args.variant
+    if res["width_override"]:
+        _tag += "_w%d" % res["n_strip"]
+    if res["pml_override"]:
+        _tag += "_pml%d" % res["n_pml"]
     npz_out = args.npz_out or os.path.join(_HERE, "dump_box_%s.npz" % _tag)
     _banner(res, npz_out)
     _set_fill(res["eps_top"])         # loud banner when the box is filled
@@ -531,6 +576,12 @@ def main(argv=None) -> int:
     # patch BEFORE run() so run()'s keyword forwarding and its _n_grid /
     # _station_cells assertions all see the same numbers.
     T.N_AIR = res["n_air"]                # nz comes from here (run() reads it)
+    # run() asserts the built mesh against trackA._n_grid(), which reads N_PML
+    # and N_STRIP off trackA_energy as well as N_REF/N_LINE/N_AIR: without these
+    # two the assertion compares the production (440, 60, 33) against a box that
+    # was deliberately widened, so BOTH axes must patch them here.
+    T.N_PML = res["n_pml"]
+    T.N_STRIP = res["n_strip"]
     T.N_REF = res["n_ref"]
     T.N_LINE = n_line
     T.X_FIRST = res["x_first"]
