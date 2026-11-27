@@ -58,7 +58,10 @@ Default npz is <here>/dump_box_<variant>.npz.
 --smoke builds all three variants through microstrip_wave on a SHORT line
 (n_line=40) with nsteps=1, n_warm=0 -- build only, no dump -- and checks the
 resolved (nx, ny, nz, cell, dt, f_target, j_strip) against this driver's own
-arithmetic.  nsteps=0 is refused by the builder (snapped_tone needs
+arithmetic.  Giving --variant EXPLICITLY on the command line builds ONLY that
+one variant, so a gate can smoke one box at a resolution where the widest
+variants would not fit in memory; omitting it keeps the whole sweep.
+nsteps=0 is refused by the builder (snapped_tone needs
 n_acc = nsteps - n_warm >= 1, studies.py:2616-2620), so 1 is the smallest
 build-only step.
 """
@@ -335,10 +338,15 @@ def _station_cells(n_stations=None, x_first=None, x_last=None):
 
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--variant", type=str, default="base",
+    # default None, NOT "base": main() resolves an absent --variant to base
+    # (the non-smoke path has always run base), but --smoke has to tell the two
+    # cases apart -- given explicitly it builds THAT variant only, absent it
+    # keeps the all-variants sweep.
+    p.add_argument("--variant", type=str, default=None,
                    choices=sorted(_GEOM),
-                   help="which box to run: %s (default base)"
-                        % " | ".join(sorted(_GEOM)))
+                   help="which box to run: %s (default base; with --smoke, an"
+                        " explicit --variant builds ONLY that variant instead"
+                        " of every one)" % " | ".join(sorted(_GEOM)))
     p.add_argument("--strip-cells", type=int, default=12,
                    help="width of the PEC sheet in y cells (default 12 = the"
                         " production strip every variant pre-registers).  Any"
@@ -782,8 +790,14 @@ def _builder_kwargs(res: dict, nsteps: int, n_warm: int) -> dict:
     )
 
 
-def _smoke() -> int:
-    """Build all three variants through microstrip_wave.  No time stepping."""
+def _smoke(only=None) -> int:
+    """Build the variants through microstrip_wave.  No time stepping.
+
+    ``only`` is a single variant name -- main() passes it when --variant was
+    given EXPLICITLY on the command line -- and then ONLY that box is built.
+    None (--variant absent) keeps the all-variants sweep, in sorted order, with
+    the same table, because that is the regression sweep other work reads.
+    """
     print("=" * 72, flush=True)
     print("boxstudy SMOKE: build-only, nsteps=%d n_warm=%d, n_line=%d (nx=%d)"
           % (_SMOKE["nsteps"], _SMOKE["n_warm"], _SMOKE["n_line"],
@@ -793,9 +807,14 @@ def _smoke() -> int:
     print("  only nx / x_first / x_last / n_stations shrink to keep the build"
           " cheap.", flush=True)
     print("=" * 72, flush=True)
+    if only is not None:
+        print("boxstudy SMOKE: FILTERED -- --variant %s was given explicitly, so"
+              " ONLY %s is built (no --variant builds all of: %s)"
+              % (only, only, " ".join(sorted(_GEOM))), flush=True)
+        print("=" * 72, flush=True)
     rc = 0
     rows = []
-    for name in sorted(_GEOM):
+    for name in ([only] if only is not None else sorted(_GEOM)):
         res = _resolve(name, smoke=True)
         _set_fill(res["eps_top"])     # 'homog' arms the fill, others disarm it
         _banner(res, "<not written: --smoke builds only>", smoke=True)
@@ -865,6 +884,14 @@ def main(argv=None) -> int:
     global EPS_R_CLI, FILL_EPS_CLI, _STRIP_CLI, _PML_CLI, _NCLEAN_CLI, _NSUB_CLI
     global _PEC_CLI
     args = _parser().parse_args(argv)
+    # --variant's argparse default is None so "--variant was NOT given" stays
+    # visible here: the non-smoke path has always run 'base' in that case, and
+    # --smoke must build EVERY variant then, but ONLY the named one when the
+    # flag was typed (mesh_k12.sh's STEP-1 gate smokes base at n_sub 12, where
+    # the widest variants do not fit on the host).
+    _variant_given = args.variant is not None
+    if not _variant_given:
+        args.variant = "base"
     _STRIP_CLI = int(args.strip_cells)
     _PML_CLI = int(args.n_pml)
     # False = the production box (both y layers absorbing), so nothing changes
@@ -885,7 +912,7 @@ def main(argv=None) -> int:
                              % args.fill_eps)
         FILL_EPS_CLI = float(args.fill_eps)
     if args.smoke:
-        return _smoke()
+        return _smoke(args.variant if _variant_given else None)
 
     res = _resolve(args.variant, smoke=False)
     # A non-production strip width or PML thickness gets its own default dump

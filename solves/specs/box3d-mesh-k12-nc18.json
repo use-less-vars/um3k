@@ -1,7 +1,7 @@
 {
   "slug": "mesh-k12-nc18",
   "family": "box3d",
-  "question": "boxstudy variant base at the PRODUCTION geometry (n_strip = 12 cells = 3.2 mm, n_clean = 18 = 4.8 mm, n_pml = 6 = 1.6 mm, n_air = 27, vacuum eps_r = 1.0) but with the mesh refined --n-sub 12 instead of 6: cell = T.H/n_sub = 1.6 mm/12 = 1.3333e-4 m (half the 2.6667e-4 m production cell), so EVERY cell count doubles and nothing physical moves: nx 880, ny 120, nz 66, n_line 866, n_stations 811, warm 4800 + acc 2700 = 7500 steps (dt halves, n_acc*dt invariant), i.e. the same box, strip, clearance, PMLs, air column and line at 8x the cells (6 969 600 vs 871 200). This is the ONE rung of the mesh axis: the recorded +6074.86 ppm at 12 cells was taken at cell/1, and this run asks whether that excess is the DISCRETISATION (the strip edge, the 1.6 mm substrate step, the PML) or the physics, by re-measuring the same box with h halved. NOTE: box_width_verdict.py's reduction constants (CELL = 2.6667e-4 m, N_SUB = 6, window 257:393) are the K = 6 ones; the refined dump must be read at cell 1.3333e-4 m / n_sub 12 with the station window scaled x2 (514:786), which that tool does not yet take on its command line.",
+  "question": "boxstudy variant base at the PRODUCTION geometry (n_strip = 12 cells = 3.2 mm, n_clean = 18 = 4.8 mm, n_pml = 6 = 1.6 mm, n_air = 27, vacuum eps_r = 1.0) but with the mesh refined --n-sub 12 instead of 6: cell = T.H/n_sub = 1.6 mm/12 = 1.3333e-4 m (half the 2.6667e-4 m production cell), so EVERY cell count doubles and nothing physical moves: nx 880, ny 120, nz 66, n_line 866, n_stations 811, warm 4800 + acc 2700 = 7500 steps (dt halves, n_acc*dt invariant), i.e. the same box, strip, clearance, PMLs, air column and line at 8x the cells (6 969 600 vs 871 200). This is the ONE rung of the mesh axis: the recorded +6074.86 ppm at 12 cells was taken at cell/1, and this run asks whether that excess is the DISCRETISATION (the strip edge, the 1.6 mm substrate step, the PML) or the physics, by re-measuring the same box with h halved. NOTE: box_width_verdict.py's DEFAULTS (CELL = 2.6667e-4 m, N_SUB = 6, window 257:393) are the K = 6 ones, but the tool DOES take the refined mesh and the physical window on its command line: reduce the refined dump with --n-sub 12 --window-mm 68.5333333:104.8, which resolves cell 1.3333e-4 m, the station window 514:786 and ny = 120 (n_clean = (120 - 24 - 2*12)/2 = 36, derived, not stated). The strip width on --run is in CELLS, so it is 24 at n_sub = 12, not the 12 of the K = 6 row. The window is PHYSICAL (mm), identical at both meshes, so the two rows are directly comparable.",
   "gate": {
     "metric": "beta_k0",
     "target": 1.0,
@@ -28,9 +28,9 @@
     "tools/host/box/box_width_verdict.py"
   ],
   "outputs": [
-    "temp/box_width/dump_box_base_k12_nc18.npz"
+    "temp/box_width/dump_box_base_sub12.npz"
   ],
   "progress": {
-    "regex": "^step [0-9]+/7500 "
+    "regex": "^step ([0-9]+)/([0-9]+) "
   }
 }
