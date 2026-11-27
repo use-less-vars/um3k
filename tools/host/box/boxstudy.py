@@ -30,6 +30,18 @@ n_air, n_top, n_strip, n_clean, n_pml, n_ref, n_line), so nothing is renamed.
 dt is not a knob: dt = cfl_dt(grid) = 0.99*cell/(c0*sqrt 3) on the isotropic
 grid (emfit/evolve.py:74), so every variant shares cell, dt and f0.
 
+--pec-walls closes the two lateral (y) faces instead of absorbing on them.
+studies.microstrip_wave always opens four lateral walls ("xmin", "xmax",
+"ymin", "ymax", studies.py:3296) through one PML, and a PEC wall needs no
+layer in front of it: with the y layers gone the wall lands exactly where their
+INNER face used to be, so ny = n_strip + 2*n_clean = 12 + 36 = 48 (production
+60, delta -12) and the strip keeps its 18 cells of clearance -- against a
+reflecting wall rather than an absorber, which is the closed-box hypothesis
+this driver exists to price.  The x layers are untouched (nx stays 440, the
+port and the far end are still matched).  Nothing in emfit changes: the walls
+are already PEC in the cell complex (pec_edge_mask() defaults to all six,
+operators.py:271) -- this flag only stops opening a layer on the two of them.
+
 --n-sub IS the one knob that moves cell (= T.H / n_sub) and with it dt.  It
 scales every cell count in the same breath (_resolve, the [n-sub] banner), so
 the physical box and the simulated duration are held and only h changes; at a
@@ -176,7 +188,13 @@ _GEOM = {
 
 _orig_mw = S.microstrip_wave
 _orig_material_matrices = S.material_matrices
+_orig_pml = S.PML
 _orig_station_cells = T._station_cells
+
+#: What the layer the LAST build constructed actually opened.  _pml_pec() is the
+#: only writer; main()/_smoke() read it back as the check that the y walls were
+#: left closed.
+_PML_SEEN = {}
 _SIG_MM = inspect.signature(_orig_material_matrices)
 
 #: Permittivity of the homogeneous cross-section fill, or None for no fill.
@@ -201,6 +219,11 @@ _PML_CLI = None
 #: 18 here would silently reshape every one of those variants, so the default is
 #: deliberately NOT a number; see _resolve's nclean_override branch.
 _NCLEAN_CLI = None
+
+#: --pec-walls: close the two lateral faces instead of absorbing on them.  False
+#: is the production box (both y layers opened), so every variant resolves
+#: EXACTLY as it did before this flag existed.  main() is the only writer.
+_PEC_CLI = False
 
 #: --n-sub: cells through the substrate, i.e. the cell itself, cell = T.H /
 #: n_sub.  ``None`` means "whatever the variant pre-registers" (6 in every row
@@ -257,6 +280,41 @@ def _mm(*a, **kw):
 
     ba.arguments["eps_r"] = _composed
     return _orig_material_matrices(*ba.args, **ba.kwargs)
+
+
+def _pml_pec(*a, **kw):
+    """PML with the two y walls left CLOSED (PEC).
+
+    ``microstrip_wave`` builds one layer with a hardcoded wall list --
+    ``pml_walls = ("xmin", "xmax", "ymin", "ymax") + (("zmax",) if n_top
+    else ())`` then ``PML(grid, thickness_cells=n_pml, ..., walls=pml_walls)``
+    (studies.py:3296-3306) -- and that list is not a parameter of the function.
+    The layer is therefore the one place the lateral faces can be closed without
+    editing studies.py: drop ``ymin``/``ymax`` from the list handed to the class
+    the module looks up by that name and no lateral layer is built at all.
+
+    The two faces stay PEC either way: the cell complex pins every tangential
+    edge on all six walls (``pec_edge_mask()``, operators.py:271) and that mask
+    is taken BEFORE the layer is constructed, so nothing here weakens a boundary
+    condition -- it only removes the absorber that used to stand in front of two
+    of them.
+    """
+    walls = kw.get("walls")
+    if walls is not None:
+        kept = tuple(w for w in walls if w not in ("ymin", "ymax"))
+        print("[pec] layer asked for walls %r -> opening %r only; ymin/ymax stay"
+              " PEC (no lateral absorption)" % (tuple(walls), kept), flush=True)
+        kw["walls"] = kept
+    pml = _orig_pml(*a, **kw)
+    seen = tuple(getattr(pml, "walls", ()))
+    if "ymin" in seen or "ymax" in seen:
+        raise RuntimeError(
+            "the layer the build constructed opened %r, which still contains a"
+            " lateral face: --pec-walls did not reach it, so the run would"
+            " absorb on the walls it is supposed to reflect from" % (seen,))
+    _PML_SEEN["walls"] = seen
+    _PML_SEEN["axes"] = tuple(getattr(pml, "axes", ()))
+    return pml
 
 
 def _station_cells(n_stations=None, x_first=None, x_last=None):
@@ -343,6 +401,14 @@ def _parser() -> argparse.ArgumentParser:
                         " walls, and z carries no PML at all.  It adds no"
                         " arithmetic to the step; the unsplit totals are"
                         " unchanged")
+    p.add_argument("--pec-walls", action="store_true",
+                   help="close the two lateral (y) faces with PEC instead of"
+                        " absorbing on them: no y layer is built, so the wall"
+                        " stands where the layer's inner face did and ny ="
+                        " n_strip + 2*n_clean (48 on the production"
+                        " geometry, against 60).  The strip keeps its n_clean"
+                        " cells of clearance, now against a reflector; the x"
+                        " layers, nx, nz and every station are untouched")
     p.add_argument("--smoke", action="store_true",
                    help="build all variants only (short line, nsteps=1,"
                         " no dump, no time stepping) and check the resolved"
@@ -362,6 +428,7 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
         eps_r, eps_src = float(EPS_R_CLI), "cli"
     if FILL_EPS_CLI is not None:
         eps_top = float(FILL_EPS_CLI)
+    pec_walls = bool(_PEC_CLI)
     n_strip_reg = int(g["n_strip"])
     n_clean_reg = int(g["n_clean"])
     n_strip, n_clean = n_strip_reg, n_clean_reg
@@ -468,7 +535,26 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
         n_line = _sc("nx (NX)", NX) - n_pml - n_ref
     nx = n_pml + n_ref + n_line
     # studies.py:3115-3117
-    ny = 2 * n_pml + n_strip + 2 * n_clean
+    # --pec-walls closes the two y faces instead of absorbing on them.  A PEC
+    # wall needs no layer in front of it, so the n_pml cells that layer occupied
+    # are not part of the box at all: ny = n_strip + 2*n_clean, and because the
+    # wall then stands where the layer's INNER face did, the strip keeps its
+    # n_clean cells of clearance -- against a reflector.  n_clean_y is what the
+    # builder is handed as n_clean_lo/hi: its own ny = 2*n_pml + n_strip +
+    # n_clean_lo + n_clean_hi then lands on this ny exactly.
+    if pec_walls:
+        n_clean_y = n_clean - n_pml
+        if n_clean_y < 1:
+            raise SystemExit(
+                "--pec-walls stands the y wall (n_clean - n_pml) cells in front"
+                " of the builder's lateral n_clean, so n_clean=%d has to exceed"
+                " n_pml=%d on this variant; it would leave %d.  Raise the"
+                " clearance with --n-clean"
+                % (n_clean, n_pml, n_clean_y))
+        ny = n_strip + 2 * n_clean
+    else:
+        n_clean_y = n_clean
+        ny = 2 * n_pml + n_strip + 2 * n_clean
     nz = n_sub + n_air + n_top
     # nz never depends on the strip width, so it is gated for every width.  ny
     # is gated only at the pre-registered width: at any other width the derived
@@ -478,6 +564,11 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
     # reference, not the production counts.
     ny_reg, nz_reg = _sc("pre-registered ny", g["ny"]), _sc("pre-registered nz",
                                                             g["nz"])
+    if pec_walls:
+        # The same box with its two lateral layers removed: the wall lands on
+        # the layer's inner face, so the pre-registered box loses exactly the
+        # 2*n_pml cells those layers occupied.  Checked, not assumed.
+        ny_reg -= 2 * _sc("n_pml (pre-registered)", n_pml_reg)
     if nz != nz_reg or (not (width_override or pml_override or nclean_override)
                         and ny != ny_reg):
         raise SystemExit("variant %r: n_clean=%d n_air=%d n_strip=%d n_pml=%d give"
@@ -493,7 +584,10 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
                                          ("n_clean", nclean_override)) if o])))
     ix_port = n_pml + n_ref                        # node layer of the port
     k_strip = n_sub                                # node layer of the strip
-    j0 = n_pml + n_clean                           # first strip cell layer
+    # first strip cell layer.  Under --pec-walls the builder is handed
+    # n_clean_y (no lateral layer to leave room for), so j0 = n_pml + n_clean_y,
+    # which is n_clean -- the wall sits exactly n_clean cells off the strip edge.
+    j0 = n_pml + n_clean_y
     j1 = j0 + n_strip                              # one past the last
     if width_override or pml_override:
         # The clearance is normally the variant's own and really is held; with
@@ -515,6 +609,18 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
               % (n_clean, variant, n_clean_reg, n_strip, n_pml, nz,
                  n_pml, n_strip, n_clean, ny, int(g["ny"]), ny - int(g["ny"]),
                  j0, j1 - 1, j0, n_strip, j0 + (n_strip - 1) // 2), flush=True)
+    if pec_walls:
+        print("[pec] --pec-walls: ymin/ymax stay PEC and no lateral layer is"
+              " built; ny DERIVED = %d + 2*%d = %d (production %d, delta %+d)."
+              "  n_clean = %d is measured to the wall itself (where the layer's"
+              " inner face was), so the builder -- which still subtracts the %d"
+              " cells a layer WOULD occupy -- is handed n_clean_lo = n_clean_hi"
+              " = n_clean - n_pml = %d, and ITS ny = 2*%d + %d + 2*%d = %d;"
+              " strip y cells %d..%d, iy_node = %d"
+              % (n_strip, n_clean, ny, _PROD_NY, ny - _PROD_NY, n_clean, n_pml,
+                 n_clean_y, n_pml, n_strip, n_clean_y,
+                 2 * n_pml + n_strip + 2 * n_clean_y, j0, j1 - 1,
+                 j0 + (n_strip - 1) // 2), flush=True)
     cell = T.H / n_sub
     grid = S.Grid.uniform(nx, ny, nz, nx * cell, ny * cell, nz * cell)
     cell_dt = float(cfl_dt(grid))
@@ -566,6 +672,7 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
         variant=variant, note=g["note"], eps_r=eps_r, eps_src=eps_src,
         eps_top=eps_top, width_override=width_override,
         pml_override=pml_override, nclean_override=nclean_override,
+        pec_walls=pec_walls, n_clean_y=n_clean_y,
         n_strip=n_strip, n_strip_reg=n_strip_reg, n_clean=n_clean,
         n_clean_reg=n_clean_reg,
         n_pml=n_pml, n_pml_reg=n_pml_reg, n_ref=n_ref,
@@ -600,16 +707,28 @@ def _banner(res: dict, npz_out: str, smoke: bool = False) -> None:
     print("n_strip         = %d   (%.4f mm strip, cells j %d..%d)"
           % (n_strip, n_strip * cell * 1e3, res["j_strip"][0],
              res["j_strip"][1] - 1), flush=True)
-    print("n_clean         = %d   (clear cells each side, y PML inner face)"
-          % n_clean, flush=True)
+    print("n_clean         = %d   (clear cells each side, to the %s)"
+          % (n_clean, "PEC y wall" if res["pec_walls"] else "y PML inner face"),
+          flush=True)
+    if res["pec_walls"]:
+        print("y walls         = PEC: no lateral layer, so the %d cells it"
+              " occupied are gone (ny %d -> %d) and the strip meets a"
+              " reflector at %d cells instead of an absorber"
+              % (n_pml, ny + 2 * n_pml, ny, n_clean), flush=True)
     print("n_air           = %d   (air cells between strip and zmax)"
           % res["n_air"], flush=True)
     print("n_sub           = %d   (substrate cells, strip on node k=%d)"
           % (res["n_sub"], res["k_strip"]), flush=True)
     print("n_pml           = %d   n_ref = %d   n_top = %d (plain PEC lid)"
           % (n_pml, res["n_ref"], res["n_top"]), flush=True)
-    print("ny              = 2*%d + %d + 2*%d = %d   (production %d, delta %+d)"
-          % (n_pml, n_strip, n_clean, ny, _PROD_NY, ny - _PROD_NY), flush=True)
+    if res["pec_walls"]:
+        print("ny              = %d + 2*%d = %d   (production %d, delta %+d; no"
+              " lateral layer at all)"
+              % (n_strip, n_clean, ny, _PROD_NY, ny - _PROD_NY), flush=True)
+    else:
+        print("ny              = 2*%d + %d + 2*%d = %d   (production %d, delta %+d)"
+              % (n_pml, n_strip, n_clean, ny, _PROD_NY, ny - _PROD_NY),
+              flush=True)
     print("nz              = %d + %d + %d = %d   (production %d, delta %+d)"
           % (res["n_sub"], res["n_air"], res["n_top"], nz,
              _PROD_NZ, nz - _PROD_NZ), flush=True)
@@ -652,8 +771,8 @@ def _builder_kwargs(res: dict, nsteps: int, n_warm: int) -> dict:
     return dict(
         w=res["n_strip"] * T.H / res["n_sub"],
         h=T.H, n_sub=res["n_sub"], n_air=res["n_air"], n_top=res["n_top"],
-        n_strip=res["n_strip"], n_clean=res["n_clean"],
-        n_clean_lo=res["n_clean"], n_clean_hi=res["n_clean"],
+        n_strip=res["n_strip"], n_clean=res["n_clean_y"],
+        n_clean_lo=res["n_clean_y"], n_clean_hi=res["n_clean_y"],
         n_pml=res["n_pml"], n_ref=res["n_ref"], n_line=res["n_line"],
         x_first=res["x_first"] * cell, x_last=res["x_last"] * cell,
         n_stations=res["n_stations"], eps_r=res["eps_r"],
@@ -680,6 +799,11 @@ def _smoke() -> int:
         res = _resolve(name, smoke=True)
         _set_fill(res["eps_top"])     # 'homog' arms the fill, others disarm it
         _banner(res, "<not written: --smoke builds only>", smoke=True)
+        # --pec-walls: the layer is built through _pml_pec(), which opens the
+        # same walls minus ymin/ymax.  _PML_SEEN is what that wrapper actually
+        # left open, so the check below reads the build rather than the flag.
+        S.PML = _pml_pec if res["pec_walls"] else _orig_pml
+        _PML_SEEN.clear()
         kw = _builder_kwargs(res, _SMOKE["nsteps"], _SMOKE["n_warm"])
         try:
             wave = S.microstrip_wave(**kw)
@@ -703,6 +827,12 @@ def _smoke() -> int:
             ok = (got is not None
                   and abs(float(got) - float(want)) <= 1e-12 * abs(float(want)))
             checks.append((key, got, want, ok))
+        if res["pec_walls"]:
+            # the two lateral faces must NOT be in the list the layer opened
+            _seen = _PML_SEEN.get("walls")
+            _ok = (_seen is not None
+                   and not any(w in ("ymin", "ymax") for w in _seen))
+            checks.append(("pml_walls", _seen, "xmin/xmax only", _ok))
         bad = [c for c in checks if not c[3]]
         state = "PASS" if not bad else "FAIL"
         if bad:
@@ -722,6 +852,7 @@ def _smoke() -> int:
         rows.append((name, state,
                      "ny=%r nz=%r" % (geom.get("ny"), geom.get("nz"))))
     _set_fill(None)                   # leave the module clean
+    S.PML = _orig_pml                 # and the layer unpatched
     print("=" * 72, flush=True)
     for name, state, extra in rows:
         print("[smoke] %-4s %-8s %s" % (name, state, extra), flush=True)
@@ -732,9 +863,13 @@ def _smoke() -> int:
 
 def main(argv=None) -> int:
     global EPS_R_CLI, FILL_EPS_CLI, _STRIP_CLI, _PML_CLI, _NCLEAN_CLI, _NSUB_CLI
+    global _PEC_CLI
     args = _parser().parse_args(argv)
     _STRIP_CLI = int(args.strip_cells)
     _PML_CLI = int(args.n_pml)
+    # False = the production box (both y layers absorbing), so nothing changes
+    # unless the flag is given.  _resolve() reads it for every variant.
+    _PEC_CLI = bool(args.pec_walls)
     # None = "the variant's own clearance"; only an explicit --n-clean overrides.
     _NCLEAN_CLI = None if args.n_clean is None else int(args.n_clean)
     # None = "the variant's own n_sub"; only an explicit --n-sub overrides.
@@ -766,11 +901,21 @@ def main(argv=None) -> int:
         _tag += "_nc%d" % res["n_clean"]
     if res["nsub_override"]:
         _tag += "_sub%d" % res["n_sub"]
+    if res["pec_walls"]:
+        # a PEC-wall box is a different physical problem from the absorbing one,
+        # so it may never write over the control dump it would be read against
+        _tag += "_pec"
     npz_out = args.npz_out or os.path.join(_HERE, "dump_box_%s.npz" % _tag)
     _banner(res, npz_out)
     _set_fill(res["eps_top"])         # loud banner when the box is filled
 
-    n_clean, n_line = res["n_clean"], res["n_line"]
+    n_line = res["n_line"]
+    # --pec-walls: the clearance the BUILDER must be handed (see _resolve) --
+    # res["n_clean"] stays the physical clearance to the wall (18 on 'base'),
+    # n_clean_y is what makes microstrip_wave's ny = 2*n_pml + n_strip +
+    # 2*n_clean_y land on n_strip + 2*n_clean, i.e. 48 instead of 60.  Every
+    # consumer below (trackA's _n_grid assertion included) takes n_clean_y.
+    n_clean_y = res["n_clean_y"]
     # patch BEFORE run() so run()'s keyword forwarding and its _n_grid /
     # _station_cells assertions all see the same numbers.
     T.N_AIR = res["n_air"]                # nz comes from here (run() reads it)
@@ -812,9 +957,9 @@ def main(argv=None) -> int:
     _WANT = (
         ("eps_r", res["eps_r"]),
         ("n_strip", res["n_strip"]),
-        ("n_clean", n_clean),
-        ("n_clean_lo", n_clean),
-        ("n_clean_hi", n_clean),
+        ("n_clean", n_clean_y),
+        ("n_clean_lo", n_clean_y),
+        ("n_clean_hi", n_clean_y),
         ("w", res["n_strip"] * res["cell"]),
     )
     _NSTEPS_TOTAL = res["warm"] + res["acc"]     # as handed to T.run below
@@ -853,6 +998,11 @@ def main(argv=None) -> int:
 
     t0 = time.time()
     S.microstrip_wave = _mw
+    # the layer run() builds must be the PEC one too: run() calls the patched
+    # microstrip_wave, which calls S.PML, so the patch has to be live HERE, not
+    # only inside _mw().
+    S.PML = _pml_pec if res["pec_walls"] else _orig_pml
+    _PML_SEEN.clear()
     T.S = S
     try:
         rc = T.run(
@@ -862,15 +1012,19 @@ def main(argv=None) -> int:
             dump_planes=True,
             npz_out=npz_out,
             tag="box_%s" % args.variant,
-            n_clean=n_clean,          # what run()'s _n_grid assertion must see
+            n_clean=n_clean_y,        # what run()'s _n_grid assertion must see
             split_pml=bool(args.split_pml),   # optional per-slab attribution
         )
     finally:
         S.microstrip_wave = _orig_mw
+        S.PML = _orig_pml
         T._station_cells = _orig_station_cells
         _set_fill(None)               # restore S.material_matrices
     print("[%s] run() returned %r after %.1f s"
           % (args.variant, rc, time.time() - t0), flush=True)
+    if res["pec_walls"]:
+        print("[pec] the RUN's layer opened walls=%r axes=%r"
+              % (_PML_SEEN.get("walls"), _PML_SEEN.get("axes")), flush=True)
     if os.path.exists(npz_out):
         print("[%s] npz %s %d bytes"
               % (args.variant, npz_out, os.path.getsize(npz_out)), flush=True)

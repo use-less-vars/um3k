@@ -1,0 +1,35 @@
+{
+  "slug": "pec-sidewall-nc18",
+  "family": "box3d",
+  "question": "boxstudy variant base at the production in-plane counts (n_strip = 12 cells = 3.2 mm, n_clean = 18 = 4.8 mm, n_pml = 6 = 1.6 mm, n_air = 27, vacuum eps_r = 1.0, nx 440, nz 33) but with the two LATERAL (y) faces closed by PEC WALLS instead of absorbing PML -- boxstudy --pec-walls. No y layer is built, so the wall stands where the layer's inner face did and ny = n_strip + 2*n_clean = 48 instead of the registered 60; the strip keeps its 18 cells of clearance, now against a reflector, while the x layers, nx, nz and every station are untouched. This is a different QUESTION from the clearance sweep (nc24/nc30) and from the mesh refinement (k12): those ask whether the recorded +6074.86 ppm is the absorber or the discretisation, and this one removes the absorbing y boundary altogether. A reflected lateral wave is now physically present -- there is nowhere for it to go -- so the measured beta/k0 carries a standing-wave contribution that the PML geometry does not have, and the ppm difference against the PML control at the same in-plane geometry is an UPPER bound on the boundary's influence, not a clean width measurement. NOTE: box_width_verdict.py must be told the run is PEC (--pec pec48 with --n-clean 18); it derives ny = n_strip + 2*n_clean and refuses a dump whose y axis disagrees, and it keeps the PEC row out of every PML SPREAD axis because its n_clean is not comparable to a PML clearance.",
+  "gate": {
+    "metric": "beta_k0",
+    "target": 1.0,
+    "tol": 0.001,
+    "kind": "abs"
+  },
+  "on_pass": "beta/k0 = 1.0 to 1000 ppm at 12 cells with PEC y walls: closing the lateral boundary with a reflector moves the width by less than the gate, so the recorded +6074.86 ppm is carried by the strip (its edge or the substrate step) and not by the lateral absorber at all.",
+  "on_fail": "beta/k0 misses 1.0 by more than 1000 ppm at 12 cells with PEC y walls: with no lateral absorber the standing wave it sets up displaces beta, which is the expected outcome of replacing an absorber with a reflector -- a FAIL here is NOT by itself evidence against the run or the solver, and it does not contradict the PML controls. What the run reads is the ppm offset against the n_clean = 18 / n_pml = 6 PML control at the same nx, nz and n_strip, i.e. how much of the boundary's contribution is not absorbed.",
+  "config": {
+    "variant": "base",
+    "strip_cells": 12,
+    "n_pml": 6,
+    "n_clean": 18,
+    "ny": 48,
+    "nz": 33,
+    "eps_r": 1.0,
+    "warm": 2400,
+    "acc": 1350
+  },
+  "modules": [
+    "tools/host/box/boxstudy.py",
+    "tools/host/box/trackA_energy.py",
+    "tools/host/box/box_width_verdict.py"
+  ],
+  "outputs": [
+    "temp/box_width/dump_box_base_pec.npz"
+  ],
+  "progress": {
+    "regex": "^step [0-9]+/3750 "
+  }
+}

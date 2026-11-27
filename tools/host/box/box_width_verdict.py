@@ -86,11 +86,25 @@ MEDIUM_TOL = 5e-2                     # beta/k0 spread that still counts as ONE
 NEED = ("plane_Ez", "plane_station_cells", "plane_station_x", "plane_f")
 
 
-def geometry(n_strip, n_clean=N_CLEAN, n_pml=N_PML, n_sub=N_SUB, n_air=N_AIR):
-    """The y geometry of one strip width, by boxstudy._resolve's own rules."""
-    ny = 2 * n_pml + n_strip + 2 * n_clean
-    j0 = n_pml + n_clean
+def geometry(n_strip, n_clean=N_CLEAN, n_pml=N_PML, n_sub=N_SUB, n_air=N_AIR,
+             pec=False):
+    """The y geometry of one strip width, by boxstudy._resolve's own rules.
+
+    pec=True is the boxstudy --pec-walls geometry: the two lateral y-PMLs are
+    REPLACED by perfect-electric walls, so the y relation has no 2*n_pml term
+    (ny = n_strip + 2*n_clean) and the strip starts at j0 = n_clean.  ny on its
+    own cannot tell this from a PML box -- ny=48 is BOTH this PEC box at
+    n_clean=18 and the PML box at n_clean=12 -- so the caller must state it
+    (--pec TAG); it is never inferred.
+    """
+    if pec:
+        ny = n_strip + 2 * n_clean
+        j0 = n_clean
+    else:
+        ny = 2 * n_pml + n_strip + 2 * n_clean
+        j0 = n_pml + n_clean
     return dict(n_strip=n_strip, n_clean=n_clean, n_sub=n_sub, n_pml=n_pml,
+                pec=pec,
                 ny=ny, nz=n_sub + n_air, j0=j0, j1=j0 + n_strip,
                 j_strip=(j0, j0 + n_strip - 1),
                 iy_node=j0 + (n_strip - 1) // 2)
@@ -242,6 +256,15 @@ def main(argv=None) -> int:
                          " TAG:N:NPML:PATH states n_pml and DERIVES"
                          " n_clean = (ny - 2*n_pml - n_strip)/2 (refused unless"
                          " that is a positive integer)")
+    ap.add_argument("--pec", action="append", default=[], metavar="TAG",
+                    help="mark TAG as a PEC-sidewall run (boxstudy"
+                         " --pec-walls): the lateral y-PMLs are replaced by"
+                         " PEC walls, so the y relation is ny = n_strip +"
+                         " 2*n_clean (NO 2*n_pml term) and the clearance is"
+                         " --n-clean itself, never derived.  ny=48 is ALSO the"
+                         " PML box at n_clean=12, which is exactly why the run"
+                         " must be marked.  Such rows are kept OUT of every"
+                         " SPREAD axis (not comparable to PML n_clean points).")
     ap.add_argument("--n-clean", type=int, default=N_CLEAN,
                     help="lateral clearance for the TAG:N:PATH form only, held"
                          " fixed for every width (18).  The TAG:N:NPML:PATH"
@@ -251,6 +274,7 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=str, default=None,
                     help="also write the report here (e.g. temp/box_width/verdict.txt)")
     args = ap.parse_args(argv)
+    pec_tags = set(args.pec or ())
     window = tuple(int(s) for s in args.window.split(":"))
 
     # Write to <out>.tmp and rename only on success, so a corrupt dump or a
@@ -306,7 +330,25 @@ def main(argv=None) -> int:
             rc = 1
             continue
         ny_dump = int(d["Ez"].shape[1]) - 1
-        if pml_given is None:
+        pec = tag in pec_tags
+        if pec:
+            # PEC sidewalls (boxstudy --pec-walls): the lateral y-PMLs are gone,
+            # so ny = n_strip + 2*n_clean and the clearance is the --n-clean we
+            # were told, NOT (ny - n_strip)/2 (that would read ny=48 as
+            # n_clean=18 correctly here, but ny=48 is also the PML n_clean=12
+            # box, so only the explicit marker may decide).  n_pml is still
+            # printed for the record (stated via TAG:N:NPML:PATH, else N_PML).
+            n_clean = int(args.n_clean)
+            n_pml = int(pml_given) if pml_given is not None else N_PML
+            if ny_dump != n_strip + 2 * n_clean:
+                out("[STOP] %s %s: PEC run y axis %d -> ny = %d; expected"
+                    " n_strip(%d) + 2*n_clean(%d) = %d -- not a PEC-sidewall"
+                    " box, geometry not confirmed, no beta computed"
+                    % (tag, d["name"], d["Ez"].shape[1], ny_dump, n_strip,
+                       n_clean, n_strip + 2 * n_clean))
+                rc = 1
+                continue
+        elif pml_given is None:
             n_clean = int(args.n_clean)
             n_pml = infer_n_pml(ny_dump, n_strip, n_clean)
             if n_pml is None:
@@ -335,11 +377,16 @@ def main(argv=None) -> int:
                        n_strip, ny_dump - 2 * n_pml - n_strip))
                 rc = 1
                 continue
-        g = geometry(n_strip, n_clean=n_clean, n_pml=n_pml)
+        g = geometry(n_strip, n_clean=n_clean, n_pml=n_pml, pec=pec)
         bad = check(d, g, d["name"])
-        out("[SHAPE] %-5s %-26s n_strip=%2d n_pml=%2d n_clean=%3d ny=%3d"
+        # PEC rows are labelled on EVERY line and print n_clean as "18[PEC]" so
+        # they can never be mistaken for a PML n_clean=12 point at the same ny.
+        lbl = "PEC-SIDEWALL " if pec else ""
+        ncf = ("%d[PEC]" % g["n_clean"]) if pec else ("%d" % g["n_clean"])
+        ncf3 = ("%d[PEC]" % g["n_clean"]) if pec else ("%3d" % g["n_clean"])
+        out(lbl + "[SHAPE] %-5s %-26s n_strip=%2d n_pml=%2d n_clean=%s ny=%3d"
             " ny1=%3d nz=%2d iy_node=%3d strip j %d..%d nst=%d cells %d..%d"
-            % (tag, d["name"], g["n_strip"], g["n_pml"], g["n_clean"], g["ny"],
+            % (tag, d["name"], g["n_strip"], g["n_pml"], ncf3, g["ny"],
                d["Ez"].shape[1], d["Ez"].shape[2], g["iy_node"],
                g["j_strip"][0], g["j_strip"][1], d["cells"].size,
                d["cells"][0], d["cells"][-1]))
@@ -353,26 +400,39 @@ def main(argv=None) -> int:
         r = fit_row(d, g, window)
         c, a = r["col"], r["avg"]
         rows.append((tag, g, c, a))
-        out("RESULT tag=%s n_strip=%d n_pml=%d n_clean=%d ny=%d iy_node=%d"
+        out(lbl + "RESULT tag=%s n_strip=%d n_pml=%d n_clean=%s ny=%d"
+            " iy_node=%d"
             " beta_k0=%.8f"
             " ppm=%+.1f beta=%.6f rms_pct=%.4f ba=%.5f beta_phase=%.6f"
             " beta_k0_avg=%.8f ppm_avg=%+.1f rms_avg_pct=%.4f"
-            % (tag, g["n_strip"], g["n_pml"], g["n_clean"], g["ny"],
+            % (tag, g["n_strip"], g["n_pml"], ncf, g["ny"],
                g["iy_node"],
                c["ratio"], (c["ratio"] - 1.0) * 1e6, c["beta"], c["rms"],
                c["ba"], c["phase"], a["ratio"], (a["ratio"] - 1.0) * 1e6,
                a["rms"]))
-        out("DIAG   tag=%s iy_node=%d alpha=%.5f Np/m beta_ph_ls=%.6f"
+        out(lbl + "DIAG   tag=%s iy_node=%d alpha=%.5f Np/m beta_ph_ls=%.6f"
             " alpha_avg=%.5f Np/m beta_ph_ls_avg=%.6f"
             % (tag, g["iy_node"], c["alpha"], c["bphls"], a["alpha"],
                a["bphls"]))
     out("")
 
-    ppm_all = [(c["ratio"] - 1.0) * 1e6 for _t, _g, c, _a in rows]
-    ratios_all = [c["ratio"] for _t, _g, c, _a in rows]
-    widths_all = [g["n_strip"] for _t, g, _c, _a in rows]
-    pmls_all = [g["n_pml"] for _t, g, _c, _a in rows]
-    cleans_all = [g["n_clean"] for _t, g, _c, _a in rows]
+    # PEC-sidewall rows are physically a different lateral boundary, so they are
+    # NOT points on the PML n_clean axis: a SPREAD line that averaged them in
+    # would read a boundary-condition change as a domain-size trend.  Everything
+    # below the run loop reduces `proll`, which is `rows` minus the PEC rows.
+    proll = [r for r in rows if r[0] not in pec_tags]
+    seen_pec = [t for t in dict.fromkeys(r[0] for r in rows) if t in pec_tags]
+    if seen_pec:
+        out("[PEC] tag(s) %s: lateral y-PML replaced by PEC walls; not"
+            " comparable to PML n_clean points -- kept out of every SPREAD"
+            " axis (own RESULT/DIAG lines above)" % ", ".join(seen_pec))
+        out("")
+
+    ppm_all = [(c["ratio"] - 1.0) * 1e6 for _t, _g, c, _a in proll]
+    ratios_all = [c["ratio"] for _t, _g, c, _a in proll]
+    widths_all = [g["n_strip"] for _t, g, _c, _a in proll]
+    pmls_all = [g["n_pml"] for _t, g, _c, _a in proll]
+    cleans_all = [g["n_clean"] for _t, g, _c, _a in proll]
     one_medium = (bool(ratios_all)
                   and max(ratios_all) / min(ratios_all) - 1.0 < MEDIUM_TOL)
     distinct = len(set(widths_all)) == len(widths_all)
@@ -384,7 +444,7 @@ def main(argv=None) -> int:
     # never a point on an axis whose fixed coordinates it does not share.
     meds = medium_of(ratios_all)
     wgroups, cgroups = {}, {}
-    for (_tag, g, c, _a), med in zip(rows, meds):
+    for (_tag, g, c, _a), med in zip(proll, meds):
         ppm = (c["ratio"] - 1.0) * 1e6
         wgroups.setdefault((med, g["n_pml"], g["n_clean"]), []).append(
             (g["n_strip"], ppm))
@@ -431,7 +491,7 @@ def main(argv=None) -> int:
                     % (pml, nstr, n18[0],
                        ", ".join("nc%d %+.1f ppm" % (v, p - n18[0])
                                  for v, p in zip(vs, ppm))))
-        for (tag, g, c, _a), med in zip(rows, meds):
+        for (tag, g, c, _a), med in zip(proll, meds):
             if ((med, g["n_pml"], g["n_clean"]) in in_w
                     or (med, g["n_pml"], g["n_strip"]) in in_c):
                 continue
@@ -447,7 +507,7 @@ def main(argv=None) -> int:
             " clearance/domain size talking, not the strip.  Each axis is only"
             " compared at one medium and one fixed geometry; rows alone on both"
             " axes are listed individually and never averaged in.")
-    elif len(rows) >= 2:
+    elif len(proll) >= 2:
         why = []
         if not one_medium:
             why.append("beta/k0 spans %.6f..%.6f, so these runs are not one "
@@ -468,13 +528,13 @@ def main(argv=None) -> int:
             " DISTINCT widths; a SPREAD line here would be index-paired"
             " nonsense. Per-run numbers are in the RESULT lines."
             % "; ".join(why))
-        for t in dict.fromkeys(r[0] for r in rows):
+        for t in dict.fromkeys(r[0] for r in proll):
             grp = [(g["n_strip"], g["n_pml"], g["n_clean"],
                     (c["ratio"] - 1.0) * 1e6)
-                   for tag, g, c, _a in rows if tag == t]
+                   for tag, g, c, _a in proll if tag == t]
             out("   tag=%s %s"
                 % (t, ", ".join("w%d/pml%d/nc%d %+.1f ppm" % w for w in grp)))
-    elif rows:
+    elif proll:
         out("one width only: nothing to compare, no spread claimed")
     if fh is not None:
         fh.close()
