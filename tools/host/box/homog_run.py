@@ -88,7 +88,17 @@ def preflight(expect):
     print("[preflight] emfit_core: %s (%s)"
           % (type(k).__name__ if k is not None else "none", kpath or "?"),
           flush=True)
-    eng = str(getattr(E, "STEP_ENGINE", None) or getattr(k, "name", "") or "?")
+    # The real engine identity lives in engine_report() (the module has no
+    # STEP_ENGINE and the pybind11 kernel object has __name__, not name, so the
+    # old two-getattr form always printed '?'). Purely informational: every
+    # failure is swallowed so this line can never change the verdict.
+    try:
+        try:
+            eng = str(E.engine_report()["step_engine"])
+        except BaseException:                                   # noqa: BLE001
+            eng = str(E._ACTIVE_STEP)
+    except BaseException:                                       # noqa: BLE001
+        eng = "?"
     print("[preflight] step engine: %s" % eng, flush=True)
     if k is None:
         print("[preflight] the kernel object is missing (emfit/evolve.py"

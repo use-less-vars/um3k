@@ -86,6 +86,7 @@ if str(_REPO_ROOT) not in sys.path:
 
 from solvefs import ManifestError, SolveRecorder, verify_manifest  # noqa: E402
 from solvefs import recorder as recorder_mod  # noqa: E402
+from solvefs.schema import FAMILIES  # noqa: E402
 
 #: Seconds between "[alive] ..." heartbeats while the child says nothing.
 HEARTBEAT_INTERVAL = 10.0
@@ -140,6 +141,15 @@ def check_spec(spec: dict[str, Any], path: Path) -> None:
     missing = [key for key in REQUIRED_SPEC_KEYS if key not in spec]
     if missing:
         raise SpecError(f"spec {path} is missing required key(s): {', '.join(missing)}")
+    # The family vocabulary is closed and SolveRecorder refuses an unknown one at
+    # construction -- i.e. after the plan looked fine. Validate it here, in the
+    # planning path, so a typo is a plan-time refusal and never a launch-time
+    # surprise.
+    if spec["family"] not in FAMILIES:
+        raise SpecError(
+            f"spec {path}: 'family' {spec['family']!r} not in the closed family "
+            f"vocabulary {', '.join(FAMILIES)}"
+        )
     for key in ("verdict", "progress"):
         block = spec.get(key)
         if block is None:
