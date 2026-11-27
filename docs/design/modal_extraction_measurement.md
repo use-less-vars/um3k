@@ -82,6 +82,21 @@ this matters because a first-order staircase in the dielectric would make the
 extrapolation linear and change the limit. Residuals of the fitted order are
 ≤ 7.5e-5, so the extrapolation is supported by the data rather than by a guess.
 
+> **CORRECTION (review):** two provenance claims above are weaker than stated
+> (dated 2026-11-27; see the full report's Appendix D). Neither changes a reported
+> limit at the precision quoted.
+>
+> * The substrate order is **not measured**. A free 3-parameter fit over the four
+>   `n_air = 4` points gives `p = 1.583`, `ε∞ = 3.37589`, `a = 0.10581 /mm²`;
+>   pinning `p = 2` fits the three finest points but misses `a4_s3` by +0.0096 in
+>   `ε_eff` (0.28 %). The effect on the limit is small (3.37589 vs 3.377113 =
+>   0.0012), but `p` is unresolved by four points.
+> * The air-gap quadratic is an **exact three-point interpolation**, not an
+>   over-determined fit: it carries no residual information, so its zero-seeming
+>   residual must not be quoted as agreement. Reweighting the same three points
+>   moves the `dz → 0` intercept by 0.0022 (3.50627 vs 3.50851).
+>
+
 ### 2.1 Reference band for this enclosure
 
 | Source | Value | What it actually is |
