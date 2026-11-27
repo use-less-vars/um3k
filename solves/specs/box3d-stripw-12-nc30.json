@@ -1,0 +1,35 @@
+{
+  "slug": "stripw-12-nc30",
+  "family": "box3d",
+  "question": "boxstudy variant base at the 12-cell PEC sheet (n_strip = 12, n_pml held at the registered 6) with the lateral clearance nearly doubled, 18 -> 30 cells: ny is DERIVED = 2*6 + 12 + 2*30 = 84, while nx stays 440 and nz stays 33. eps_r = 1.0. This is the second and outer point on the n_clean (domain size) axis of the clearance sweep, 6 clearance cells wider than the nc24 point, so the pair separates a trend that is still falling at 24 cells from one that has already plateaued. Like every clearance run its ny identifies the geometry only once n_pml is stated, which is why box_width_verdict.py takes it on the command line (TAG:N:NPML:PATH).",
+  "gate": {
+    "metric": "beta_k0",
+    "target": 1.0,
+    "tol": 0.001,
+    "kind": "abs"
+  },
+  "on_pass": "beta/k0 = 1.0 to 1000 ppm at 12 cells with 30 clearance cells: the excess at this width was the lateral domain being too small, not the strip.",
+  "on_fail": "beta/k0 misses 1.0 by more than 1000 ppm at 12 cells even with 30 clearance cells: the excess survives a 30-cell lateral clearance, so the strip edge (or the solver) carries it. Read it against nc24 as well as against the n_clean = 18 control: a plateau between 24 and 30 is the informative outcome, and a FAIL here is NOT by itself evidence against the run.",
+  "config": {
+    "variant": "base",
+    "strip_cells": 12,
+    "n_pml": 6,
+    "n_clean": 30,
+    "ny": 84,
+    "nz": 33,
+    "eps_r": 1.0,
+    "warm": 2400,
+    "acc": 1350
+  },
+  "modules": [
+    "tools/host/box/boxstudy.py",
+    "tools/host/box/trackA_energy.py",
+    "tools/host/box/box_width_verdict.py"
+  ],
+  "outputs": [
+    "temp/box_width/dump_box_base_nc30.npz"
+  ],
+  "progress": {
+    "regex": "^step [0-9]+/3750 "
+  }
+}

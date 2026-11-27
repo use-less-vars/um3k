@@ -187,6 +187,13 @@ _STRIP_CLI = 12
 #: y geometry: n_clean stays 18 and nz stays 33.
 _PML_CLI = None
 
+#: --n-clean: clear cells between each strip edge and the y PML inner face.
+#: ``None`` means "whatever the variant pre-registers" (18 on the production
+#: geometry, 36 on wide/ms96, 60 on ms144, 108 on ms240).  A literal default of
+#: 18 here would silently reshape every one of those variants, so the default is
+#: deliberately NOT a number; see _resolve's nclean_override branch.
+_NCLEAN_CLI = None
+
 
 def _set_fill(eps_top) -> None:
     """Arm (eps_top != 1.0) or disarm the homogeneous cross-section fill.
@@ -270,6 +277,17 @@ def _parser() -> argparse.ArgumentParser:
                         " n_clean still 18 and nz still 33, so the lateral PML"
                         " thickens at a FIXED strip width; the dump default"
                         " then becomes dump_box_<variant>_pml<N>.npz")
+    p.add_argument("--n-clean", type=int, default=None,
+                   help="clear cells between each strip edge and the y PML inner"
+                        " face (default: the variant's own value -- 18 on the"
+                        " production geometry; the default is NOT hardwired to"
+                        " 18 because wide/lid/ms96/ms144/ms240 pre-register"
+                        " 36/18/36/60/108 and a fixed default would silently"
+                        " reshape them).  Any other value keeps n_strip, n_pml"
+                        " and nz fixed and DERIVES ny = 2*n_pml + n_strip +"
+                        " 2*n_clean, so the clearance widens around an"
+                        " unchanged strip; the dump default then becomes"
+                        " dump_box_<variant>_nc<N>.npz")
     p.add_argument("--eps-r", type=float, default=None,
                    help="substrate relative permittivity, override for EVERY"
                         " variant (default: the variant's own value; ms96"
@@ -279,6 +297,16 @@ def _parser() -> argparse.ArgumentParser:
                         " every cell the fill machinery sees (all but the"
                         " metal) becomes this, on ANY variant (default: the"
                         " variant's own eps_top, 1.0 = no fill)")
+    p.add_argument("--split-pml", action="store_true",
+                   help="ask trackA's Budget for its optional per-axis PML"
+                        " attribution and print pml_table() at the end.  The"
+                        " split is over SIX SLABS -- x_lo, x_hi, y_lo, y_hi,"
+                        " the corner where an x-slab meets a y-slab, and the"
+                        " undamped interior -- NOT per PML face: each bucket"
+                        " sums every damped edge/face on that pair of parallel"
+                        " walls, and z carries no PML at all.  It adds no"
+                        " arithmetic to the step; the unsplit totals are"
+                        " unchanged")
     p.add_argument("--smoke", action="store_true",
                    help="build all variants only (short line, nsteps=1,"
                         " no dump, no time stepping) and check the resolved"
@@ -299,7 +327,8 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
     if FILL_EPS_CLI is not None:
         eps_top = float(FILL_EPS_CLI)
     n_strip_reg = int(g["n_strip"])
-    n_strip, n_clean = n_strip_reg, int(g["n_clean"])
+    n_clean_reg = int(g["n_clean"])
+    n_strip, n_clean = n_strip_reg, n_clean_reg
     # The strip width is a knob (--strip-cells).  A width other than the one the
     # variant pre-registers keeps the lateral clearance n_clean FIXED and lets
     # the box follow the strip: ny is DERIVED below rather than pre-registered.
@@ -318,6 +347,15 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
     if n_pml < 1:
         raise SystemExit("--n-pml %d is not a positive cell count" % n_pml)
     pml_override = n_pml != n_pml_reg
+    # The lateral clearance is the THIRD knob (--n-clean).  Like the other two it
+    # keeps everything else the variant owns fixed -- n_strip, n_pml and nz are
+    # untouched -- so only the y PML inner faces move outward and ny = 2*n_pml
+    # + n_strip + 2*n_clean grows by exactly 2 cells per clearance cell added.
+    if _NCLEAN_CLI is not None:
+        n_clean = int(_NCLEAN_CLI)
+    if n_clean < 1:
+        raise SystemExit("--n-clean %d is not a positive cell count" % n_clean)
+    nclean_override = n_clean != n_clean_reg
     n_ref = int(g["n_ref"])
     n_sub, n_air, n_top = int(g["n_sub"]), int(g["n_air"]), int(g["n_top"])
     if smoke:
@@ -349,27 +387,42 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
     # nz never depends on the strip width, so it is gated for every width.  ny
     # is gated only at the pre-registered width: at any other width the derived
     # ny IS the definition of the variant, and the box grows with the strip.
-    if nz != int(g["nz"]) or (not (width_override or pml_override)
+    if nz != int(g["nz"]) or (not (width_override or pml_override
+                                    or nclean_override)
                                and ny != int(g["ny"])):
         raise SystemExit("variant %r: n_clean=%d n_air=%d n_strip=%d n_pml=%d give"
                          " ny=%d nz=%d, pre-registered (%d, %d)%s"
                          % (variant, n_clean, n_air, n_strip, n_pml, ny, nz,
                             int(g["ny"]), int(g["nz"]),
-                            "" if not (width_override or pml_override) else
+                            "" if not (width_override or pml_override
+                                       or nclean_override) else
                             " [ny derived: %s override]"
                             % "/".join([s for s, o in
                                         (("strip width", width_override),
-                                         ("n_pml", pml_override)) if o])))
+                                         ("n_pml", pml_override),
+                                         ("n_clean", nclean_override)) if o])))
     ix_port = n_pml + n_ref                        # node layer of the port
     k_strip = n_sub                                # node layer of the strip
     j0 = n_pml + n_clean                           # first strip cell layer
     j1 = j0 + n_strip                              # one past the last
     if width_override or pml_override:
+        # The clearance is normally the variant's own and really is held; with
+        # --n-clean it is a knob too, and "held" would then be a lie.
+        _nc_clause = ("n_clean held at %d" % n_clean if not nclean_override
+                      else "n_clean set to %d by --n-clean" % n_clean)
         print("[strip] --strip-cells %d --n-pml %d (variant %r pre-registers"
-              " %d / %d): n_clean held at %d, nz held at %d, ny DERIVED = 2*%d"
+              " %d / %d): %s, nz held at %d, ny DERIVED = 2*%d"
               " + %d + 2*%d = %d (pre-registered %d, delta %+d); strip y cells"
               " %d..%d; iy_node = %d + (%d-1)//2 = %d"
-              % (n_strip, n_pml, variant, n_strip_reg, n_pml_reg, n_clean, nz,
+              % (n_strip, n_pml, variant, n_strip_reg, n_pml_reg, _nc_clause, nz,
+                 n_pml, n_strip, n_clean, ny, int(g["ny"]), ny - int(g["ny"]),
+                 j0, j1 - 1, j0, n_strip, j0 + (n_strip - 1) // 2), flush=True)
+    if nclean_override:
+        print("[clean] --n-clean %d (variant %r pre-registers %d): n_strip %d,"
+              " n_pml %d and nz %d held, ny DERIVED = 2*%d + %d + 2*%d = %d"
+              " (pre-registered %d, delta %+d); strip y cells %d..%d;"
+              " iy_node = %d + (%d-1)//2 = %d"
+              % (n_clean, variant, n_clean_reg, n_strip, n_pml, nz,
                  n_pml, n_strip, n_clean, ny, int(g["ny"]), ny - int(g["ny"]),
                  j0, j1 - 1, j0, n_strip, j0 + (n_strip - 1) // 2), flush=True)
     cell = T.H / n_sub
@@ -377,8 +430,9 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
     return dict(
         variant=variant, note=g["note"], eps_r=eps_r, eps_src=eps_src,
         eps_top=eps_top, width_override=width_override,
-        pml_override=pml_override,
+        pml_override=pml_override, nclean_override=nclean_override,
         n_strip=n_strip, n_strip_reg=n_strip_reg, n_clean=n_clean,
+        n_clean_reg=n_clean_reg,
         n_pml=n_pml, n_pml_reg=n_pml_reg, n_ref=n_ref,
         n_sub=n_sub, n_air=n_air, n_top=n_top,
         nx=nx, ny=ny, nz=nz, n_line=n_line,
@@ -541,10 +595,12 @@ def _smoke() -> int:
 
 
 def main(argv=None) -> int:
-    global EPS_R_CLI, FILL_EPS_CLI, _STRIP_CLI, _PML_CLI
+    global EPS_R_CLI, FILL_EPS_CLI, _STRIP_CLI, _PML_CLI, _NCLEAN_CLI
     args = _parser().parse_args(argv)
     _STRIP_CLI = int(args.strip_cells)
     _PML_CLI = int(args.n_pml)
+    # None = "the variant's own clearance"; only an explicit --n-clean overrides.
+    _NCLEAN_CLI = None if args.n_clean is None else int(args.n_clean)
     if args.eps_r is not None:
         if not args.eps_r > 0.0:
             raise SystemExit("--eps-r %r is not a positive permittivity"
@@ -568,6 +624,8 @@ def main(argv=None) -> int:
         _tag += "_w%d" % res["n_strip"]
     if res["pml_override"]:
         _tag += "_pml%d" % res["n_pml"]
+    if res["nclean_override"]:
+        _tag += "_nc%d" % res["n_clean"]
     npz_out = args.npz_out or os.path.join(_HERE, "dump_box_%s.npz" % _tag)
     _banner(res, npz_out)
     _set_fill(res["eps_top"])         # loud banner when the box is filled
@@ -658,6 +716,7 @@ def main(argv=None) -> int:
             npz_out=npz_out,
             tag="box_%s" % args.variant,
             n_clean=n_clean,          # what run()'s _n_grid assertion must see
+            split_pml=bool(args.split_pml),   # optional per-slab attribution
         )
     finally:
         S.microstrip_wave = _orig_mw
@@ -668,6 +727,46 @@ def main(argv=None) -> int:
     if os.path.exists(npz_out):
         print("[%s] npz %s %d bytes"
               % (args.variant, npz_out, os.path.getsize(npz_out)), flush=True)
+    # --- energy audit: ONE line, at the END, read off the run's own Budget --
+    # T.run() hands its Budget back as rc["budget"], so every number below is
+    # taken from the run rather than recomputed here and cannot disagree with the
+    # bookkeeping that produced it.  The line deliberately ends the data output:
+    # it is the closure identity sum(terms) = R that says whether the field the
+    # npz holds was advanced consistently, and it was previously computed and
+    # thrown away.  Nothing here may raise -- a missing or odd budget prints an
+    # UNAVAILABLE line and leaves the exit status alone.
+    _bud = rc.get("budget") if isinstance(rc, dict) else None
+    if _bud is None:
+        print("BUDGET unavailable: run() handed back no budget (rc is %s)"
+              % type(rc).__name__, flush=True)
+    else:
+        try:
+            _cum = getattr(_bud, "cum", None) or {}
+            _rel = float(_bud.rel_residual)
+            _terms = " ".join("%s=%+.6e" % (k, float(_cum[k])) for k in T._TERMS)
+            print("BUDGET variant=%s steps=%d %s rel=%.3e tol=%.0e %s"
+                  % (args.variant, int(getattr(_bud, "n", 0)), _terms, _rel,
+                     T.RUN_TOL,
+                     "PASS" if abs(_rel) <= T.RUN_TOL else "FAIL"), flush=True)
+        except Exception as exc:                              # noqa: BLE001
+            print("BUDGET unreadable: %r" % (exc,), flush=True)
+        if getattr(_bud, "split_pml", False):
+            # NOT per PML face: six SLABS.  Each bucket adds up every damped
+            # edge/face lying on one PAIR of parallel walls (x_lo/x_hi,
+            # y_lo/y_hi), the corner where an x-slab meets a y-slab, and the
+            # undamped interior.  There is no z bucket because this box opens no
+            # z PML, and nothing here is a per-face number.
+            print("[budget] --split-pml attribution over 6 SLABS -- x_lo, x_hi,"
+                  " y_lo, y_hi, corner (x-slab and y-slab overlap), interior --"
+                  " NOT per PML face: each row sums all the damped edges/faces"
+                  " on that pair of parallel walls, and z has no PML here",
+                  flush=True)
+            try:
+                _tbl = _bud.pml_table()
+            except Exception as exc:                          # noqa: BLE001
+                _tbl = "[budget] pml_table() failed: %r" % (exc,)
+            if _tbl:
+                print(_tbl, flush=True)
     # --- truthful exit status ----------------------------------------------
     # T.run() returns a DICT on the success path (keys: budget, wave, elapsed,
     # dump_path, out_path), not an int, so nothing below may raise: every

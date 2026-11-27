@@ -38,10 +38,12 @@ is INFERRED from the dump's own y size by inverting the same relation,
 n_pml = (ny - n_strip - 2*n_clean) / 2, and a dump for which that is not a
 positive integer is refused with the usual [STOP] (exit 1, no RESULT line) -- so
 a thick-PML dump can never be read as a width point by accident.  The SPREAD
-block is printed per (medium, n_pml) GROUP: widths are compared only inside a
-group, at distinct widths, in one medium.  Anything else is omitted with a
-notice, since index-paired widths across two media or two PML thicknesses
-compare nothing.
+block prints ONE LINE PER AXIS GROUP: strip widths are compared at one
+(n_pml, n_clean) inside one medium, and clearances (n_clean, i.e. domain size)
+at one (n_pml, n_strip) inside one medium -- each line says which axis it is on
+and carries the geometry it held fixed.  Anything else is omitted with a
+notice, since index-paired widths across two media or two geometries compare
+nothing.
 
 Usage
     python3 tools/host/box/box_width_verdict.py \\
@@ -118,6 +120,30 @@ def infer_n_pml(ny, n_strip, n_clean=N_CLEAN):
     if rem < 2 or rem % 2:
         return None
     return rem // 2
+
+
+def infer_n_clean(ny, n_strip, n_pml):
+    """n_clean implied by a dump's own y size at a GIVEN n_pml.
+
+    The inverse of the same relation, ny = 2*n_pml + n_strip + 2*n_clean, so a
+    clearance run (boxstudy --n-clean N) reads back as exactly N.  Returns None
+    unless the implied clearance is a POSITIVE INTEGER: a dump whose y size is
+    not of that shape is refused, never measured against an invented geometry.
+    """
+    rem = int(ny) - 2 * int(n_pml) - int(n_strip)
+    if rem < 2 or rem % 2:
+        return None
+    n_clean = rem // 2
+    return n_clean if n_clean > 0 else None
+
+
+def _is_int(s):
+    """True when s parses as an int -- the TAG:N:NPML:PATH discriminator."""
+    try:
+        int(s)
+    except (TypeError, ValueError):
+        return False
+    return True
 
 
 def medium_of(ratios):
@@ -208,10 +234,18 @@ def fit_row(d, g, window):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--run", action="append", default=[], metavar="TAG:N:PATH",
-                    help="one dump: TAG, strip width in cells, npz path")
+    ap.add_argument("--run", action="append", default=[],
+                    metavar="TAG:N:PATH | TAG:N:NPML:PATH",
+                    help="one dump: TAG, strip width in cells and npz path."
+                         "  TAG:N:PATH keeps n_clean at --n-clean (18) and"
+                         " INFERS n_pml from the dump's y size;"
+                         " TAG:N:NPML:PATH states n_pml and DERIVES"
+                         " n_clean = (ny - 2*n_pml - n_strip)/2 (refused unless"
+                         " that is a positive integer)")
     ap.add_argument("--n-clean", type=int, default=N_CLEAN,
-                    help="lateral clearance held fixed for every width (18)")
+                    help="lateral clearance for the TAG:N:PATH form only, held"
+                         " fixed for every width (18).  The TAG:N:NPML:PATH"
+                         " form derives n_clean from the dump instead")
     ap.add_argument("--window", type=str, default="%d:%d" % WINDOW,
                     help="station-cell window lo:hi (default 257:393)")
     ap.add_argument("--out", type=str, default=None,
@@ -235,8 +269,9 @@ def main(argv=None) -> int:
             fh.flush()
 
     out("BOX3D STRIP-WIDTH SWEEP -- beta/k0 at fixed lateral clearance")
-    out("cell = %.17g m, n_sub = %d, n_pml = INFERRED per dump"
-        " (ny = 2*n_pml + n_strip + 2*n_clean), n_clean = %d (held fixed)"
+    out("cell = %.17g m, n_sub = %d, y geometry from ny = 2*n_pml + n_strip"
+        " + 2*n_clean: TAG:N:PATH infers n_pml (n_clean = %d, held fixed),"
+        " TAG:N:NPML:PATH states n_pml and derives n_clean"
         % (CELL, N_SUB, args.n_clean))
     out("k0 = %.10f rad/m  (f0 = %.12g Hz; beta/k0 = 1 is the TEM closed form"
         " for two ideal conductors in a uniform medium)" % (K0, F0))
@@ -246,7 +281,17 @@ def main(argv=None) -> int:
 
     rc, rows = 0, []
     for spec in args.run:
-        tag, n_str, path = spec.split(":", 2)
+        # TWO forms.  TAG:N:PATH keeps the clearance at --n-clean (18) and
+        # INFERS n_pml from the dump's own y size.  TAG:N:NPML:PATH states n_pml
+        # outright and DERIVES n_clean = (ny - 2*n_pml - n_strip)/2, which is the
+        # only way a clearance run (n_pml fixed, n_clean varying) can be read at
+        # all: from ny alone the two are indistinguishable.
+        parts = spec.split(":", 3)
+        pml_given = None
+        if len(parts) == 4 and _is_int(parts[2]):
+            tag, n_str, pml_given, path = parts
+        else:
+            tag, n_str, path = parts[0], parts[1], ":".join(parts[2:])
         n_strip = int(n_str)
         try:
             d = load(path)
@@ -261,21 +306,40 @@ def main(argv=None) -> int:
             rc = 1
             continue
         ny_dump = int(d["Ez"].shape[1]) - 1
-        n_pml = infer_n_pml(ny_dump, n_strip, args.n_clean)
-        if n_pml is None:
-            out("[STOP] %s %s: y axis %d -> ny = %d; ny - n_strip(%d) -"
-                " 2*n_clean(%d) = %d is not 2 * a positive integer, so n_pml"
-                " cannot be inferred -- geometry not confirmed, no beta"
-                " computed for this dump"
-                % (tag, d["name"], d["Ez"].shape[1], ny_dump, n_strip,
-                   args.n_clean, ny_dump - n_strip - 2 * args.n_clean))
-            rc = 1
-            continue
-        g = geometry(n_strip, n_clean=args.n_clean, n_pml=n_pml)
+        if pml_given is None:
+            n_clean = int(args.n_clean)
+            n_pml = infer_n_pml(ny_dump, n_strip, n_clean)
+            if n_pml is None:
+                out("[STOP] %s %s: y axis %d -> ny = %d; ny - n_strip(%d) -"
+                    " 2*n_clean(%d) = %d is not 2 * a positive integer, so n_pml"
+                    " cannot be inferred -- geometry not confirmed, no beta"
+                    " computed for this dump"
+                    % (tag, d["name"], d["Ez"].shape[1], ny_dump, n_strip,
+                       n_clean, ny_dump - n_strip - 2 * n_clean))
+                rc = 1
+                continue
+        else:
+            n_pml = int(pml_given)
+            if n_pml < 1:
+                out("[STOP] %s: n_pml=%d is not a positive cell count"
+                    % (tag, n_pml))
+                rc = 1
+                continue
+            n_clean = infer_n_clean(ny_dump, n_strip, n_pml)
+            if n_clean is None:
+                out("[STOP] %s %s: y axis %d -> ny = %d; ny - 2*n_pml(%d) -"
+                    " n_strip(%d) = %d is not 2 * a POSITIVE integer, so n_clean"
+                    " cannot be derived -- geometry not confirmed, no beta"
+                    " computed for this dump"
+                    % (tag, d["name"], d["Ez"].shape[1], ny_dump, n_pml,
+                       n_strip, ny_dump - 2 * n_pml - n_strip))
+                rc = 1
+                continue
+        g = geometry(n_strip, n_clean=n_clean, n_pml=n_pml)
         bad = check(d, g, d["name"])
-        out("[SHAPE] %-5s %-26s n_strip=%2d n_pml=%2d ny=%3d ny1=%3d nz=%2d"
-            " iy_node=%3d strip j %d..%d nst=%d cells %d..%d"
-            % (tag, d["name"], g["n_strip"], g["n_pml"], g["ny"],
+        out("[SHAPE] %-5s %-26s n_strip=%2d n_pml=%2d n_clean=%3d ny=%3d"
+            " ny1=%3d nz=%2d iy_node=%3d strip j %d..%d nst=%d cells %d..%d"
+            % (tag, d["name"], g["n_strip"], g["n_pml"], g["n_clean"], g["ny"],
                d["Ez"].shape[1], d["Ez"].shape[2], g["iy_node"],
                g["j_strip"][0], g["j_strip"][1], d["cells"].size,
                d["cells"][0], d["cells"][-1]))
@@ -289,10 +353,12 @@ def main(argv=None) -> int:
         r = fit_row(d, g, window)
         c, a = r["col"], r["avg"]
         rows.append((tag, g, c, a))
-        out("RESULT tag=%s n_strip=%d n_pml=%d ny=%d iy_node=%d beta_k0=%.8f"
+        out("RESULT tag=%s n_strip=%d n_pml=%d n_clean=%d ny=%d iy_node=%d"
+            " beta_k0=%.8f"
             " ppm=%+.1f beta=%.6f rms_pct=%.4f ba=%.5f beta_phase=%.6f"
             " beta_k0_avg=%.8f ppm_avg=%+.1f rms_avg_pct=%.4f"
-            % (tag, g["n_strip"], g["n_pml"], g["ny"], g["iy_node"],
+            % (tag, g["n_strip"], g["n_pml"], g["n_clean"], g["ny"],
+               g["iy_node"],
                c["ratio"], (c["ratio"] - 1.0) * 1e6, c["beta"], c["rms"],
                c["ba"], c["phase"], a["ratio"], (a["ratio"] - 1.0) * 1e6,
                a["rms"]))
@@ -306,47 +372,81 @@ def main(argv=None) -> int:
     ratios_all = [c["ratio"] for _t, _g, c, _a in rows]
     widths_all = [g["n_strip"] for _t, g, _c, _a in rows]
     pmls_all = [g["n_pml"] for _t, g, _c, _a in rows]
+    cleans_all = [g["n_clean"] for _t, g, _c, _a in rows]
     one_medium = (bool(ratios_all)
                   and max(ratios_all) / min(ratios_all) - 1.0 < MEDIUM_TOL)
     distinct = len(set(widths_all)) == len(widths_all)
-    # TWO AXES.  A width comparison is only meaningful inside ONE medium at ONE
-    # n_pml, so group by (medium, n_pml) FIRST and compare widths only inside a
-    # group: a thick-PML run is a point on the PML axis and is never a width.
-    groups = {}
-    for (tag, g, c, _a), med in zip(rows, medium_of(ratios_all)):
-        groups.setdefault((med, g["n_pml"]), []).append(
-            (tag, g["n_strip"], (c["ratio"] - 1.0) * 1e6))
-    spread = [(med, pml, pts) for (med, pml), pts in groups.items()
-              if len(pts) >= 2
-              and len(set(w for _t, w, _p in pts)) == len(pts)]
-    in_spread = set((med, pml) for med, pml, _p in spread)
-    if spread:
-        for med, pml, pts in spread:
-            ws = [w for _t, w, _p in pts]
-            ppm = [p for _t, _w, p in pts]
-            out("SPREAD over %d widths [medium beta/k0=%.6f n_pml=%d]: %.1f ppm"
-                " (min %+.1f at %d cells, max %+.1f at %d cells); mean %+.1f"
-                " ppm"
-                % (len(pts), med, pml, max(ppm) - min(ppm), min(ppm),
-                   ws[ppm.index(min(ppm))], max(ppm),
-                   ws[ppm.index(max(ppm))], sum(ppm) / len(ppm)))
-            w12 = [p for w, p in zip(ws, ppm) if w == 12]
+    # TWO AXES, one at a time.  A strip-width comparison is only meaningful
+    # inside ONE medium with the rest of the geometry HELD FIXED, i.e. at one
+    # (n_pml, n_clean); a clearance comparison likewise at one (n_pml,
+    # n_strip).  Both groupings are built from every row, so a single run can be
+    # a point on the width axis and on the n_clean axis at once -- it is only
+    # never a point on an axis whose fixed coordinates it does not share.
+    meds = medium_of(ratios_all)
+    wgroups, cgroups = {}, {}
+    for (_tag, g, c, _a), med in zip(rows, meds):
+        ppm = (c["ratio"] - 1.0) * 1e6
+        wgroups.setdefault((med, g["n_pml"], g["n_clean"]), []).append(
+            (g["n_strip"], ppm))
+        cgroups.setdefault((med, g["n_pml"], g["n_strip"]), []).append(
+            (g["n_clean"], ppm))
+    wspread = [(k, pts) for k, pts in wgroups.items()
+               if len(pts) >= 2
+               and len(set(v for v, _p in pts)) == len(pts)]
+    cspread = [(k, pts) for k, pts in cgroups.items()
+               if len(pts) >= 2
+               and len(set(v for v, _p in pts)) == len(pts)]
+    in_w = set(k for k, _p in wspread)
+    in_c = set(k for k, _p in cspread)
+    if wspread or cspread:
+        for (med, pml, nc), pts in wspread:
+            vs = [v for v, _p in pts]
+            ppm = [p for _v, p in pts]
+            out("SPREAD axis=strip width [medium beta/k0=%.6f n_pml=%d"
+                " n_clean=%d held, %d widths]: %.1f ppm (min %+.1f at %d"
+                " cells, max %+.1f at %d cells); mean %+.1f ppm"
+                % (med, pml, nc, len(pts), max(ppm) - min(ppm), min(ppm),
+                   vs[ppm.index(min(ppm))], max(ppm), vs[ppm.index(max(ppm))],
+                   sum(ppm) / len(ppm)))
+            w12 = [p for v, p in zip(vs, ppm) if v == 12]
             if w12:
-                out("versus the 12-cell reference [n_pml=%d] (%+.1f ppm): %s"
-                    % (pml, w12[0],
-                       ", ".join("w%d %+.1f ppm" % (w, p - w12[0])
-                                 for w, p in zip(ws, ppm))))
-        for (med, pml), pts in groups.items():
-            if (med, pml) in in_spread:
+                out("versus the 12-cell reference [n_pml=%d n_clean=%d]"
+                    " (%+.1f ppm): %s"
+                    % (pml, nc, w12[0],
+                       ", ".join("w%d %+.1f ppm" % (v, p - w12[0])
+                                 for v, p in zip(vs, ppm))))
+        for (med, pml, nstr), pts in cspread:
+            vs = [v for v, _p in pts]
+            ppm = [p for _v, p in pts]
+            out("SPREAD axis=n_clean (domain size) [medium beta/k0=%.6f"
+                " n_pml=%d n_strip=%d held, %d clearances]: %.1f ppm (min"
+                " %+.1f at n_clean=%d, max %+.1f at n_clean=%d); mean %+.1f ppm"
+                % (med, pml, nstr, len(pts), max(ppm) - min(ppm), min(ppm),
+                   vs[ppm.index(min(ppm))], max(ppm), vs[ppm.index(max(ppm))],
+                   sum(ppm) / len(ppm)))
+            n18 = [p for v, p in zip(vs, ppm) if v == 18]
+            if n18:
+                out("versus the n_clean=18 reference [n_pml=%d n_strip=%d]"
+                    " (%+.1f ppm): %s"
+                    % (pml, nstr, n18[0],
+                       ", ".join("nc%d %+.1f ppm" % (v, p - n18[0])
+                                 for v, p in zip(vs, ppm))))
+        for (tag, g, c, _a), med in zip(rows, meds):
+            if ((med, g["n_pml"], g["n_clean"]) in in_w
+                    or (med, g["n_pml"], g["n_strip"]) in in_c):
                 continue
-            out("   group medium beta/k0=%.6f n_pml=%d is NOT a width point"
-                " (%s) -- PML-axis only, no cross-width spread claimed"
-                % (med, pml, ", ".join("w%d %+.1f ppm" % (w, p)
-                                       for _t, w, p in pts)))
-        out("reading: a width-independent excess is solver-side (the strip edge"
-            " is not where the TEM error comes from); a monotone trend with width"
-            " puts it at the PEC edges.  Widths are only compared inside one"
-            " (medium, n_pml) group; the thick-PML row answers the other axis.")
+            out("   tag=%s w%d/pml%d/nc%d %+.1f ppm is NOT a spread point"
+                " (medium beta/k0=%.6f): alone on both the strip-width and the"
+                " n_clean axis -- no spread claimed for it"
+                % (tag, g["n_strip"], g["n_pml"], g["n_clean"],
+                   (c["ratio"] - 1.0) * 1e6, med))
+        out("reading: a spread that does not shrink with strip width is"
+            " solver-side (the strip edge is not where the TEM error comes"
+            " from); a monotone trend with width puts it at the PEC edges.  A"
+            " spread that moves with n_clean instead is the lateral"
+            " clearance/domain size talking, not the strip.  Each axis is only"
+            " compared at one medium and one fixed geometry; rows alone on both"
+            " axes are listed individually and never averaged in.")
     elif len(rows) >= 2:
         why = []
         if not one_medium:
@@ -359,15 +459,21 @@ def main(argv=None) -> int:
             why.append("n_pml differs (%s), so these runs are PML-axis points,"
                        " not widths"
                        % ", ".join(str(p) for p in pmls_all))
-        out("[SPREAD] omitted: %s. A cross-width spread is only meaningful for"
-            " ONE medium at ONE n_pml at DISTINCT widths; a SPREAD line here"
-            " would be index-paired nonsense. Per-run numbers are in the RESULT"
-            " lines." % "; ".join(why))
+        if len(set(cleans_all)) > 1:
+            why.append("n_clean differs (%s), so these runs are clearance"
+                       " (domain size) points, not widths"
+                       % ", ".join(str(n) for n in cleans_all))
+        out("[SPREAD] omitted: %s. A cross-width (or cross-clearance) spread is"
+            " only meaningful for ONE medium at ONE n_pml at ONE n_clean at"
+            " DISTINCT widths; a SPREAD line here would be index-paired"
+            " nonsense. Per-run numbers are in the RESULT lines."
+            % "; ".join(why))
         for t in dict.fromkeys(r[0] for r in rows):
-            grp = [(g["n_strip"], g["n_pml"], (c["ratio"] - 1.0) * 1e6)
+            grp = [(g["n_strip"], g["n_pml"], g["n_clean"],
+                    (c["ratio"] - 1.0) * 1e6)
                    for tag, g, c, _a in rows if tag == t]
             out("   tag=%s %s"
-                % (t, ", ".join("w%d/pml%d %+.1f ppm" % w for w in grp)))
+                % (t, ", ".join("w%d/pml%d/nc%d %+.1f ppm" % w for w in grp)))
     elif rows:
         out("one width only: nothing to compare, no spread claimed")
     if fh is not None:
