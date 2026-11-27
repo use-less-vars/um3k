@@ -31,7 +31,7 @@
     ],
     "gate": 0.001
   },
-  "notes": "Solver-side caveat: this needs the compiled emfit_core (PYTHONPATH=<repo>/.venv/lib/python3.12/site-packages), else emfit/evolve.py refuses to fall back to the Python reference. The dump npz is ~1 GB and the run is ~40 min; homog_run.py --reuse analyses an existing dump without re-running. k0 is the measured one, 2*pi*plane_f/c0, not a constant.",
+  "notes": "No PYTHONPATH is needed: homog_run.py bootstraps <repo>/.venv/lib/python3.12/site-packages onto sys.path itself, and homog_check.py imports nothing from emfit (it reads MS_EPS_R out of studies.py as text) — the compiled kernel is only needed by the solve itself. The dump npz is ~79 MB (79,011,051 bytes, the same plane shape as dump_box_base.npz) and the run is ~40 min; homog_run.py --reuse analyses an existing dump without re-running. k0 is the measured one, 2*pi*plane_f/c0, not a constant.",
   "modules": [
     "tools/host/box/homog_run.py",
     "tools/host/box/homog_check.py",
