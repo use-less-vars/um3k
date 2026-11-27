@@ -71,7 +71,10 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(_HERE), "fit"))
 import portsolve3 as P                                            # noqa: E402
 
-CELL = 2.6666666666666667e-4          # T.H / n_sub = 1.6e-3 / 6
+T_H = 1.6e-3                          # substrate thickness (fixed physical geometry)
+CELL = 2.6666666666666667e-4          # REFERENCE resolution = T_H / 6 -- NOT an
+                                      # assumption: the cell is read OFF the dump
+                                      # (mesh_of), this is only the K=6 value
 C0 = 299792458.0
 F0 = 5.827786408327289e9              # trackA_energy.F0, the audit's own tone
 K0 = 2.0 * math.pi * F0 / C0          # beta/k0 == 1.0 is the TEM closed form
@@ -80,6 +83,10 @@ N_AIR = 27                            # air cells above the strip
 N_PML = 6
 N_CLEAN = 18                          # lateral clearance, HELD FIXED per width
 WINDOW = (257, 393)                   # the operative window of box_verdict.py
+WINDOW_M = (WINDOW[0] * CELL, WINDOW[1] * CELL)    # 0.0685333..0.1048 m
+#   -- in METRES, despite the millimetre being the unit the operator types:
+#   WINDOW_M * 1e3 = 68.5333333..104.8 mm, which is what --window-mm takes.
+STATION_CELLS = (18, 423)   # boxstudy's registered span at n_sub 6; scales with n_sub
 MEDIUM_TOL = 5e-2                     # beta/k0 spread that still counts as ONE
                                       # medium: a width trend moves it by ppm,
                                       # eps_r 4.4 puts it at 2.10 vs 1.00
@@ -120,6 +127,90 @@ def load(path):
                     cells=np.asarray(z["plane_station_cells"]).astype(int),
                     x=np.asarray(z["plane_station_x"]).astype(float),
                     f=float(z["plane_f"]))
+
+
+def mesh_of(d):
+    """cell / n_sub / n_air read OFF THE DUMP, never assumed.
+
+    The npz carries no cell / n_sub / geometry key.  What it carries is the SAME
+    stations twice -- once as cell indices, once in metres -- so
+    cell = d(plane_station_x)/d(plane_station_cells) = T.H/n_sub, and n_sub =
+    T.H/cell must be whole.  Returns (dict, None) or (None, reason).
+    """
+    c, x = d["cells"], d["x"]
+    if c.size < 2 or c.size != x.size:
+        return None, ("station axis has %d cells and %d x values -- cell ="
+                      " d(x)/d(cell) needs at least two of each"
+                      % (c.size, x.size))
+    if not np.all(np.diff(c) > 0):
+        return None, "station cells are not strictly increasing"
+    cell = float((x[-1] - x[0]) / (c[-1] - c[0]))
+    if not cell > 0:
+        return None, "station_x is not increasing in station_cells"
+    b = float(x[0] - cell * c[0])
+    resid = float(np.max(np.abs(x - (cell * c + b))))
+    if resid > 1e-6 * cell:
+        return None, ("station_x is not an affine function of station_cells"
+                      " (residual %.3e m at cell %.6e m), so the mesh cannot"
+                      " be read off the dump" % (resid, cell))
+    nsub_f = T_H / cell
+    n_sub = int(round(nsub_f))
+    if n_sub < 1 or abs(nsub_f - n_sub) > 1e-6 * max(1.0, nsub_f):
+        return None, ("station spacing %.10g m is T.H/%.6f, not T.H/K for a"
+                      " whole K -- state the mesh with --n-sub K"
+                      % (cell, nsub_f))
+    nz = int(d["Ez"].shape[2])
+    n_air = nz - n_sub
+    if n_air < 1:
+        return None, ("nz = %d leaves n_air = %d cells above a %d-cell"
+                      " substrate -- not a box3d mesh" % (nz, n_air, n_sub))
+    return dict(cell=cell, n_sub=n_sub, n_air=n_air, nz=nz, resid=resid,
+                offset=b), None
+
+
+def parse_window(args):
+    """--window-mm (physical) beats --window (station cells) beats the default."""
+    if args.window_mm is not None:
+        lo, hi = (float(s) for s in args.window_mm.split(":"))
+        return ("mm", lo * 1e-3, hi * 1e-3)
+    if args.window is not None:
+        lo, hi = (int(s) for s in args.window.split(":"))
+        return ("cells", lo, hi)
+    return ("default",)
+
+
+def describe_window(spec):
+    if spec[0] == "default":
+        return "window = %d..%d stations" % WINDOW
+    if spec[0] == "cells":
+        return "window = %d..%d stations" % (spec[1], spec[2])
+    return ("window = %.6f..%.6f mm = %d..%d stations at n_sub = %d (PHYSICAL,"
+            " resolution-invariant)"
+            % (spec[1] * 1e3, spec[2] * 1e3, int(round(spec[1] / CELL)),
+               int(round(spec[2] / CELL)), N_SUB))
+
+
+def resolve_window(spec, d, cell):
+    """Window as station-CELL indices for THIS dump.
+
+    'cells' is taken verbatim; 'default' and 'mm' are mapped through the dump's
+    own station axis, so the window is PHYSICAL and K-invariant (n_sub 12 ->
+    514..786).  At the reference resolution the default resolves to WINDOW
+    exactly, so a K=6 report cannot move.
+    """
+    if spec[0] == "cells":
+        return int(spec[1]), int(spec[2])
+    if spec[0] == "default" and cell == CELL:
+        return WINDOW
+    lo_m, hi_m = (WINDOW_M if spec[0] == "default" else (spec[1], spec[2]))
+    b = float(d["x"][0] - cell * d["cells"][0])
+
+    def to_cell(xm):
+        v = (xm - b) / cell
+        r = round(v)
+        return int(r) if abs(v - r) <= 1e-6 else int(math.floor(v + 0.5))
+
+    return to_cell(lo_m), to_cell(hi_m)
 
 
 def infer_n_pml(ny, n_strip, n_clean=N_CLEAN):
@@ -192,9 +283,11 @@ def check(d, g, path):
     if E.shape[2] != g["nz"]:
         bad.append("%s: plane_Ez k axis %d != nz = %d"
                    % (path, E.shape[2], g["nz"]))
-    if d["cells"].size and (d["cells"][0] != 18 or d["cells"][-1] != 423):
-        bad.append("%s: station cells %d..%d != 18..423"
-                   % (path, d["cells"][0], d["cells"][-1]))
+    lo_e = int(round(STATION_CELLS[0] * g["n_sub"] / float(N_SUB)))
+    hi_e = int(round(STATION_CELLS[1] * g["n_sub"] / float(N_SUB)))
+    if d["cells"].size and (d["cells"][0] != lo_e or d["cells"][-1] != hi_e):
+        bad.append("%s: station cells %d..%d != %d..%d"
+                   % (path, d["cells"][0], d["cells"][-1], lo_e, hi_e))
     if d["x"].size != d["cells"].size:
         bad.append("%s: station_x %d != station_cells %d"
                    % (path, d["x"].size, d["cells"].size))
@@ -220,7 +313,7 @@ def beta_ph_ls(x, ph, half=6):
     return -float(np.nanmedian(P.local_slopes(x, ph, half)))
 
 
-def fit_row(d, g, window):
+def fit_row(d, g, window, cell=CELL):
     """beta at the centre column and over the whole strip, same window."""
     lo, hi = window
     idx = np.where((d["cells"] >= lo) & (d["cells"] <= hi))[0]
@@ -228,12 +321,12 @@ def fit_row(d, g, window):
         raise SystemExit("window %d..%d holds only %d stations" % (lo, hi, idx.size))
     x = d["x"][idx]
     E = d["Ez"][idx]
-    v_col = -np.sum(E[:, g["iy_node"], :g["n_sub"]], axis=1) * CELL
+    v_col = -np.sum(E[:, g["iy_node"], :g["n_sub"]], axis=1) * cell
     v_avg = -np.mean(np.sum(E[:, g["j0"]:g["j0"] + g["n_strip"], :g["n_sub"]],
-                            axis=2), axis=1) * CELL
+                            axis=2), axis=1) * cell
     out = {}
     for tag, v in (("col", v_col), ("avg", v_avg)):
-        r = P.solve_global(x, v, float(x[0]), math.pi / CELL, grid=400)
+        r = P.solve_global(x, v, float(x[0]), math.pi / cell, grid=400)
         ph = np.unwrap(np.angle(v))
         out[tag] = dict(beta=float(r["beta"]), n=int(r["n"]),
                         ratio=float(r["beta"]) / K0,
@@ -269,13 +362,30 @@ def main(argv=None) -> int:
                     help="lateral clearance for the TAG:N:PATH form only, held"
                          " fixed for every width (18).  The TAG:N:NPML:PATH"
                          " form derives n_clean from the dump instead")
-    ap.add_argument("--window", type=str, default="%d:%d" % WINDOW,
-                    help="station-cell window lo:hi (default 257:393)")
+    ap.add_argument("--window", type=str, default=None,
+                    help="station-cell window lo:hi, in THIS dump's own station"
+                         " cells (default: the physical window %d:%d at n_sub 6,"
+                         " i.e. 68.5333333:104.8 mm, which lands on 257:393 at"
+                         " n_sub 6 and 514:786 at n_sub 12).  Station cells are"
+                         " NOT resolution-invariant; prefer --window-mm"
+                         % WINDOW)
+    ap.add_argument("--window-mm", type=str, default=None, metavar="LO:HI",
+                    help="window in PHYSICAL MILLIMETRES (e.g. 68.5333333:104.8,"
+                         " the default; NOT metres -- 0.0685333:0.1048 means"
+                         " 0.0685 mm and is refused as too narrow)."
+                         " Resolution-invariant: the same physical window is"
+                         " used at every n_sub.  Takes precedence over --window")
+    ap.add_argument("--n-sub", type=int, default=None, metavar="K",
+                    help="EXPECTED substrate cell count K.  K is READ OFF the"
+                         " dump's own station axis (cell = d x / d station_cell ="
+                         " T.H/K), so this flag is only a CROSS-CHECK: the run is"
+                         " REFUSED when the axis implies a different K.  Nothing"
+                         " is ever assumed to be K=6")
     ap.add_argument("--out", type=str, default=None,
                     help="also write the report here (e.g. temp/box_width/verdict.txt)")
     args = ap.parse_args(argv)
     pec_tags = set(args.pec or ())
-    window = tuple(int(s) for s in args.window.split(":"))
+    win_spec = parse_window(args)
 
     # Write to <out>.tmp and rename only on success, so a corrupt dump or a
     # crash mid-report can never destroy a previously good verdict file.
@@ -299,8 +409,8 @@ def main(argv=None) -> int:
         % (CELL, N_SUB, args.n_clean))
     out("k0 = %.10f rad/m  (f0 = %.12g Hz; beta/k0 = 1 is the TEM closed form"
         " for two ideal conductors in a uniform medium)" % (K0, F0))
-    out("window = %d..%d stations; ratio column = centre column V, avg = mean of"
-        " all n_strip columns" % window)
+    out(describe_window(win_spec) + "; ratio column = centre column V, avg ="
+        " mean of all n_strip columns")
     out("")
 
     rc, rows = 0, []
@@ -330,6 +440,36 @@ def main(argv=None) -> int:
             rc = 1
             continue
         ny_dump = int(d["Ez"].shape[1]) - 1
+        # The mesh is read OFF THE DUMP (no cell/n_sub key exists): the station
+        # axis is given twice, in cells and in metres, so cell = T.H/n_sub.
+        mesh, why = mesh_of(d)
+        if mesh is None:
+            out("[STOP] %s %s: %s -- no beta computed for this dump"
+                % (tag, d["name"], why))
+            rc = 1
+            continue
+        if args.n_sub is not None and mesh["n_sub"] != int(args.n_sub):
+            out("[STOP] %s %s: --n-sub %d stated but the station axis is"
+                " %.10g m/cell = T.H/%d -- K is read off the dump, so flag and"
+                " dump disagree; no beta computed"
+                % (tag, d["name"], int(args.n_sub), mesh["cell"],
+                   mesh["n_sub"]))
+            rc = 1
+            continue
+        win = resolve_window(win_spec, d, mesh["cell"])
+        if mesh["n_sub"] != N_SUB:
+            # Emitted only off the reference resolution, so a K=6 report is
+            # byte-identical to the pre-generalisation one.
+            out("[MESH] %-5s %-26s cell %.10g m -> n_sub %d (reference %d),"
+                " nz %d = n_sub + n_air %d"
+                % (tag, d["name"], mesh["cell"], mesh["n_sub"], N_SUB,
+                   mesh["nz"], mesh["n_air"]))
+            b = mesh["offset"]
+            out("[WINDOW] %-5s stations %d..%d = x %.6f..%.6f mm (physical,"
+                " resolution-invariant; %d..%d cells at n_sub %d)"
+                % (tag, win[0], win[1], (b + win[0] * mesh["cell"]) * 1e3,
+                   (b + win[1] * mesh["cell"]) * 1e3, WINDOW[0], WINDOW[1],
+                   N_SUB))
         pec = tag in pec_tags
         if pec:
             # PEC sidewalls (boxstudy --pec-walls): the lateral y-PMLs are gone,
@@ -377,7 +517,8 @@ def main(argv=None) -> int:
                        n_strip, ny_dump - 2 * n_pml - n_strip))
                 rc = 1
                 continue
-        g = geometry(n_strip, n_clean=n_clean, n_pml=n_pml, pec=pec)
+        g = geometry(n_strip, n_clean=n_clean, n_pml=n_pml,
+                     n_sub=mesh["n_sub"], n_air=mesh["n_air"], pec=pec)
         bad = check(d, g, d["name"])
         # PEC rows are labelled on EVERY line and print n_clean as "18[PEC]" so
         # they can never be mistaken for a PML n_clean=12 point at the same ny.
@@ -397,7 +538,7 @@ def main(argv=None) -> int:
                 % tag)
             rc = 1
             continue
-        r = fit_row(d, g, window)
+        r = fit_row(d, g, win, mesh["cell"])
         c, a = r["col"], r["avg"]
         rows.append((tag, g, c, a))
         out(lbl + "RESULT tag=%s n_strip=%d n_pml=%d n_clean=%s ny=%d"
