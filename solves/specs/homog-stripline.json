@@ -1,6 +1,6 @@
 {
   "slug": "homog-fill-box60",
-  "family": "boxstudy",
+  "family": "box3d",
   "question": "Production box (ny=60, nz=33): a 12-cell strip at z=1.6 mm inside a box whose WHOLE 8.8 mm cross-section is eps_r=4.4. The mode is then TEM in a uniform medium, so the exact answer is beta/k0 = sqrt(4.4) = 2.0976177 for ANY strip width and position. Gate: 0.1 % (tol 2.1e-3 absolute, two-sided). Verdict column is the strip-centre y node iy=29 over station cells 257..393. This is the ONE case in the campaign where Pipeline B is validated with a dielectric in the box: with vacuum the same estimator is biased +6075 ppm (box_base) and the fill is the ground truth that says whether that bias is box loading (it is not) or solver error.",
   "gate": {
     "metric": "beta_over_k0",
