@@ -27,9 +27,14 @@ Usage
     python3 tools/host/box/tem_modal_analysis.py all
     python3 tools/host/box/tem_modal_analysis.py decay
     python3 tools/host/box/tem_modal_analysis.py selftest
+    python3 tools/host/box/tem_modal_analysis.py --window-sweep 6:42:3
 
 The dumps are large (~60-105 MB) and are not part of the repository; override
 the paths with ``--pec-dump`` / ``--pml-dump``.  Nothing here writes files.
+
+The dump is read one station slab at a time (``--reader stream``, the default,
+``--slab`` rows per slab): ``np.load`` cannot mmap an ``.npz``, so the legacy
+``--reader npzload`` path holds every member it touches in memory at once.
 """
 
 from __future__ import annotations
@@ -37,6 +42,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import zipfile
 
 import numpy as np
 
@@ -69,6 +75,185 @@ GEOM = {
     "pml": dict(ny=60, nz=33, k_strip=6, strip=(24, 36)),
 }
 
+#: Station rows held in memory at once by the streaming reader (``--slab``).
+SLAB_DEFAULT = 16
+#: Window starts per swept length in ``--window-sweep``.
+NSWEEP = 5
+#: Dump readers: ``stream`` (memory-bounded, default) and ``npzload`` (legacy).
+READERS = ("stream", "npzload")
+READER_DEFAULT = "stream"
+
+
+# --------------------------------------------------------- 0. the dump reader
+def _npy_header(fp):
+    """Read one ``.npy`` header off an open binary stream; leave it at the data.
+
+    Only the header is consumed: the payload stays on disk, so the caller can
+    ``seek``/``read`` the station rows it wants.  Returns
+    ``(shape, dtype, fortran_order)``.
+    """
+    version = np.lib.format.read_magic(fp)
+    if version == (1, 0):
+        shape, fortran, dtype = np.lib.format.read_array_header_1_0(fp)
+    elif version == (2, 0):
+        shape, fortran, dtype = np.lib.format.read_array_header_2_0(fp)
+    else:                                   # (3, 0) headers of recent numpy
+        shape, fortran, dtype = np.lib.format._read_array_header(fp, version)
+    return tuple(int(n) for n in shape), np.dtype(dtype), bool(fortran)
+
+
+def _read_exact(fp, nbytes):
+    """Read exactly ``nbytes`` bytes (a zip stream may return short reads)."""
+    out = []
+    while nbytes > 0:
+        chunk = fp.read(nbytes)
+        if not chunk:
+            raise ValueError("short member: wanted %d more bytes" % nbytes)
+        out.append(chunk)
+        nbytes -= len(chunk)
+    return b"".join(out)
+
+
+class DumpStream:
+    """Memory-bounded reader for a boxstudy ``.npz`` plane dump.
+
+    An ``.npz`` is a zip of ``.npy`` members, so ``np.load`` cannot mmap it:
+    every member it touches is decompressed whole (for the K=12 dump that is
+    ~100 MB per field component).  This reader takes each member's own ``.npy``
+    header (so the per-component Yee cross-section comes from the file, never
+    from the assumed geometry) and then pulls only the station rows asked for.
+    The resident cost is one slab of ``--slab`` stations, not one member.
+    """
+
+    def __init__(self, path, block="plane", slab=SLAB_DEFAULT):
+        self.path = path
+        self.block = block
+        self.slab = max(1, int(slab))
+        self._zip = zipfile.ZipFile(path)
+        self._lay = {}
+        self._small = {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def close(self):
+        self._zip.close()
+
+    def _member(self, name):
+        return self.block + "_" + name
+
+    def has(self, name):
+        return self._member(name) + ".npy" in self._zip.namelist()
+
+    def _layout(self, name):
+        """(shape, dtype, data offset in the member, bytes per station row)."""
+        key = self._member(name)
+        if key not in self._lay:
+            with self._zip.open(key + ".npy") as fp:
+                shape, dtype, fortran = _npy_header(fp)
+                offset = fp.tell()
+            if fortran and len(shape) > 1:
+                raise ValueError("%s member is Fortran-ordered" % key)
+            rowbytes = int(np.prod(shape[1:], dtype=np.int64)) * dtype.itemsize
+            self._lay[key] = (shape, dtype, offset, rowbytes)
+        return self._lay[key]
+
+    def header(self, name):
+        """(shape, dtype) of member ``<block>_<name>``, parsed, not loaded."""
+        shape, dtype, _, _ = self._layout(name)
+        return shape, dtype
+
+    def shape(self, name):
+        return self._layout(name)[0]
+
+    def load(self, name):
+        """Read a whole (small) member: scalars, station coordinates."""
+        key = self._member(name)
+        if key not in self._small:
+            shape, dtype, offset, _ = self._layout(name)
+            if int(np.prod(shape, dtype=np.int64)) > 65536:
+                raise ValueError("refusing to load %s whole (%s)" % (key, shape))
+            with self._zip.open(key + ".npy") as fp:
+                fp.seek(offset)
+                buf = _read_exact(fp, int(np.prod(shape, dtype=np.int64))
+                                  * dtype.itemsize)
+            self._small[key] = np.frombuffer(buf, dtype=dtype).reshape(shape)
+        return self._small[key]
+
+    def rows(self, name, i0=0, i1=None):
+        """Stations ``i0:i1`` of one member: exactly one slab-sized read."""
+        shape, dtype, offset, rowbytes = self._layout(name)
+        n = shape[0]
+        i0 = max(int(i0), 0)
+        i1 = n if i1 is None else min(int(i1), n)
+        if i1 <= i0:
+            return np.empty((0,) + shape[1:], dtype=dtype)
+        with self._zip.open(self._member(name) + ".npy") as fp:
+            fp.seek(offset + i0 * rowbytes)
+            buf = _read_exact(fp, (i1 - i0) * rowbytes)
+        return np.frombuffer(buf, dtype=dtype).reshape((i1 - i0,) + shape[1:])
+
+    def slabs(self, n):
+        """Yield ``(i0, i1)`` station blocks of ``self.slab`` rows covering n."""
+        a = 0
+        while a < n:
+            b = min(a + self.slab, n)
+            yield a, b
+            a = b
+
+    def info(self):
+        """What ``tem_project.load_dump`` reports, minus the field arrays."""
+        x = np.asarray(self.load("station_x"))
+        return {"x": x, "index": np.arange(x.size),
+                "f": float(np.asarray(self.load("f")).ravel()[0]),
+                "dt": float(np.asarray(self.load("dt")).ravel()[0]),
+                "n_samples": int(np.asarray(self.load("n_samples")).ravel()[0]),
+                "paths": self.path}
+
+
+def stream_amplitudes(stream, prof, want_h=False, kernel="einsum"):
+    """Per-station A_E (and A_H) accumulated one station slab at a time.
+
+    The arithmetic is the one in ``prep``/``prep_eh`` -- the same linear
+    combination of the same cross-section samples, contracted with the same TEM
+    profile and divided by the same norm -- applied to blocks of stations; only
+    the number of stations resident at once differs.
+    """
+    p_y = np.asarray(prof["e_y"])
+    p_z = np.asarray(prof["e_z"])
+    e_y = p_y.ravel()
+    e_z = p_z.ravel()
+    # Each projection keeps the kernel its own legacy path uses, so a slab gives
+    # the same bits as the whole array: tp.project contracts with einsum, the
+    # prep_eh H branch with a plain matmul (they differ by ~1e-16 relative).
+    den_proj = float(np.sum(np.abs(p_y) ** 2) + np.sum(np.abs(p_z) ** 2))
+    den_dot = float(e_y @ e_y + e_z @ e_z)
+    f = float(np.asarray(stream.load("f")).ravel()[0])
+    dt = float(np.asarray(stream.load("dt")).ravel()[0])
+    corr = np.exp(+1j * np.pi * f * dt) if dt else 1.0
+    n = stream.shape("Ey")[0]
+    A_E = np.empty(n, dtype=complex)
+    A_H = np.empty(n, dtype=complex) if want_h else None
+    for i0, i1 in stream.slabs(n):
+        m = i1 - i0
+        Ey = np.asarray(stream.rows("Ey", i0, i1), dtype=complex)
+        Ez = np.asarray(stream.rows("Ez", i0, i1), dtype=complex)
+        if kernel == "einsum":        # tp.project: the kernel prep uses
+            A_E[i0:i1] = (np.einsum("yx,syx->s", np.conj(p_y), Ey) +
+                          np.einsum("yx,syx->s", np.conj(p_z), Ez)) / den_proj
+        else:                         # prep_eh's legacy whole-array kernel
+            A_E[i0:i1] = (Ey.reshape(m, -1) @ e_y +
+                          Ez.reshape(m, -1) @ e_z) / den_dot
+        if want_h:
+            Hy = np.asarray(stream.rows("Hy", i0, i1), dtype=complex)
+            Hz = np.asarray(stream.rows("Hz", i0, i1), dtype=complex)
+            A_H[i0:i1] = corr * (Hz.reshape(m, -1) @ e_y -
+                                 Hy.reshape(m, -1) @ e_z) / den_dot
+    return A_E, A_H, f, dt
+
 
 # ------------------------------------------------------------------ plumbing
 def sel(x, win):
@@ -87,18 +272,32 @@ def quarters(x):
     return out
 
 
-def prep(tag, dump, cell=CELL, refine=2):
-    """TEM profile + dump + per-station projection onto the TEM mode."""
+def prep(tag, dump, cell=CELL, refine=2, reader=READER_DEFAULT,
+         slab=SLAB_DEFAULT):
+    """TEM profile + dump + per-station projection onto the TEM mode.
+
+    ``reader="stream"`` projects one station slab at a time and keeps only the
+    station vector ``A``; ``reader="npzload"`` is the legacy path, which holds
+    every field member of the dump at once.  ``p`` is ``tp.project``'s dict on
+    the legacy path and just ``{"A": A}`` on the streaming one (nothing here
+    uses its other entries).
+    """
     g = GEOM[tag]
     prof = tp.laplace_tem(g["ny"], g["nz"], g["k_strip"], g["strip"][0],
                           g["strip"][1], cell, refine)
-    data = tp.load_dump(dump, x_window=None)
-    p = tp.project(data, prof)
-    x = np.asarray(data["x"], dtype=float)
-    return prof, data, x, np.asarray(p["A"], dtype=complex), p
+    if reader == "npzload":
+        data = tp.load_dump(dump, x_window=None)
+        p = tp.project(data, prof)
+        x = np.asarray(data["x"], dtype=float)
+        return prof, data, x, np.asarray(p["A"], dtype=complex), p
+    with DumpStream(dump, slab=slab) as stream:
+        data = stream.info()
+        A, _, _, _ = stream_amplitudes(stream, prof)
+    return prof, data, data["x"], A, {"A": A}
 
 
-def prep_eh(tag, dump, cell=CELL, refine=2):
+def prep_eh(tag, dump, cell=CELL, refine=2, reader=READER_DEFAULT,
+            slab=SLAB_DEFAULT):
     """Per-station projections of E and of H onto the same TEM transverse pair.
 
     For +x propagation with ``exp(-j beta x)``: ``H = (1/Z_c) x_hat x E``, i.e.
@@ -107,7 +306,16 @@ def prep_eh(tag, dump, cell=CELL, refine=2):
     ``A_H = A_E / Z_c`` for a pure forward wave.  The dump's H lives at
     ``t^(n-1/2)`` and carries ``exp(-j pi f dt)``; that factor is removed here.
     """
-    prof, data, x, _, _ = prep(tag, dump, cell, refine)
+    if reader != "npzload":
+        g = GEOM[tag]
+        prof = tp.laplace_tem(g["ny"], g["nz"], g["k_strip"], g["strip"][0],
+                              g["strip"][1], cell, refine)
+        with DumpStream(dump, slab=slab) as stream:
+            data = stream.info()
+            A_E, A_H, f, dt = stream_amplitudes(stream, prof, want_h=True,
+                                                kernel="matmul")
+        return prof, data, data["x"], A_E, A_H, f, dt
+    prof, data, x, _, _ = prep(tag, dump, cell, refine, reader, slab)
     raw = np.load(dump, allow_pickle=True)
     f = float(np.asarray(raw["plane_f"]).ravel()[0])
     dt = float(np.asarray(raw["plane_dt"]).ravel()[0])
@@ -161,9 +369,10 @@ def _row(label, f, R=None, kind="M1"):
 
 
 # ------------------------------------------------------- 1. synthetic checks
-def cmd_synthetic(dump, cell=CELL, refine=2):
+def cmd_synthetic(dump, cell=CELL, refine=2, reader=READER_DEFAULT,
+                  slab=SLAB_DEFAULT):
     """The estimator's floor and its bias, on data with a KNOWN beta."""
-    prof, data, x, A_real, _ = prep("pec", dump, cell, refine)
+    prof, data, x, A_real, _ = prep("pec", dump, cell, refine, reader, slab)
     m = sel(x, W1)
     xm = x[m]
     print("== synthetic validation (exact TEM profile, %d-station W1 window)" % m.sum())
@@ -224,9 +433,10 @@ def cmd_synthetic(dump, cell=CELL, refine=2):
 
 
 # ------------------------------------------------------------- 2. the fits
-def cmd_fits(dump, cell=CELL, refine=2):
+def cmd_fits(dump, cell=CELL, refine=2, reader=READER_DEFAULT,
+             slab=SLAB_DEFAULT):
     """PEC two-wave fits: the old window, the full line, and a 25-window grid."""
-    prof, data, x, A, p = prep("pec", dump, cell, refine)
+    prof, data, x, A, p = prep("pec", dump, cell, refine, reader, slab)
     print("== PEC two-wave fits: %d stations, x %.5f..%.5f m, k0 = %.10f rad/m"
           % (x.size, x.min(), x.max(), K0))
     print("   %-22s %-3s %4s %13s %9s %8s %9s %10s %8s"
@@ -280,10 +490,101 @@ def cmd_fits(dump, cell=CELL, refine=2):
           % (np.corrcoef(ppm, rat)[0, 1], np.corrcoef(ppm, st)[0, 1]))
 
 
+# ------------------------------------------------------------ 2b. sweep
+def sweep_lengths(spec):
+    """Window lengths (m) from ``LO:HI:STEP`` in mm, or a ``L1,L2,...`` list."""
+    text = str(spec).strip()
+    bad = SystemExit("--window-sweep: want LO_MM:HI_MM:STEP_MM or a comma "
+                     "list of lengths in mm, got %r" % spec)
+    if ":" in text:
+        try:
+            lo, hi, step = (float(v) for v in text.split(":"))
+        except ValueError:
+            raise bad
+        if step <= 0.0 or hi < lo:
+            raise SystemExit("--window-sweep: need LO <= HI and STEP > 0 in %r"
+                             % spec)
+        n = int(np.floor((hi - lo) / step + 1e-9)) + 1
+        return [1e-3 * (lo + k * step) for k in range(n)]
+    try:
+        out = [1e-3 * float(v) for v in text.split(",") if v.strip()]
+    except ValueError:
+        raise bad
+    if not out:
+        raise SystemExit("--window-sweep: empty length list")
+    return sorted(out)
+
+
+def cmd_window_sweep(dump, spec, cell=CELL, refine=2, reader=READER_DEFAULT,
+                     slab=SLAB_DEFAULT):
+    """M1 / M2 / PHS per window over a length sweep, with a start grid.
+
+    Every swept length is placed at the same ``NSWEEP`` evenly spaced starts
+    inside the line (the convention of the 25-window grid in ``cmd_fits``), so
+    the window start is a real variable of the sweep; the fixed-start
+    (``W2[0]``) subset is then tabulated as a length sweep on its own.
+    """
+    lengths = sweep_lengths(spec)
+    prof, data, x, A, _ = prep("pec", dump, cell, refine, reader, slab)
+    lam0 = 2.0 * np.pi / K0
+    starts = np.linspace(W2[0], max(W2[0], W2[1] - max(lengths)), NSWEEP)
+    print("== window sweep on %d stations, x %.4f..%.4f mm, lambda0 = %.4f mm"
+          % (x.size, 1e3 * x.min(), 1e3 * x.max(), 1e3 * lam0))
+    print("   %d lengths %.2f..%.2f mm, %d starts %.2f..%.2f mm"
+          % (len(lengths), 1e3 * min(lengths), 1e3 * max(lengths),
+             starts.size, 1e3 * starts[0], 1e3 * starts[-1]))
+    head = ("   %8s %7s %7s %4s %9s %9s %9s %9s %10s %9s %12s"
+            % ("start mm", "L mm", "L/lam0", "n", "ppm_M1", "ppm_M2",
+               "ppm_PHS", "se_PHS", "|a-/a+|", "alpha", "beta"))
+
+    def _rows(recs):
+        for r in recs:
+            print("   %8.3f %7.3f %7.4f %4d %+9.1f %+9.1f %+9.1f %9.1f "
+                  "%10.2e %+9.4f %13.6f"
+                  % (1e3 * r["st"], 1e3 * r["L"], r["L"] / lam0, r["n"],
+                     r["p1"], r["p2"], r["p3"], r["se3"], r["rat"],
+                     r["alpha"], r["beta"]))
+
+    print(head)
+    recs = []
+    for L in lengths:
+        for st in starts:
+            m = sel(x, (st, st + L))
+            if m.sum() < 8:
+                continue
+            f1 = tp.two_wave_fit(x[m], A[m], K0)
+            f2 = tp.two_wave_fit(x[m], A[m], K0, offset=True)
+            pb = tp.phase_beta(x[m], A[m], K0)
+            al = tp.alpha_of(x[m], A[m])
+            recs.append(dict(st=x[m][0], L=x[m][-1] - x[m][0], n=int(m.sum()),
+                             p1=f1["ppm"], p2=f2["ppm"], p3=pb["ppm"],
+                             se3=pb["phase_se_ppm"], rat=f1["abs_ratio"],
+                             alpha=al["alpha"], beta=f1["beta"]))
+    _rows(recs)
+
+    print("   -- %d windows:" % len(recs))
+    for nm, key in (("M1", "p1"), ("M2", "p2"), ("PHS", "p3")):
+        v = np.array([r[key] for r in recs])
+        print("      ppm_%-3s mean %+8.1f sd %7.1f min %+8.1f max %+8.1f"
+              % (nm, v.mean(), v.std(), v.min(), v.max()))
+    st = np.array([r["st"] for r in recs])
+    for nm, key in (("M1", "p1"), ("M2", "p2"), ("PHS", "p3")):
+        v = np.array([r[key] for r in recs])
+        print("      corr(ppm_%-3s, window start) = %+.3f"
+              % (nm, np.corrcoef(v, st)[0, 1]))
+
+    fixed = [r for r in recs if abs(r["st"] - W2[0]) < 1e-12]
+    print("\n   fixed-start (%.1f mm) length sweep:" % (1e3 * W2[0]))
+    print(head)
+    _rows(fixed)
+
+
 # -------------------------------------------------------- 3. H / impedance
-def cmd_impedance(dump, cell=CELL, refine=2):
+def cmd_impedance(dump, cell=CELL, refine=2, reader=READER_DEFAULT,
+                  slab=SLAB_DEFAULT):
     """The impedance leg: |A_H|/|A_E| constant implies Z_c = eta0 and beta = k0."""
-    prof, data, x, A_E, A_H, f, dt = prep_eh("pec", dump, cell, refine)
+    prof, data, x, A_E, A_H, f, dt = prep_eh("pec", dump, cell, refine, reader,
+                                            slab)
     R = A_H / A_E
     aR = np.abs(R)
     print("== H projection / impedance-implied beta (PEC)")
@@ -314,14 +615,15 @@ def cmd_impedance(dump, cell=CELL, refine=2):
 
 
 # ---------------------------------------------------------- 4. ripple bound
-def cmd_ripple(pec_dump, pml_dump, cell=CELL, refine=2):
+def cmd_ripple(pec_dump, pml_dump, cell=CELL, refine=2,
+               reader=READER_DEFAULT, slab=SLAB_DEFAULT):
     """Bound the backward-wave content from the lambda/2 ripple of |A_H|/|A_E|."""
     print("== lambda/2 ripple bound on |A_H|/|A_E| (a backward wave beats at 2 beta)")
     out = {}
     for tag, dump in (("PEC", pec_dump), ("PML", pml_dump)):
         try:
             prof, data, x, A_E, A_H, f, dt = prep_eh(
-                tag.lower(), dump, cell, refine)
+                tag.lower(), dump, cell, refine, reader, slab)
         except (FileNotFoundError, KeyError) as exc:
             print("   %s: skipped (%s)" % (tag, exc))
             continue
@@ -355,14 +657,16 @@ def cmd_ripple(pec_dump, pml_dump, cell=CELL, refine=2):
 
 
 # ---------------------------------------------------------- 5. decay table
-def cmd_decay(pec_dump, cell=CELL, refine=2):
+def cmd_decay(pec_dump, cell=CELL, refine=2, reader=READER_DEFAULT,
+              slab=SLAB_DEFAULT):
     """Is the travelling-wave amplitude falling, globally and equally in E and H?
 
     alpha = -d(ln|A|)/dx per segment, in Np/m.  A decay seen identically by the
     E projection and the H projection cannot be an artefact of either
     projection; a decay whose alpha grows with x is not a constant dissipation.
     """
-    prof, data, x, A_E, A_H, f, dt = prep_eh("pec", pec_dump, cell, refine)
+    prof, data, x, A_E, A_H, f, dt = prep_eh("pec", pec_dump, cell, refine,
+                                            reader, slab)
     mA, mH = np.abs(A_E), np.abs(A_H)
     n = x.size
     print("== amplitude decay along the line (PEC dump, ALL %d stations)" % n)
@@ -561,27 +865,44 @@ def _parser(argv=None):
     p.add_argument("--cell", type=float, default=CELL)
     p.add_argument("--refine", type=int, default=2,
                    help="grid refinement of the TEM solve (2 = the accuracy check)")
+    p.add_argument("--reader", choices=READERS, default=READER_DEFAULT,
+                   help="dump reader: stream (default) reads one station slab "
+                        "at a time; npzload is the legacy whole-member path")
+    p.add_argument("--slab", type=int, default=SLAB_DEFAULT,
+                   help="station rows per slab for --reader stream (default 16)")
+    p.add_argument("--window-sweep", default=None, metavar="LO:HI:STEP|L1,L2,..",
+                   help="window lengths in mm: length sweep of M1/M2/PHS with "
+                        "the window-start statistics (own table, replaces what)")
     return p
 
 
 def main(argv=None):
     args = _parser(argv).parse_args(argv)
+    if args.slab < 1:
+        _parser(argv).error("--slab must be >= 1 station")
+    if args.window_sweep is not None:
+        cmd_window_sweep(args.pec_dump, args.window_sweep, args.cell,
+                         args.refine, args.reader, args.slab)
+        return 0
     if args.what == "selftest":
         return cmd_selftest(args.cell)
     if args.what in ("synthetic", "all"):
-        cmd_synthetic(args.pec_dump, args.cell, args.refine)
+        cmd_synthetic(args.pec_dump, args.cell, args.refine, args.reader,
+                      args.slab)
         print()
     if args.what in ("fits", "all"):
-        cmd_fits(args.pec_dump, args.cell, args.refine)
+        cmd_fits(args.pec_dump, args.cell, args.refine, args.reader, args.slab)
         print()
     if args.what in ("impedance", "all"):
-        cmd_impedance(args.pec_dump, args.cell, args.refine)
+        cmd_impedance(args.pec_dump, args.cell, args.refine, args.reader,
+                      args.slab)
         print()
     if args.what in ("ripple", "all"):
-        cmd_ripple(args.pec_dump, args.pml_dump, args.cell, args.refine)
+        cmd_ripple(args.pec_dump, args.pml_dump, args.cell, args.refine,
+                   args.reader, args.slab)
         print()
     if args.what in ("decay", "all"):
-        cmd_decay(args.pec_dump, args.cell, args.refine)
+        cmd_decay(args.pec_dump, args.cell, args.refine, args.reader, args.slab)
     return 0
 
 
