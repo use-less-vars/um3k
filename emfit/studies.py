@@ -58,7 +58,8 @@ from .grid import Grid
 from .kicad import load_board
 from .materials import C0, material_matrices
 from .microstrip import COPPER_T, Microstrip
-from .modal_harness import build_mode_plane
+from .modal import modal_plane_pair, modal_station_phasors
+from .modal_harness import build_mode_plane, station_planes
 from .modal_source import ModalSource, ModalStepper
 from .netlist import parse_netlist
 from .operators import CellComplex
@@ -1607,6 +1608,25 @@ class MicrostripWave:
             twenty-four theirs: see :func:`_bin_metrics` for what each field
             means and for why the post-processing is a deliberate copy of the
             tone path's rather than a sharing of it.
+        modal_forward_port, modal_backward_port: The forward and backward
+            travelling amplitudes on the port plane's own cross-section, in
+            the mode's normalisation -- ``a_f`` and ``a_b`` of
+            :mod:`emfit.modal`'s ``V = (a_f + a_b) v_mode``.  Filled on every
+            run: the planes are captured unconditionally and projected once
+            after the time loop.
+        modal_forward_cut, modal_backward_cut: The same two amplitudes on the
+            cut plane, when ``s21_plane`` named one; ``nan`` on a record taken
+            over the station span, where there is no second plane to capture.
+        s21_modal: ``modal_forward_cut / modal_forward_port``, the transmission
+            between the two planes formed from the forward waves alone.  The
+            standing wave between the planes cancels in this ratio instead of
+            being carried as a ``(1 + b/a)`` factor the way a ratio of ``a_e``
+            would carry it; ``nan`` when there is no cut plane.
+        modal_gamma_cut: ``modal_backward_cut / modal_forward_cut``, the
+            reflection the cut plane shows in the same normalisation.
+        modal_ae_over_ah_port, modal_ae_over_ah_cut: The projection ratio
+            ``a_e / a_h`` on each plane -- what the record would report had the
+            split not separated the two travelling waves.
     """
 
     geometry: dict
@@ -1710,6 +1730,19 @@ class MicrostripWave:
     probe_on_element: bool = False
     probe_requested_on_element: bool = False
     probe_shift_columns: int = 0
+    # Appended after every existing field: the two-plane modal amplitudes.  The
+    # port plane is captured on every run, so these are filled rather than
+    # optional -- the cut pair is the one that reads ``nan`` when ``s21_plane``
+    # named no cut.  ``a_f``/``a_b`` are ``emfit.modal``'s own forward/backward
+    # amplitudes, and ``s21_modal`` is their ratio across the two planes.
+    modal_forward_port: complex = complex(np.nan, np.nan)
+    modal_backward_port: complex = complex(np.nan, np.nan)
+    modal_forward_cut: complex = complex(np.nan, np.nan)
+    modal_backward_cut: complex = complex(np.nan, np.nan)
+    s21_modal: complex = complex(np.nan, np.nan)
+    modal_gamma_cut: complex = complex(np.nan, np.nan)
+    modal_ae_over_ah_port: complex = complex(np.nan, np.nan)
+    modal_ae_over_ah_cut: complex = complex(np.nan, np.nan)
 
     def summary(self) -> str:
         """One machine-readable line, the same fields the CLI prints."""
@@ -2705,6 +2738,16 @@ def microstrip_wave(
     nsteps: int = MS_NSTEPS,
     dt_scale: float = 1.0,
     n_warm: int = None,
+    # Guard band (default 0): steps stepped at FULL drive between the END of the
+    # ramp and the OPENING of the accumulation window -- the corner the ramp
+    # puts on the envelope launches a transient, and this is the room it gets to
+    # leave before the DFT starts looking.  ``0`` is the historical window (the
+    # accumulators open exactly at ``n_warm``) and leaves every number in this
+    # function bit-identical; a positive value lengthens the record by the guard
+    # WITHOUT moving ``n_acc``, so ``f0``, the transform's span and the analysed
+    # tone are unchanged and two runs differing only in ``n_guard`` are
+    # comparable by construction rather than by argument.
+    n_guard: int = 0,
     drive: float = 1.0,
     keep_slice: bool = False,
     plane: str = MS_ANIMATE_PLANE,
@@ -2878,13 +2921,23 @@ def microstrip_wave(
         n_stations: Number of probe stations, equally spaced in the wanted span;
             at least 4, the minimum a two-wave fit needs.
         f_target: Wanted drive frequency [Hz].
-        nsteps: Leapfrog steps; the first ``n_warm`` are warm-up and the rest
-            are Fourier transformed, so this is the record length.
+        nsteps: Leapfrog steps; the first ``n_warm`` are warm-up, the next
+            ``n_guard`` are guard, and the rest are Fourier transformed, so
+            this is the record length.
         dt_scale: Multiplier on the mesh's CFL time step; ``1.0`` (the default)
             is the step this study has always taken.  A smaller value steps the
             same mesh more finely and changes nothing else -- the cell size,
             and so every spatial error, stays exactly as it was.
         n_warm: Warm-up steps, ``nsteps // 4`` by default.
+        n_guard: Guard-band steps between the end of the ramp and the opening
+            of the accumulation window, stepped at full drive and transformed
+            by nothing.  ``0`` (the default) is the historical window, where
+            the accumulators open exactly at ``n_warm``, and 0 leaves every
+            number this function returns bit-identical.  A positive value must
+            be paid for by a LONGER ``nsteps``: ``n_acc = nsteps - n_warm -
+            n_guard`` is what the DFT span, the tone ``f0`` and every quoted
+            number belong to, so growing the guard at fixed ``nsteps`` would
+            shorten the transform and move the tone instead of adding a guard.
         drive: Source amplitude [A].
         keep_slice: Accumulate the phasor of ``E_z`` over the whole mid-plane
             of the substrate as the run goes, and return it in
@@ -3294,11 +3347,24 @@ def microstrip_wave(
     # a tone that has to settle first, so there is no warm-up window to open.
     if excite == "pulse":
         n_warm = 0
+    # The guard band is resolved the way ``n_warm`` is -- to a non-negative step
+    # count -- and 0 is every run recorded before this knob existed.
+    n_guard = max(0, int(n_guard))
     # The bin rule itself lives in ``snapped_tone`` -- one home, tested
     # directly -- because the SPICE bridge below re-derives a quarter-wave
     # stub's tau from this very ``f0``.  A second copy of the arithmetic here
     # is how a termination ends up cut for a tone the run no longer uses.
-    f0, n_warm, n_acc = snapped_tone(dt, nsteps, n_warm, f_target)
+    # ``snapped_tone`` measures the transform's span from the step the window
+    # OPENS at, and with a guard band that step is ``n_warm + n_guard``: handing
+    # it that sum is what keeps ``f0 * n_acc * dt`` an integer, i.e. keeps
+    # ``f0`` on one of the accumulator's own DFT bins, while the ramp itself
+    # still ends at ``n_warm``.
+    _n_discard = (nsteps // 4 if n_warm is None else int(n_warm)) + n_guard
+    f0, _n_discard_resolved, n_acc = snapped_tone(dt, nsteps, _n_discard, f_target)
+    n_warm = _n_discard_resolved - n_guard
+    # The first step the accumulators see: the ramp is over AND the guard has
+    # elapsed.  Exactly ``n_warm`` when no guard was asked for.
+    n_open = n_warm + n_guard
 
     # --- probe stations, snapped to node layers ----------------------------
     wanted = np.linspace(float(x_first), float(x_last), n_stations)
@@ -3397,13 +3463,29 @@ def microstrip_wave(
         plane_hy = np.zeros((n_stations, cc.nyn, cc.nz), dtype=np.complex128)
         plane_hz = np.zeros((n_stations, cc.ny, cc.nzn), dtype=np.complex128)
 
+    # --- the two modal planes, on every run --------------------------------
+    # The forward/backward split after the loop projects the same four blocks on
+    # two cross-sections: the port plane (``ix_port``) and -- when
+    # ``s21_plane`` asked for a cut -- the cut plane (``ix_extract``).  The port
+    # plane is not one of the stations (the probes start one column downstream
+    # of it), so it has its own capture here; a run with no cut keeps one plane
+    # and reports the forward amplitude on that plane alone.  Always allocated,
+    # unlike the flux planes above: this is the measurement, not a diagnostic.
+    modal_ix = ((int(ix_port),) if ix_extract is None
+                else (int(ix_port), int(ix_extract)))
+    n_modal = len(modal_ix)
+    modal_ey = np.zeros((n_modal, cc.ny, cc.nzn), dtype=np.complex128)
+    modal_ez = np.zeros((n_modal, cc.nyn, cc.nz), dtype=np.complex128)
+    modal_hy = np.zeros((n_modal, cc.nyn, cc.nz), dtype=np.complex128)
+    modal_hz = np.zeros((n_modal, cc.ny, cc.nzn), dtype=np.complex128)
+
     # --- the time loop -----------------------------------------------------
     acc = DftAccumulator([f0], dt)
     # The same record split in two, for the settledness check after the loop.
     # A DFT sum is linear in its samples and both accumulators take their phase
     # from the step index ``n``, so the second half is exactly ``spec`` minus
     # the first: one extra accumulator, not a second run.
-    n_split = n_warm + n_acc // 2
+    n_split = n_open + n_acc // 2
     half_acc = DftAccumulator([f0], dt)
     # The cut plane's own two phasors: the gap voltage across the freed column
     # and the current through the element.  ``None`` unless ``s21_plane`` asked
@@ -3474,21 +3556,28 @@ def microstrip_wave(
             "over the whole strip column, the default) and 'modal' (that "
             "scalar scaled by the placed microstrip E_z profile).")
     launch_profile: float | np.ndarray = 1.0
-    # The placed mode, solved ONCE, here, before the loop: the launch shape and
-    # the Huygens sheet read this one object, and a second solve for the other
-    # arm would put two different planes under one record.  ``None`` unless one
-    # of the two arms asked for it.
-    mode_plane = None
-    if source_kind == "sheet" or launch == "modal":
-        # check=True runs microstrip_mode_profile's rtol=1e-12 identities
-        # (mode_profile.py:680: energy, C', Z0/eps_eff, strip drop, 1 W).
-        # build_mode_plane's own default is check=False (modal_harness.py:68),
-        # so True is opt-in here: 0.034 s vs 0.014 s on build_A, 7 warm reps.
-        mode_plane = build_mode_plane(
-            cc, h=float(h), w=float(w), eps_r=float(eps_r),
-            n_sub=int(n_sub), k_strip=int(k_strip),
-            iy_strip_centre=int(j_centre), n_clean=int(n_clean),
-            n_air=int(n_air), check=True)
+    # The placed mode, solved ONCE, here, before the loop: the launch shape, the
+    # Huygens sheet, the flux plane's picture and the two-plane modal split
+    # below all read this one object, and a second solve for another arm would
+    # put two different planes under one record.
+    #
+    # Solved unconditionally, where it used to be gated on
+    # ``source_kind == "sheet" or launch == "modal"``: the split below is a
+    # measurement, not an opt-in, and it needs the mode on the port plane.  The
+    # arms that used to build their own copy saw the same numbers to the bit
+    # (``microstrip_mode_profile`` is deterministic -- two calls on the same
+    # arguments return ``np.array_equal`` e_y/e_z/h_y/h_z and identical
+    # v_mode/i_mode/eta_eff/power), so nothing that was already measured moves.
+    #
+    # check=True runs microstrip_mode_profile's rtol=1e-12 identities
+    # (mode_profile.py:680: energy, C', Z0/eps_eff, strip drop, 1 W).
+    # build_mode_plane's own default is check=False (modal_harness.py:68),
+    # so True is opt-in here: 0.034 s vs 0.014 s on build_A, 7 warm reps.
+    mode_plane = build_mode_plane(
+        cc, h=float(h), w=float(w), eps_r=float(eps_r),
+        n_sub=int(n_sub), k_strip=int(k_strip),
+        iy_strip_centre=int(j_centre), n_clean=int(n_clean),
+        n_air=int(n_air), check=True)
     # --- the port mode on its own transverse cut (a picture, no numbers) -----
     # ``PlaneMode.e_z`` is plane-shaped on the y-node / z-cell lattice --
     # ``(nyn, nzn - 1)``, i.e. ``(ny + 1, nz)``, indexed ``[iy_node, kz_cell]``
@@ -3735,7 +3824,7 @@ def microstrip_wave(
                                            load_edges_used))
 
     for n in range(nsteps):
-        if absorbed is not None and n == n_warm:
+        if absorbed is not None and n == n_open:
             # Warm-up work is not part of the settled record: bin only the
             # steps the DFT also sees.
             absorbed.reset()
@@ -3779,7 +3868,7 @@ def microstrip_wave(
                                     load_resistance_used))
         if frame_callback is not None:
             frame_callback(stepper)
-        if n < n_warm:
+        if n < n_open:
             continue
         for i, col in enumerate(columns):
             signals[i] = edge_path_voltage(stepper.e, col)
@@ -3883,6 +3972,20 @@ def microstrip_wave(
                 plane_hz[i] += phase * np.mean(pl_fz[list(straddle), :, :], axis=0)
                 plane_hy[i] += phase * np.mean(
                     pl_fy[list(straddle), :, :], axis=0)
+        # The modal planes: the same four blocks, on the port plane and the cut.
+        # ``station_planes`` is the harness helper this block's arithmetic was
+        # transcribed into (modal_harness.py:100) -- the same reshapes, the same
+        # straddle mean, the same single-cell ends -- so the two captures cannot
+        # drift apart, and only the phase multiply is repeated here.  The phase
+        # is the accumulator's own expression on the step index ``n``, made once
+        # per step and shared by the two planes.
+        phase_m = np.exp(-2.0j * np.pi * f0 * n * dt)
+        for i_modal, ix_modal in enumerate(modal_ix):
+            ey_m, ez_m, hz_m, hy_m = station_planes(stepper, cc, ix_modal)
+            modal_ey[i_modal] += phase_m * ey_m
+            modal_ez[i_modal] += phase_m * ez_m
+            modal_hz[i_modal] += phase_m * hz_m
+            modal_hy[i_modal] += phase_m * hy_m
         if poynting:
             for i, ix in enumerate(js):
                 sx = station_poynting(stepper.e, stepper.h, cc, ix=int(ix))
@@ -3911,7 +4014,7 @@ def microstrip_wave(
     # window and the same halves the DFT and the settledness check use, so
     # the readings are directly comparable.
     if poynting:
-        n_first = int(n_split - n_warm)
+        n_first = int(n_split - n_open)
         n_second = int(n_acc - n_first)
         sx_station = sx_station_sum / n_acc
         sx_station_sub = sx_station_sub_sum / n_acc
@@ -3934,6 +4037,51 @@ def microstrip_wave(
         sx_station_second_half = None
         sx_station_sub_first_half = None
         sx_station_sub_second_half = None
+
+    # --- the two-plane forward/backward split ------------------------------
+    # One projection, one mode: ``modal_station_phasors`` returns the electric
+    # and magnetic overlaps on both planes, and ``modal_forward_backward``
+    # inverts the module's own ``V = (a_f + a_b) v_mode`` / ``I = (a_f - a_b)
+    # i_mode`` to travelling amplitudes.  The inversion is exact rather than
+    # fitted -- the placed mode's h is e rotated by ``eta_eff``, so ``a_e`` and
+    # ``a_h`` are ``a_f + a_b`` and ``a_f - a_b`` on the same normalisation.
+    # The forward waves are what a two-plane S21 wants: ``s21_modal`` is
+    # ``a_f_cut / a_f_port``, where ``a_e``'s own ratio carries the standing
+    # wave between the planes as a ``(1 + b/a)`` factor.  No cut means no
+    # second plane, so only the port amplitudes are reported; a record too short
+    # to have settled any step leaves every one of these ``nan``.
+    modal_nan = complex(np.nan, np.nan)
+    modal_forward_port = modal_nan
+    modal_backward_port = modal_nan
+    modal_forward_cut = modal_nan
+    modal_backward_cut = modal_nan
+    s21_modal = modal_nan
+    modal_gamma_cut = modal_nan
+    modal_ae_over_ah_port = modal_nan
+    modal_ae_over_ah_cut = modal_nan
+    if n_acc > 0:
+        modal_phasors = modal_station_phasors(
+            {"plane_Ey": modal_ey, "plane_Ez": modal_ez,
+             "plane_Hy": modal_hy, "plane_Hz": modal_hz,
+             "plane_f": float(f0), "plane_dt": float(dt)},
+            mode_plane, range(n_modal), f0=float(f0), dt=float(dt))
+        a_e = np.atleast_1d(np.asarray(modal_phasors.a_e, dtype=complex))
+        a_h = np.atleast_1d(np.asarray(modal_phasors.a_h, dtype=complex))
+        a_e_cut = complex(a_e[1]) if n_modal > 1 else complex(np.nan)
+        a_h_cut = complex(a_h[1]) if n_modal > 1 else complex(np.nan)
+        (modal_forward_port, modal_backward_port, modal_forward_cut,
+         modal_backward_cut, s21_modal, modal_gamma_cut) = (
+            complex(value) for value in
+            modal_plane_pair(complex(a_e[0]), complex(a_h[0]),
+                             a_e_cut, a_h_cut))
+        # The projection pair, for the record: what the forward split above
+        # moved away from, and the ratio a one-plane reading would quote.  A
+        # zero ``a_h`` -- a plane with no magnetic overlap at all -- has no
+        # ratio to report.
+        if a_h[0] != 0.0:
+            modal_ae_over_ah_port = complex(a_e[0] / a_h[0])
+        if n_modal > 1 and a_h[1] != 0.0:
+            modal_ae_over_ah_cut = complex(a_e[1] / a_h[1])
 
     spec = acc.spectrum[0]
     load_edge_v = load_edge_acc.spectrum[0] if load_edge_dump else None
@@ -4485,7 +4633,8 @@ def microstrip_wave(
         "station_fit_span_m": float(fit_x[-1]) - float(fit_x[0]),
         "load_station_excluded": bool(load_station_excluded),
         "f": f0, "f_target": float(f_target), "dt": dt,
-        "nsteps": nsteps, "n_warm": n_warm, "n_acc": n_acc,
+        "nsteps": nsteps, "n_warm": n_warm, "n_guard": n_guard,
+        "n_acc": n_acc,
         "audit": bool(audit),
         "n_edges": cc.n_edges, "n_faces": cc.n_faces,
         "beta_ambiguous": bool(abs(beta) * d_probe > np.pi),
@@ -4700,6 +4849,14 @@ def microstrip_wave(
         plane_hz=plane_hz,
         load_trace_v=load_trace_v,
         load_trace_i=load_trace_i,
+        modal_forward_port=modal_forward_port,
+        modal_backward_port=modal_backward_port,
+        modal_forward_cut=modal_forward_cut,
+        modal_backward_cut=modal_backward_cut,
+        s21_modal=s21_modal,
+        modal_gamma_cut=modal_gamma_cut,
+        modal_ae_over_ah_port=modal_ae_over_ah_port,
+        modal_ae_over_ah_cut=modal_ae_over_ah_cut,
     )
 
 

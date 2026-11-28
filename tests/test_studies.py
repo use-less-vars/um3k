@@ -2909,3 +2909,55 @@ def test_a_probe_on_the_element_still_wins_over_the_plane_mismatch():
     assert record["probe_on_element"] is True
     assert "boundary condition IS the plane" in record["verdict"]
 
+
+def test_a_pure_forward_plane_splits_into_its_forward_amplitude():
+    """``a_e == a_h`` is one forward wave: the backward half is exactly zero."""
+    from emfit import modal
+
+    a_e = 0.75 + 0.25j
+    forward, backward = modal.modal_forward_backward(a_e, a_e)
+
+    assert complex(forward) == a_e, forward
+    # Not ``approx``: the two projections are the same float, so the difference
+    # in the split cancels to 0.0 rather than to round-off.
+    assert complex(backward) == 0.0, backward
+
+
+def test_a_pure_backward_plane_splits_into_its_backward_amplitude():
+    """``a_h = -a_e`` is one backward wave: forward zero, backward exact."""
+    from emfit import modal
+
+    a_e = 0.75 + 0.25j
+    forward, backward = modal.modal_forward_backward(a_e, -a_e)
+
+    assert complex(forward) == 0.0, forward
+    assert complex(backward) == a_e, backward
+
+
+def test_a_two_plane_split_reports_the_forward_ratio_not_the_projection_one():
+    """A standing wave: ``s21`` is ``a_f_cut / a_f_port``, not ``a_e / a_e``."""
+    from emfit import modal
+
+    # Built from the travelling pair through the module's own convention,
+    # ``a_e = a_f + a_b`` and ``a_h = a_f - a_b``, so the inputs are not guessed.
+    a_f_port, a_b_port = 1.0 + 0.0j, 0.4 + 0.1j
+    a_f_cut, a_b_cut = 0.6 - 0.2j, 0.15 + 0.05j
+    a_e_port, a_h_port = a_f_port + a_b_port, a_f_port - a_b_port
+    a_e_cut, a_h_cut = a_f_cut + a_b_cut, a_f_cut - a_b_cut
+
+    (forward_port, backward_port, forward_cut, backward_cut,
+     s21, gamma_cut) = modal.modal_plane_pair(
+        a_e_port, a_h_port, a_e_cut, a_h_cut)
+
+    assert complex(forward_port) == pytest.approx(a_f_port)
+    assert complex(backward_port) == pytest.approx(a_b_port)
+    assert complex(forward_cut) == pytest.approx(a_f_cut)
+    assert complex(backward_cut) == pytest.approx(a_b_cut)
+    # The transmission is the forward ratio ...
+    assert complex(s21) == pytest.approx(a_f_cut / a_f_port)
+    # ... and not the ratio of the projections, which is what the same two
+    # planes would quote without the split: on both ends the difference is the
+    # standing wave, ``1 + b/a``.
+    assert complex(s21) != pytest.approx(a_e_cut / a_e_port)
+    assert complex(gamma_cut) == pytest.approx(a_b_cut / a_f_cut)
+

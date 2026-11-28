@@ -106,7 +106,9 @@ __all__ = [
     "ResidualGate",
     "ResidualReport",
     "StationPhasors",
+    "modal_forward_backward",
     "modal_line_quantities",
+    "modal_plane_pair",
     "modal_sparams",
     "modal_station_phasors",
     "plane_mode",
@@ -462,6 +464,83 @@ def modal_station_phasors(planes, mode: PlaneMode, stations, *, f0: float,
         a_e=a_e,
         a_h=a_h,
         z0_power=mode.z0_power,
+    )
+
+
+def modal_forward_backward(a_e, a_h):
+    """Split the electric/magnetic projections into forward/backward amplitudes.
+
+    The module's own convention is ``V = (a_f + a_b) v_mode`` and
+    ``I = (a_f - a_b) i_mode``, so the two projections
+    :func:`modal_station_phasors` returns (``V = a_e v_mode``,
+    ``I = a_h i_mode``) invert to ``a_f = (a_e + a_h) / 2`` and
+    ``a_b = (a_e - a_h) / 2``.  The split is exact, not fitted: it rests only on
+    the placed mode's ``h_y = -e_z / eta_eff`` / ``h_z = +e_y / eta_eff`` and on
+    ``magnetic_norm = electric_norm / eta^2``.
+
+    Args:
+        a_e: Electric projection, as :class:`StationPhasors` holds it (scalar
+            or array).
+        a_h: Magnetic projection, broadcast against ``a_e``.
+
+    Returns:
+        ``(forward, backward)``, each the same shape as the broadcast inputs.
+    """
+    a_e = np.asarray(a_e)
+    a_h = np.asarray(a_h)
+    return 0.5 * (a_e + a_h), 0.5 * (a_e - a_h)
+
+
+def _modal_ratio(numerator, denominator):
+    """``numerator / denominator``, a zero denominator reported as ``nan``.
+
+    ``nan`` inputs propagate (``nan / x`` is ``nan`` for every non-zero ``x``);
+    only an exactly zero denominator, where division would raise or produce an
+    infinity, is turned into ``complex(nan, nan)`` so a caller can carry on and
+    report the plane pair as unmeasured.
+    """
+    numerator = np.asarray(numerator)
+    denominator = np.asarray(denominator)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        quotient = np.true_divide(numerator, denominator)
+    quotient = np.where(denominator == 0.0, complex(np.nan, np.nan), quotient)
+    return complex(quotient) if quotient.shape == () else quotient
+
+
+def modal_plane_pair(a_e_port, a_h_port, a_e_cut, a_h_cut):
+    """The two-plane modal amplitudes: forward waves and what they give.
+
+    Each plane is split by :func:`modal_forward_backward`, and the two
+    travelling-wave ratios a two-plane measurement wants are formed from the
+    *forward* waves alone:
+
+    ``s21 = a_f_cut / a_f_port`` and ``gamma_cut = a_b_cut / a_f_cut``.
+
+    Both differ from the projection ratios (``a_e_cut / a_e_port``) whenever
+    the backward wave is non-zero, because ``a_e`` carries ``a_f + a_b``: it is
+    the forward-wave normalisation that makes a two-plane ``s21`` insensitive
+    to the standing wave between the planes.
+
+    Args:
+        a_e_port: Electric projection on the port plane (scalar or array).
+        a_h_port: Magnetic projection on the port plane.
+        a_e_cut: Electric projection on the cut plane.
+        a_h_cut: Magnetic projection on the cut plane.
+
+    Returns:
+        ``(forward_port, backward_port, forward_cut, backward_cut, s21,
+        gamma_cut)``.  A ratio with a zero denominator is ``complex(nan,
+        nan)``; ``nan`` inputs propagate as ``nan``.
+    """
+    forward_port, backward_port = modal_forward_backward(a_e_port, a_h_port)
+    forward_cut, backward_cut = modal_forward_backward(a_e_cut, a_h_cut)
+    return (
+        forward_port,
+        backward_port,
+        forward_cut,
+        backward_cut,
+        _modal_ratio(forward_cut, forward_port),
+        _modal_ratio(backward_cut, forward_cut),
     )
 
 
