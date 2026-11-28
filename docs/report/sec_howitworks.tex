@@ -778,3 +778,151 @@ one coefficient -- and refusing to see the others -- is what turns a pair of int
 mode, and it is why the mode has to be known before the port can be built.}\label{fig:hiw:modalport}
 \end{figure}
 
+
+\subsection{Modes: the few ways a field can enter}\label{sec:hiw-modes}
+
+A mode is a cross-sectional pattern that travels without changing shape. The precise version of that sentence is
+an eigenvalue problem, and it is worth writing down because everything in the port discussion above rests on it.
+Fix a frequency, take the cross-section of the guide at the port, impose on the boundary of that cross-section
+the wall condition the actual structure has, and ask which patterns of the transverse field can exist there and
+still be consistent with Maxwell's equations. What comes back is a discrete set of patterns, and each has a
+number attached to it: the propagation constant, which says how the pattern accumulates phase as it travels, or
+-- for a pattern that cannot travel at that frequency -- how fast it decays instead. The cutoff of a mode is
+simply where that number stops being imaginary and becomes real.
+
+The guitar string is the right picture for the first half of this and the wrong picture for the second. A
+plucked string's harmonics are the eigenvectors of a one-dimensional operator together with its boundary
+conditions -- the ends are fixed, so only the patterns that vanish at both ends are allowed, and their
+frequencies are the eigenvalues. A waveguide's modes are exactly the same construction one dimension up: two
+transverse directions instead of one, a boundary curve instead of two endpoints, and two field components
+coupled to each other instead of a single displacement. What the string does not prepare you for is that the
+cross-section usually admits several \emph{families} of pattern, not one, each with its own set of cutoffs.
+
+The exception, and the reason the word ``mode'' is often used as if there were only one, is the TEM mode. Its
+cutoff is zero: it exists at any frequency, no matter how low. And its transverse field is not merely
+mode-shaped, it is exactly the DC electrostatic field of the same cross-section. In a coaxial line at DC there
+is precisely one way in, and the electrostatic solution is it; the capacitance per unit length that can be
+written down on paper in closed form is the same object as the TEM mode's transverse profile. Raise the
+frequency and the cross-section still admits that field, but it also begins to admit TE and TM families, each
+appearing at its own cutoff. What was one channel becomes several channels, and the port's scattering matrix
+grows a row and a column for each of them. This is why a port is not ``a wire'' but ``a set of channels'': what
+is counted at a port is modes, and how many there are is a property of the cross-section and the frequency
+rather than of the code.
+
+A mode is what the geometry permits, not what the source chooses. Inject something that is not a mode and you
+have not injected one thing at all: the injected field is, by completeness of the mode set, a sum over modes,
+and each part of that sum travels with its own propagation constant. The transverse pattern therefore beats --
+it deforms, then reconstructs itself, then deforms again -- as the parts drift out of phase along the line.
+Two consequences follow, and they are the whole reason the port construction of Section~\ref{sec:hiw:ports}
+costs what it costs. First, a clean single-mode window at a port is earned, not given: the drive has to be
+mode-shaped in the first place, which for a modal port means injecting one coefficient and refusing the others.
+Second, the line has to be long enough for the other parts to separate or to decay. ``Long enough'' is defined
+by the second mode's cutoff: below cutoff the unwanted parts decay as they travel, and an extra wavelength of
+line is likely enough to bury them; above cutoff they never decay, they only separate, and a window placed far
+enough downstream can still be contaminated by a part that merely arrived late.
+
+\subsection{Superposition, and why linearity is the whole business}\label{sec:hiw-super}
+
+In a linear material Maxwell's equations are linear, so the response to a linear combination of two excitations
+is the same linear combination of the two responses. This is not an approximation and it is not a property the
+discretisation can spoil: the update of Section~\ref{sec:hiw:leapfrog} is a linear map applied to the state,
+plus a source term, and the material matrices are constants, so the discrete system satisfies
+$a\,\mathbf{s}_1+b\,\mathbf{s}_2 \mapsto a\,\mathbf{E}[\mathbf{s}_1]+b\,\mathbf{E}[\mathbf{s}_2]$ identically --
+not to a truncation error, to round-off at worst. Worth saying out loud because it is the one claim in this
+section that would fail if the material were not linear. A saturating permeability, a diode at the port, a
+source whose waveform depends on what it measures: each of those breaks the statement, and none of them is in
+the machine described here.
+
+Linearity in time and linearity in space are what make one run worth hours. Fourier in time turns a single
+broadband pulse into every frequency at once: one run, and the whole spectrum is in the record, because each
+frequency component propagates independently through the same linear system. The modal decomposition does the
+same thing across space: if the port can be described by a set of modes, then one run per incident mode supplies
+a full column of the scattering matrix, since the excitation of one mode produces outgoing amplitudes in all of
+them. Two orthogonal decompositions, one applied to the time axis and one to the cross-section, and the cost of
+the whole measurement is the cost of a handful of runs.
+
+The other side of the same coin is the sentence that explains the pile of output files. The output of a run is
+a \emph{sum} -- over frequencies, over modes, over the forward and backward directions at each port and over the
+incident excitations that were run -- and every useful number in this report is one component of that sum.
+Separating the components is the actual work of post-processing, and it is work rather than bookkeeping because
+each separation is a projection with a choice inside it. The operation to name is this: project the field on the
+port plane onto the mode's transverse pattern -- the discrete form of the modal orthogonality relation -- and
+what survives the projection is the complex amplitude of that one mode, forward or backward. Everything
+orthogonal to the pattern is removed by the projection and not by the solver, which is why a wrong pattern
+produces a wrong amplitude from a perfectly good field.
+
+One warning belongs here, because it is the place where superposition is most often mistaken for a defect. A
+soft source inside a closed box produces a standing wave, and a standing wave is not a contaminant. It is the
+sum, and it is exactly the sum that the discretisation was asked to solve for; the update produces it because
+it is the answer. The contaminant is only ever the part that was not intended to be measured, and intention is
+realised by the projector and by the window, not by hoping. That is the same fact as the standing-wave
+difficulty in Section~\ref{sec:hiw:ports}, seen from the other side: the field is right, and the measurement is
+what has to be arranged.
+
+\subsection{From a field sample to an S-parameter}\label{sec:hiw-sparam}
+
+Putting the pieces together, the chain from a field record to a scattering parameter runs in five steps. The
+order matters, because a mistake made at step one is invisible in every step after it.
+
+\begin{enumerate}
+  \item Choose a port plane and a reference impedance, and write both down before any field is read.
+  \item Sample the edge voltages and the face fluxes on two or more planes in the port region -- two, because
+        the forward and backward waves have to be separated, and one plane cannot do that on its own.
+  \item Decompose those samples into forward and backward modal amplitudes $a_1$ and $b_1$ at the plane.
+  \item Do the same at the second port, keeping the outgoing amplitude $b_2$ there.
+  \item Form $S_{11}=b_1/a_1$ and $S_{21}=b_2/a_1$, with the reference impedance declared in step one.
+\end{enumerate}
+
+The reference impedance is a declaration and not a measurement, and this is the single most common source of
+``my $S_{11}$ disagrees with the other tool''. Change the declared impedance and every scattering parameter
+changes, while the physics -- the fields, the power that actually crossed the port plane -- is untouched. Both
+numbers can be right and the comparison still meaningless if the two tools declared different impedances. The
+field does not know what the modeller decided to divide by.
+
+What the absorbing wall buys is the other half of step four. An outgoing wave that leaves the window and never
+returns means that $b_2$ really is a pure outgoing wave rather than the difference of two waves that happen to
+be present. Remove the absorbing wall and the transmitted wave comes back through the structure as a ghost that
+lands in $S_{11}$; it genuinely looks like a reflection, it has a plausible frequency dependence, and nothing in
+the record flags it. This is the single most common way a solver lies without having a bug.
+
+Which gives two independent ways to be wrong, and they have to be tested separately because they masquerade as
+each other. The first is a bad decomposition: the wrong mode shape, a reference plane that is not where it was
+said to be, or a window that contains two propagating modes when it was assumed to contain one. The second is a
+bad run: the record was not settled when the window opened, or the return from the boundary had not yet decayed
+to below the level being claimed. A wrong mode shape and an unterminated boundary both produce a number that
+looks like a reflection coefficient. The rule that separates them -- what each kind of error does when the mesh
+is refined, and what can be asserted about a number without an exact answer to compare against -- is the
+subject of Section~\ref{sec:trust}.
+
+\subsection{What a clean answer costs}\label{sec:hiw-cost}
+
+The arithmetic of the mesh was done in Section~\ref{sec:hiw:leapfrog} and is not repeated here: cells grow as
+$(1/h)^3$, the stability bound ties the step to the cell so steps grow as $(1/h)$, and the total work grows as
+$(1/h)^4$, which is why halving the brick costs sixteen times. That is the whole story of ``the solve got
+slower'', and nothing in it is a story about efficiency -- precision is bought at a known power law. But the
+mesh is only the first of three costs, and the other two are the ones that make a measurement expensive at
+exactly the precision where the measurement starts to be worth quoting.
+
+The second cost is settling. Before a window can be opened the source must have reached a clean steady state
+and the transient of the turn-on must have died away; both of those are statements about simulated time, and
+simulated time is paid for in steps, so the bill is cells times steps for as long as the structure takes to
+settle. A low-loss line takes many round trips, a resonant structure takes its own time constant, and the
+settling time grows with the quality factor rather than with the mesh. It is the cost that does not appear in a
+cell count and does appear in the wall clock.
+
+The third cost is the length of the window, and it is the one that is most often left out of a budget. A claim
+of one part in $10^{5}$ requires the fitting residual to be below one part in $10^{5}$, and a residual that
+small requires many periods in the window, because the estimate improves with the number of cycles observed.
+More periods of a leapfrog run means proportionally more steps, and therefore proportionally more cells-times-
+steps: the precision is bought twice, once in the mesh that makes the error small and once in the window that
+makes the error measurable. This is why a measurement is expensive at exactly the precision where a claim
+becomes interesting, and why the cost curve steepens just where the number begins to be worth defending.
+
+The measured instance in this report is small enough to state exactly. Mesh dispersion was measured as $44$
+parts per million of propagation-constant error at $193$ cells per wavelength ($K=6$); the $K=12$ refinement,
+sixteen times the work per step plus a longer settling time, is the run currently in flight to test the $h^2$
+prediction. Over the course of this project the wall clock for such a run went from a couple of minutes to
+several hours, and the difference is not inefficiency. It is the same stencil, the same update and the same
+code, applied to eight times the cells for twice the steps, and then watched for longer. The machine's job is
+not to be fast. It is to know how wrong it is, which is the subject of Section~\ref{sec:trust}.
+

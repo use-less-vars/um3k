@@ -22,7 +22,7 @@
 \newcommand{\dd}{\mathrm{d}}
 \newcommand{\Em}{{M_{\eps}}}   \newcommand{\Mm}{{M_{\mu}}}   \newcommand{\Ms}{{M_{\sigma}}}
 \newcommand{\Cmat}{\mathbf{C}}  \newcommand{\Gmat}{\mathbf{G}}  \newcommand{\Smat}{\mathbf{S}}
-\newcommand{\R}{ℝ}         \newcommand{\Ohm}{\Omega}     \renewcommand{\unit}[1]{\,\mathrm{#1}} % siunitx already owns \unit
+\newcommand{\R}{\ensuremath{\mathbb{R}}}         \newcommand{\Ohm}{\Omega}     \renewcommand{\unit}[1]{\,\mathrm{#1}} % siunitx already owns \unit
 \newtheorem{definition}{Definition}  \newtheorem{proposition}{Proposition}  \newtheorem{remark}{Remark}
 
 \title{emfit: a finite integration technique solver for computational electromagnetics\\
@@ -68,6 +68,7 @@ what is currently verified, what is known to fail, and what is merely planned.
 \input{sec_loads}      % \section{Lumped elements at a transverse cut}
 \input{sec_modes}      % \section{Mode shape: a cross-section field, and a comparison that was wrong}
 \input{sec_results}    % \section{Results}
+\input{sec_trust}    % \section{What makes a number wrong: the error budget of a solver}
 \input{sec_openproblem} % \section{An open problem: an 8\% passivity excess on a graded mesh}
 \input{sec_outlook}    % \section{Outlook}
 \input{sec_glossary}   % \section{Glossary}

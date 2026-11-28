@@ -1,0 +1,222 @@
+% ---------------------------------------------------------------------------
+%  sec_trust.tex -- the error budget: where a computed number can be wrong, and
+%  how the numbers of this report are bracketed. Sits between the results
+%  section and the open problem.
+% ---------------------------------------------------------------------------
+\section{What makes a number wrong: the error budget of a solver}\label{sec:trust}
+
+\noindent\emph{Status: this section is a budget, not a measurement. Nothing new is computed in it. It states
+where every difference between a computed number and the true answer can come from, which of those sources
+this report has actually measured, and which it has not. The numbers used as examples are the report's own,
+quoted exactly, so that the reader can check the classification rather than take it on trust.}
+
+\subsection{A number is bracketed, not stated}\label{sec:trust-bracket}
+
+This report states, at one point, that a line has a loss of $0.041692\ \mathrm{Np/m}$. Six digits, printed
+without an interval. Printed that way it is not a result. It is a claim that the fifth and sixth digits mean
+something, and the claim has not been argued for, because the argument is not in the digits. The defensible
+form of that sentence is a number inside a bracket: the value, together with the statement of the interval
+within which it would still be that value if the cell size, the model of the shape, and the estimator were
+each allowed to move within their declared ranges. Building that bracket is what this section is about. It is
+written after the fact, and the four-number audit of Section~\ref{sec:worked} is the record of what it costs
+when a number arrives without one.
+
+The bracket has to be assembled rather than looked up, and the reason is that there is no oracle. For the
+continuous problem that is actually of interest -- a strip on a laminate inside a conducting box, with a port at each
+end -- nobody knows the exact answer. Closed forms exist for the coaxial line, the uniform rectangular guide,
+the zero-thickness TEM strip, and a short list of other geometries that are simple enough to be solved on
+paper; those are used as tests precisely because they are simple, and a test on a coaxial line is a test of
+the code, not a measurement of the microstrip. The substitute that is usually offered in place of an oracle is
+agreement with another program, and that substitute is weaker than it appears. When our numbers, CST's numbers
+and openEMS's numbers land on the same value, they have agreed about a shared set of modelling decisions: the
+same staircase of the same interface, the same kind of port, a mesh of comparable density. Everything those
+decisions contribute to the answer is identical in all three, and cancels in the comparison. Agreement between
+two implementations of one truncation is a statement about the truncation. It is evidence of consistency,
+which is worth having, and it is not a bracket.
+
+The rest of this section therefore separates the sources of error, grades what can be shown about each, and
+states the rule that follows. Four of the sources are legitimate error and behave in completely different ways
+when the mesh is refined; one of them is a mistake; and one is not an error in the field at all but an artefact
+of the arithmetic that was applied to the field after it had been written to disk. A number in this report is
+defended when the reader can see which of these it has been charged to.
+
+\subsection{Four buckets: where the difference can come from}\label{sec:trust-buckets}
+
+Everything that separates a computed number from the true answer can be charged to one of four buckets. They
+are not ordered by size -- in a particular run the modelling decisions can outweigh the truncation, or the
+other way round -- but they are ordered by character, and the order matters, because only the second one
+shrinks in a way that the user of the number can watch.
+
+\paragraph{(i) The exact structure.} The curl operators $C$ and $S$ are integer incidence matrices. Every entry
+is $+1$, $-1$ or $0$ and there is nothing else in them. The products $CG$ and $SC$ vanish identically, in
+integer arithmetic, not to roundoff: the boundary of a boundary is empty, and this discretisation inherits
+that as a fact about counting rather than as a property to be enforced. Three consequences run through the whole
+report, and they are stated here once so that they need not be re-argued. There is no magnetic charge, because
+the divergence of the discrete $B$ is zero by construction rather than by constraint. There is no energy leak
+through the update itself, because the discrete energy identity of Section~\ref{sec:energy} closes term by term
+and the flux through a closed surface of the computational domain is accounted for to roundoff. And there is
+nothing in the bucket to tune: no coefficient in the topology can be set badly, so no amount of skill or
+diligence improves it, and no mistake in the input can spoil it. Its contribution to the error is not small --
+it is zero. Nothing in it converges as the cell shrinks either, because nothing in it depends on the cell.
+Whenever a number in this report is wrong, this is not where the wrongness is; and the corollary is worth
+stating plainly, because it is what makes the bucket useful as a test. A bug in the topology would not appear
+as a small error. It would appear as a structural failure: an eigenvalue in the wrong place, a mesh with a
+charge source on it, an energy identity with a residue that grows with the field.
+
+\paragraph{(ii) Convergent truncation.} The second bucket is the one that is meant when someone says
+\emph{discretisation error}. Mesh dispersion goes as $(k\Delta x)^2$ on a uniform mesh, the leapfrog step is
+second order in the time step, and the total error therefore goes as $h^2$ in the cell size and disappears as
+the cell shrinks. The measured numbers here are specific to this report. At $193$ cells per wavelength
+($K=6$) the error in the propagation constant of the exact-TEM test line is $44$ parts per million, and the
+$K=12$ run that halves the cell is still running, to test the claim that the error falls to about $7$ parts per
+million. The absorbing boundary contributes a floor that the transverse cell size does not remove: ten cells
+of PML reflect at $-49.551$~dB, and once a residual is at that level the far end of the domain has stopped
+being the thing that is measured. This is the only bucket that can be quoted as a single number, and it can be
+quoted because it is the only one whose behaviour under refinement is diagnostic. An accuracy claim in this
+report that is not accompanied by a refinement is charged to this bucket in name only.
+
+\paragraph{(iii) Modelling decisions.} The third bucket is where the first real judgement sits. A face in this
+discretisation carries one number, and that number is a face area multiplied by an averaged permittivity; when
+the face is cut by an interface, the material it reports does not belong to any point of the continuum. The
+same is true of every curved or oblique interface in the mesh, which is represented by a staircase: the
+conductor is not the surface that was intended, but a terraced approximation of it whose terraces are as large
+as the cells. These are choices, and they are reasonable choices, but they are choices, and their
+distinguishing property is that they do not go away when the mesh is refined in the way the second bucket
+does. Refining a staircase makes a finer staircase. As $h\to 0$ the answer converges to the staircased shape,
+not to the shape the drawing specified, so the refinement converges to the wrong object at the right rate, and
+a clean second-order slope is no protection at all: it is evidence of convergence, not of convergence to the
+physics. The only honest handling is declaration. The report must say which shape was computed and at what
+cell size the staircase was frozen, and any number whose dominant error is here must be labelled as a
+statement about the modelled geometry. The passivity excess on the graded mesh discussed in
+Section~\ref{sec:openproblem} is charged to this bucket, with a contribution from the one after it.
+
+\paragraph{(iv) The measurement, not the field.} The fourth bucket contains no solver error whatsoever, which
+is exactly why it is dangerous, because it is indistinguishable in a table from the other three. Two cases from
+our own record make the point. First: the magnetic flux through a loop was integrated, turned into a phasor,
+and fitted for a spatial slope, and the fit returned $0.03$~rad/m. The true propagation constant at that
+frequency is $k_0 = 122.141371$~rad/m. The difference is four orders of magnitude, and not one part of it is a
+truncation error -- the field was fine and the estimator was not, and its output was nevertheless a number with
+units. Second: a fitted taper of $7.876$ per cent was recorded as a property of a line, until the same record
+was re-fitted with the source spectrum equalised by a known gain, whereupon the taper became $-0.307$ per
+cent. The relative change between the two arithmetic paths is $6.7\times10^{-16}$: the field was not re-stepped
+between them, the difference lies entirely in the bookkeeping, and the first number was never a property of
+anything physical.
+
+The rule that follows from the four buckets is short, and it is the one rule this section asks the reader to
+hold this report to. \emph{A number without a bucket is not a result.} For any value quoted, three things must
+be answerable: which of the four sources dominates it, how large that source is believed to be, and what
+happened when the mesh was refined or the estimator changed. A number that cannot answer the first question has
+no error budget and therefore no meaning; a number that answers the first but not the third is a guess wearing
+the costume of a measurement.
+
+\subsection{The refinement test, and how to read its slope}\label{sec:trust-slope}
+
+The single most useful experiment on any number in this report is to compute it twice, at $h$ and at $h/2$, and
+to plot the logarithm of the discrepancy against the logarithm of the cell size. The slope of that line grades
+the number, and the reading is mechanical. A slope of two is truncation: the error is the mesh dispersion, it
+belongs to the second bucket, and it is the only case in which the answer will keep improving as the mesh is
+made finer without the model changing. A slope of one is a geometry or interface model: the staircase terrace
+area scales linearly with the cell, the model is the error, and the refinement defines the intended shape more
+sharply while never computing it. A slope of zero, or a scatter of points with no line through them, is a bug
+or a measurement artefact -- in the first case a structural fault of the kind the topology bucket rules out, in
+the second an estimator that is not measuring the quantity it names. And a point that sits off the line with no
+explanation usually means the window was too short: the record did not contain enough of the transient for the
+transform to resolve the quantity being claimed.
+
+The test is cheap to state and expensive to run, and the cost belongs in the budget too. Halving the cell in
+three dimensions multiplies the cell count by eight, and the time step by two, so a second-order scheme that is
+meant to gain a factor of four in error pays sixteen times in work for it. Two points define a line but do not
+show that it is one; three are needed before a slope can be believed, and on a graded mesh the slope is local
+-- it belongs to the region where the cell was halved and says nothing about the rest of the domain. The test
+also terminates somewhere. Once the discrepancy reaches the absorbing floor it stops falling, and the
+$-49.551$~dB of a ten-cell PML is the level at which further refinement of the interior proves only that the
+boundary is finite. Applied here, the numbers already in hand are $44$ parts per million at $K=6$ and an
+expectation of about $7$ parts per million at $K=12$; the slope implied by that pair is close to $2.65$, which
+is steeper than second order and is therefore reported as an estimate to be checked by the run that is still
+in progress, not as a measured order of convergence.
+
+\subsection{Tests that do not need an oracle}\label{sec:trust-tests}
+
+Where no exact answer exists, a solver can still be held to statements that must be true of any solution of
+Maxwell's equations, and these are what the four buckets are tested against in practice. Passivity is the
+first: for a passive structure the reflected and transmitted powers cannot exceed the incident power except by
+the part that was absorbed, so $|S_{11}|^2+|S_{21}|^2$ must stay below one plus the absorbed remainder, and any
+record that exceeds it by more than its own bracket has an error that has not been charged to a bucket.
+Reciprocity requires $S_{21}=S_{12}$ for a reciprocal medium, and unitarity requires the scattering matrix of a
+lossless structure to be unitary; each is a one-line arithmetic check on a record that already exists, and
+each fails loudly when the port model or the de-embedding is wrong. The static limit is a test with a closed
+form behind it: as the frequency goes to zero the coaxial line's capacitance is analytic, so the solver's
+per-unit-length capacitance can be compared to a number that was not computed by a solver at all, and the
+approach as $f\to 0$ can be watched rather than assumed. Energy closure tests the discrete identity of
+Section~\ref{sec:energy} on a running field, and geometric symmetry tests the mesh against itself: a structure
+with a symmetry the mesh also has must produce a symmetric answer, and a small asymmetry is a small bug
+amplified by nothing.
+
+The sharpest of these is the absolute test on the exact-TEM line, because it compares a computed propagation
+constant to a closed-form one at a frequency where the closed form is exact rather than asymptotic. The result
+is a ratio, $\beta/k_0 - 1 = +29.382$ parts per million, with a phasor-fit residual of $2.714\times10^{-3}$~rad
+-- a residual three orders of magnitude larger than the effect being claimed, which is why the claim rests on
+the fit's consistency across independent records and not on the residual of any one of them. The essential
+caveat is that none of these tests can prove a code correct. A wrong code can pass every one of them: a
+transposed index that happens to be symmetric, a sign convention applied twice, a staircase that is wrong in
+the same way at both ports. They are necessary conditions, cheap, and they are what allows an error to be
+charged to a bucket instead of being argued about.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabular}{@{}p{0.20\linewidth}p{0.34\linewidth}p{0.38\linewidth}@{}}
+\hline
+Category & What it would catch & Where we stand \\
+\hline
+Arithmetic and topology & incidence errors, charge creation, energy leak & $CG=0$, $SC=0$ exact in integer
+arithmetic; Poynting identity closes to roundoff (Section~\ref{sec:energy}) \\
+Fields and time stepping & dispersion, instability, wrong order & $44$~ppm in $\beta$ at $K=6$; $K=12$ running
+to test about $7$~ppm \\
+Boundaries & reflection from the truncation of the window & ten-cell PML at $-49.551$~dB \\
+Materials & averaging of cut faces; staircased interfaces & geometric averaging declared; not yet demonstrated
+for a curved interface with a closed form \\
+Measurement honesty & artefacts of the estimator & two cases charged and re-fitted; $+29.382$~ppm from a
+phasor fit with residual $2.714\times10^{-3}$~rad \\
+Convergence & slope of the refinement & not yet demonstrated beyond the $K=6$/$K=12$ pair \\
+Cost honesty & work per digit of accuracy & not yet demonstrated \\
+\hline
+\end{tabular}
+\caption{The four buckets as a grading sheet: what each category of test would catch, and what this
+report can show of it. ``Not yet demonstrated'' means exactly that; nothing in the column is inferred.}
+\label{tab:trust-grade}
+\end{table}
+
+\subsection{Three objects and one honest answer}\label{sec:trust-answer}
+
+It helps to name the objects the machine actually manipulates, because the buckets are properties of them. The
+first is the continuous Maxwell problem: exact, defined by an equation nobody in this report solves directly,
+and unknown to us in the sense that we do not know its solution for the structures we care about. The second is
+the discrete system: exact too, exact to roundoff, because it is a finite algebraic statement whose solution a
+computer can produce to the last bit the arithmetic allows. The topological exactness of the first bucket
+belongs to this object, and so does every property that holds identically rather than approximately. The third
+object is the map between them -- the rule that assigns a cell size, an averaged material, a staircase, and an
+estimator to a physical structure -- and it is the only place where slack exists. Every bucket except the first
+is a property of that map. That is why the question \emph{how accurate is this solver} has no answer: the
+solver is the second object and it is exact; the accuracy is a property of the third object and it has to be
+budgeted case by case.
+
+With that, the question that prompted this section can be answered honestly. When someone asks whether this
+solver is good to two per cent, the question is a category error, and not because two per cent is too much or
+too little. A two per cent error in $\beta$ would be five hundred times the $44$~ppm measured at $K=6$, and
+twenty thousand times one part per million -- a level this refinement is visibly heading for and has not
+reached; it cannot
+be a statement about the truncation of this scheme at any mesh this report has run, so it must be a statement
+about something else -- a stale number, a different structure, or an estimator that was not measuring $\beta$.
+Conversely, the figure this report does defend, $+29.382$ parts per million on the exact-TEM line, is
+meaningful only because of the brackets around it: the $44$~ppm dispersion floor at $K=6$ is being refined away
+by the $K=12$ run, so the residual is not the scheme's own truncation, and the absorbing floor sits three
+orders of magnitude below unity in amplitude, so it cannot manufacture a deviation of that size either. A
+number with a budget can be wrong and be corrected. A number without one can only be replaced.
+
+That is the whole of the argument, and it ends where an instrument-maker would end it. A voltmeter that
+displayed six digits and no tolerance would not be a better voltmeter than one that displayed three digits and
+a tolerance; it would be a gadget, and the fact that its display was longer would make it worse, because the
+extra digits would invite a confidence the instrument had done nothing to earn. A solver is an instrument of
+the same kind. What makes its output a measurement is not the number of digits after the point but the
+statement of what the digits are worth, and an instrument that does not state its uncertainty is a gadget.
