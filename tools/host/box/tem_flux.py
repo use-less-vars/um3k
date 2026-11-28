@@ -20,7 +20,10 @@ import sys
 import numpy as np
 
 DUMP = sys.argv[1] if len(sys.argv) > 1 else "temp/box_width/dump_box_base_pec.npz"
-CELL = 2.6666666666666664e-04          # boxstudy base geometry, metres
+T_H = 1.6e-3                           # substrate thickness, metres (physical)
+CELL = 2.6666666666666664e-04          # REFERENCE resolution T_H/6 -- NOT an assumption:
+                                       # the cell a run used is read OFF the dump
+                                       # (mesh_of), this is only the K=6 value
 
 
 # --- Yee regridding: (..., ny, nz) axis -2 = y, axis -1 = z ------------------
@@ -53,6 +56,33 @@ def s_x(ey, hz, ez, hy):
     return 0.5 * np.real(np.sum(ey * np.conj(hz) - ez * np.conj(hy), axis=(-2, -1)))
 
 
+def mesh_of(d):
+    """cell / n_sub / ny / nz / k_strip / strip read OFF THE DUMP, never assumed.
+
+    The dump carries the station axis twice -- as cell indices and in metres --
+    so cell = d(x)/d(cells) = T_H/n_sub with n_sub whole, exactly the rule
+    box_width_verdict.mesh_of uses.  ny and nz come from the field block shapes:
+    plane_Ey is (ny, nz+1) on the y-centre / z-node lattice, plane_Ez is
+    (ny+1, nz) on the y-node / z-centre one.  The strip sits one substrate
+    thickness above the ground (k_strip = n_sub) and spans 2*T_H in y, centred
+    on the box; at K=6 that is nodes 18..30 of ny=48, i.e. exactly the geometry
+    these scripts used to hard-code, so the K=6 code path is unchanged.
+    """
+    cells = np.asarray(d["plane_station_cells"]).ravel()
+    x = np.asarray(d["plane_station_x"], dtype=float).ravel()
+    cell = float((x[-1] - x[0]) / (cells[-1] - cells[0]))
+    nsub = T_H / cell
+    n_sub = int(round(nsub))
+    if n_sub < 1 or abs(nsub - n_sub) > 1e-6 * nsub:
+        raise ValueError("station spacing %.10g m is T_H/%.6f, not T_H/K for a"
+                         " whole K" % (cell, nsub))
+    ny = int(np.asarray(d["plane_Ey"]).shape[-2])
+    nz = int(np.asarray(d["plane_Ez"]).shape[-1])
+    w = int(round(2.0 * T_H / cell))
+    return dict(cell=cell, n_sub=n_sub, ny=ny, nz=nz, k_strip=n_sub,
+                strip=(ny // 2 - w // 2, ny // 2 + w // 2))
+
+
 def main() -> int:
     d = np.load(DUMP, allow_pickle=True)
     f = float(np.asarray(d["plane_f"]).ravel()[0])
@@ -74,14 +104,19 @@ def main() -> int:
     print("shapes    Ey %s  Ez %s  Hy %s  Hz %s" % (Ey.shape, Ez.shape, Hy.shape, Hz.shape))
     print("stations  %d  cells %d..%d  x %.6f..%.6f mm" % (
         x.size, cells[0], cells[-1], 1e3 * x[0], 1e3 * x[-1]))
-    print("cell      %.10e m   span %.6f mm" % (CELL, 1e3 * (x[-1] - x[0])))
+    mesh = mesh_of(d)
+    print("cell      %.10e m   span %.6f mm"
+          % (mesh["cell"], 1e3 * (x[-1] - x[0])))
 
     # (i) products on the Ey grid (ny_centres, nz_nodes)
     s1 = s_x(Ey, Hz, z_to_nodes(y_to_centres(Ez)), z_to_nodes(y_to_centres(Hy)))
     # (ii) products on the Ez/Hy grid (ny_nodes, nz_centres)
     s2 = s_x(z_to_centres(y_to_nodes(Ey)), z_to_centres(y_to_nodes(Hz)), Ez, Hy)
     # (iii) plain index-aligned nearest neighbour, (ny_centres, nz_centres)
-    s3 = s_x(Ey[..., :48, :33], Hz[..., :48, :33], Ez[..., :48, :33], Hy[..., :48, :33])
+    nyc = min(a.shape[-2] for a in (Ey, Ez, Hy, Hz))
+    nzc = min(a.shape[-1] for a in (Ey, Ez, Hy, Hz))
+    s3 = s_x(Ey[..., :nyc, :nzc], Hz[..., :nyc, :nzc],
+             Ez[..., :nyc, :nzc], Hy[..., :nyc, :nzc])
 
     print("\n%-5s %10s %18s %18s %18s" % ("istat", "x_mm", "S_x(i) W", "S_x(ii) W", "S_x(iii) W"))
     for i in range(x.size):

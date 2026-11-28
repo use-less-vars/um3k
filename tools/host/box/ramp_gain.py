@@ -56,7 +56,6 @@ if HERE not in sys.path:
 import tem_flux as tf          # noqa: E402
 import tem_project as tp       # noqa: E402
 
-CELL = tf.CELL                 # 2.6666666666666664e-04 m, boxstudy base geometry
 C0 = 299792458.0
 COMPS = ("Ey", "Ez", "Ex", "Hy", "Hz", "Hx")
 
@@ -169,11 +168,15 @@ def main(argv=None) -> int:
     ap.add_argument("--x-window", type=float, nargs=2,
                     default=(0.068533333333333333, 0.1048),
                     help="tem_project operative window, metres (default: the 257:393 one)")
-    ap.add_argument("--ny", type=int, default=48, help="y CELLS (48 = the PEC box)")
-    ap.add_argument("--nz", type=int, default=33)
-    ap.add_argument("--k-strip", type=int, default=6)
-    ap.add_argument("--strip", type=int, nargs=2, default=(18, 30),
-                    metavar=("J0", "J1"), help="strip node range in y (inclusive)")
+    ap.add_argument("--ny", type=int, default=None,
+                    help="y CELLS (default: read off the dump, tf.mesh_of)")
+    ap.add_argument("--nz", type=int, default=None,
+                    help="z CELLS (default: read off the dump)")
+    ap.add_argument("--k-strip", type=int, default=None,
+                    help="strip height in z cells (default: n_sub, off the dump)")
+    ap.add_argument("--strip", type=int, nargs=2, default=None,
+                    metavar=("J0", "J1"),
+                    help="strip node range in y, inclusive (default: off the dump)")
     ap.add_argument("--refine", type=int, default=2)
     ap.add_argument("--dump-out", default=None,
                     help="write the stage-gain corrected dump here (fields / G1) so "
@@ -188,6 +191,11 @@ def main(argv=None) -> int:
     x_port = float(np.asarray(d["x_port"]).ravel()[0])
     k0 = 2.0 * np.pi * f / C0
     g = gains(x, x_port, a.warm, a.acc, f, dt)
+    me = tf.mesh_of(d)          # cell / n_sub / ny / nz / strip, read OFF the dump
+    ny = a.ny if a.ny is not None else me["ny"]
+    nz = a.nz if a.nz is not None else me["nz"]
+    ks = a.k_strip if a.k_strip is not None else me["k_strip"]
+    st = tuple(a.strip) if a.strip is not None else me["strip"]
 
     print("RAMPGAIN tag=%s warm=%d acc=%d nsteps=%d nstations=%d span_mm=%.6f "
           "kbin=%.9f two_kbins=%d"
@@ -207,14 +215,17 @@ def main(argv=None) -> int:
              np.max(np.abs(g["G2"].imag)), np.max(np.abs(g["G2"] - g["G1"])),
              100.0 * (1.0 - g["G1"].real[-1] / g["G1"].real[0])))
 
+    print("MESH tag=%s cell=%.10e n_sub=%d ny=%d nz=%d k_strip=%d strip=%d..%d"
+          % (tag, me["cell"], me["n_sub"], ny, nz, ks, st[0], st[1]))
+
     if a.synthetic:
         return _synth_gate(x, x_port, a.warm, a.acc, f, dt, tag)
 
     # ---- the measured per-station phasor: the x-flux, quadratic in the fields
     s1 = _flux(d)
     data = tp.load_dump(a.dump, tuple(a.x_window))
-    prof = tp.laplace_tem(a.ny, a.nz, a.k_strip, a.strip[0], a.strip[1],
-                          cell=CELL, refine=a.refine)
+    prof = tp.laplace_tem(ny, nz, ks, st[0], st[1], cell=me["cell"],
+                          refine=a.refine)
     gw = gains(data["x"], x_port, a.warm, a.acc, f, dt)
     xs = data["x"]
     h = xs.size // 2

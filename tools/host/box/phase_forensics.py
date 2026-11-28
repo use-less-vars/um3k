@@ -42,9 +42,11 @@ def _flux(Ey, Ez, Hy, Hz, mode):
     elif mode == 2:    # the other stagger
         ey, hz = tf.z_to_centres(tf.y_to_nodes(Ey)), tf.z_to_centres(tf.y_to_nodes(Hz))
         ez, hy = Ez, Hy
-    else:              # the [:, :48, :33] truncation
-        ey, hz = Ey[..., :48, :33], Hz[..., :48, :33]
-        ez, hy = Ez[..., :48, :33], Hy[..., :48, :33]
+    else:              # the index-aligned truncation to the common (ny, nz) block
+        ny = min(a.shape[-2] for a in (Ey, Ez, Hy, Hz))
+        nz = min(a.shape[-1] for a in (Ey, Ez, Hy, Hz))
+        ey, hz = Ey[..., :ny, :nz], Hz[..., :ny, :nz]
+        ez, hy = Ez[..., :ny, :nz], Hy[..., :ny, :nz]
     return 0.5 * np.sum(ey * np.conj(hz) - ez * np.conj(hy), axis=(-2, -1))
 
 
@@ -114,7 +116,12 @@ def main(argv=None) -> int:
 
     # ---- carriers linear in E (the propagation phase) --------------------
     data = tp.load_dump(a.dump, None)
-    prof = tp.laplace_tem(48, 33, 6, 18, 30, cell=tf.CELL, refine=2)
+    me = tf.mesh_of(z)          # cell / n_sub / ny / nz / strip, read OFF the dump
+    print("MESH tag=%s cell=%.10e n_sub=%d ny=%d nz=%d k_strip=%d strip=%d..%d"
+          % (tag, me["cell"], me["n_sub"], me["ny"], me["nz"], me["k_strip"],
+             me["strip"][0], me["strip"][1]))
+    prof = tp.laplace_tem(me["ny"], me["nz"], me["k_strip"], me["strip"][0],
+                          me["strip"][1], cell=me["cell"], refine=2)
     p = tp.project(data, prof)
     cars = {"A_modal": p["A"], "A_ey": p["A_y"],
             "ey_raw": Ey[:, Ey.shape[1] // 2, Ey.shape[2] // 2]}
