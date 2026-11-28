@@ -924,9 +924,18 @@ def install_dump_hook(budget, out_path):
 # --------------------------------------------------------------------------
 def run(warm=2400, acc=1350, source="lumped", dump_planes=False,
         npz_out=None, tag=None, f_target=None, split_pml=False,
-        n_clean=None):
-    """One microstrip run under the energy budget."""
-    nsteps = int(warm) + int(acc)
+        n_clean=None, n_guard=0):
+    """One microstrip run under the energy budget.
+
+    ``n_guard`` is studies' guard band: steps between the end of the warm-up
+    ramp and the opening of the accumulation window.  It is ADDED to the record
+    (``nsteps = warm + guard + acc``) rather than taken out of ``acc``, so the
+    transform's span -- and with it the tone ``f0`` -- is the same in a guarded
+    run as in the unguarded one it is compared against.  ``0`` (the default)
+    is the historical window and leaves every number here unchanged.
+    """
+    n_guard = max(0, int(n_guard))
+    nsteps = int(warm) + n_guard + int(acc)
     # Lateral clearance: cells between each strip edge and the y PML inner face.
     # It reaches the mesh as studies' n_clean (studies.py:2721), where it sets
     # ny = 2*n_pml + n_strip + 2*n_clean (line 3115) -- so the y span, the
@@ -973,6 +982,7 @@ def run(warm=2400, acc=1350, source="lumped", dump_planes=False,
             x_first=X_FIRST * H / N_SUB, x_last=X_LAST * H / N_SUB,
             n_stations=N_STATIONS,
             f_target=tone, nsteps=nsteps, n_warm=int(warm),
+            n_guard=n_guard,
             keep_slice=False, audit=False,
             source_kind=("sheet" if source == "modal" else "lumped"),
             sink=None, frame_callback=budget.frame,

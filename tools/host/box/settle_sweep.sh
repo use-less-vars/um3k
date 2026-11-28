@@ -136,12 +136,20 @@ REF_DEFICIT=15.132197                   # % flux over the span, same dump
 REF_C2=-14.453412                       # 1/m^2, ln|S| quadratic, same dump
 
 # boxstudy's imports live in the project venv; the earlier sweeps assumed the
-# operator had exported it.  Set it here if it is not already on PYTHONPATH.
-if [ -d "$ROOT/.venv/lib/python3.12/site-packages" ]; then
+# operator had exported it.  Set it here if it is not already on PYTHONPATH.  The
+# compiled kernel (emfit_core) is installed INTO the venv's site-packages by
+# `pip install -e .`, but README's explicit-compiler recipe writes it to
+# build/cpp instead, so either directory is enough to make the import work.
+PP_ADDED=""
+for _PP in "$ROOT/.venv/lib/python3.12/site-packages" "$ROOT/build/cpp"; do
+    [ -d "$_PP" ] || continue
     case ":${PYTHONPATH:-}:" in
-        *":$ROOT/.venv/lib/python3.12/site-packages:"*) : ;;
-        *) PYTHONPATH="$ROOT/.venv/lib/python3.12/site-packages${PYTHONPATH:+:$PYTHONPATH}" ;;
+        *":$_PP:"*) : ;;
+        *) PYTHONPATH="$_PP${PYTHONPATH:+:$PYTHONPATH}"
+           PP_ADDED="${PP_ADDED:+$PP_ADDED:}$_PP" ;;
     esac
+done
+if [ -n "$PP_ADDED" ]; then
     export PYTHONPATH
 fi
 
@@ -154,6 +162,7 @@ fi
 say "================================================================"
 say " SETTLING SWEEP: does the x-flux taper scale as 1/WARM?   $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 say " root    $ROOT"
+say " pythonpath  ${PP_ADDED:-not touched}"
 say " out     $OUT"
 say " log     $LOG"
 say " reduce  $RED"

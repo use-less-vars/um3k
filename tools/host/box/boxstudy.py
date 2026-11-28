@@ -49,6 +49,15 @@ fixed count the same knob would move the box instead of refining it, which is
 why the counts follow it and why a factor that cannot be split into cells is
 refused rather than rounded.
 
+--n-guard G adds G steps between the end of the warm-up ramp and the opening
+of the accumulation window (nsteps = warm + G + acc), so the SAME record can be
+tested for settling: the phase constant refitted on the first and on the second
+half of the transformed window has to agree with itself to MS_SETTLE_TOL, and
+the driver prints that comparison (SETTLE lines, one verdict) after the run.
+The guard is ADDED, never taken out of acc, so f0 and the transform's span stay
+those of the unguarded run it is read against; G=0 is the historical window and
+changes nothing.  A guarded run's dump defaults to dump_box_<variant>_g<G>.npz.
+
 eps_r is forced (and the strip geometry re-forced) by wrapping
 emfit.studies.microstrip_wave; the box is injected by patching the
 trackA_energy module globals that run() forwards as keywords, so run()'s own
@@ -390,6 +399,18 @@ def _parser() -> argparse.ArgumentParser:
                         " n_ref=1 and n_line=433 are why K must be a multiple of"
                         " 6.  The dump default then becomes"
                         " dump_box_<variant>_sub<K>.npz")
+    p.add_argument("--n-guard", type=int, default=0,
+                   help="settling guard band in STEPS between the end of the"
+                        " warm-up ramp and the opening of the accumulation"
+                        " window (default 0 = the historical window, every"
+                        " number unchanged).  It is ADDED to the record --"
+                        " nsteps = warm + guard + acc -- rather than taken out"
+                        " of acc, so the transform's span, and with it the tone"
+                        " f0 that snapped_tone derives from nsteps, is the same"
+                        " in a guarded run as in the unguarded run it is"
+                        " compared against.  A non-zero guard gets its own dump"
+                        " default, dump_box_<variant>_g<GUARD>.npz, so it can"
+                        " never overwrite the unguarded control dump")
     p.add_argument("--eps-r", type=float, default=None,
                    help="substrate relative permittivity, override for EVERY"
                         " variant (default: the variant's own value; ms96"
@@ -700,7 +721,8 @@ def _resolve(variant: str, smoke: bool = False) -> dict:
     )
 
 
-def _banner(res: dict, npz_out: str, smoke: bool = False) -> None:
+def _banner(res: dict, npz_out: str, n_guard: int = 0,
+            smoke: bool = False) -> None:
     n_pml, n_strip, n_clean = res["n_pml"], res["n_strip"], res["n_clean"]
     cell, dt, f0 = res["cell"], res["dt"], res["f0"]
     ny, nz, nx = res["ny"], res["nz"], res["nx"]
@@ -767,13 +789,124 @@ def _banner(res: dict, npz_out: str, smoke: bool = False) -> None:
     print("total cells     = %d   (nx=440 with the production box %d, ratio %.3f)"
           % (res["total_cells"], res["ref_cells"],
              res["total_cells"] / res["ref_cells"]), flush=True)
-    print("nsteps          = warm %d + acc %d = %d   source=lumped"
-          % (res["warm"], res["acc"], res["warm"] + res["acc"]), flush=True)
+    print("nsteps          = warm %d + guard %d + acc %d = %d   source=lumped"
+          % (res["warm"], n_guard, res["acc"],
+             res["warm"] + n_guard + res["acc"]), flush=True)
+    # The guard is a step count in the RECORD, not a knob of the box: the
+    # transformed window opens at warm+guard and the banner says so, because
+    # every number the run publishes is averaged inside it.
+    print("window          = transformed steps %d..%d (%d of %d steps averaged)"
+          % (res["warm"] + n_guard,
+             res["warm"] + n_guard + res["acc"] - 1,
+             res["acc"], res["warm"] + n_guard + res["acc"]), flush=True)
     print("npz_out         = %s" % npz_out, flush=True)
     print("=" * 72, flush=True)
 
 
-def _builder_kwargs(res: dict, nsteps: int, n_warm: int) -> dict:
+def _settle(res: dict, wave, n_guard: int) -> None:
+    """Is this record settled?  ONE verdict, out of the numbers the run returned.
+
+    The question the guard band exists to answer, asked in the terms the rest of
+    the project already uses (emfit/studies.py:5595-5607, MS_SETTLE_TOL): the
+    phase constant refitted on the FIRST and on the SECOND half of the very same
+    transformed record has to agree with itself, because every number averaged
+    inside that window is only believable if the window agrees with itself.  A
+    record still filling fits perfectly well, it just fits a different line
+    depending on where the window was opened -- and nothing else in this driver's
+    output can see that.
+
+    Read off the returned ``wave`` only: ``beta``, ``beta_first_half``,
+    ``beta_second_half`` (rad/m, each half accumulated separately by the solver)
+    and, for the amplitude half, ``sx_station_first_half`` /
+    ``sx_station_second_half`` (per-station mean Poynting flux, W/m^2).  Those two
+    are filled ONLY when microstrip_wave was asked for its Poynting split; this
+    driver never asks, so they arrive as ``None`` and the amplitude half-split
+    prints ``unavailable`` with that reason instead of a number that was never
+    measured.  Nothing here raises and nothing here touches the exit status: a
+    guarded run that FAILS this test has still produced a record, and the runner
+    above reads the verdict, not the return code.
+    """
+    # --- the window the split was taken over -------------------------------
+    # wave.geometry carries the numbers the solve ACTUALLY used (studies.py:4636),
+    # which is not the same thing as this driver's pre-registered warm/acc when
+    # snapped_tone has moved n_acc to put f0 on a bin; the banner prints the
+    # request and this line prints the record.
+    _geo = getattr(wave, "geometry", None) or {}
+    try:
+        _w = int(_geo.get("n_warm", res["warm"]))
+        _g = int(_geo.get("n_guard", n_guard))
+        _a = int(_geo.get("n_acc", res["acc"]))
+        print("SETTLE window: transformed steps %d..%d, %d steps averaged"
+              " (record nsteps = %s = warm %d + guard %d + acc %d)"
+              % (_w + _g, _w + _g + _a - 1, _a, _geo.get("nsteps", "?"),
+                 _w, _g, _a), flush=True)
+    except Exception as exc:                                      # noqa: BLE001
+        print("SETTLE window: unreadable: %r" % (exc,), flush=True)
+
+    # --- the reference test: beta on the two halves ------------------------
+    tol = float(S.MS_SETTLE_TOL)
+    _b1 = getattr(wave, "beta_first_half", None)
+    _b2 = getattr(wave, "beta_second_half", None)
+    _b = getattr(wave, "beta", None)
+    beta_ok = None
+    try:
+        if _b1 is None or _b2 is None or not _b:
+            print("SETTLE beta: unavailable: the run returned no half-record"
+                  " phase constants (beta_first_half=%r, beta_second_half=%r, "
+                  "beta=%r)" % (_b1, _b2, _b), flush=True)
+        else:
+            _drift = abs(float(_b1) - float(_b2)) / abs(float(_b))
+            beta_ok = bool(np.isfinite(_drift) and _drift <= tol)
+            print("SETTLE beta: first_half=%.6f second_half=%.6f rad/m"
+                  "  |drift|/|beta| = %.3e  tol = %.0e  %s"
+                  % (float(_b1), float(_b2), _drift, tol,
+                     "settled" if beta_ok else "NOT settled"), flush=True)
+    except Exception as exc:                                      # noqa: BLE001
+        print("SETTLE beta: unreadable: %r" % (exc,), flush=True)
+
+    # --- the same split on an amplitude: half-window Poynting flux ---------
+    amp_ok = None
+    _a1 = getattr(wave, "sx_station_first_half", None)
+    _a2 = getattr(wave, "sx_station_second_half", None)
+    try:
+        if _a1 is None or _a2 is None:
+            print("SETTLE amplitude: unavailable: sx_station_first_half/second_"
+                  "half are None because poynting=%r in this run (geometry),"
+                  " so no half-window Poynting flux was accumulated: the"
+                  " amplitude half-split is NOT tested here"
+                  % (_geo.get("poynting"),), flush=True)
+        else:
+            _m1 = float(np.nanmean(np.asarray(_a1, dtype=float)))
+            _m2 = float(np.nanmean(np.asarray(_a2, dtype=float)))
+            _ref = 0.5 * (_m1 + _m2)
+            _adrift = (abs(_m1 - _m2) / abs(_ref)) if _ref else float("nan")
+            amp_ok = bool(np.isfinite(_adrift) and _adrift <= tol)
+            print("SETTLE amplitude: <sx> first_half=%.6e second_half=%.6e W/m^2"
+                  "  |drift|/|<sx>| = %.3e  tol = %.0e  %s"
+                  % (_m1, _m2, _adrift, tol,
+                     "settled" if amp_ok else "NOT settled"), flush=True)
+    except Exception as exc:                                      # noqa: BLE001
+        print("SETTLE amplitude: unreadable: %r" % (exc,), flush=True)
+
+    # --- the one verdict line ----------------------------------------------
+    # PASS needs the beta half-split to pass; when the amplitude split could not
+    # be formed the verdict is stated on beta ALONE and says so, rather than
+    # quietly claiming a settledness it only half measured.
+    if beta_ok is None:
+        print("SETTLE verdict: FAIL (the beta half-split could not be formed, so"
+              " settling was not demonstrated)", flush=True)
+    elif amp_ok is None:
+        print("SETTLE verdict: %s (beta half-split only: amplitude half-split"
+              " unavailable, not part of this verdict)"
+              % ("PASS" if beta_ok else "FAIL"), flush=True)
+    else:
+        print("SETTLE verdict: %s (beta %s, amplitude %s)"
+              % ("PASS" if (beta_ok and amp_ok) else "FAIL",
+                 "PASS" if beta_ok else "FAIL",
+                 "PASS" if amp_ok else "FAIL"), flush=True)
+
+
+def _builder_kwargs(res: dict, nsteps: int, n_warm: int, n_guard: int = 0) -> dict:
     """The microstrip_wave call run() makes, from the resolved geometry."""
     cell = res["cell"]
     return dict(
@@ -784,7 +917,7 @@ def _builder_kwargs(res: dict, nsteps: int, n_warm: int) -> dict:
         n_pml=res["n_pml"], n_ref=res["n_ref"], n_line=res["n_line"],
         x_first=res["x_first"] * cell, x_last=res["x_last"] * cell,
         n_stations=res["n_stations"], eps_r=res["eps_r"],
-        f_target=res["f0"], nsteps=nsteps, n_warm=n_warm,
+        f_target=res["f0"], nsteps=nsteps, n_warm=n_warm, n_guard=n_guard,
         keep_slice=False, audit=False, source_kind="lumped",
         sink=None, frame_callback=None, plane_capture=False, drive=1.0,
     )
@@ -901,6 +1034,15 @@ def main(argv=None) -> int:
     _NCLEAN_CLI = None if args.n_clean is None else int(args.n_clean)
     # None = "the variant's own n_sub"; only an explicit --n-sub overrides.
     _NSUB_CLI = None if args.n_sub is None else int(args.n_sub)
+    # --n-guard: a step count ADDED to the record (trackA.run's nsteps =
+    # warm + guard + acc), never taken out of acc, so f0 and the transform's
+    # span stay those of the unguarded run it is compared against.  0 = the
+    # historical window, and every number this driver prints is then unchanged.
+    _guard = int(args.n_guard)
+    if _guard < 0:
+        raise SystemExit("--n-guard %r is negative: the guard band is a step"
+                         " count between the warm-up and the accumulation"
+                         " window, so 0 is the floor" % args.n_guard)
     if args.eps_r is not None:
         if not args.eps_r > 0.0:
             raise SystemExit("--eps-r %r is not a positive permittivity"
@@ -932,8 +1074,13 @@ def main(argv=None) -> int:
         # a PEC-wall box is a different physical problem from the absorbing one,
         # so it may never write over the control dump it would be read against
         _tag += "_pec"
+    if _guard:
+        # a guarded record is a different RECORD: same box, but the window is
+        # opened _guard steps later, so it may never write over the
+        # unguarded control dump (dump_box_<variant>.npz) it is read against
+        _tag += "_g%d" % _guard
     npz_out = args.npz_out or os.path.join(_HERE, "dump_box_%s.npz" % _tag)
-    _banner(res, npz_out)
+    _banner(res, npz_out, n_guard=_guard)
     _set_fill(res["eps_top"])         # loud banner when the box is filled
 
     n_line = res["n_line"]
@@ -989,7 +1136,7 @@ def main(argv=None) -> int:
         ("n_clean_hi", n_clean_y),
         ("w", res["n_strip"] * res["cell"]),
     )
-    _NSTEPS_TOTAL = res["warm"] + res["acc"]     # as handed to T.run below
+    _NSTEPS_TOTAL = res["warm"] + _guard + res["acc"]   # as handed to T.run below
     _clock = {"n": 0, "t0": 0.0}
 
     def _mw(**kw):
@@ -1035,6 +1182,7 @@ def main(argv=None) -> int:
         rc = T.run(
             warm=res["warm"],
             acc=res["acc"],
+            n_guard=_guard,           # settling guard: ADDED to the record
             source="lumped",
             dump_planes=True,
             npz_out=npz_out,
@@ -1055,6 +1203,14 @@ def main(argv=None) -> int:
     if os.path.exists(npz_out):
         print("[%s] npz %s %d bytes"
               % (args.variant, npz_out, os.path.getsize(npz_out)), flush=True)
+    # --- settledness: is the window the run just averaged trustworthy? ------
+    # Stated BEFORE the budget, because the budget says the field was advanced
+    # consistently while this says whether the record it was advanced over had
+    # stopped filling: a consistent record of a transient passes the budget.  The
+    # wave comes back as rc["wave"], so nothing here is recomputed; a missing or
+    # odd wave prints unavailable lines and leaves the exit status alone (see
+    # _settle).
+    _settle(res, rc.get("wave") if isinstance(rc, dict) else None, _guard)
     # --- energy audit: ONE line, at the END, read off the run's own Budget --
     # T.run() hands its Budget back as rc["budget"], so every number below is
     # taken from the run rather than recomputed here and cannot disagree with the

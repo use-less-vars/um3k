@@ -93,12 +93,20 @@ REF_ALPHA=1.94113               # Np/m, same control
 REF_RMS=2.0411                  # %, same control
 
 # boxstudy's imports live in the project venv; the sweeps assumed the operator
-# had exported it.  Set it here if it is not already on PYTHONPATH.
-if [ -d "$ROOT/.venv/lib/python3.12/site-packages" ]; then
+# had exported it.  Set it here if it is not already on PYTHONPATH.  The compiled
+# kernel (emfit_core) is installed INTO the venv's site-packages by
+# `pip install -e .`, but README's explicit-compiler recipe writes it to
+# build/cpp instead, so either directory is enough to make the import work.
+PP_ADDED=""
+for _PP in "$ROOT/.venv/lib/python3.12/site-packages" "$ROOT/build/cpp"; do
+    [ -d "$_PP" ] || continue
     case ":${PYTHONPATH:-}:" in
-        *":$ROOT/.venv/lib/python3.12/site-packages:"*) : ;;
-        *) PYTHONPATH="$ROOT/.venv/lib/python3.12/site-packages${PYTHONPATH:+:$PYTHONPATH}" ;;
+        *":$_PP:"*) : ;;
+        *) PYTHONPATH="$_PP${PYTHONPATH:+:$PYTHONPATH}"
+           PP_ADDED="${PP_ADDED:+$PP_ADDED:}$_PP" ;;
     esac
+done
+if [ -n "$PP_ADDED" ]; then
     export PYTHONPATH
 fi
 

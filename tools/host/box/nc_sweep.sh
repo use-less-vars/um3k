@@ -138,6 +138,24 @@ CLEANS=(
 )
 NRUN=${#CLEANS[@]}
 
+# boxstudy's imports live in the project venv; the sweeps assumed the operator
+# had exported it.  Set it here if it is not already on PYTHONPATH.  The
+# compiled kernel (emfit_core) is installed INTO the venv's site-packages by
+# `pip install -e .`, but README's explicit-compiler recipe writes it to
+# build/cpp instead, so either directory is enough to make the import work.
+PP_ADDED=""
+for _PP in "$ROOT/.venv/lib/python3.12/site-packages" "$ROOT/build/cpp"; do
+    [ -d "$_PP" ] || continue
+    case ":${PYTHONPATH:-}:" in
+        *":$_PP:"*) : ;;
+        *) PYTHONPATH="$_PP${PYTHONPATH:+:$PYTHONPATH}"
+           PP_ADDED="${PP_ADDED:+$PP_ADDED:}$_PP" ;;
+    esac
+done
+if [ -n "$PP_ADDED" ]; then
+    export PYTHONPATH
+fi
+
 # --- modes --------------------------------------------------------------------
 PLAN=0
 case "${1:-}" in
@@ -185,6 +203,7 @@ say "================================================================"
 say " box3d LATERAL-CLEARANCE (n_clean) sweep -- $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 say " mode    $([ "$PLAN" -eq 1 ] && echo 'PLAN ONLY -- nothing is executed' || echo 'RUN')"
 say " root    $ROOT"
+say " pythonpath  ${PP_ADDED:-not touched (already on PYTHONPATH, or no .venv/build/cpp to add)}"
 say " dumps   $OUT/dump_box_base_nc<N>.npz"
 say " points  n_clean ${CLEANS[*]}   (strip $STRIP, n_pml $NPML held)"
 say "         ny = 2*$NPML + $STRIP + 2*n_clean -> $(for nc in "${CLEANS[@]}"; do printf '%d ' $(( 2 * NPML + STRIP + 2 * nc )); done)"
