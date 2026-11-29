@@ -24,6 +24,14 @@ cells it only halves. Two readings fit that:
 (a) it decays to 0 and 36 cells was still on the tail; or
 (b) it decays onto a residue -- a floor that more lateral room cannot remove.
 
+> **WITHDRAWN 2026-11-29 — provenance only, do not quote.** The projection in the next
+> paragraph is built on the *unguarded* clearance ladder and is void: nothing here measures a
+> lateral decay length, and no extrapolated residue (`+188 ppm`) is quotable. Re-measured with
+> the turn-on transient guarded out (`n_guard = 1350`), the beta excess is flat across this
+> same 4.8-9.6 mm range (`+28.672 / +28.678 / +28.683 / +28.681 ppm`, spread 0.011 ppm).
+> Replacement authority: `temp/box_width/clearance/VERDICT.md` sect. 5 row 4. The paragraph is
+> kept verbatim so the withdrawn claim can be audited.
+
 The working projection carried over from the earlier clearance analysis (not
 re-derived here) is excess ~ exp(-2c/d) with a lateral decay length d ~ 2.52-3.0 mm
 and an asymptote near +188 ppm; at c = 12 mm that says ~238 ppm, i.e. still four to
