@@ -664,7 +664,9 @@ if [ -s "$RED" ]; then
                         "MISMATCH: either the patch moved the historical path (STUDY VOID) or the recorded dump predates a change -- the reference row is then the anchor, not G0R")
             }
 
+            vd = ""
             if (nguard < 2 || t0 == "" || t0 == "-" || t0 + 0.0 == 0.0) {
+                vd = "no rule fired (INCOMPLETE)"
                 printf "  [verdict]  INCOMPLETE: %d guarded row(s) reduced, and rules 2-4 need\n", nguard
                 printf "             the reference row plus at least one non-zero guard.  Read the\n"
                 printf "             rows, not this line.\n"
@@ -682,33 +684,52 @@ if [ -s "$RED" ]; then
                     else if ((ci + 0.0) * (ci + 0.0) > 0.04 * (c0 + 0.0) * (c0 + 0.0)) quench = 0
                 }
                 printf "  [verdict]  taper ratios %s c2 %s %s\n", ratios, ref, c0
-                if (nr == 0)
+                if (nr == 0) {
+                    vd = "no rule fired (INCOMPLETE)"
                     printf "             INCOMPLETE: no non-zero guard row carries a taper value.\n"
-                else if (coll && quench)
+                } else if (coll && quench) {
+                    vd = "RAMP ARTEFACT (rule 2)"
                     printf "             RAMP ARTEFACT (rule 2): the taper collapses and |c2| falls >=5x once the window opens after the ramp.  The unguarded alpha_lin and c2 are the turn-on, NOT a line loss, and are not quotable.\n"
-                else if (flat)
+                } else if (flat) {
+                    vd = "REAL SINK (rule 3)"
                     printf "             REAL SINK (rule 3): the taper is flat in the guard, so the window position did not produce it and the 15.13 %% / c2 reading stands.\n"
-                else
+                } else {
+                    vd = "PARTIAL / SLOW TAIL (rule 4)"
                     printf "             PARTIAL / SLOW TAIL (rule 4): neither flat nor collapsed.  Something slower than the guard is still filling the box: double GUARD_LIST and re-run until every row settles before quoting any decay.\n"
+                }
             }
 
+            # The footer below reads ONE column of ONE row (the sette_verdict of
+            # ref) plus the rule name the [verdict] block above settled on (vd).
+            # It therefore never speaks for rows it did not inspect, and never
+            # recommends a stop against a non-identity verdict: a PASS beta
+            # half-split does not clear a record the verdict block called the
+            # turn-on (rule 2).
             printf "  [settled]  "
-            anyun = 0
+            anyun = 0; nset = 0; nunk = 0; unk = ""
             for (i = 1; i <= nguard; i++) {
                 dr = gd(ord[i], "drift_rel")
-                if (dr == "" || dr == "-") { printf "%s=unknown ", ord[i]; continue }
+                if (dr == "" || dr == "-") {
+                    printf "%s=unknown ", ord[i]
+                    nunk++; unk = unk " " ord[i]
+                    continue
+                }
                 bad = (dr + 0.0 > 0.01)
-                if (bad) anyun = 1
+                if (bad) anyun = 1; else nset++
                 printf "%s=%s(%s) ", ord[i], (bad ? "UNSETTLED" : "settled"), dr
             }
             printf "\n"
             v0 = gd(ref, "sette_verdict")
-            if (v0 == "PASS")
-                printf "             G0 came back SETTLED.  The guard has nothing to fix at this\n             geometry: stop here and re-open the question instead of spending\n             another hour on the doubling.\n"
+            if (v0 == "PASS" && vd == "no rule fired (INCOMPLETE)")
+                printf "             Scoped to %s -- the only row whose SETTLE verdict this line\n             reads: it is SETTLED and the verdict block above fired no rule, so\n             nothing here argues for spending the doubling.  Any row marked\n             unknown/UNSETTLED above is NOT covered by that.\n", ref
+            else if (v0 == "PASS")
+                printf "             the reference row %s came back SETTLED, but on its own that\n             settles nothing: the verdict block above fired %s.  No stop\n             recommendation from this line -- read the [verdict] line, not this one.\n", ref, vd
             else if (anyun)
                 printf "             At least one row is above MS_SETTLE_TOL and may not be quoted\n             as a measurement of the line (rule 5).\n"
             else
-                printf "             Every row is inside MS_SETTLE_TOL (rule 5): the records are\n             settled at this geometry.\n"
+                printf "             The %d row(s) carrying a settle verdict are inside MS_SETTLE_TOL\n             (rule 5); %s itself is '%s'.\n", nset, ref, (v0 == "" ? "no verdict" : v0)
+            if (nunk)
+                printf "             %d row(s) carry no drift and were NOT inspected:%s\n", nunk, unk
         }
     ' "$RED" | tee -a "$LOG"
 
