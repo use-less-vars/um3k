@@ -82,6 +82,58 @@
 #   purpose: the per-run resident set has never been measured on this box and an
 #   OOM at minute 40 wastes the row.
 #
+# PHASE 0 PRELUDE (the control pair) -- read this before quoting any ladder row.
+#   Before the ladder, this script runs ONE pair of PRODUCTION-box solves at the
+#   anchor's own clearance (n_clean 18), guard OFF and guard ON:
+#
+#   python3 tools/host/box/boxstudy.py --variant base --strip-cells 12 \
+#       --n-pml 6 --n-clean 18 --n-guard <0|GUARD> \
+#       --npz-out temp/box_width/clearance/dump_box_prod_g<G>.npz
+#
+#   (no --pec-walls).  Drop --pec-walls and boxstudy builds a PML in y instead of
+#   a PEC wall, so (its build, n_clean_y = n_clean, j0 = n_pml + n_clean_y)
+#       ny   = 2*n_pml + n_strip + 2*n_clean = 60          (nc18 -> 60, NOT 48)
+#       j0   = n_pml + n_clean = 24     j1 = j0 + 12 = 36  (INCLUSIVE)
+#   and the reduce MUST be --ny 60 --strip 24 36.  Handing it the PEC range
+#   (--ny 48 --strip 18 30) on a ny-60 dump reads nodes shifted by n_pml = 6 and
+#   returns a meaningless ppm.  The two ranges are NOT interchangeable, and the
+#   PEC formulas above describe phase 1 only.
+#
+#   WHY.  The six numbers the ladder is read against (-347.810 -> +28.672 ppm,
+#   alpha_lin 0.802272 -> 0.001430 Np/m, amp_taper 7.876277 -> 0.090045 %) were
+#   all measured on the PEC box.  Phase 0 asks the prior question: does the guard
+#   transition still appear when the lateral boundary is a PML (the production
+#   cross-section) rather than a PEC wall?  Same nx 440, same nz 33, same
+#   material, same reducer, same warm/acc -- only the lateral BC and ny differ.
+#   If it does, the guard effect is not an artefact of the PEC wall.
+#
+#   COST: nx is NOT a knob (boxstudy's NX = 440 is a module constant; its 119-cell
+#   "production mesh" is a print-only reference), so these are 440 x 60 x 33 =
+#   871200-cell solves -- the size of the nc24 rung, not of the 119-cell mesh:
+#       prod_g0     guard 0      3750 steps -> ~1116 s ~ 18 min 36 s
+#       prod_g1350  guard GUARD  5100 steps -> ~1518 s ~ 25 min 18 s
+#       PRELUDE SUBTOTAL                     ~2634 s ~ 43 min 54 s
+#   so the whole script is ~8099 s ~ 135 min, not ~91 min.  That is the price of
+#   the control; PRELUDE=0 skips phase 0 and restores the ladder-only cost.
+#
+#   THE FOUR PRE-DECLARED READINGS (fixed here, before the runs):
+#     T1  the guard transition TRANSFERS to the PML cross-section if BOTH the
+#         phase-0 alpha factor and taper factor are >= 10x (the PEC pair's own
+#         factors are alpha x561.0 and taper x87.5).
+#     T2  it DOES NOT TRANSFER if EITHER factor is < 2x: the PEC-wall transition
+#         would then not be the production one and no ladder row could be read as
+#         a production statement.
+#     T3  anything in between is IN BETWEEN: both factors printed, neither claimed.
+#     T4  the phase-0 UNGUARDED TEM ppm should reproduce a recorded production-box
+#         unguarded TEM ppm to within $TARGET.  No such record is on disk, so T4 is
+#         UNARMED unless PRELUDE_BASE_PPM is supplied -- it then says so instead
+#         of substituting another estimator's number (rule 3).
+#   Phase 0 GATES NOTHING mechanically: its rows never set the exit status.  A
+#   failed phase-0 gate (unsettled, budget, missing dump, reducer error) is named
+#   in the table's phase-0 block and in the STATUS line, and phase 1 runs anyway.
+#   Phase 0 runs FIRST because its answer decides how the ladder is read, and
+#   because it is the cheaper half of the run.
+#
 # RESTARTABLE: a row whose dump is already on disk (and non-empty) is not re-run,
 #   it is only re-reduced -- an interrupted ladder resumes where it stopped.
 #   --force re-runs everything from scratch over the existing dumps.
@@ -106,12 +158,17 @@
 #         CLEARANCE_NC          clearance list in cells, default "24 30 36"
 #         CLEARANCE_GUARD       guard band in steps, default 1350
 #         CLEARANCE_TARGET_PPM  |ppm| target for the verdict, default 100
+#         PRELUDE=0             skip phase 0 (the production-box control pair)
+#         PRELUDE_BASE_PPM=n    optional recorded PRODUCTION-box unguarded TEM ppm,
+#                               arms reading T4; unset -> T4 says it cannot fire
 #
 # Files (under $CLEARANCE_OUT):
 #   settle_clearance.log            this script's narrative
 #   settle_clearance_reduce.txt     SETTLE/MODEL/TEM blocks per dump + one CLEAR line
 #   settle_clearance_nc<NC>.log     full child stdout/stderr of that row
 #   dump_box_clear_nc<NC>_g<G>.npz  the dumps
+#   dump_box_prod_g<G>.npz          phase 0 dumps (PML y, ny 60)
+#   settle_clearance_prod_g<G>.log  phase 0 child stdout/stderr
 #
 # A row that exits non-zero ABORTS the ladder: a bad flag, a missing kernel and an
 # OOM are systematic, not row-specific.  Fix the cause and re-run the same
@@ -137,7 +194,9 @@ usage() {
         "  CLEARANCE_OUT         output dir, default temp/box_width/clearance" \
         "  CLEARANCE_NC          clearance list in cells, default \"24 30 36\"" \
         "  CLEARANCE_GUARD       guard band in steps, default 1350" \
-        "  CLEARANCE_TARGET_PPM  |ppm| target for the verdict, default 100"
+        "  CLEARANCE_TARGET_PPM  |ppm| target for the verdict, default 100" \
+        "  PRELUDE=0             skip phase 0 (the production-box control pair)" \
+        "  PRELUDE_BASE_PPM=n    recorded production-box unguarded TEM ppm (arms T4)"
 }
 
 PLAN=0
@@ -186,6 +245,35 @@ REF_ANCHOR_TAPER="0.090045"
 # nc ppm -- flux_est.py CE2 (flux-weighted RX, two-wave, x >= 20 mm, PML box).
 # PROVENANCE ONLY: a different estimator from every number this script computes.
 REF_FLUX_CE2="18 6256.4 24 2032.5 30 780.0 36 435.4"
+
+# --- PHASE 0 (prelude): the production-box control pair -----------------------
+# The anchor clearance (nc18), but the lateral boundary is boxstudy's PML in y
+# (no --pec-walls) instead of the PEC wall: the production cross-section on this
+# line.  With a PML, n_clean_y = n_clean (NOT n_clean - n_pml), so
+#   ny = 2*n_pml + n_strip + 2*n_clean = 12 + 12 + 36 = 60   (NOT 48)
+#   j0 = n_pml + n_clean = 24      j1 = j0 + n_strip = 36    (INCLUSIVE)
+# and the reduce gets --ny 60 --strip 24 36.  The PEC range (18 30) on a ny-60
+# dump reads nodes shifted by n_pml = 6 and produces a meaningless ppm.
+REF_ANCHOR_U_PPM="-347.810"     # nc18 PEC, guard 0,  TEM tag=g0r (quoted fallback)
+REF_ANCHOR_U_ALPHA="0.802272"   # nc18 PEC, guard 0,  SETTLE alpha_lin
+REF_ANCHOR_U_TAPER="7.876277"   # nc18 PEC, guard 0,  SETTLE amp_taper_pct
+PRELUDE_ON="${PRELUDE:-0}"      # DEFAULT 0 -> ladder only; PRELUDE=1 opts in
+                                # to phase 0 (boxstudy's base box, NOT the production box)
+PRELUDE_BASE_PPM="${PRELUDE_BASE_PPM:-}"   # recorded prod-box unguarded TEM ppm (T4)
+P_NCLEAN=18                     # the anchor's clearance, held
+P_GUARDS="0 $GUARD"             # guard OFF, guard ON
+P_NY=$(( 2 * PML + STRIP + 2 * P_NCLEAN ))   # 60
+P_J0=$(( PML + P_NCLEAN ))                   # 24
+P_J1=$(( P_J0 + STRIP ))                     # 36
+P_CELLS="$(awk -v nx="$NX" -v ny="$P_NY" -v nz="$NZ" 'BEGIN { printf "%d", nx * ny * nz }')"
+PRELUDE_TAGS=""
+P_NR=0
+if [ "$PRELUDE_ON" != "0" ]; then
+    for _g in $P_GUARDS; do
+        PRELUDE_TAGS="${PRELUDE_TAGS:+$PRELUDE_TAGS }prod_g${_g}"
+        P_NR=$(( P_NR + 1 ))
+    done
+fi
 
 if [ "$PLAN" -eq 1 ]; then
     LOG=/dev/null           # plan/dry mode writes NOTHING
@@ -326,6 +414,61 @@ say "                    amplitude, window, fit AND box from every number this l
 say "                    computes, so it is quoted accurately and never subtracted from a"
 say "                    guarded ppm (rule 3)."
 
+# --- phase 0 banner: fixed HERE, like the verdict rule, before the first run --
+say ""
+say " PHASE 0 PRELUDE (the control pair) -- fixed before the runs; it gates NOTHING"
+if [ "$PRELUDE_ON" = "0" ]; then
+    say "   default (PRELUDE unset or 0) -> phase 0 skipped; PRELUDE=1 opts in."
+    say "   Phase 1 below runs alone."
+else
+    _p0s=$(( WARM + ACC ))
+    _p1s=$(( WARM + GUARD + ACC ))
+    _p0n=$(secs_of "$P_CELLS" "$_p0s")
+    _p1n=$(secs_of "$P_CELLS" "$_p1s")
+    P_TOTP=$(( _p0n + _p1n ))
+    say "   asks    does the guard transition survive the lateral boundary becoming a PML?"
+    say "           Every number phase 1 is read against (ppm, alpha_lin, amp_taper) was"
+    say "           measured on a PEC box.  Phase 0 rebuilds the SAME clearance with NO"
+    say "           $PEC, so boxstudy puts a PML in y there.  Same nx $NX, same nz $NZ,"
+    say "           same material, same reducer, same warm $WARM and acc $ACC -- only the"
+    say "           lateral BC and ny differ."
+    say "   NOT the production box.  This is boxstudy's own base box.  nx $NX is its"
+    say "           module constant NX (boxstudy.py:119), NOT a flag, so the production"
+    say "           nx 119 / 235620 cells cannot be expressed here at all.  ny $P_NY and"
+    say "           nz $NZ match production; the x length does not: $NX cells = 117.3 mm"
+    say "           at 1/3.75 mm per cell.  No number here is a production-box number."
+    say "   scope   phase 0 therefore asks a NARROWER question: does the guard care about"
+    say "           the LATERAL WALL TYPE?  Whether that answer transfers to the production"
+    say "           box is the open, unmeasured question -- this pair does not settle it."
+    say "   box     ny $P_NY = 2*$PML + $STRIP + 2*$P_NCLEAN   (n_clean_y = n_clean, NOT n_clean - n_pml)"
+    say "           strip $P_J0..$P_J1 (INCLUSIVE nodes: j0 = n_pml + n_clean_y)   n_clean $P_NCLEAN = $(mm_of $P_NCLEAN) mm"
+    say "           cells $P_CELLS = $NX x $P_NY x $NZ  -- nx is boxstudy's module constant"
+    say "           (boxstudy.py:119), so this is the nc24 rung's size in x."
+    say "           the reduce MUST get --ny $P_NY --strip $P_J0 $P_J1.  The PEC range"
+    say "           (--ny 48 --strip 18 30) on a ny-$P_NY dump reads nodes shifted by"
+    say "           n_pml = $PML and returns a meaningless ppm."
+    say "   steps   prod_g0 $WARM + 0 + $ACC = $_p0s    prod_g$GUARD $WARM + $GUARD + $ACC = $_p1s"
+    say "   cost    ~$_p0n s + ~$_p1n s = ~$P_TOTP s (~$(hms "$P_TOTP")) at ${RATE} s per cell-step"
+    say "   order   first, before the ladder: its answer decides how the ladder is read,"
+    say "           and it is the cheaper half.  PRELUDE=0 skips it."
+    say ""
+    say "   PRE-DECLARED READINGS (T1-T4), fixed now and not re-worded later"
+    say "   T1  TRANSFERS    if the phase-0 alpha factor AND taper factor are both >= 10x"
+    say "                    (the PEC pair's own factors are alpha x561.0, taper x87.5)"
+    say "   T2  NO TRANSFER  if EITHER factor is < 2x: the PEC-wall transition is then not"
+    say "                    the production one, and no ladder row may be read as a"
+    say "                    production statement"
+    say "   T3  IN BETWEEN   anything else: both factors printed, neither claimed"
+    say "   T4  CONTROL      the phase-0 UNGUARDED TEM ppm should reproduce a recorded"
+    say "                    production-box unguarded TEM ppm to within $TARGET ppm.  No such"
+    say "                    record is on disk, so T4 is UNARMED unless"
+    say "                    PRELUDE_BASE_PPM=<ppm> is supplied -- it then says so, and"
+    say "                    substitutes no other estimator's number (rule 3)"
+    say "   the six reference numbers phase 0 is read against (PEC box, quoted):"
+    say "     guard 0       ppm $REF_ANCHOR_U_PPM   alpha_lin $REF_ANCHOR_U_ALPHA Np/m   amp_taper $REF_ANCHOR_U_TAPER %"
+    say "     guard $GUARD     ppm $REF_ANCHOR_PPM   alpha_lin $REF_ANCHOR_ALPHA Np/m   amp_taper $REF_ANCHOR_TAPER %"
+fi
+
 # --- the verdict rule, fixed HERE and printed BEFORE the first run -----------
 say ""
 say " VERDICT RULE (fixed before the runs; nothing below may be re-worded later)"
@@ -443,7 +586,35 @@ say "================================================================"
 # --- plan / dry-run: derive every row, run nothing, write nothing ------------
 if [ "$PLAN" -eq 1 ]; then
     TOT=0
+    TOTP=0
     say ""
+    if [ "$PRELUDE_ON" != "0" ]; then
+        for _g in $P_GUARDS; do
+            _ps=$(( WARM + _g + ACC ))
+            _pnom=$(secs_of "$P_CELLS" "$_ps")
+            TOTP=$(( TOTP + _pnom ))
+            _pdump="$OUT/dump_box_prod_g${_g}.npz"
+            say "  --- PHASE 0  prod_g$_g  ny $P_NY = 2*$PML + $STRIP + 2*$P_NCLEAN   strip $P_J0..$P_J1 (inclusive nodes)  $(mm_of $P_NCLEAN) mm  ---"
+            say "      boundary $PEC OMITTED -> PML y walls, n_clean_y = n_clean = $P_NCLEAN  (boxstudy"
+            say "               base box, nx $NX NOT producible at 119: not a production-box number)"
+            say "      cells   $P_CELLS = $NX x $P_NY x $NZ   steps $_ps   nominal ${_pnom} s ($(hms "$_pnom"))"
+            if [ -s "$ROOT/$_pdump" ]; then
+                say "      dump on disk ($(wc -c <"$ROOT/$_pdump") bytes): the solve WOULD be skipped, reduced only"
+            fi
+            if [ "$DRY" -eq 1 ]; then
+                printf '      python3 %q --variant base --strip-cells %s --n-pml %s --n-clean %s --n-guard %s --npz-out %q >>%q 2>&1\n' \
+                    "$ROOT/tools/host/box/boxstudy.py" "$STRIP" "$PML" "$P_NCLEAN" "$_g" \
+                    "$ROOT/$_pdump" "$ROOT/$OUT/settle_clearance_prod_g${_g}.log"
+            fi
+            printf '      python3 %q --warm %s --acc %s --tag prod_g%s --ny %s --nz %s --k-strip %s --strip %s %s %q\n' \
+                "$ROOT/tools/host/box/settle_reduce.py" "$WARM" "$ACC" "$_g" "$P_NY" \
+                "$NZ" "$K_STRIP" "$P_J0" "$P_J1" "$ROOT/$_pdump"
+        done
+        say ""
+    else
+        say "  --- PHASE 0  SKIPPED (default: PRELUDE unset/0; set PRELUDE=1 to run it)  ---"
+        say ""
+    fi
     for _nc in $NCS; do
         _ny=$(( 12 + 2 * _nc ))
         _j0=$_nc
@@ -471,6 +642,17 @@ if [ "$PLAN" -eq 1 ]; then
     say "          $PEC, warm $WARM, acc $ACC, guard $GUARD.  Only --n-clean moves, and with"
     say "          it only ny (12 + 2*n_clean) and the strip's node range."
     say "[$([ "$DRY" -eq 1 ] && echo dry-run || echo plan)] serial total ~ $TOT s ~ $(hms "$TOT") at ${RATE} s per cell-step"
+    if [ "$PRELUDE_ON" = "0" ]; then
+        say "[$([ "$DRY" -eq 1 ] && echo dry-run || echo plan)] phase totals: phase 0 skipped (default; PRELUDE=1 to run it); phase 1 ~ $TOT s ~ $(hms "$TOT"); grand ~ $TOT s ~ $(hms "$TOT")"
+        say "          run count: $NRUN ladder solves (the like-for-like anchor row is READ"
+        say "          from $ANCHOR_RED, not re-run and not re-reduced)"
+    else
+        _gtot=$(( TOT + TOTP ))
+        say "[$([ "$DRY" -eq 1 ] && echo dry-run || echo plan)] phase totals: phase 0 (prelude) ~ $TOTP s ~ $(hms "$TOTP"); phase 1 (ladder) ~ $TOT s ~ $(hms "$TOT"); grand ~ $_gtot s ~ $(hms "$_gtot")"
+        say "          both phases at ${RATE} s per cell-step.  Run count: $P_NR prelude solve(s)"
+        say "          + $NRUN ladder solves; the like-for-like anchor row is READ from"
+        say "          $ANCHOR_RED, not re-run and not re-reduced."
+    fi
     say "[$([ "$DRY" -eq 1 ] && echo dry-run || echo plan)] NOTE: settle_reduce.py's SETTLE line reports nsteps = warm + acc"
     say "          = $(( WARM + ACC )), because the reducer does not know about the guard.  The RECORD"
     say "          is $NSTEP steps; the table's nsteps column is the record."
@@ -593,6 +775,127 @@ trap on_signal INT TERM
 fail=0
 t_all0=$(date +%s)
 
+# --- PHASE 0: the production-box control pair -------------------------------
+# Additive and NON-GATING.  It runs first, it writes the same kind of CLEAR line
+# (same key names, so ONE table can show both phases), and every gate failure it
+# hits is recorded in p_gate and repeated in the STATUS line -- it never touches
+# $fail, so it can neither abort the ladder nor change this script's exit status.
+p_rows=0
+p_gate=""
+if [ "$PRELUDE_ON" != "0" ]; then
+    pi=0
+    for p_g in $P_GUARDS; do
+        pi=$(( pi + 1 ))
+        PTAG="prod_g${p_g}"
+        P_STEPS=$(( WARM + p_g + ACC ))
+        P_NOMINAL=$(secs_of "$P_CELLS" "$P_STEPS")
+        P_BUDGET="$(awk -v n="$P_NOMINAL" 'BEGIN{printf "%d", 1.35*n}')"
+        P_DUMP="$OUT/dump_box_prod_g${p_g}.npz"
+        RUNLOG="$ROOT/$OUT/settle_clearance_prod_g${p_g}.log"
+        P_ELAPSED=""
+
+        say ""
+        say "----------------------------------------------------------------"
+        say "[prelude $pi/$P_NR] $PTAG  n_clean $P_NCLEAN  clearance $(mm_of "$P_NCLEAN") mm  ny $P_NY = 2*$PML + $STRIP + 2*$P_NCLEAN"
+        say "             boundary $PEC OMITTED -> PML y walls (boxstudy base box, NOT production)"
+        say "             strip    nodes $P_J0..$P_J1 (inclusive), k_strip $K_STRIP, nz $NZ, nx $NX"
+        say "             cells    $P_CELLS   steps $WARM + $p_g + $ACC = $P_STEPS"
+        say "             nominal  ${P_NOMINAL} s ($(hms "$P_NOMINAL"))   budget ${P_BUDGET} s"
+        say "             dump     $P_DUMP"
+
+        if [ -s "$ROOT/$P_DUMP" ] && [ "$FORCE" -eq 0 ]; then
+            say "[skip $pi/$P_NR] $PTAG: dump already present ($(wc -c <"$ROOT/$P_DUMP") bytes) -- reducing it only (--force re-runs)"
+        else
+            [ -s "$ROOT/$P_DUMP" ] && say "[force] $PTAG: existing dump ($(wc -c <"$ROOT/$P_DUMP") bytes) will be overwritten"
+            : >"$RUNLOG"
+            LASTSHOW=0
+            LASTN=""
+            t0=$(date +%s)
+            python3 "$ROOT/tools/host/box/boxstudy.py" --variant base \
+                --strip-cells "$STRIP" --n-pml "$PML" --n-clean "$P_NCLEAN" \
+                --n-guard "$p_g" --npz-out "$ROOT/$P_DUMP" >>"$RUNLOG" 2>&1 &
+            CHILD=$!
+            say "[run $pi/$P_NR] $PTAG launched pid $CHILD  $(date -u '+%H:%M:%S') UTC  log $OUT/settle_clearance_prod_g${p_g}.log"
+            while kill -0 "$CHILD" 2>/dev/null; do
+                sleep "$POLL"
+                render_progress "$PTAG" "$P_NOMINAL" "$t0" "$P_STEPS"
+            done
+            wait "$CHILD"
+            prc=$?
+            CHILD=""
+            [ -t 1 ] && printf '\n'
+            P_ELAPSED=$(( $(date +%s) - t0 ))
+            if [ "$prc" -ne 0 ]; then
+                say "[prelude abort] $PTAG: boxstudy exited $prc after ${P_ELAPSED} s -- last lines:"
+                tail -n 15 "$RUNLOG" 2>/dev/null | sed 's/^/        /'
+                say "        phase 0 GATES NOTHING: the ladder below still runs and this"
+                say "        failure is named in the table and in the STATUS line."
+                p_gate="${p_gate}${p_gate:+; }$PTAG solve rc $prc"
+                continue
+            fi
+            if [ ! -s "$ROOT/$P_DUMP" ]; then
+                say "[prelude abort] $PTAG: run finished rc=0 but the dump is missing or empty: $ROOT/$P_DUMP"
+                p_gate="${p_gate}${p_gate:+; }$PTAG dump missing"
+                continue
+            fi
+            pct=0
+            [ "$P_NOMINAL" -gt 0 ] && pct=$(( P_ELAPSED * 100 / P_NOMINAL ))
+            prate=$(awk -v w="$P_ELAPSED" -v c="$P_CELLS" -v n="$P_STEPS" 'BEGIN { printf "%.4e", w / (c * n) }')
+            say "[done $pi/$P_NR] $PTAG ${P_ELAPSED} s (nominal ${P_NOMINAL} s, ${pct}% of it, $prate s/cell-step) dump $(wc -c <"$ROOT/$P_DUMP") bytes"
+            if [ "$P_ELAPSED" -gt "$P_BUDGET" ]; then
+                say "  NOTE        wall ${P_ELAPSED} s exceeds the ${P_BUDGET} s budget -- re-check the machine load"
+                p_gate="${p_gate}${p_gate:+; }$PTAG wall ${P_ELAPSED} s > budget ${P_BUDGET} s"
+            fi
+        fi
+
+        # The row's OWN settling/budget lines, read and never recomputed -- plus
+        # the BUDGET gate's trailing PASS/FAIL verdict, which the ladder never
+        # needed (it reads rel= only) and phase 0 gates on.
+        _pdrift="-"; _psetv="-"; _pbud="-"; _pbudv="-"
+        if [ -f "$RUNLOG" ]; then
+            _pdrift=$(grep -m1 '^SETTLE beta:' "$RUNLOG" 2>/dev/null | sed -n 's/.*|drift|\/|beta| = \([^ ]*\).*/\1/p')
+            _psetv=$(grep -m1 '^SETTLE verdict:' "$RUNLOG" 2>/dev/null | sed -n 's/^SETTLE verdict: \([A-Za-z]*\).*/\1/p')
+            _pbud=$(grep -m1 '^BUDGET ' "$RUNLOG" 2>/dev/null | sed -n 's/.* rel=\([^ ]*\).*/\1/p')
+            _pbudv=$(grep -m1 '^BUDGET ' "$RUNLOG" 2>/dev/null | sed -n 's/.* tol=[^ ]* \([A-Za-z]*\).*/\1/p')
+            [ -n "$_pdrift" ] || _pdrift="-"
+            [ -n "$_psetv" ] || _psetv="-"
+            [ -n "$_pbud" ] || _pbud="-"
+            [ -n "$_pbudv" ] || _pbudv="-"
+        else
+            p_gate="${p_gate}${p_gate:+; }$PTAG no log"
+        fi
+        case "$_psetv" in
+            PASS) : ;;
+            *) p_gate="${p_gate}${p_gate:+; }$PTAG settle gate $_psetv" ;;
+        esac
+        awk -v d="$_pdrift" -v tol="$SETTLE_TOL" 'BEGIN { exit !(d + 0 > tol) }' \
+            && p_gate="${p_gate}${p_gate:+; }$PTAG drift $_pdrift > $SETTLE_TOL"
+        case "$_pbudv" in
+            PASS) : ;;
+            *) p_gate="${p_gate}${p_gate:+; }$PTAG budget gate $_pbudv" ;;
+        esac
+
+        say "[reduce $pi/$P_NR] $PTAG ny $P_NY strip $P_J0 $P_J1 -> $RED"
+        python3 "$ROOT/tools/host/box/settle_reduce.py" --warm "$WARM" --acc "$ACC" \
+            --tag "$PTAG" --ny "$P_NY" --nz "$NZ" --k-strip "$K_STRIP" --strip "$P_J0" "$P_J1" \
+            "$ROOT/$P_DUMP" 2>&1 | tee -a "$RED" \
+            | sed -E 's/ pair3_[A-Za-z0-9_]*=[^ ]*//g'   # echo only: reduce file keeps them
+        prrc=${PIPESTATUS[0]}
+        if [ "$prrc" -ne 0 ]; then
+            say "[prelude abort] $PTAG: settle_reduce.py exited $prrc -- the row is left out of the table"
+            p_gate="${p_gate}${p_gate:+; }$PTAG reduce rc $prrc"
+            continue
+        fi
+        p_rows=$(( p_rows + 1 ))
+        printf 'CLEAR tag=%s nc=%d mm=%s ny=%d j0=%d j1=%d cells=%d nsteps=%d drift_rel=%s sette_verdict=%s budget_rel=%s wall_s=%s\n' \
+            "$PTAG" "$P_NCLEAN" "$(mm_of "$P_NCLEAN")" "$P_NY" "$P_J0" "$P_J1" "$P_CELLS" "$P_STEPS" \
+            "$_pdrift" "$_psetv" "$_pbud" "${P_ELAPSED:-skip}" >>"$RED"
+        printf '# NOTE %s: the SETTLE2 pair3_* values above are SUPPRESSED and not quoted -- settle_reduce.py:98 hardcodes a 48-cell y slice, which is the full transverse plane only at ny 48, so at ny %s it is a different off-centre estimator.\n' \
+            "$PTAG" "$P_NY" >>"$RED"
+    done
+fi
+RUNLOG=""
+
 i=0
 for NC in $NCS; do
     i=$(( i + 1 ))
@@ -686,7 +989,8 @@ for NC in $NCS; do
     say "[reduce $i/$NRUN] $TAG ny $NY strip $J0 $J1 -> $RED"
     python3 "$ROOT/tools/host/box/settle_reduce.py" --warm "$WARM" --acc "$ACC" \
         --tag "$TAG" --ny "$NY" --nz "$NZ" --k-strip "$K_STRIP" --strip "$J0" "$J1" \
-        "$ROOT/$DUMP" 2>&1 | tee -a "$RED"
+        "$ROOT/$DUMP" 2>&1 | tee -a "$RED" \
+        | sed -E 's/ pair3_[A-Za-z0-9_]*=[^ ]*//g'   # echo only: reduce file keeps them
     rrc=${PIPESTATUS[0]}
     if [ "$rrc" -ne 0 ]; then
         say "[abort] $TAG: settle_reduce.py exited $rrc -- the row is left out of the table"
@@ -696,6 +1000,8 @@ for NC in $NCS; do
     printf 'CLEAR tag=%s nc=%d mm=%s ny=%d j0=%d j1=%d cells=%d nsteps=%d drift_rel=%s sette_verdict=%s budget_rel=%s wall_s=%s\n' \
         "$TAG" "$NC" "$(mm_of "$NC")" "$NY" "$J0" "$J1" "$CELLS" "$NSTEP" \
         "$_drift" "$_setv" "$_bud" "${ELAPSED:-skip}" >>"$RED"
+    printf '# NOTE %s: the SETTLE2 pair3_* values above are SUPPRESSED and not quoted -- settle_reduce.py:98 hardcodes a 48-cell y slice, which is the full transverse plane only at ny 48, so at ny %s it is a different off-centre estimator.\n' \
+        "$TAG" "$NY" >>"$RED"
 done
 
 # --- summary -----------------------------------------------------------------
@@ -713,9 +1019,14 @@ if [ -s "$RED" ]; then
     # alone.  MODEL is deliberately NOT a column: its prediction assumes the ramp
     # ends where the window opens, which a guarded row contradicts by design.
     say "  tag   nc  mm    ny   strip   cells    nsteps   alpha_Np_m  taper_pct  ppm_guard  ppm_flux_ce2  drift_rel  settle  budget_rel  wall_s"
-    awk -v flux="$REF_FLUX_CE2" '
+    awk -v flux="$REF_FLUX_CE2" -v pretags="$PRELUDE_TAGS" -v pny="$P_NY" '
         function f(v) { return (v == "" ? "-" : v) }
-        BEGIN { n = split(flux, a, " "); for (i = 1; i < n; i += 2) F[a[i]] = a[i + 1] }
+        BEGIN {
+            n = split(flux, a, " "); for (i = 1; i < n; i += 2) F[a[i]] = a[i + 1]
+            # phase-0 tags, so ONE table can name the two phases it mixes
+            m = split(pretags, b, " "); for (i = 1; i <= m; i++) if (b[i] != "") PRE[b[i]] = 1
+            did_p0 = 0; did_p1 = 0
+        }
         {
             tgb = cur
             for (i = 1; i <= NF; i++) {
@@ -729,6 +1040,13 @@ if [ -s "$RED" ]; then
         END {
             for (i = 1; i <= nrow; i++) {
                 g = tag[i]
+                if ((g in PRE) && !did_p0) {
+                    printf "  --- PHASE 0 PRELUDE: PML y walls, ny %s (boxstudy base box, NOT production) ---\n", pny
+                    did_p0 = 1
+                } else if (!(g in PRE) && did_p0 && !did_p1) {
+                    printf "  --- PHASE 1 LADDER: PEC y walls (ny 12 + 2*n_clean) ---\n"
+                    did_p1 = 1
+                }
                 nc = A["CLEAR", g, "nc"]
                 pg = A["TEM", g, "ppm"]
                 pf = (nc in F) ? F[nc] : ""
@@ -741,9 +1059,95 @@ if [ -s "$RED" ]; then
                        f(pg), f(pf),
                        f(A["CLEAR", g, "drift_rel"]), f(A["CLEAR", g, "sette_verdict"]),
                        f(A["CLEAR", g, "budget_rel"]), f(A["CLEAR", g, "wall_s"])
+                printf "      ^ note %s: SETTLE2 pair3_* suppressed (not quoted) -- settle_reduce.py:98 hardcodes a 48-cell y slice = the full transverse plane only at ny 48, so at ny %s it is a different off-centre estimator\n", g, f(A["CLEAR", g, "ny"])
             }
         }
     ' "$RED" | tee -a "$LOG"
+
+    # --- phase 0 readings, kept apart from the ladder's verdict --------------
+    # keyed [line, tag, key] with the tag carried forward, exactly like the table:
+    # SETTLE and TEM both carry alpha/taper-shaped names and must not be confused.
+    p_val() {   # p_val <line> <tag> <key>
+        awk -v ln="$1" -v want="$2" -v key="$3" '
+            { for (i = 1; i <= NF; i++) if ($i ~ /^tag=/) { cur = substr($i, 5); break } }
+            $1 != ln { next }
+            cur != want { next }
+            { for (i = 1; i <= NF; i++) if ($i ~ ("^" key "=")) { print substr($i, length(key) + 2); exit } }
+        ' "$RED"
+    }
+    if [ "$PRELUDE_ON" = "0" ]; then
+        say ""
+        say "  PHASE 0 PRELUDE: skipped (default; PRELUDE=1 opts in) -- no phase-0 rows in this run."
+    elif [ "$p_rows" -eq 0 ]; then
+        say ""
+        say "  PHASE 0 PRELUDE: no prelude row was reduced in this run -- nothing to read."
+    else
+        p_utag="prod_g0"
+        p_gtag="prod_g$GUARD"
+        p_uppm="$(p_val TEM "$p_utag" ppm)"
+        p_gppm="$(p_val TEM "$p_gtag" ppm)"
+        p_ualp="$(p_val SETTLE "$p_utag" alpha_lin)"
+        p_galp="$(p_val SETTLE "$p_gtag" alpha_lin)"
+        p_utap="$(p_val SETTLE "$p_utag" amp_taper_pct)"
+        p_gtap="$(p_val SETTLE "$p_gtag" amp_taper_pct)"
+        say ""
+        say "  PHASE 0 PRELUDE -- boxstudy's base box (NOT the production box), asked its own"
+        say "  question: does the guard transfer measured on the ny-12 ladder box also appear at ny $P_NY (PML y walls,"
+        say "  strip nodes $P_J0..$P_J1, $P_CELLS cells)?  Both rows are the SAME box; only the"
+        say "  guard differs.  Read from $RED:"
+        printf '  %-9s %-13s %-12s %-10s %s\n' "tag" "ppm_guard" "alpha_Np_m" "taper_pct" "guard" | tee -a "$LOG"
+        printf '  %-9s %-13s %-12s %-10s %s\n' "$p_utag" "${p_uppm:--}" "${p_ualp:--}" "${p_utap:--}" "off" | tee -a "$LOG"
+        printf '  %-9s %-13s %-12s %-10s %s\n' "$p_gtag" "${p_gppm:--}" "${p_galp:--}" "${p_gtap:--}" "on ($GUARD)" | tee -a "$LOG"
+        # the same two factors the ladder reads, plus the PEC reference pair for scale
+        p_transfer="$(awk -v a0="$p_ualp" -v a1="$p_galp" -v t0="$p_utap" -v t1="$p_gtap" \
+            -v ra0="$REF_ANCHOR_U_ALPHA" -v ra1="$REF_ANCHOR_ALPHA" \
+            -v rt0="$REF_ANCHOR_U_TAPER" -v rt1="$REF_ANCHOR_TAPER" '
+            function fak(v0, v1) {
+                if (v0 == "" || v1 == "") return "?"
+                x = v0 + 0; y = v1 + 0
+                if (y == 0) return "?"
+                if (x < 0) x = -x
+                if (y < 0) y = -y
+                return sprintf("%.1f", x / y)
+            }
+            BEGIN {
+                fa = fak(a0, a1); ft = fak(t0, t1)
+                ra = fak(ra0, ra1); rt = fak(rt0, rt1)
+                printf "  alpha factor  |a(off)| / |a(on)|     = %5s x   (PEC ladder box, rule 2: %s x)\n", fa, ra
+                printf "  taper factor   t(off) / t(on)       = %5s x   (PEC ladder box:            %s x)\n", ft, rt
+                both10 = (fa != "?" && ft != "?" && fa + 0 >= 10 && ft + 0 >= 10)
+                any2   = (fa == "?" || ft == "?" || fa + 0 < 2 || ft + 0 < 2)
+                if (both10) printf "  [T1/T2/T3]    TRANSFERS: both alpha and taper lose >= 10x at ny 60, as on the ladder.\n"
+                else if (any2) printf "  [T1/T2/T3]    DOES NOT TRANSFER: at least one of alpha/taper loses < 2x at ny 60.\n"
+                else printf "  [T1/T2/T3]    IN BETWEEN: not >= 10x on both, not < 2x on either.\n"
+            }')"
+        printf '%s\n' "$p_transfer" | tee -a "$LOG"
+        if [ -n "$p_gate" ]; then
+            say "  PROVISIONAL   phase 0 did not run clean: $p_gate"
+            say "                The T1/T2/T3 reading above is provisional: a failed gate is not a"
+            say "                measurement, and nothing is substituted for a missing row."
+        else
+            say "  gates         settle != PASS, drift > $SETTLE_TOL, budget != PASS, wall > budget:"
+            say "                none fired on either prelude row."
+        fi
+        say "  [T4]          pre-declared control: the phase-0 guarded ppm should agree with the"
+        say "                recorded production-box TEM baseline to within $TARGET ppm."
+        if [ -n "$PRELUDE_BASE_PPM" ]; then
+            p_t4="$(awk -v m="$p_gppm" -v b="$PRELUDE_BASE_PPM" -v t="$TARGET" 'BEGIN{
+                if (m == "") { print "cannot fire: the guarded ppm above is unreadable"; exit }
+                d = (m + 0) - (b + 0); if (d < 0) d = -d
+                printf "%s ppm vs base %s ppm -> |diff| %.3f ppm", m, b, d
+                if (d <= t + 0) printf " (inside tol: T4 HOLDS)\n"
+                else printf " (OUTSIDE tol: T4 FAILS -- this box does not reproduce the recorded baseline)\n"
+            }')"
+            say "                T4: $p_t4"
+        else
+            say "                T4: cannot fire: no recorded production-box TEM baseline supplied"
+            say "                    (set PRELUDE_BASE_PPM=<ppm>).  No number is invented for it."
+        fi
+        say "  note          the phase-1 verdict below reads ONLY the ladder rows (phase-0 tags are"
+        say "                excluded from it); ppm_flux_ce2 stays provenance in both phases (rule 3)."
+    fi
 
     say ""
     say "  like-for-like anchor row -- SAME box, SAME reducer, guard off vs guard on.  This is"
@@ -780,13 +1184,14 @@ if [ -s "$RED" ]; then
     awk -v target="$TARGET" -v anchor_nc="$ANCHOR_NC" -v anchor_ppm="$ANCHOR_G_PPM" \
         -v anchor_u="$ANCHOR_U_PPM" -v anchor_d="$ANCHOR_DELTA_PPM" \
         -v anchor_src="$ANCHOR_RED" \
-        -v anchor_mm="$(mm_of "$ANCHOR_NC")" '
+        -v anchor_mm="$(mm_of "$ANCHOR_NC")" -v pretags="$PRELUDE_TAGS" '
         function f(v) { return (v == "" ? "-" : v) }
         function abs(x) { return (x < 0) ? -x : x }
         BEGIN {
             T = target + 0.0
             AV = anchor_ppm + 0.0
             have_anchor = (anchor_ppm != "" && anchor_u != "")
+            m = split(pretags, b, " "); for (i = 1; i <= m; i++) if (b[i] != "") PRE[b[i]] = 1
         }
         {
             tgb = cur
@@ -796,7 +1201,7 @@ if [ -s "$RED" ]; then
                 if (k == "tag") { tgb = v; cur = v }
                 A[$1, tgb, k] = v
             }
-            if ($1 == "CLEAR" && !(tgb in seen)) { seen[tgb] = 1; ord[++nrow] = tgb }
+            if ($1 == "CLEAR" && !(tgb in PRE) && !(tgb in seen)) { seen[tgb] = 1; ord[++nrow] = tgb }
         }
         END {
             if (have_anchor)
@@ -889,10 +1294,22 @@ if [ -s "$RED" ]; then
     say "  row logs     $OUT/settle_clearance_nc<NC>.log"
 fi
 
-if [ "$fail" -eq 0 ]; then
-    say " STATUS  ok -- read $RED"
+# phase 0 never touches $fail: it gates nothing.  Its own outcome is reported
+# separately, so a skipped or failed prelude can never masquerade as a ladder result.
+if [ "$PRELUDE_ON" != "1" ]; then
+    P_STATUS=" -- prelude skipped (PRELUDE=0)"
+elif [ "$p_rows" -lt "$P_NR" ]; then
+    P_STATUS=" -- prelude INCOMPLETE ($p_rows/$P_NR rows; $p_gate)"
+elif [ -n "$p_gate" ]; then
+    P_STATUS=" -- prelude $p_rows/$P_NR rows, GATE FAIL: $p_gate (phase 0 gates nothing; ladder rc unchanged)"
 else
-    say " STATUS  FAILED (rc $fail) -- see $LOG"
+    P_STATUS=" -- prelude $p_rows/$P_NR rows, settle+budget gates PASS"
+fi
+
+if [ "$fail" -eq 0 ]; then
+    say " STATUS  ok -- read $RED$P_STATUS"
+else
+    say " STATUS  FAILED (rc $fail) -- see $LOG$P_STATUS"
 fi
 say "================================================================"
 exit "$fail"
