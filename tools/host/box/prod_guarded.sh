@@ -19,8 +19,10 @@
 #      NOTHING during a solve and has no progress hook -- the same wrapper the
 #      repo already uses in .scratch/host/m3a-proof/warm_override_proof.py;
 #   2. calls TA.run(..., n_guard=1350, dump_planes=True) so the run writes the
-#      29-key production dump (27 tracked _dump_bins keys + plane_Ex/plane_Hx,
-#      which only trackA_energy's install_dump_hook writes);
+#      28-key production dump (the 26 tracked _dump_bins keys + plane_Ex/plane_Hx,
+#      which only trackA_energy's install_dump_hook writes).  28 is the MEASURED
+#      count on the real record (18 495 427 B, np.load(...).files == 28):
+#      15 base + 11 plane keys from _dump_bins, + 2 from the hook;
 #   3. re-prints the lines trackA_energy.main() prints, then ASSERTS the things
 #      a banner would have asserted if there were one:
 #        b.n == 5100            the guard is IN the step count -- the dump's own
@@ -33,7 +35,7 @@
 #        bytes within 1% of _dump_bytes(18)   the smoke contract;
 #        plane_station_cells 18..112, 95 stations, plane_n_samples 1350;
 #        plane_Ex + plane_Hx present   the two keys that make it the shipped
-#                               29-key record rather than the tracked 27;
+#                               28-key record rather than the tracked 26;
 #        residual finite and <= RUN_TOL.
 #   4. reduces the dump with THE study's own reducer, tools/host/box/
 #      settle_reduce.py, at the SAME flags and the SAME window as the recorded
@@ -71,6 +73,9 @@
 #   2  the solve itself could not start / died (preflight, import, solver error)
 #   3  the LAUNCHER stopped the solve (stall: no new step count for PROD_STALL_SECS, or
 #      the absolute cap PROD_CAP_S was reached) -- the solver was not at fault
+#   4  every assertion PASSED but the verified record could not be RENAMED from its
+#      part name to its final name (a filesystem error -- NOT an assertion failure,
+#      NOT a solver failure).  The verified record is still at the .part.npz name.
 #   130 interrupted (SIGINT/SIGTERM: the child is killed, nothing is half-written)
 # =============================================================================
 set -uo pipefail
@@ -102,6 +107,7 @@ STALL_SECS="${PROD_STALL_SECS:-180}"        # s with NO NEW step count before we
 
 OUT="${PROD_OUT:-temp/box_width/prod_guarded}"
 DUMP="$ROOT/$OUT/dump_${TAG}.npz"
+PART="$DUMP.part.npz"                      # the child's own output name (TMP in the child)
 RUNLOG="$ROOT/$OUT/${TAG}_run.log"
 LOG="$ROOT/$OUT/${TAG}.log"
 REDUCE="$ROOT/$OUT/${TAG}_reduce.txt"
@@ -116,7 +122,7 @@ for arg in "$@"; do
         --plan)     PLAN=1 ;;
         --dry-run)  PLAN=1; DRY=1 ;;
         --force)    FORCE=1 ;;
-        -h|--help)  sed -n '2,75p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)  sed -n '2,80p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) printf 'prod_guarded.sh: unknown argument %s (try --plan, --force, -h)\n' "$arg" >&2
            exit 2 ;;
     esac
@@ -198,6 +204,15 @@ PY
 )"
 fi
 
+# THE PREFLIGHT ASKS THE FINAL NAME ONLY.  The child writes $DUMP.part.npz first, so a
+# part file is NOT a final dump: name every one that is there, rather than implying the
+# directory holds nothing because the final name does not exist.
+PART_SEEN=""
+for part in "$ROOT/$OUT"/*.part.npz; do
+    [ -e "$part" ] || continue
+    PART_SEEN="$PART_SEEN ${part##*/} ($(wc -c <"$part" | tr -d ' ') B)"
+done
+
 NOMINAL=$(secs_of "$NSTEPS" "$SPEC_PER_STEP")
 NOMINAL_OBS=$(secs_of "$NSTEPS" "$SPEC_PER_STEP_OBS")
 CAP_S="${PROD_CAP_S:-$(awk -v n="$NOMINAL_OBS" 'BEGIN{ m = 4 * n; if (m < n + 3600) m = n + 3600; printf "%d", m}')}"
@@ -223,6 +238,11 @@ say "  out         $OUT"
 say "  python3     ${PYCHK:-<check produced no output>}"
 say "  machine     nproc $(nproc 2>/dev/null || echo '?')${RAM:+   $RAM}"
 say "  dump        $DUMP ${DUMP_SIZE:+($DUMP_SIZE bytes)}"
+if [ -n "$PART_SEEN" ]; then
+    say "  part file  $PART_SEEN"
+    say "              (a part file is NOT a final dump -- it is never reduced; a solve"
+    say "               keeps it aside as .kept-<UTC>, never deletes it)"
+fi
 say "  reference   $REF_DUMP $( [ -s "$REF_DUMP" ] && echo "(present -- reduced too, free)" || echo "(ABSENT -- no reference row)" )"
 say "================================================================"
 
@@ -275,6 +295,20 @@ else
         DUMP_SIZE="?"
     elif [ -s "$DUMP" ]; then
         say "[1/3] --force: re-solving over the complete dump already at $DUMP ($DUMP_SIZE bytes)"
+    fi
+    # THE CHILD'S OUTPUT NAME IS TRUNCATED IN PLACE BY np.savez(TMP), so a re-run would
+    # destroy whatever is already at $PART before a single assertion had run -- and the
+    # only complete record in this tree may be sitting at exactly that name.  Move it
+    # aside and say so: never delete it, never solve over it.
+    if [ -e "$PART" ]; then
+        KEPT="$PART.kept-$(date -u '+%Y%m%dT%H%M%SZ')"
+        if mv -- "$PART" "$KEPT"; then
+            say "[1/3] kept the existing part file aside: $PART -> $KEPT (never deleted)"
+        else
+            say "[FAIL] $PART exists and could not be moved aside to $KEPT -- refusing to"
+            say "       solve over it: np.savez would truncate it in place"
+            exit 2
+        fi
     fi
     # --- preflight: ~2 s, and it NAMES the failure -------------------------
     # Without it an import/path error inside the child is indistinguishable
@@ -391,17 +425,36 @@ class SolveProgress:
 
 
 def geo_of(wave):
-    """(nx, ny, nz) off the returned wave -- the authoritative grid."""
+    """(nx, ny, nz) off the returned wave -- the authoritative grid.
+
+    `wave.geometry` is a plain DICT keyed "nx"/"ny"/"nz" (emfit/studies.py:4617,
+    field annotated `geometry: dict`), so iterating it yields the KEY STRINGS:
+    the old `tuple(int(v) for v in tuple(g)[:3])` did int('nx') -> ValueError,
+    which its `except TypeError` could not catch -- that ValueError is what killed
+    the launcher AFTER a completed 632.91 s solve.  Read it as what it is, in this
+    order: mapping keys, then attributes, then a 3-sequence of numbers.  On ANY
+    failure raise SystemExit with a named reason: never a bare ValueError, and
+    never a silent default (a wrong grid must not look like a good one).
+    """
     g = getattr(wave, "geometry", None)
     if g is None:
         raise SystemExit("PROD_FAIL: the returned wave carries no .geometry")
-    try:
-        t = tuple(int(v) for v in tuple(g)[:3])
+    try:                                        # (a) a mapping keyed nx/ny/nz
+        return tuple(int(g[k]) for k in ("nx", "ny", "nz"))
+    except (KeyError, IndexError, TypeError, ValueError):
+        pass
+    try:                                        # (b) attributes .nx/.ny/.nz
+        return (int(g.nx), int(g.ny), int(g.nz))
+    except (AttributeError, TypeError, ValueError):
+        pass
+    try:                                        # (c) a 3-sequence of numbers
+        t = tuple(int(v) for v in g)
         if len(t) == 3:
             return t
-    except TypeError:
+    except (TypeError, ValueError):
         pass
-    return (int(g.nx), int(g.ny), int(g.nz))
+    raise SystemExit("PROD_FAIL: cannot read the grid from wave.geometry"
+                     " (type=%s repr=%s)" % (type(g).__name__, repr(g)[:200]))
 
 
 def main():
@@ -454,11 +507,29 @@ def main():
         with np.load(DUMPW, allow_pickle=True) as z:
             keys = list(z.files)
             pf = float(np.asarray(z["plane_f"]).ravel()[0])
-            ns = int(np.asarray(z["plane_n_samples"]).ravel()[0])
-            cells = np.asarray(z["plane_station_cells"]).astype(int).ravel()
+            ns_raw = np.asarray(z["plane_n_samples"]).ravel()[0]
+            cells_raw = np.asarray(z["plane_station_cells"]).ravel()
             ez = tuple(int(v) for v in z["plane_Ez"].shape)
+        # NOTHING NON-FINITE MAY PASS A NUMERIC GATE.  `abs(rel) > 1e-9` is FALSE when
+        # rel is NaN, so a NaN plane_f used to be RENAMED as a verified record; the
+        # same hole exists for every other numeric lifted out of the npz here.
+        pf_ok = bool(np.isfinite(pf))
+        ns_f = float(ns_raw)
+        ns_ok = bool(np.isfinite(ns_f))
+        cells_f = cells_raw.astype(float)
+        cells_ok = bool(np.all(np.isfinite(cells_f)))
+        if not pf_ok:
+            bad.append("plane_f is not finite (%.12g Hz): the tone gate cannot"
+                       " verify it" % pf)
+        if not ns_ok:
+            bad.append("plane_n_samples is not finite (%r)" % (ns_raw,))
+        if not cells_ok:
+            bad.append("plane_station_cells holds %d non-finite cells"
+                       % int(np.count_nonzero(~np.isfinite(cells_f))))
+        ns = int(ns_raw) if ns_ok else -1
+        cells = cells_raw.astype(int) if cells_ok else np.zeros(0, dtype=int)
         rel = pf / TA.F0 - 1.0
-        if abs(rel) > 1e-9:
+        if pf_ok and abs(rel) > 1e-9:
             bad.append("plane_f %.12g Hz is %+.3e off F0 %.12g Hz"
                        % (pf, rel, TA.F0))
         if ns != ACC:
@@ -473,8 +544,8 @@ def main():
             bad.append("plane_Ez station axis %d != %d" % (ez[0], int(TA.N_STATIONS)))
         for extra in ("plane_Ex", "plane_Hx"):
             if extra not in keys:
-                bad.append("%s is absent: this is the tracked 27-key _dump_bins"
-                           " record, not the shipped 29-key one" % extra)
+                bad.append("%s is absent: this is the tracked 26-key _dump_bins"
+                           " record, not the shipped 28-key one" % extra)
         print("PRODBIN tag=prod_guarded keys=%d plane_Ez=%s plane_f=%.12g samples=%d"
               " stations=%d cells=%d..%d bytes=%d"
               % (len(keys), str(ez), pf, ns, cells.size,
@@ -493,8 +564,19 @@ def main():
         print("SOLVE_FAIL", flush=True)
         return 1
 
-    # every assertion passed: the verified record takes its final name atomically
-    os.replace(TMP, DUMP)
+    # every assertion passed: the verified record takes its final name atomically.
+    # An OSError here is a FILESYSTEM event, not a failed assertion: report it under
+    # its own name and its own exit code (4), so the launcher cannot announce that a
+    # fully-asserted solve "did not pass its own assertions".
+    try:
+        os.replace(TMP, DUMP)
+    except OSError as exc:
+        print("DUMP_RENAME_FAIL %s -> %s: %s: %s"
+              % (TMP, DUMP, type(exc).__name__, exc), flush=True)
+        print("DUMP_RENAME_FAIL every assertion PASSED; only the rename failed."
+              "  The verified record is STILL at %s -- copy it out; do not re-solve."
+              % TMP, flush=True)
+        return 4
     print("DUMP_RENAMED %s -> %s (%d bytes)" % (TMP, DUMP, os.path.getsize(DUMP)),
           flush=True)
     print("ASSERT_OK geometry=%s steps=%d guard=%d window=%d..%d keys=%d"
@@ -573,6 +655,17 @@ PY
         say "        assertions pass, so nothing half-written is at $DUMP; the partial file is left"
         say "        in place for inspection."
         exit 3
+    fi
+    # rc=4 is the child's RENAME failure: every assertion passed, only os.replace failed.
+    # It must not be announced as a failed assertion -- that is the mislabel this branch
+    # removes.  The verified record is still at the part name.
+    if [ "$RC" -eq 4 ]; then
+        say "[FAIL] DUMP_RENAME_FAIL: every assertion PASSED and the reduction never ran --"
+        say "       the verified record could not be renamed to $DUMP.  That is a FILESYSTEM"
+        say "       error, NOT an assertion failure and NOT a solver failure."
+        say "       The record is still at $PART -- copy it out.  A re-run keeps it aside as"
+        say "       $PART.kept-<UTC> first (never deleted)."
+        exit 4
     fi
     if [ "$RC" -ne 0 ] || ! grep -aq '^SOLVE_OK' "$RUNLOG"; then
         say "[FAIL] the solve did not pass its own assertions (rc=$RC); no reduction attempted"
