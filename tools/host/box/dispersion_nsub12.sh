@@ -133,11 +133,28 @@
 #
 # WATCHDOG.  Two independent stops, because a projection cannot see a hang:
 #   (1) the memory watchdog below (VmHWM), unchanged;
-#   (2) a STALL/CAP watchdog: the child is TERMed, and the run exits 3, when its OWN
-#       step count has not moved for DISPERSION_STALL_SECS (default 180 s), or when
-#       DISPERSION_CAP_S of wall time has passed.  Both are keyed on the child's step
-#       count, never on the log text or on the elapsed clock, so a child that keeps
-#       printing progress lines while taking no steps cannot look healthy.
+#   (2) a STALL/CAP watchdog: the child is TERMed, and the run exits 3, when BOTH of its
+#       own keys have been quiet for STALL_eff -- no new STEP COUNT and no CPU time
+#       accumulated (utime+stime, /proc/PID/stat fields 14 and 15) -- or when
+#       DISPERSION_CAP_S of wall time has passed.
+#
+#       STALL_eff is DERIVED from the child, not configured: max(FLOOR, 3 x the observed
+#       print period x 1.5), where the period is the longest of the last 8 intervals
+#       between NEW step counts, and FLOOR is DISPERSION_STALL_FLOOR_S (default 300 s).
+#       Before the child has printed two step counts there is no period to measure, so
+#       the limit is DISPERSION_STALL_NOPRINT_S (default 600 s).  The child prints every
+#       25 steps, so at the MEASURED rate (~3 s/step) a new count lands about every 75 s
+#       and the floor governs -- but that cadence is an IDLE-HOST figure.  This file used
+#       to justify a fixed 180 s as "~2.4x the child's OWN print cadence"; 180/75 = 2.4x
+#       is right only for that cadence, and a degraded block has been clocked printing at
+#       159.9 s, against which 180 s was 1.13x.  That arithmetic TERMed a healthy solve.
+#
+#       Step count and CPU are read from the child, never from the log text or from the
+#       elapsed clock, so a child that keeps printing progress lines while taking no steps
+#       cannot look healthy -- and a child that is printing nothing because it is
+#       COMPUTING accumulates CPU, so it is reported "slow, not wedged" instead of killed.
+#       A child in uninterruptible sleep (state D) is reported "blocked" and never killed;
+#       a child that has left /proc is reported "died", which is not a stall either.
 #
 # MEMORY, gated BEFORE the first step AND enforced while it runs.  Two
 # independent guards, because neither alone is enough:
@@ -207,9 +224,13 @@ usage() {
         "  DISPERSION_MEM_CEIL_MB   runtime watchdog ceiling for the solve child's VmHWM," \
         "                           default = min(1.25 x the gate estimate + 256 MB, 0.9 x" \
         "                           MemAvailable-at-start); the run prints which bound won" \
-        "  DISPERSION_STALL_SECS    stall watchdog: TERM the solve child when its OWN step" \
-        "                           count has not moved for this many seconds, default 180;" \
-        "                           the run then exits 3" \
+        "  DISPERSION_STALL_FLOOR_S stall watchdog FLOOR, default 300: the child is TERMed" \
+        "                           when its OWN step count has not moved AND it has used no" \
+        "                           CPU for max(this floor, 3 x its own observed print period" \
+        "                           x 1.5) seconds; the run then exits 3" \
+        "  DISPERSION_STALL_NOPRINT_S  the same limit before the child has printed two step" \
+        "                           counts, i.e. while there is no period to measure, default 600" \
+        "  DISPERSION_PROGRESS_EVERY  seconds between [hb] heartbeats in this run log, default 60" \
         "  DISPERSION_CAP_S         absolute wall cap for the solve child, in seconds; default" \
         "                           = max(4 x observed-rate nominal, nominal + 3600), exit 3"
 }
@@ -303,16 +324,25 @@ WARM0=2400                  # the ramp, held physically: x FAC steps
 ACC0=1350                   # 3.999994 RF periods, held physically: x FAC steps
 RATE=3.5721e-07             # s per CELL-step, from the 696,960-cell PEC solve
 RATE_OBS=5.42e-07           # s per CELL-step, MEASURED (2026-11-30 prod Run 1: 7.82 steps/s)
-STALL_SECS="${DISPERSION_STALL_SECS:-180}"   # s with NO NEW step count before we call it stuck
-# 180 s is ~2.4x the child's OWN print cadence here: boxstudy prints every 25 steps and
-# at the MEASURED rate a step at this geometry is ~3.0 s, so a new step count lands about
-# every 75 s.  A stall limit below that cadence would kill a healthy run, which is why
-# the default is not 60 s -- and why the limit is a projection-free measurement of the
-# child, never a comparison with the elapsed clock.
+# --- the stall limit is DERIVED from the child, not configured -----------------
+# The number that decides a kill is STALL_eff = max(FLOOR, 3 x observed print period
+# x 1.5), where the period is the longest of the last 8 intervals between NEW STEP
+# COUNTS.  FLOOR is a FLOOR, never the answer.
+STALL_FLOOR_S="${DISPERSION_STALL_FLOOR_S:-300}"        # never call it stuck sooner than this
+STALL_NOPRINT_S="${DISPERSION_STALL_NOPRINT_S:-600}"    # ... nor this, before a period exists
+STEP_HIST_N=9               # step-count timestamps kept -> the last 8 intervals
+# 300 s is ~4x the child's OWN print cadence here: boxstudy prints every 25 steps and at
+# the MEASURED rate a step at this geometry is ~3.0 s, so a new step count lands about
+# every 75 s.  The old default 180 s was justified as "~2.4x the child's OWN print
+# cadence", and 180/75 = 2.4x is arithmetically right -- for that cadence.  It is the
+# margin that failed: a degraded block has been clocked printing at 159.9 s, against
+# which 180 s is 1.13x, and the run was TERMed at 87 %.  A fixed number cannot be a
+# multiple of a cadence nobody measured, so the floor is only the floor and the derived
+# value takes over from the first interval the child actually prints.
 MM_PER_CELL0=0.2666666667   # 1/3.75 mm at production counts (clearance only)
 SETTLE_TOL=0.01             # emfit.studies.MS_SETTLE_TOL, quoted for the verdict
 POLL=2
-PROGRESS_EVERY=60
+PROGRESS_EVERY="${DISPERSION_PROGRESS_EVERY:-60}"   # s between [hb] heartbeats in this log
 
 # --- the resolved geometry AT THIS n_sub (what the builder will build) -------
 N_STRIP=$(( STRIP0 * FAC ))
@@ -628,8 +658,10 @@ say "             MEASURED  $RATE_OBS s/cell-step -> $NOMINAL_OBS s ($(hms "$NOM
 say "             (2026-11-30 prod Run 1: 4537/5100 steps in ~580 s.  The budget is the SECOND"
 say "              number: the first is ~1.5x optimistic because that host was not idle.)"
 say "             (the run prints its MEASURED wall time, so neither is ever quoted)"
-say "   watchdog  stall ${STALL_SECS} s with NO NEW step count (a projection cannot see a hang);"
-say "             absolute cap ${CAP_S} s   (overrides: DISPERSION_STALL_SECS, DISPERSION_CAP_S)"
+say "   watchdog  stall limit DERIVED from the child: max(${STALL_FLOOR_S} s floor, 3 x its own observed"
+say "             print period x 1.5), and a kill needs NO new step count AND NO CPU over that"
+say "             window; ${STALL_NOPRINT_S} s until it has printed two step counts.  Absolute cap ${CAP_S} s"
+say "             (overrides: DISPERSION_STALL_FLOOR_S, DISPERSION_STALL_NOPRINT_S, DISPERSION_CAP_S)"
 say "   memory    estimate $MEM_EST_MB MB = $MEM_EST_GIB GiB = $CELLS cells x ${MEM_PER_CELL} B/cell"
 say "             MEASURED LOWER BOUND (VmHWM $MEM_HWM_MEASURED_MB MB at $MEM_CELLS_MEASURED cells, 2026-11-30):"
 say "             a real child on this geometry held $MEM_HWM_MEASURED_MB MB 15 s in, so ${MEM_PER_CELL} B/cell is a FLOOR --"
@@ -764,8 +796,10 @@ if [ "$PLAN" -eq 1 ]; then
     say ""
     say " COST  idle-host $RATE s/cell-step -> $NOMINAL s ~ $(hms "$NOMINAL"); MEASURED-rate $RATE_OBS"
     say "       s/cell-step -> $NOMINAL_OBS s ~ $(hms "$NOMINAL_OBS").  The budget is the SECOND number: the"
-    say "       first is ~1.5x optimistic because that host was not idle.  Watchdog stall $STALL_SECS s"
-    say "       with NO NEW step count (a projection cannot see a hang); absolute cap $CAP_S s."
+    say "       first is ~1.5x optimistic because that host was not idle.  The watchdog stall limit"
+    say "       is DERIVED: max($STALL_FLOOR_S s floor, 3 x the child's own observed print period x 1.5),"
+    say "       and a kill needs no new step count AND no CPU over that window; ${STALL_NOPRINT_S} s before"
+    say "       the first interval exists.  Absolute cap $CAP_S s."
     say ""
     say " NOTE  settle_reduce.py's own SETTLE line reports nsteps = warm + acc = $(( WARM + ACC )),"
     say "       because the reducer does not know about the guard.  The RECORD is $NSTEPS steps;"
@@ -808,6 +842,32 @@ last_step_n() {   # last_step_n <log> -> the last step number the child printed,
     awk '$1 == "step" && $2 ~ /^[0-9]+\/[0-9]+$/ { split($2, a, "/"); last = a[1] }
          END { print last }' "$1" 2>/dev/null
 }
+# --- the child's own vital signs ---------------------------------------------
+# CLK_TCK is the kernel's USER_HZ, the unit of /proc/PID/stat fields 14/15.  It is 100
+# on every Linux we run on, but it is READ rather than assumed: hardcoding it is how a
+# CPU-liveness test silently reads zero and declares a healthy child wedged.
+CLK_TCK="$(getconf CLK_TCK 2>/dev/null)"
+case "$CLK_TCK" in ''|*[!0-9]*) CLK_TCK=100 ;; esac
+[ "$CLK_TCK" -gt 0 ] 2>/dev/null || CLK_TCK=100
+proc_stat() {    # proc_stat <pid> -> "<state> <utime+stime ticks>"; empty if the pid is gone
+    # Field 3 of /proc/PID/stat is the state letter, 14 and 15 are utime and stime.  The
+    # comm field (2) is parenthesised and may contain spaces and ')' -- "(my ) prog)" --
+    # so the split is anchored on the LAST ')' in the line, never on a fixed index.
+    awk '{
+        i = 0
+        for (k = 1; k <= length($0); k++) if (substr($0, k, 1) == ")") i = k
+        if (i == 0) exit
+        n = split(substr($0, i + 1), f, " ")
+        if (n < 13) exit
+        printf "%s %d\n", f[1], f[12] + f[13]
+    }' "/proc/$1/stat" 2>/dev/null
+}
+proc_rss_mb() {  # proc_rss_mb <pid> -> VmRSS in MB, rounded; empty if the pid is gone
+    awk '/^VmRSS:/ { printf "%d\n", ($2 + 512) / 1024; exit }' "/proc/$1/status" 2>/dev/null
+}
+stall_eff_of() { # stall_eff_of <longest observed print interval s> <floor s> -> limit s
+    awk -v p="$1" -v f="$2" 'BEGIN { v = 3 * p * 1.5; if (v < f) v = f; printf "%d\n", v + 0.5 }'
+}
 bar() {          # bar <pct 0..100> <width>
     local p="$1" w="$2" f i s=""
     [ "$p" -lt 0 ] 2>/dev/null && p=0
@@ -820,9 +880,8 @@ bar() {          # bar <pct 0..100> <width>
 }
 
 LASTSHOW=0
-LASTN=""
-render_progress() {   # render_progress <tag> <eta_nominal> <t0> <nsteps>
-    local tag="$1" eta="$2" t0="$3" total="$4"
+render_progress() {   # render_progress <tag> <eta_nominal> <t0> <nsteps> <stall_eff>
+    local tag="$1" eta="$2" t0="$3" total="$4" steff="${5:-?}"
     local have pct n el et now wall left pctnum est line
     IFS=$'\t' read -r have pct n el et < <(progress_fields "$RUNLOG" "$total")
     now=$(date +%s)
@@ -844,20 +903,18 @@ render_progress() {   # render_progress <tag> <eta_nominal> <t0> <nsteps>
         et="$left"
         line="?/$total"
     fi
+    # STALL_eff is printed on the line that it governs: a limit you cannot see is a limit
+    # you cannot argue with when it fires.  The [heartbeat] line that used to live here is
+    # gone on purpose -- proof of life is now the [hb] line in the run log, one per
+    # PROGRESS_EVERY, carrying CPU and state rather than a repeated step number.
     if [ -t 1 ]; then
-        printf '\r  %-7s [%s] %3d%%  %-14s elapsed %6s s  eta %6s s %s   ' \
-            "$tag" "$(bar "$pctnum" 20)" "$pctnum" "$line" "$el" "$et" "$est"
+        printf '\r  %-7s [%s] %3d%%  %-14s elapsed %6s s  eta %6s s  stall %4s s %s   ' \
+            "$tag" "$(bar "$pctnum" 20)" "$pctnum" "$line" "$el" "$et" "$steff" "$est"
     else
         if [ $(( now - LASTSHOW )) -ge "$PROGRESS_EVERY" ] || [ "$LASTSHOW" -eq 0 ]; then
-            printf '  %-7s [%s] %3d%%  %-14s elapsed %6s s  eta %6s s %s\n' \
-                "$tag" "$(bar "$pctnum" 20)" "$pctnum" "$line" "$el" "$et" "$est"
+            printf '  %-7s [%s] %3d%%  %-14s elapsed %6s s  eta %6s s  stall %4s s %s\n' \
+                "$tag" "$(bar "$pctnum" 20)" "$pctnum" "$line" "$el" "$et" "$steff" "$est"
             LASTSHOW=$now
-        fi
-        if [ "$n" != "$LASTN" ]; then
-            LASTN="$n"
-        elif [ "$have" = "1" ] && [ $(( now - LASTSHOW )) -lt "$POLL" ]; then
-            printf '  [heartbeat] %s log has not advanced past %s for a poll (elapsed %s s)\n' \
-                "$tag" "$n" "$wall"
         fi
     fi
 }
@@ -895,7 +952,9 @@ say "            strip nodes $J0..$J1 (inclusive), k_strip $K_STRIP"
 say "            cells $CELLS   steps $WARM + $GUARD + $ACC = $NSTEPS"
 say "            nominal   idle-host ${NOMINAL} s ($(hms "$NOMINAL")) at $RATE s/cell-step"
 say "            MEASURED  ${NOMINAL_OBS} s ($(hms "$NOMINAL_OBS")) at $RATE_OBS s/cell-step  <- the budget"
-say "            watchdog  stall ${STALL_SECS} s with NO NEW step count;  absolute cap ${CAP_S} s"
+say "            watchdog  stall limit derived live: max(${STALL_FLOOR_S} s floor, 3 x observed print"
+say "                      period x 1.5), ${STALL_NOPRINT_S} s until a period exists;  kill needs no new"
+say "                      step count AND no CPU;  absolute cap ${CAP_S} s"
 say "            dump ${DUMP}.part.npz  (renamed to $DUMP only on a clean solve)"
 
 if [ -s "$ROOT/$DUMP" ] && [ "$FORCE" -eq 0 ] && [ -z "$DUMP_WHY" ]; then
@@ -919,7 +978,6 @@ else
     RUNLOG="$SOLVELOG"
     : >"$RUNLOG"
     LASTSHOW=0
-    LASTN=""
     t0=$(date +%s)
     # THE DUMP IS NOT WRITTEN TO ITS FINAL NAME.  np.savez appends ".npz" to a name that
     # does not already end in it, so the temp name must END in ".npz": hence DUMP.part.npz.
@@ -933,20 +991,81 @@ else
     CHILD=$!
     say "[run]  $TAG launched pid $CHILD  $(date -u '+%H:%M:%S') UTC  log $OUT/dispersion_nsub12_solve.log"
     LAST_STEP=""                # the last step count the child reported
-    LAST_PROGRESS=$t0           # the progress clock: reset ONLY by a NEW step count
+    LAST_PROGRESS=$t0           # the STEP clock: reset ONLY by a NEW step count
     KILLED=""                   # "" | mem | stall | cap
+    STEP_HIST=""                # timestamps of the last STEP_HIST_N new step counts
+    CPU_PREV_TK=""              # child (utime+stime) at the previous poll, in ticks
+    CPU_TK=0
+    CPU_ADV_TS=$t0              # wall time when the child's CPU tick count last moved
+    STEP_SILENT=0
+    CPU_SILENT=0
+    STALL_MAX=0                 # longest of the last 8 observed print intervals
+    STEP_S=0                    # rolling s/step over that same window
+    STALL_EFF=$STALL_NOPRINT_S  # no observed period yet -> the no-print limit
+    HB_LAST=$(( t0 - PROGRESS_EVERY ))   # first poll emits a heartbeat
+    SLOW_LAST=0
+    BLK_LAST=0
     while kill -0 "$CHILD" 2>/dev/null; do
         sleep "$POLL"
-        render_progress "$TAG" "$NOMINAL" "$t0" "$NSTEPS"
-        # --- stall / cap watchdog -------------------------------------------
-        # Progress is the child's STEP COUNT, not its log text: boxstudy rewrites the
-        # line with a new elapsed/eta on every tick whether or not a step was taken, so
-        # comparing TEXT calls a hang progress and the stall limit never fires.
         NOW=$(date +%s)
+        # --- the child's own vital signs, read before anything is believed ----
+        PS="$(proc_stat "$CHILD")"
+        if [ -z "$PS" ]; then
+            # ESRCH: /proc/PID/stat is gone.  The child is not quiet, it is ABSENT --
+            # and this is the real test, because kill -0 still succeeds on a zombie.
+            # The exit is reported below as "died", never as a stall.
+            break
+        fi
+        PS_STATE="${PS%% *}"
+        CPU_TK="${PS##* }"
         STEP_N="$(last_step_n "$RUNLOG")"
         if [ -n "$STEP_N" ] && [ "$STEP_N" != "$LAST_STEP" ]; then
             LAST_STEP="$STEP_N"
             LAST_PROGRESS=$NOW
+            STEP_HIST="${STEP_HIST}${NOW}"$'\n'
+            STEP_HIST="$(printf '%s' "$STEP_HIST" | tail -n "$STEP_HIST_N")"$'\n'
+        fi
+        # CPU LIVENESS.  utime+stime only ever grows, so a bigger number than the last
+        # poll is PROOF the child ran on a CPU in between, whatever its log says.  A
+        # child can be silent for ten minutes because it is slow -- a degraded block --
+        # and this is the only key that tells that apart from a wedged one.
+        if [ -z "$CPU_PREV_TK" ] || [ "$CPU_TK" -gt "$CPU_PREV_TK" ]; then
+            CPU_ADV_TS=$NOW
+        fi
+        CPU_PREV_TK="$CPU_TK"
+        STEP_SILENT=$(( NOW - LAST_PROGRESS ))
+        CPU_SILENT=$(( NOW - CPU_ADV_TS ))
+        # --- the DERIVED stall limit: max(floor, 3 x observed period x 1.5) ---
+        if [ -n "$(printf '%s' "$STEP_HIST" | tr -d '[:space:]')" ]; then
+            read -r STALL_MAX STEP_S <<<"$(printf '%s' "$STEP_HIST" | awk '
+                NF { n++; t[n] = $1 + 0 }
+                END {
+                    if (n < 2) { print "0 0.00"; exit }
+                    mx = 0
+                    for (i = 2; i <= n; i++) { d = t[i] - t[i - 1]; if (d > mx) mx = d }
+                    printf "%d %.2f\n", mx, (t[n] - t[1]) / (n - 1)
+                }')"
+        fi
+        if [ "${STALL_MAX:-0}" -gt 0 ] 2>/dev/null; then
+            STALL_EFF="$(stall_eff_of "$STALL_MAX" "$STALL_FLOOR_S")"
+        else
+            STALL_EFF="$STALL_NOPRINT_S"
+        fi
+        render_progress "$TAG" "$NOMINAL" "$t0" "$NSTEPS" "$STALL_EFF"
+        # --- one heartbeat per PROGRESS_EVERY, into THIS log ------------------
+        # The run log is the only place a night's evidence survives, so proof of life
+        # has to land there: CPU seconds and the state letter are the two things a
+        # step count alone cannot show.
+        if [ $(( NOW - HB_LAST )) -ge "$PROGRESS_EVERY" ]; then
+            HB_LAST=$NOW
+            RSS_MB="$(proc_rss_mb "$CHILD")"
+            [ -n "$RSS_MB" ] || RSS_MB="?"
+            if [ "${STALL_MAX:-0}" -gt 0 ] 2>/dev/null; then
+                STEP_RATE="${STEP_S} s/step"
+            else
+                STEP_RATE="no period yet"
+            fi
+            say "[hb] $TAG step ${LAST_STEP:-?}/$NSTEPS  ${STEP_RATE}  cpu $(awk -v t="$CPU_TK" -v c="$CLK_TCK" 'BEGIN { printf "%.1f", t / c }') s  rss ${RSS_MB} MB  state ${PS_STATE}  step-silent ${STEP_SILENT} s  cpu-silent ${CPU_SILENT} s  STALL_eff ${STALL_EFF} s"
         fi
         # --- RSS watchdog --------------------------------------------------
         # The gate above is an ESTIMATE; this is the enforced ceiling.  VmHWM is
@@ -966,11 +1085,35 @@ else
             KILLED="mem"
             break
         fi
-        SILENT=$(( NOW - LAST_PROGRESS ))
-        if [ "$SILENT" -ge "$STALL_SECS" ]; then
-            say "[stall] $TAG: no new step count for ${SILENT} s (stall limit ${STALL_SECS} s, last step ${LAST_STEP:-none}) -- TERMing pid $CHILD"
-            KILLED="stall"
-        elif [ $(( NOW - t0 )) -gt "$CAP_S" ]; then
+        # --- stall / cap watchdog -------------------------------------------
+        # Progress is the child's STEP COUNT, not its log text: boxstudy rewrites the
+        # line with a new elapsed/eta on every tick whether or not a step was taken, so
+        # comparing TEXT calls a hang progress and the stall limit never fires.  A KILL
+        # additionally needs the CPU key to be quiet over the same window, because "no
+        # new step count" on its own is what killed a healthy solve at 87 %.
+        if [ "$STEP_SILENT" -ge "$STALL_EFF" ]; then
+            if [ "$PS_STATE" = "D" ]; then
+                # Uninterruptible sleep: alive and blocked in the kernel (I/O, page
+                # fault, swap).  Never a stall and never a kill -- it is not the
+                # solver's fault, and it can come back on its own.
+                if [ $(( NOW - BLK_LAST )) -ge "$STALL_EFF" ]; then
+                    BLK_LAST=$NOW
+                    say "[blocked] $TAG: no new step count for ${STEP_SILENT} s but state D (uninterruptible) -- alive, blocked in the kernel, NOT killing (STALL_eff ${STALL_EFF} s)"
+                fi
+            elif [ "$CPU_SILENT" -ge "$STALL_EFF" ]; then
+                say "[stall] $TAG: no new step count for ${STEP_SILENT} s AND no CPU for ${CPU_SILENT} s -- TERMing pid $CHILD"
+                say "        STALL_eff ${STALL_EFF} s = max(${STALL_FLOOR_S} s floor, 3 x ${STALL_MAX} s longest"
+                say "        of the last 8 print intervals x 1.5); last step ${LAST_STEP:-none}"
+                KILLED="stall"
+            elif [ $(( NOW - SLOW_LAST )) -ge "$STALL_EFF" ]; then
+                # Silent but burning CPU: slow, not wedged.  Worth a line, never a kill.
+                SLOW_LAST=$NOW
+                say "[slow]  $TAG: no new step count for ${STEP_SILENT} s (STALL_eff ${STALL_EFF} s) but the child used CPU ${CPU_SILENT} s ago -- slow, not wedged, NOT killing"
+            fi
+        fi
+        # The wall cap is independent of the stall keys: a child blocked in D, or one
+        # that is merely slow forever, still has to end inside DISPERSION_CAP_S.
+        if [ -z "$KILLED" ] && [ $(( NOW - t0 )) -gt "$CAP_S" ]; then
             say "[cap]   $TAG: absolute cap ${CAP_S} s reached (last step ${LAST_STEP:-none}) -- TERMing pid $CHILD"
             KILLED="cap"
         fi
@@ -994,16 +1137,31 @@ else
             src=1
         fi
     fi
+    if [ -z "$KILLED" ] && [ "$src" -ne 0 ]; then
+        say "[died]  $TAG: the solve child left /proc and exited ${src} after ${ELAPSED} s (last step ${LAST_STEP:-none})"
+        say "        -- the LAUNCHER did not kill it, so this is the solver ending, not a stall."
+    fi
     if [ -n "$KILLED" ] && [ "$KILLED" != "mem" ]; then
         if [ "$KILLED" = "stall" ]; then
-            KWHY="no new step count for ${STALL_SECS} s (stall limit)"
+            KWHY="no new step count for ${STEP_SILENT} s AND no CPU for ${CPU_SILENT} s (STALL_eff ${STALL_EFF} s = max(${STALL_FLOOR_S} s floor, 3 x ${STALL_MAX} s longest of the last 8 print intervals x 1.5))"
         else
             KWHY="absolute cap ${CAP_S} s reached"
         fi
         say "[abort] $TAG: stopped by the LAUNCHER after ${ELAPSED} s -- ${KWHY}."
         say "        That is NOT the solver failing: no reduction is attempted and nothing is"
-        say "        read from the partial dump.  $PART is left in place for inspection, and"
-        say "        $DUMP was never created (only a clean solve is renamed into it)."
+        say "        read from the dump.  $DUMP was never created (only a clean solve is"
+        say "        renamed into it)."
+        # Say what is actually on disk.  The comment above the .part name is explicit that
+        # the part name exists because a kill mid-SAVE can leave a truncated npz, so the
+        # file may or may not be there -- and the earlier text promised it always was.
+        if [ -s "$PART" ]; then
+            say "        $PART IS on disk ($(wc -c <"$PART") bytes, mtime $(date -u -r "$PART" '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || echo '?')):"
+            say "        left in place for inspection, and it is a PARTIAL write -- not a record."
+        else
+            say "        The solver wrote NO partial dump: boxstudy only writes $DUMP.part.npz at"
+            say "        the END of a clean solve, so there is nothing to salvage here and a"
+            say "        rerun starts from step 0, not from where this one stopped."
+        fi
         fail=3
     elif [ "$src" -ne 0 ]; then
         [ "${WDGD:-0}" -eq 1 ] && say "[abort] $TAG: killed by the RSS watchdog at ${ELAPSED} s, not by the solver"
