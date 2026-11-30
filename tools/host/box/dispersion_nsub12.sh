@@ -122,6 +122,19 @@
 # ~20,317 s ~ 5 h 39 min.  Projections run +-20 %; the run prints its MEASURED
 # wall time and the rate it implies, so the projection is never what gets quoted.
 # This supersedes settle_clearance.sh's 3.4167e-07 estimate on the same box.
+# The rate above is an IDLE-HOST best case.  The one MEASURED run of the 119-grid
+# production solve did 4537/5100 steps in ~580 s = 7.82 steps/s = 5.42e-07 s per
+# cell-step, 1.5x slower; at that rate this box is ~30,824 s ~ 8 h 34 min.  The
+# SECOND number is the budget -- quoting the first as a prediction is how a
+# "5 h 39 min" estimate turns into an 8 h 34 min night.
+#
+# WATCHDOG.  Two independent stops, because a projection cannot see a hang:
+#   (1) the memory watchdog below (VmHWM), unchanged;
+#   (2) a STALL/CAP watchdog: the child is TERMed, and the run exits 3, when its OWN
+#       step count has not moved for DISPERSION_STALL_SECS (default 180 s), or when
+#       DISPERSION_CAP_S of wall time has passed.  Both are keyed on the child's step
+#       count, never on the log text or on the elapsed clock, so a child that keeps
+#       printing progress lines while taking no steps cannot look healthy.
 #
 # MEMORY, gated BEFORE the first step AND enforced while it runs.  Two
 # independent guards, because neither alone is enough:
@@ -146,8 +159,13 @@
 # The dump scales with stations x ny x nz: 811*96*66 station-cells at the recorded
 # 115 bytes per station-cell (73.8 MB over 406*48*33) is ~0.56 GiB.
 #
-# RESTARTABLE.  A dump already on disk and non-empty is not re-solved, only
-# re-reduced; --force re-runs over it.
+# RESTARTABLE.  A dump already on disk that VALIDATES -- the record's own keys and
+# station geometry, not just its size -- is not re-solved, only re-reduced; --force
+# re-runs over it.  An invalid or truncated dump is moved aside to
+# <dump>.rejected-<UTC> (never deleted) and re-solved, because `-s` on a file a
+# killed child left behind is not evidence of a record.  The solve writes
+# <dump>.part.npz and renames it to <dump> only after its own checks pass, so <dump>
+# itself can only ever hold a verified record.
 #
 # WHAT IT WRITES.  $OUT/dispersion_nsub12.log (this run), $OUT/..._reduce.txt
 # (every reduce line, the CLEAR line, the NOTE lines), the solve log
@@ -185,7 +203,12 @@ usage() {
         "                           is that rounded UP -- a floor, NOT a ceiling; see the header)" \
         "  DISPERSION_MEM_CEIL_MB   runtime watchdog ceiling for the solve child's VmHWM," \
         "                           default = min(1.25 x the gate estimate + 256 MB, 0.9 x" \
-        "                           MemAvailable-at-start); the run prints which bound won"
+        "                           MemAvailable-at-start); the run prints which bound won" \
+        "  DISPERSION_STALL_SECS    stall watchdog: TERM the solve child when its OWN step" \
+        "                           count has not moved for this many seconds, default 180;" \
+        "                           the run then exits 3" \
+        "  DISPERSION_CAP_S         absolute wall cap for the solve child, in seconds; default" \
+        "                           = max(4 x observed-rate nominal, nominal + 3600), exit 3"
 }
 
 PLAN=0
@@ -276,6 +299,13 @@ X_LAST0=423                 # NX - n_pml - n_ref - 10 at production counts
 WARM0=2400                  # the ramp, held physically: x FAC steps
 ACC0=1350                   # 4.000000 RF periods, held physically: x FAC steps
 RATE=3.5721e-07             # s per CELL-step, from the 696,960-cell PEC solve
+RATE_OBS=5.42e-07           # s per CELL-step, MEASURED (2026-11-30 prod Run 1: 7.82 steps/s)
+STALL_SECS="${DISPERSION_STALL_SECS:-180}"   # s with NO NEW step count before we call it stuck
+# 180 s is ~2.4x the child's OWN print cadence here: boxstudy prints every 25 steps and
+# at the MEASURED rate a step at this geometry is ~3.0 s, so a new step count lands about
+# every 75 s.  A stall limit below that cadence would kill a healthy run, which is why
+# the default is not 60 s -- and why the limit is a projection-free measurement of the
+# child, never a comparison with the elapsed clock.
 MM_PER_CELL0=0.2666666667   # 1/3.75 mm at production counts (clearance only)
 SETTLE_TOL=0.01             # emfit.studies.MS_SETTLE_TOL, quoted for the verdict
 POLL=2
@@ -387,7 +417,8 @@ fi
 PRED_GAP="$(awk -v a="$PRED_INV" -v b="$PRED_QUART" 'BEGIN { printf "%.3f", a - b }')"
 
 NOMINAL="$(secs_of "$CELLS" "$NSTEPS")"
-BUDGET="$(awk -v n="$NOMINAL" 'BEGIN { printf "%d", 1.35 * n }')"
+NOMINAL_OBS="$(awk -v c="$CELLS" -v s="$NSTEPS" -v r="$RATE_OBS" 'BEGIN { printf "%d", c * s * r + 0.5 }')"
+CAP_S="${DISPERSION_CAP_S:-$(awk -v n="$NOMINAL_OBS" 'BEGIN { m = 4 * n; if (m < n + 3600) m = n + 3600; printf "%d", m }')}"
 
 # --- the guard gate, before anything else ------------------------------------
 say "================================================================"
@@ -514,6 +545,42 @@ case "$IMPORT_STATUS" in
 esac
 say "================================================================"
 
+# --- is the dump on disk a COMPLETE record?  (read-only; prints a reason or nothing) --
+# `-s` only says a file is there: a child killed mid-save leaves a truncated npz that
+# passes it, and skipping the solve on that file reduces garbage.  This asks the record
+# itself -- the keys boxstudy's dump carries and the station geometry THIS n_sub must
+# produce -- so a stale dump from another n_sub is refused as well, not just a cut one.
+DUMP_WHY=""
+if [ -s "$ROOT/$DUMP" ] && command -v python3 >/dev/null 2>&1; then
+    DUMP_WHY="$(python3 - "$ROOT/$DUMP" "$ACC" "$NST" <<'PY'
+import sys
+import numpy as np
+
+path, acc, nst = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+try:
+    with np.load(path, allow_pickle=True) as z:
+        files = list(z.files)
+        missing = [k for k in ("plane_f", "plane_dt", "plane_station_x", "x_port",
+                               "plane_n_samples", "plane_Ey", "plane_Ez",
+                               "plane_Hy", "plane_Hz") if k not in files]
+        if missing:
+            print("missing keys %s" % ", ".join(missing))
+            raise SystemExit(0)
+        ns = int(np.asarray(z["plane_n_samples"]).ravel()[0])
+        sx = np.asarray(z["plane_station_x"]).ravel()
+except SystemExit:
+    raise
+except Exception as exc:
+    print("%s reading the record: %s" % (type(exc).__name__, exc))
+    raise SystemExit(0)
+if ns != acc:
+    print("plane_n_samples=%d != acc=%d" % (ns, acc))
+elif sx.size != nst:
+    print("plane_station_x %d stations != %d" % (sx.size, nst))
+PY
+)"
+fi
+
 # --- the memory gate ---------------------------------------------------------
 MEM_EST_GIB="$(awk -v c="$CELLS" -v b="$MEM_PER_CELL" 'BEGIN { printf "%.2f", c * b / 1073741824.0 }')"
 MEM_AVAIL_GIB="$(awk '/^MemAvailable:/ {printf "%.2f", $2 / 1048576}' /proc/meminfo 2>/dev/null)"
@@ -553,8 +620,13 @@ say " RESOURCES (gated here, before the first step)"
 say "   cells     $CELLS = nx $NX x ny $NY x nz $NZ   (ratio to the nc18 PEC row 696960:"
 say "             $(awk -v c="$CELLS" 'BEGIN { printf "%.3f", c / 696960 }')x)"
 say "   steps     warm $WARM + guard $GUARD + acc $ACC = $NSTEPS"
-say "   nominal   $NOMINAL s ($(hms "$NOMINAL")) at $RATE s per cell-step; budget $BUDGET s"
-say "             (the run prints its MEASURED wall time, so this projection is never quoted)"
+say "   nominal   idle-host $RATE s/cell-step -> $NOMINAL s ($(hms "$NOMINAL"))"
+say "             MEASURED  $RATE_OBS s/cell-step -> $NOMINAL_OBS s ($(hms "$NOMINAL_OBS"))"
+say "             (2026-11-30 prod Run 1: 4537/5100 steps in ~580 s.  The budget is the SECOND"
+say "              number: the first is ~1.5x optimistic because that host was not idle.)"
+say "             (the run prints its MEASURED wall time, so neither is ever quoted)"
+say "   watchdog  stall ${STALL_SECS} s with NO NEW step count (a projection cannot see a hang);"
+say "             absolute cap ${CAP_S} s   (overrides: DISPERSION_STALL_SECS, DISPERSION_CAP_S)"
 say "   memory    estimate $MEM_EST_MB MB = $MEM_EST_GIB GiB = $CELLS cells x ${MEM_PER_CELL} B/cell"
 say "             MEASURED LOWER BOUND (VmHWM $MEM_HWM_MEASURED_MB MB at $MEM_CELLS_MEASURED cells, 2026-11-30):"
 say "             a real child on this geometry held $MEM_HWM_MEASURED_MB MB 15 s in, so ${MEM_PER_CELL} B/cell is a FLOOR --"
@@ -660,11 +732,12 @@ if [ "$PLAN" -eq 1 ]; then
     if [ "$DRY" -eq 1 ]; then
         printf '   python3 %q --variant base --n-sub %s --strip-cells %s --n-pml %s --n-clean %s --pec-walls --n-guard %s --npz-out %q >>%q 2>&1\n' \
             "$ROOT/tools/host/box/boxstudy.py" "$N_SUB" "$STRIP0" "$PML0" "$N_CLEAN0" "$GUARD" \
-            "$ROOT/$DUMP" "$SOLVELOG"
+            "$ROOT/$DUMP.part.npz" "$SOLVELOG"
     else
         say "   python3 tools/host/box/boxstudy.py --variant base --n-sub $N_SUB --strip-cells $STRIP0 \\"
         say "       --n-pml $PML0 --n-clean $N_CLEAN0 --pec-walls --n-guard $GUARD \\"
-        say "       --npz-out $DUMP"
+        say "       --npz-out $DUMP.part.npz"
+        say "   (renamed to $DUMP only if the run and its dump check pass)"
     fi
     printf '   python3 %q --warm %s --acc %s --tag sub%s --ny %s --nz %s --k-strip %s --strip %s %s %q\n' \
         "$ROOT/tools/host/box/settle_reduce.py" "$WARM" "$ACC" "$N_SUB" "$NY" "$NZ" \
@@ -672,9 +745,12 @@ if [ "$PLAN" -eq 1 ]; then
     say ""
     say "   note the CLI counts are PRODUCTION cells ($STRIP0/$N_CLEAN0/$PML0), not the resolved"
     say "   $N_STRIP/$N_CLEAN/$N_PML: boxstudy applies the n_sub factor AFTER the override."
-    if [ -s "$ROOT/$DUMP" ]; then
-        say "   the dump is already on disk ($(wc -c <"$ROOT/$DUMP") bytes): the solve WOULD be skipped"
-        say "   and only the reduce run (--force re-solves)."
+    if [ -s "$ROOT/$DUMP" ] && [ -z "$DUMP_WHY" ]; then
+        say "   the dump is already on disk ($(wc -c <"$ROOT/$DUMP") bytes) and it is a complete"
+        say "   record: the solve WOULD be skipped and only the reduce run (--force re-solves)."
+    elif [ -n "$DUMP_WHY" ]; then
+        say "   the dump on disk is NOT a complete record ($DUMP_WHY): the solve WOULD run,"
+        say "   and the file would first be moved aside to <dump>.rejected-<UTC> (never deleted)."
     fi
     say ""
     say " THE TWO READINGS, side by side"
@@ -683,7 +759,10 @@ if [ "$PLAN" -eq 1 ]; then
     say "   R2 quartered  (h^2 dispersion)            ppm $PRED_QUART"
     say "   band $TARGET ppm; the predictions are $PRED_GAP ppm apart"
     say ""
-    say " COST  $NOMINAL s ~ $(hms "$NOMINAL") nominal, budget $BUDGET s, at $RATE s per cell-step"
+    say " COST  idle-host $RATE s/cell-step -> $NOMINAL s ~ $(hms "$NOMINAL"); MEASURED-rate $RATE_OBS"
+    say "       s/cell-step -> $NOMINAL_OBS s ~ $(hms "$NOMINAL_OBS").  The budget is the SECOND number: the"
+    say "       first is ~1.5x optimistic because that host was not idle.  Watchdog stall $STALL_SECS s"
+    say "       with NO NEW step count (a projection cannot see a hang); absolute cap $CAP_S s."
     say ""
     say " NOTE  settle_reduce.py's own SETTLE line reports nsteps = warm + acc = $(( WARM + ACC )),"
     say "       because the reducer does not know about the guard.  The RECORD is $NSTEPS steps;"
@@ -718,6 +797,13 @@ progress_fields() {   # progress_fields <log> <nsteps>
             pct = f[3]; gsub(/%/, "", pct)
             printf "1\t%s\t%s\t%s %s\t%s %s\n", pct, f[2], f[5], f[6], f[8], f[9]
         }' "$1" 2>/dev/null
+}
+last_step_n() {   # last_step_n <log> -> the last step number the child printed, or empty
+    # THE STEP COUNT IS THE PROGRESS CLOCK.  Every progress line carries a new
+    # elapsed/eta whether or not a step was taken, so the LINE is not evidence and the
+    # NUMBER is: this is what the stall watchdog below is keyed on.
+    awk '$1 == "step" && $2 ~ /^[0-9]+\/[0-9]+$/ { split($2, a, "/"); last = a[1] }
+         END { print last }' "$1" 2>/dev/null
 }
 bar() {          # bar <pct 0..100> <width>
     local p="$1" w="$2" f i s=""
@@ -804,26 +890,61 @@ say "----------------------------------------------------------------"
 say "[solve] $TAG  n_sub $N_SUB  cell $H_CELL m  ny $NY  nz $NZ  nx $NX"
 say "            strip nodes $J0..$J1 (inclusive), k_strip $K_STRIP"
 say "            cells $CELLS   steps $WARM + $GUARD + $ACC = $NSTEPS"
-say "            nominal ${NOMINAL} s ($(hms "$NOMINAL"))   budget $BUDGET s"
-say "            dump $DUMP"
+say "            nominal   idle-host ${NOMINAL} s ($(hms "$NOMINAL")) at $RATE s/cell-step"
+say "            MEASURED  ${NOMINAL_OBS} s ($(hms "$NOMINAL_OBS")) at $RATE_OBS s/cell-step  <- the budget"
+say "            watchdog  stall ${STALL_SECS} s with NO NEW step count;  absolute cap ${CAP_S} s"
+say "            dump ${DUMP}.part.npz  (renamed to $DUMP only on a clean solve)"
 
-if [ -s "$ROOT/$DUMP" ] && [ "$FORCE" -eq 0 ]; then
-    say "[skip] $TAG: dump already present ($(wc -c <"$ROOT/$DUMP") bytes) -- reducing it only (--force re-solves)"
+if [ -s "$ROOT/$DUMP" ] && [ "$FORCE" -eq 0 ] && [ -z "$DUMP_WHY" ]; then
+    say "[skip] $TAG: dump already present ($(wc -c <"$ROOT/$DUMP") bytes) and it is a complete record -- reducing it only (--force re-solves)"
 else
-    [ -s "$ROOT/$DUMP" ] && say "[force] $TAG: existing dump ($(wc -c <"$ROOT/$DUMP") bytes) will be overwritten"
+    if [ -n "$DUMP_WHY" ] && [ "$FORCE" -eq 0 ]; then
+        REJ="$ROOT/$DUMP.rejected-$(date -u '+%Y%m%dT%H%M%SZ')"
+        if mv -- "$ROOT/$DUMP" "$REJ"; then
+            say "[reject] $TAG: the dump on disk is NOT a complete record: $DUMP_WHY"
+            say "            moved it aside to $REJ (never deleted) and re-solving"
+        else
+            say "[abort] $TAG: the dump on disk is not a complete record ($DUMP_WHY) and it could not"
+            say "        be moved aside to $REJ -- refusing to solve over it"
+            say " STATUS  FAILED (rc 1)"
+            say "================================================================"
+            exit 1
+        fi
+    elif [ -s "$ROOT/$DUMP" ]; then
+        say "[force] $TAG: existing dump ($(wc -c <"$ROOT/$DUMP") bytes) will be overwritten"
+    fi
     RUNLOG="$SOLVELOG"
     : >"$RUNLOG"
     LASTSHOW=0
     LASTN=""
     t0=$(date +%s)
+    # THE DUMP IS NOT WRITTEN TO ITS FINAL NAME.  np.savez appends ".npz" to a name that
+    # does not already end in it, so the temp name must END in ".npz": hence DUMP.part.npz.
+    # A kill (or a crash) mid-save leaves a truncated npz behind, and at the final name
+    # that file passes a `-s` test and the next run would skip the solve and reduce
+    # garbage.  Written to the part name and renamed below, only for a clean solve, the
+    # final name can only ever hold a record.
     python3 "$ROOT/tools/host/box/boxstudy.py" --variant base --n-sub "$N_SUB" \
         --strip-cells "$STRIP0" --n-pml "$PML0" --n-clean "$N_CLEAN0" --pec-walls \
-        --n-guard "$GUARD" --npz-out "$ROOT/$DUMP" >>"$RUNLOG" 2>&1 &
+        --n-guard "$GUARD" --npz-out "$ROOT/$DUMP.part.npz" >>"$RUNLOG" 2>&1 &
     CHILD=$!
     say "[run]  $TAG launched pid $CHILD  $(date -u '+%H:%M:%S') UTC  log $OUT/dispersion_nsub12_solve.log"
+    LAST_STEP=""                # the last step count the child reported
+    LAST_PROGRESS=$t0           # the progress clock: reset ONLY by a NEW step count
+    KILLED=""                   # "" | mem | stall | cap
     while kill -0 "$CHILD" 2>/dev/null; do
         sleep "$POLL"
         render_progress "$TAG" "$NOMINAL" "$t0" "$NSTEPS"
+        # --- stall / cap watchdog -------------------------------------------
+        # Progress is the child's STEP COUNT, not its log text: boxstudy rewrites the
+        # line with a new elapsed/eta on every tick whether or not a step was taken, so
+        # comparing TEXT calls a hang progress and the stall limit never fires.
+        NOW=$(date +%s)
+        STEP_N="$(last_step_n "$RUNLOG")"
+        if [ -n "$STEP_N" ] && [ "$STEP_N" != "$LAST_STEP" ]; then
+            LAST_STEP="$STEP_N"
+            LAST_PROGRESS=$NOW
+        fi
         # --- RSS watchdog --------------------------------------------------
         # The gate above is an ESTIMATE; this is the enforced ceiling.  VmHWM is
         # the kernel's own high-water mark for the solve child, so it cannot miss
@@ -839,6 +960,19 @@ else
             say "           solve, and nothing may be read from its dump."
             kill -TERM "$CHILD" 2>/dev/null
             WDGD=1
+            KILLED="mem"
+            break
+        fi
+        SILENT=$(( NOW - LAST_PROGRESS ))
+        if [ "$SILENT" -ge "$STALL_SECS" ]; then
+            say "[stall] $TAG: no new step count for ${SILENT} s (stall limit ${STALL_SECS} s, last step ${LAST_STEP:-none}) -- TERMing pid $CHILD"
+            KILLED="stall"
+        elif [ $(( NOW - t0 )) -gt "$CAP_S" ]; then
+            say "[cap]   $TAG: absolute cap ${CAP_S} s reached (last step ${LAST_STEP:-none}) -- TERMing pid $CHILD"
+            KILLED="cap"
+        fi
+        if [ -n "$KILLED" ]; then
+            kill -TERM "$CHILD" 2>/dev/null
             break
         fi
     done
@@ -847,7 +981,28 @@ else
     CHILD=""
     [ -t 1 ] && printf '\n'
     ELAPSED=$(( $(date +%s) - t0 ))
-    if [ "$src" -ne 0 ]; then
+    # A kill or a crash can only ever leave the PART file behind.  The final name is
+    # written by this rename, and only for a solve that returned 0 with a non-empty
+    # record, so $DUMP holds a record or nothing at all.
+    PART="$ROOT/$DUMP.part.npz"
+    if [ "$src" -eq 0 ] && [ -s "$PART" ]; then
+        if ! mv -f -- "$PART" "$ROOT/$DUMP"; then
+            say "[abort] $TAG: the solve wrote $PART but renaming it to $ROOT/$DUMP failed"
+            src=1
+        fi
+    fi
+    if [ -n "$KILLED" ] && [ "$KILLED" != "mem" ]; then
+        if [ "$KILLED" = "stall" ]; then
+            KWHY="no new step count for ${STALL_SECS} s (stall limit)"
+        else
+            KWHY="absolute cap ${CAP_S} s reached"
+        fi
+        say "[abort] $TAG: stopped by the LAUNCHER after ${ELAPSED} s -- ${KWHY}."
+        say "        That is NOT the solver failing: no reduction is attempted and nothing is"
+        say "        read from the partial dump.  $PART is left in place for inspection, and"
+        say "        $DUMP was never created (only a clean solve is renamed into it)."
+        fail=3
+    elif [ "$src" -ne 0 ]; then
         [ "${WDGD:-0}" -eq 1 ] && say "[abort] $TAG: killed by the RSS watchdog at ${ELAPSED} s, not by the solver"
         say "[abort] $TAG: boxstudy exited $src after ${ELAPSED} s -- last lines:"
         tail -n 15 "$RUNLOG" 2>/dev/null | sed 's/^/        /'
@@ -859,9 +1014,11 @@ else
         pct=0
         [ "$NOMINAL" -gt 0 ] && pct=$(( ELAPSED * 100 / NOMINAL ))
         rate=$(awk -v w="$ELAPSED" -v c="$CELLS" -v n="$NSTEPS" 'BEGIN { printf "%.4e", w / (c * n) }')
-        say "[done] $TAG ${ELAPSED} s (nominal ${NOMINAL} s, ${pct}% of it, $rate s/cell-step) dump $(wc -c <"$ROOT/$DUMP") bytes"
-        if [ "$ELAPSED" -gt "$BUDGET" ]; then
-            say "  NOTE  wall ${ELAPSED} s exceeds the ${BUDGET} s budget -- re-check the machine load"
+        say "[done] $TAG ${ELAPSED} s (nominal ${NOMINAL} s, ${pct}% of it, $rate s/cell-step) vs MEASURED-rate ${NOMINAL_OBS} s, dump $(wc -c <"$ROOT/$DUMP") bytes"
+        if [ "$ELAPSED" -gt "$NOMINAL_OBS" ]; then
+            say "  NOTE  wall ${ELAPSED} s exceeds the ${NOMINAL_OBS} s MEASURED-rate nominal (the idle-host"
+            say "        number would have said ${NOMINAL} s): the host was loaded, so re-read the rate"
+            say "        from THIS wall time before quoting any projection that uses it."
         fi
     fi
 fi

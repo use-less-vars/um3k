@@ -58,11 +58,19 @@
 #   PROD_OUT=temp/box_width/prod_guarded   output directory
 #   PROD_REF_DUMP=...                      the recorded unguarded production dump
 #   PROD_XWINDOW=0.0048:0.029866666666666667   reducer window, METRES, inclusive
+#   PROD_STALL_SECS=180                    stall limit: kill the child when the child's
+#                                          OWN step count has not moved for this long
+#   PROD_CAP_S=...                         absolute wall cap; the default is derived from
+#                                          the observed-rate nominal (see CONFIG below).
+#                                          Both are overrides, mostly needed to exercise
+#                                          the cap path on a test child.
 #
 # exit codes
 #   0  solve passed every assertion AND the reducer printed a TEM line for it
 #   1  the solve ran but failed an assertion (or the reducer refused the dump)
 #   2  the solve itself could not start / died (preflight, import, solver error)
+#   3  the LAUNCHER stopped the solve (stall: no new step count for PROD_STALL_SECS, or
+#      the absolute cap PROD_CAP_S was reached) -- the solver was not at fault
 #   130 interrupted (SIGINT/SIGTERM: the child is killed, nothing is half-written)
 # =============================================================================
 set -uo pipefail
@@ -83,6 +91,14 @@ TAG="prod_guarded"
 CELLS=$(( 119 * 60 * 33 ))                  # 235620 cells, the 119-grid
 SPEC_PER_CELL_STEP=3.5721e-07               # s per cell per step, measured on host
 SPEC_PER_STEP="$(awk -v a="$SPEC_PER_CELL_STEP" -v c="$CELLS" 'BEGIN{printf "%.6f", a*c}')"
+OBS_PER_CELL_STEP=5.42e-07                  # s per cell per step, MEASURED on a busy host
+SPEC_PER_STEP_OBS="$(awk -v a="$OBS_PER_CELL_STEP" -v c="$CELLS" 'BEGIN{printf "%.6f", a*c}')"
+# WHY TWO RATES.  SPEC_PER_CELL_STEP was measured on an idle host and is a BEST CASE:
+# 2026-11-30 Run 1 did 4537/5100 steps in ~580 s = 7.82 steps/s, i.e. ~5.42e-07 s per
+# cell-step, 1.5x slower.  A projection cannot detect a HANG either way -- a stuck child
+# burns no steps and prints nothing new -- so a projection is only ever a planning
+# number.  The watchdog below is keyed on the child's own STEP COUNT, never on the clock.
+STALL_SECS="${PROD_STALL_SECS:-180}"        # s with NO NEW step count before we call it stuck
 
 OUT="${PROD_OUT:-temp/box_width/prod_guarded}"
 DUMP="$ROOT/$OUT/dump_${TAG}.npz"
@@ -100,7 +116,7 @@ for arg in "$@"; do
         --plan)     PLAN=1 ;;
         --dry-run)  PLAN=1; DRY=1 ;;
         --force)    FORCE=1 ;;
-        -h|--help)  sed -n '2,70p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)  sed -n '2,75p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) printf 'prod_guarded.sh: unknown argument %s (try --plan, --force, -h)\n' "$arg" >&2
            exit 2 ;;
     esac
@@ -127,7 +143,8 @@ on_signal() {
         sleep 1
         kill -KILL "$CPID" 2>/dev/null
     fi
-    say "[signal] nothing half-written was kept: $DUMP is written by the child alone"
+    say "[signal] nothing half-written was kept: the child writes ${DUMP}.part.npz and renames"
+    say "         it to $DUMP only after its assertions pass"
     exit 130
 }
 trap on_signal INT TERM
@@ -146,8 +163,44 @@ command -v free >/dev/null 2>&1 && RAM="mem $(free -g 2>/dev/null | awk '/^Mem:/
 DUMP_SIZE="?"
 [ -s "$DUMP" ] && DUMP_SIZE="$(wc -c <"$DUMP" | tr -d ' ')"
 
+# --- is the dump on disk a COMPLETE record?  (read-only; prints a reason or nothing) --
+# `-s` only says a file is there: a child killed mid-save leaves a truncated npz that
+# passes it, and skipping the solve on that file reduces garbage.  This asks the record
+# itself, using exactly the keys and geometry the child's own assertions check.
+DUMP_WHY=""
+if [ -s "$DUMP" ]; then
+    DUMP_WHY="$("$PYBIN" - "$DUMP" "$ACC" <<'PY'
+import sys
+import numpy as np
+
+path, acc = sys.argv[1], int(sys.argv[2])
+try:
+    with np.load(path, allow_pickle=True) as z:
+        files = list(z.files)
+        missing = [k for k in ("plane_f", "plane_n_samples", "plane_station_cells",
+                               "plane_Ez", "plane_Ex", "plane_Hx") if k not in files]
+        if missing:
+            print("missing keys %s" % ", ".join(missing))
+            raise SystemExit(0)
+        ns = int(np.asarray(z["plane_n_samples"]).ravel()[0])
+        cells = np.asarray(z["plane_station_cells"]).ravel()
+        ez = tuple(int(v) for v in z["plane_Ez"].shape)
+except SystemExit:
+    raise
+except Exception as exc:
+    print("%s reading the record: %s" % (type(exc).__name__, exc))
+    raise SystemExit(0)
+if ns != acc:
+    print("plane_n_samples=%d != acc=%d" % (ns, acc))
+elif cells.size != 95 or ez[0] != 95:
+    print("station axis %d / plane_station_cells %d != 95" % (ez[0], cells.size))
+PY
+)"
+fi
+
 NOMINAL=$(secs_of "$NSTEPS" "$SPEC_PER_STEP")
-BUDGET_S=$(awk -v n="$NOMINAL" 'BEGIN{printf "%d", 1.35*n}')
+NOMINAL_OBS=$(secs_of "$NSTEPS" "$SPEC_PER_STEP_OBS")
+CAP_S="${PROD_CAP_S:-$(awk -v n="$NOMINAL_OBS" 'BEGIN{ m = 4 * n; if (m < n + 3600) m = n + 3600; printf "%d", m}')}"
 
 # =============================================================================
 say "================================================================"
@@ -160,7 +213,12 @@ say "  guard in T0 $GUARD steps = 4.000000 RF periods (dt = 5.084199652082656e-1
 say "  mesh        n_sub 6, n_clean 18, n_pml 6, n_line 112 -> $CELLS cells"
 say "  reducer     tools/host/box/settle_reduce.py (--warm $WARM --acc $ACC --ny 60 --strip 24 35)"
 say "              window $XWINDOW m, same flags for the recorded unguarded reference"
-say "  rate        $SPEC_PER_STEP s/step -> nominal ${NOMINAL} s ($(hms "$NOMINAL")); watchdog ${BUDGET_S} s"
+say "  rate        idle-host $SPEC_PER_STEP s/step -> nominal ${NOMINAL} s ($(hms "$NOMINAL"))"
+say "              MEASURED  $SPEC_PER_STEP_OBS s/step -> nominal ${NOMINAL_OBS} s ($(hms "$NOMINAL_OBS"))"
+say "              (2026-11-30 Run 1: 4537/5100 steps in ~580 s.  The budget is the SECOND number:"
+say "               the first is ~1.5x optimistic because that host was not idle.)"
+say "  watchdog    stall ${STALL_SECS} s with NO NEW step count (a projection cannot see a hang);"
+say "              absolute cap ${CAP_S} s.  Overrides PROD_STALL_SECS, PROD_CAP_S.  Either one exits 3."
 say "  out         $OUT"
 say "  python3     ${PYCHK:-<check produced no output>}"
 say "  machine     nproc $(nproc 2>/dev/null || echo '?')${RAM:+   $RAM}"
@@ -172,8 +230,14 @@ if [ "$PLAN" -eq 1 ]; then
     say ""
     say "[$([ "$DRY" -eq 1 ] && echo dry-run || echo plan)] 1 solve  warm $WARM + guard $GUARD + acc $ACC = $NSTEPS steps"
     say "          window opens at n = $WIN_LO; nominal $(secs_of "$NSTEPS" "$SPEC_PER_STEP") s"
-    if [ -s "$DUMP" ] && [ "$FORCE" -eq 0 ]; then
-        say "          SKIPPED: $DUMP is present and non-empty (use --force to re-solve)"
+    if [ -s "$DUMP" ] && [ "$FORCE" -eq 0 ] && [ -z "$DUMP_WHY" ]; then
+        say "          SKIPPED: $DUMP is present and is a complete record (--force re-solves)"
+    elif [ -n "$DUMP_WHY" ]; then
+        say "          would RE-SOLVE: $DUMP is on disk but is NOT a complete record --"
+        say "                    $DUMP_WHY"
+        say "                    it would be moved aside to $DUMP.rejected-<UTC> (never deleted) and re-solved"
+    elif [ -s "$DUMP" ]; then
+        say "          would re-solve (--force over the complete dump already at $DUMP)"
     else
         say "          would write $DUMP and $RUNLOG"
     fi
@@ -192,11 +256,26 @@ fi
 # =============================================================================
 # 1. the solve
 # =============================================================================
-if [ -s "$DUMP" ] && [ "$FORCE" -eq 0 ]; then
+if [ -s "$DUMP" ] && [ "$FORCE" -eq 0 ] && [ -z "$DUMP_WHY" ]; then
     say ""
-    say "[1/3] solve SKIPPED: $DUMP is present ($DUMP_SIZE bytes).  --force re-solves."
+    say "[1/3] solve SKIPPED: $DUMP is present ($DUMP_SIZE bytes) and is a complete record."
+    say "      --force re-solves."
 else
     say ""
+    if [ -n "$DUMP_WHY" ]; then
+        REJ="$DUMP.rejected-$(date -u '+%Y%m%dT%H%M%SZ')"
+        if mv -- "$DUMP" "$REJ"; then
+            say "[1/3] the dump on disk is NOT a complete record: $DUMP_WHY"
+            say "      moved it aside to $REJ (never deleted) and re-solving"
+        else
+            say "[FAIL] the dump on disk is not a complete record ($DUMP_WHY) and it could not"
+            say "       be moved aside to $REJ -- refusing to solve over it"
+            exit 1
+        fi
+        DUMP_SIZE="?"
+    elif [ -s "$DUMP" ]; then
+        say "[1/3] --force: re-solving over the complete dump already at $DUMP ($DUMP_SIZE bytes)"
+    fi
     # --- preflight: ~2 s, and it NAMES the failure -------------------------
     # Without it an import/path error inside the child is indistinguishable
     # from a slow start (the child prints nothing until the solve ends), so it
@@ -210,8 +289,13 @@ else
         exit 2
     fi
     say "[1/3] preflight ok: trackA_energy + emfit.evolve import (rc=0)"
-    say "[1/3] solve: $NSTEPS steps, nominal ${NOMINAL} s ($(hms "$NOMINAL")), watchdog ${BUDGET_S} s"
-    say "      progress is read from the child's own PROGRESS lines (500 steps or 30 s)"
+    say "[1/3] solve: $NSTEPS steps"
+    say "      nominal   $NOMINAL s ($(hms "$NOMINAL")) at the idle-host rate $SPEC_PER_STEP s/step"
+    say "      MEASURED  $NOMINAL_OBS s ($(hms "$NOMINAL_OBS")) at $SPEC_PER_STEP_OBS s/step"
+    say "                (2026-11-30 Run 1: 4537/5100 steps in ~580 s, 7.82 steps/s)"
+    say "      the BUDGET is the second number: the first is ~1.5x optimistic (host not idle)"
+    say "      watchdog  stall ${STALL_SECS} s with NO NEW step count;  absolute cap ${CAP_S} s"
+    say "      progress is read from the child's own PROGRESS lines (500 steps or 30 s),"
     : >"$RUNLOG"
 
     # ROOT travels as an argv element, NOT as an exported environment
@@ -233,6 +317,15 @@ from emfit import evolve
 DUMP, GUARD, WARM, ACC = (sys.argv[2], int(sys.argv[3]),
                           int(sys.argv[4]), int(sys.argv[5]))
 NSTEPS = WARM + GUARD + ACC
+
+# THE DUMP IS NOT WRITTEN TO ITS FINAL NAME.  np.savez appends ".npz" to a name
+# that does not already end in it, so the temp name must END in ".npz": hence
+# DUMP + ".part.npz".  A kill (or a crash) mid-save leaves a truncated npz behind;
+# at the final name that file passes a `-s` existence test and the next run would
+# skip the solve and reduce garbage.  Written to TMP and renamed only after every
+# assertion below has passed, the final name can only ever hold a verified record.
+TMP = DUMP + ".part.npz"
+DUMPW = TMP if TMP.endswith(".npz") else TMP + ".npz"
 FITStepper = evolve.FITStepper
 
 
@@ -320,7 +413,7 @@ def main():
     t0 = time.time()
     with SolveProgress(NSTEPS) as prog:
         r = TA.run(warm=WARM, acc=ACC, n_guard=GUARD, dump_planes=True,
-                   npz_out=DUMP, tag="prod_guarded", f_target=TA.F_TARGET)
+                   npz_out=TMP, tag="prod_guarded", f_target=TA.F_TARGET)
     wall = time.time() - t0
 
     b = r["budget"]
@@ -350,15 +443,15 @@ def main():
         bad.append("geometry %s != the production grid %s" % (str(geo), str(want)))
 
     keys = []
-    if not os.path.exists(DUMP):
-        bad.append("%s was not written" % DUMP)
+    if not os.path.exists(DUMPW):
+        bad.append("%s was not written" % DUMPW)
     else:
-        size = os.path.getsize(DUMP)
+        size = os.path.getsize(DUMPW)
         want_b = int(TA._dump_bytes(TA.N_CLEAN))
         if abs(size - want_b) > 0.01 * want_b:
             bad.append("dump is %d B, %.2f%% off the smoke size %d B"
                        % (size, 100.0 * (size - want_b) / want_b, want_b))
-        with np.load(DUMP, allow_pickle=True) as z:
+        with np.load(DUMPW, allow_pickle=True) as z:
             keys = list(z.files)
             pf = float(np.asarray(z["plane_f"]).ravel()[0])
             ns = int(np.asarray(z["plane_n_samples"]).ravel()[0])
@@ -387,7 +480,7 @@ def main():
               % (len(keys), str(ez), pf, ns, cells.size,
                  cells[0] if cells.size else -1,
                  cells[-1] if cells.size else -1,
-                 os.path.getsize(DUMP)), flush=True)
+                 os.path.getsize(DUMPW)), flush=True)
 
     # the GUARD line settle_guard.sh's table reads: this run's REAL step count
     print("GUARD tag=prod_guarded guard=%d nsteps=%d window=%d..%d budget_rel=%.3e wall_s=%.0f"
@@ -399,6 +492,11 @@ def main():
             print("ASSERT_FAIL %s" % msg, flush=True)
         print("SOLVE_FAIL", flush=True)
         return 1
+
+    # every assertion passed: the verified record takes its final name atomically
+    os.replace(TMP, DUMP)
+    print("DUMP_RENAMED %s -> %s (%d bytes)" % (TMP, DUMP, os.path.getsize(DUMP)),
+          flush=True)
     print("ASSERT_OK geometry=%s steps=%d guard=%d window=%d..%d keys=%d"
           % (str(geo), int(b.n), GUARD, WARM + GUARD, WARM + GUARD + ACC - 1, len(keys)),
           flush=True)
@@ -413,34 +511,45 @@ PY
     POLL=2
     PROGRESS_EVERY=60
     [ -t 1 ] && PROGRESS_EVERY=10
-    LAST_LINE=""
-    LAST_CHANGE=$(date +%s)
+    LAST_NOTICE=$(date +%s)     # throttles the heartbeat line ONLY
+    LAST_STEP=""                # the last step count the child reported
+    LAST_PROGRESS=$(date +%s)   # the progress clock: reset ONLY by a NEW step count
     T_START=$(date +%s)
+    KILLED=""                   # "" | stall | cap
     BAR=""
     while kill -0 "$CPID" 2>/dev/null; do
         sleep "$POLL"
         LINE="$(grep -a '^PROGRESS' "$RUNLOG" 2>/dev/null | tail -1)"
         NOW=$(date +%s)
-        if [ -n "$LINE" ] && [ "$LINE" != "$LAST_LINE" ]; then
-            LAST_LINE="$LINE"
-            LAST_CHANGE=$NOW
+        # PROGRESS IS THE STEP COUNT, NOT THE LINE.  The child prints PROGRESS from a
+        # 30 s thread whether or not a step was taken, and elapsed/rate/eta differ on
+        # every line -- so comparing line TEXT calls a HANG progress and never fires.
+        STEP_N="$(printf '%s' "$LINE" | sed -n 's/.*step \([0-9]*\)\/[0-9]*.*/\1/p')"
+        if [ -n "$STEP_N" ] && [ "$STEP_N" != "$LAST_STEP" ]; then
+            LAST_STEP="$STEP_N"
+            LAST_PROGRESS=$NOW
             PCT=$(printf '%s' "$LINE" | sed -n 's/.*step [0-9]*\/[0-9]*  *\([0-9.]*\)%.*/\1/p')
             WORD=$(printf '%s' "$LINE" | sed -n 's/.*step \([0-9]*\)\/\([0-9]*\).*/\1 of \2/p')
             FILL=$(awk -v p="${PCT:-0}" 'BEGIN{n=int(p/2.5); if(n>40)n=40; s=""; for(i=0;i<40;i++) s=s (i<n?"#":"."); print s}')
             BAR="[$FILL] ${PCT:-?}%  $WORD"
             say "      $BAR"
-        else
-            if [ $(( NOW - LAST_CHANGE )) -ge "$PROGRESS_EVERY" ]; then
-                LAST_CHANGE=$NOW
-                say "      [heartbeat] $(hms $(( NOW - T_START ))) elapsed, no new solver line; log $(wc -c <"$RUNLOG" 2>/dev/null | tr -d ' ') B"
-            fi
-            if [ $(( NOW - T_START )) -gt "$BUDGET_S" ]; then
-                say "      [watchdog] ${BUDGET_S} s exceeded -- killing the child"
-                kill -TERM "$CPID" 2>/dev/null
-                sleep 1
-                kill -KILL "$CPID" 2>/dev/null
-                break
-            fi
+        elif [ $(( NOW - LAST_NOTICE )) -ge "$PROGRESS_EVERY" ]; then
+            LAST_NOTICE=$NOW
+            say "      [heartbeat] $(hms $(( NOW - T_START ))) elapsed, step ${LAST_STEP:-none} unchanged for $(( NOW - LAST_PROGRESS )) s; log $(wc -c <"$RUNLOG" 2>/dev/null | tr -d ' ') B"
+        fi
+        SILENT=$(( NOW - LAST_PROGRESS ))
+        if [ "$SILENT" -ge "$STALL_SECS" ]; then
+            say "      [stall] no new solver progress for ${SILENT} s (stall limit ${STALL_SECS} s, last step count ${LAST_STEP:-none}) -- killing the child"
+            KILLED="stall"
+        elif [ $(( NOW - T_START )) -gt "$CAP_S" ]; then
+            say "      [cap] absolute cap ${CAP_S} s exceeded (last step count ${LAST_STEP:-none}) -- killing the child"
+            KILLED="cap"
+        fi
+        if [ -n "$KILLED" ]; then
+            kill -TERM "$CPID" 2>/dev/null
+            sleep 1
+            kill -KILL "$CPID" 2>/dev/null
+            break
         fi
     done
     wait "$CPID"
@@ -451,6 +560,20 @@ PY
     # the child's own report, minus the progress chatter
     while IFS= read -r l; do say "      $l"; done < <(grep -av '^PROGRESS' "$RUNLOG")
 
+    if [ -n "$KILLED" ]; then
+        if [ "$KILLED" = "stall" ]; then
+            KWHY="no new step count for ${STALL_SECS} s (stall limit)"
+        else
+            KWHY="absolute cap ${CAP_S} s reached"
+        fi
+        say "[abort] the solve was stopped by the LAUNCHER: $KWHY."
+        say "        That is NOT the solver failing and NOT a failed assertion, so the child's own"
+        say "        report above is no verdict on the physics.  No reduction attempted."
+        say "        The child writes ${DUMP}.part.npz and renames it to $DUMP only after its"
+        say "        assertions pass, so nothing half-written is at $DUMP; the partial file is left"
+        say "        in place for inspection."
+        exit 3
+    fi
     if [ "$RC" -ne 0 ] || ! grep -aq '^SOLVE_OK' "$RUNLOG"; then
         say "[FAIL] the solve did not pass its own assertions (rc=$RC); no reduction attempted"
         exit 1
