@@ -1,0 +1,1030 @@
+#!/usr/bin/env bash
+# =============================================================================
+# dispersion_nsub12.sh -- is the +28.672 ppm excess a property of the BOX or of
+#                         the CELL?  ONE guarded PEC-wall solve at --n-sub 12.
+# =============================================================================
+#
+# THE QUESTION.  The settled, guarded, PEC-wall record at the production cell
+# (temp/box_width/dump_box_base_pec_g1350.npz, read by settle_reduce.py as
+# TEM tag=g1350) reads
+#
+#       beta/k0 - 1 = +28.672 ppm        alpha_lin 0.001430 Np/m
+#                                        amp_taper 0.090045 %
+#
+# against an UNGUARDED -347.810 ppm on the same box, same reducer (TEM tag=g0r
+# in temp/box_width/settle_guard_reduce.txt).  So the guard buys ~376.5 ppm and
+# what is left is a ~29 ppm excess over k0.  Two completely different things can
+# produce a residual excess of that size, and this run is built to tell them
+# apart:
+#
+#   (a) DISCRETISATION.  h = 0.2666667 mm is 1/13.66 of a free-space wavelength
+#       at f0, and a second-order scheme leaks O((h/lambda)^2) of phase error.  On
+#       a fixed physical box refined by 2 that error must QUARTER, so the same
+#       measurement would read about +7.441 ppm at h/2.
+#   (b) THE BOX.  If the excess belongs to the physical cross-section (strip,
+#       clearance, air column, PEC lid) then halving h on the SAME physical box
+#       leaves it where it was, about +29.765 ppm.
+#
+# This script re-solves the identical physical box with the cell halved and asks
+# which of the two the record looks like.  It is a DISPERSION / DISCRETISATION
+# TEST.  It is NOT a PML validation (both boxes are PEC-walled in y) and it does
+# not test any absorbing boundary at all.
+#
+# WHAT IT RUNS.  Exactly two commands, nothing else:
+#
+#   python3 tools/host/box/boxstudy.py --variant base --n-sub 12 \
+#       --strip-cells 12 --n-pml 6 --n-clean 18 --pec-walls \
+#       --n-guard 2700 --npz-out temp/box_width/dispersion/dump_box_base_sub12_pec_g2700.npz
+#
+#   python3 tools/host/box/settle_reduce.py --warm 4800 --acc 2700 --tag sub12 \
+#       --ny 96 --nz 66 --k-strip 12 --strip 36 60 <that dump>
+#
+# THE TRAP THAT IS NOT A TRAP (checked in boxstudy.py before this script was
+# written, so it is not a guess).  boxstudy's --n-sub K scales EVERY cell count
+# with K/6 -- "the physical box and the simulated duration are held and only h
+# changes" (boxstudy.py:45-50) -- so the counts that come OUT of the builder are
+# NOT the counts that go IN on the command line:
+#
+#   knob                       CLI (production cells)   resolved at --n-sub 12
+#   n_strip / --strip-cells    12                       24
+#   n_clean / --n-clean        18                       36
+#   n_pml / --n-pml            6                        12
+#   n_ref                      1                        2
+#   n_air                      27                       54
+#   n_top                      0                        0
+#   n_sub                      6 -> 12                  12
+#   n_line                     433                      866
+#   x_first / x_last           18 / 423                 36 / 846
+#   n_stations                 406                      811     (boxstudy.py:557)
+#   warm / acc                 2400 / 1350              4800 / 2700
+#   cell                       2.6666667e-4 m           1.3333333e-4 m
+#   dt                         5.0841997e-13 s          2.5420998e-13 s
+#
+# The CLI takes PRODUCTION-EQUIVALENT cells (boxstudy applies the factor AFTER
+# the override, boxstudy.py:528-535), so this script passes 12/18/6 and NEVER the
+# resolved 24/36/12 -- passing the resolved counts would ask for n_clean 72 and a
+# ny of 168, i.e. a different, four-times-larger box.  The RESOLVED counts are
+# what settle_reduce.py needs (it takes a dump, not a builder): --ny 96 --nz 66
+# --k-strip 12 --strip 36 60.  With --pec-walls there is no lateral layer, so
+# (boxstudy.py:574-620)
+#       ny = n_strip + 2*n_clean = 24 + 72 = 96
+#       j0 = n_pml + (n_clean - n_pml) = n_clean = 36   (the wall is 36 cells
+#       j1 = j0 + n_strip = 60                            from the strip edge)
+# and --strip is an INCLUSIVE NODE range (tem_project.laplace_tem), which is why
+# it is 36 60 and not 36 59: the reference row is --strip 18 30 for the same
+# 12-cell strip, j1 - j0 = n_strip.
+#
+# THE OTHER TRAP, AND WHY IT IS HARMLESS.  settle_reduce.py:36 hardcodes
+# `CELL = tf.CELL` (2.6666667e-4 m, the production cell) and hands it to
+# tem_project.analyse().  That looks fatal at h/2 and it is not: analyse() passes
+# cell only to laplace_tem(), whose stencil coefficients are plain 4 / -1 (h never
+# enters the matrix), so the mode SHAPE depends only on the integer arguments
+# (ny, nz, k_strip, strip, refine); the station positions are read from the dump's
+# own plane_station_x (tem_project.load_dump) and phase_beta() uses those.  cell
+# reaches _capacitance() (an h scaling that settle_reduce never prints) and
+# _contaminant() (selftest only).  So the ppm this script prints is the ppm of
+# THIS dump, and no workaround is applied for a problem that does not exist.
+# Verified by reading tem_project.py, not assumed.
+#
+# THE GUARD IS NOT SCALED BY --n-sub, ON PURPOSE, AND THAT IS A GATE HERE.  The
+# guard is a step count in the RECORD, so its physical length is guard*dt and dt
+# HALVES under --n-sub 12.  The measured transition was 1350 steps, which at
+# n_sub 6 is 6.8636695e-10 s = 4.000000 RF periods; at n_sub 12 the same 1350
+# steps is 2.000000 periods, i.e. half the settling that was measured.  This
+# script therefore REFUSES --n-guard 1350 at --n-sub 12 (exit 2, with the
+# arithmetic) rather than quietly re-labelling a two-period guard as the
+# four-period one.  The default is 2700 steps = 6.86366953e-10 s = 4.000000
+# periods (T0 = 1.71592e-10 s), the same physical guard as the reference row.
+# n_guard only ADDS steps (boxstudy.py:52-59): f*dt*acc = 4.000000 either way, so
+# the tone does not move and the two records are read on the same DFT bin.
+#
+# THE TWO PRE-DECLARED READINGS, fixed HERE and not re-worded after the run:
+#   R1  INVARIANT   |ppm - 29.765| <= TARGET  ->  the excess is a property of the
+#                   fixed physical box, not of h; h^2 scaling is ruled out at this
+#                   band.  Says NOTHING about the PML (both boxes are PEC).
+#   R2  QUARTERED   |ppm -  7.441| <= TARGET  ->  consistent with h^2 numerical
+#                   dispersion: the +28.672 ppm reference is (mostly) a
+#                   discretisation artefact, and a finer cell would keep shrinking
+#                   it.
+#   R3  NEITHER     anything else: both distances are printed and no claim is
+#                   made.  The two predictions are 22.324 ppm apart, so a band
+#                   narrower than half of that can distinguish them; TARGET
+#                   defaults to 5 ppm (DISPERSION_TARGET_PPM) and is NOT armed by
+#                   any recorded repeat of the same box on disk.  If a band that
+#                   is not empirically justified bothers you, set it -- the script
+#                   prints which band it used before the solve starts.
+#   Neither reading may be called a confirmation in advance: this run produces
+#   ONE number, and a single number either sits in a band or it does not.
+#
+# COST.  880 x 96 x 66 = 5,575,680 cells (8.00x the 696,960-cell nc18 PEC row),
+# warm 4800 + guard 2700 + acc 2700 = 10,200 steps.  At 3.5721e-07 s per
+# CELL-step (the rate the 696,960-cell PEC solve implies: 1558 s) that is
+# ~20,317 s ~ 5 h 39 min.  Projections run +-20 %; the run prints its MEASURED
+# wall time and the rate it implies, so the projection is never what gets quoted.
+# This supersedes settle_clearance.sh's 3.4167e-07 estimate on the same box.
+#
+# MEMORY, gated BEFORE the first step AND enforced while it runs.  Two
+# independent guards, because neither alone is enough:
+#   (1) an a-priori GATE on cells x bytes-per-cell against 85 % of MemAvailable;
+#   (2) a RUNTIME WATCHDOG that reads the solve child's own VmHWM every poll and
+#       TERMs it once it crosses a ceiling.  The gate can be wrong about the
+#       per-cell set; the watchdog cannot -- it watches the process itself.
+# The default bytes-per-cell is 1000 and it is a MEASURED LOWER BOUND.  It comes
+# from a real solve at THIS geometry (5,575,680 cells, h/2) whose child reached
+# VmHWM 5279 MB, i.e. ~947 B/cell, so 1000 is that measurement ROUNDED UP: a
+# floor on what the box needs, never a ceiling on it -- the only honest direction
+# for a gate that can refuse a box but cannot grow one.
+# The mechanism that actually enforces the ceiling is the runtime VmHWM watchdog,
+# not this arithmetic: it TERMs the solve child once the child's own VmHWM
+# crosses min(1.25 x estimate + 256 MB, 0.9 x MemAvailable-at-start), and the run
+# prints that ceiling together with which of the two bounds won
+# (DISPERSION_MEM_CEIL_MB supersedes both, and says that it did).  Escalation
+# if the gate refuses, in this order and never silently: (a) free host memory,
+# (b) n_clean 12 -> ny = n_strip + 2*n_clean = 24 + 48 = 72 -> 4,181,760 cells,
+# (c) a shorter box.  Every one of those changes the experiment, so the script
+# stops and lets a human pick.  DISPERSION_MEM_CEIL_MB overrides the watchdog.
+# The dump scales with stations x ny x nz: 811*96*66 station-cells at the recorded
+# 115 bytes per station-cell (73.8 MB over 406*48*33) is ~0.56 GiB.
+#
+# RESTARTABLE.  A dump already on disk and non-empty is not re-solved, only
+# re-reduced; --force re-runs over it.
+#
+# WHAT IT WRITES.  $OUT/dispersion_nsub12.log (this run), $OUT/..._reduce.txt
+# (every reduce line, the CLEAR line, the NOTE lines), the solve log
+# $OUT/dispersion_nsub12_solve.log and the dump.  --plan / --dry-run write
+# NOTHING at all (log and reduce go to /dev/null, no directory is created, and
+# the preflight import runs with PYTHONDONTWRITEBYTECODE=1 so not even a
+# __pycache__ appears).
+# =============================================================================
+
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"       # tools/host/box
+ROOT="$(cd "$HERE/../../.." && pwd)"                       # repository root
+OUT="${DISPERSION_OUT:-temp/box_width/dispersion}"
+RED="$ROOT/$OUT/dispersion_nsub12_reduce.txt"
+
+usage() {
+    printf '%s\n' \
+        "usage: bash tools/host/box/dispersion_nsub12.sh [--plan | --dry-run] [--force] [--tee PATH]" \
+        "  --plan       print the box, the cost, the memory gate and the two pre-declared" \
+        "               readings; run nothing, write nothing" \
+        "  --dry-run    --plan plus the exact command of the solve and of the reduce" \
+        "  --force      re-solve even if the dump is already on disk (overwrites it)" \
+        "  --tee PATH   put THIS run log at PATH (relative to the repo root) instead of" \
+        "               $OUT/dispersion_nsub12.log; stdout is unchanged" \
+        "  DISPERSION_OUT           output dir, default temp/box_width/dispersion" \
+        "  DISPERSION_N_SUB         substrate cells, default 12 (cell = 1.6 mm / N_SUB;" \
+        "                           must be a multiple of 6 or boxstudy refuses)" \
+        "  DISPERSION_GUARD         guard in steps, default 2700 (4.000000 RF periods at" \
+        "                           n_sub 12); 1350 is REFUSED at n_sub 12, see the header" \
+        "  DISPERSION_TARGET_PPM    band that decides R1/R2, default 5" \
+        "  DISPERSION_MEM_PER_CELL  bytes per cell for the a-priori memory gate, default 1000" \
+        "                           (a MEASURED LOWER BOUND at this geometry: a real child at" \
+        "                           5,575,680 cells reached VmHWM 5279 MB, ~947 B/cell, so 1000" \
+        "                           is that rounded UP -- a floor, NOT a ceiling; see the header)" \
+        "  DISPERSION_MEM_CEIL_MB   runtime watchdog ceiling for the solve child's VmHWM," \
+        "                           default = min(1.25 x the gate estimate + 256 MB, 0.9 x" \
+        "                           MemAvailable-at-start); the run prints which bound won"
+}
+
+PLAN=0
+DRY=0
+FORCE=0
+TEE_PATH=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --plan)    PLAN=1; shift ;;
+        --dry-run) PLAN=1; DRY=1; shift ;;
+        --force)   FORCE=1; shift ;;
+        --tee)
+            if [ "$#" -lt 2 ]; then
+                printf '[usage] FATAL: --tee needs a path\n' >&2
+                usage >&2
+                exit 2
+            fi
+            TEE_PATH="$2"; shift 2 ;;
+        --tee=*)   TEE_PATH="${1#--tee=}"; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *)
+            printf '[usage] FATAL: unknown argument: %s\n' "$1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+LOG="$ROOT/$OUT/dispersion_nsub12.log"
+if [ -n "$TEE_PATH" ]; then
+    case "$TEE_PATH" in
+        /*) LOG="$TEE_PATH" ;;
+        *)  LOG="$ROOT/$TEE_PATH" ;;
+    esac
+fi
+
+# --- the moving part: n_sub.  Everything else is held. ------------------------
+N_SUB="${DISPERSION_N_SUB:-12}"
+N_SUB0=6                    # boxstudy's pre-registered n_sub on every variant
+case "$N_SUB" in
+    ''|*[!0-9]*)
+        printf '[usage] FATAL: DISPERSION_N_SUB must be a whole cell count, got "%s"\n' "$N_SUB" >&2
+        exit 2
+        ;;
+esac
+if [ "$N_SUB" -lt 1 ]; then
+    printf '[usage] FATAL: DISPERSION_N_SUB %s is not a positive cell count\n' "$N_SUB" >&2
+    exit 2
+fi
+if [ $(( N_SUB % N_SUB0 )) -ne 0 ]; then
+    printf '[usage] FATAL: DISPERSION_N_SUB %s is not a multiple of %s.\n' "$N_SUB" "$N_SUB0" >&2
+    printf '        boxstudy scales n_ref (1) and n_line (433) by n_sub/%s, so any other\n' "$N_SUB0" >&2
+    printf '        value cannot hold this physical box and is refused rather than rounded\n' >&2
+    printf '        (boxstudy.py:513-526).  Use 6 (production) or 12 (this test).\n' >&2
+    exit 2
+fi
+FAC=$(( N_SUB / N_SUB0 ))
+
+GUARD="${DISPERSION_GUARD:-2700}"
+case "$GUARD" in
+    ''|*[!0-9]*)
+        printf '[usage] FATAL: DISPERSION_GUARD must be a whole step count, got "%s"\n' "$GUARD" >&2
+        exit 2
+        ;;
+esac
+TARGET="${DISPERSION_TARGET_PPM:-5}"
+# 1000 B/cell is a MEASURED LOWER BOUND, not an inventory figure.  The earlier
+# default was wrong LOW: a real child at this very geometry (5,575,680 cells, h/2)
+# held VmHWM 5279 MB 15 s in -- ~950 B/cell -- and was killed from outside, while
+# this gate had said FITS.  A lower bound is the honest direction for a gate that
+# can only refuse.
+# Provenance: temp/box_width/provenance/DISPERSION_NSUB12_MEMORY.md and
+# temp/box_width/provenance/DISPERSION_NSUB12_POSTRUN_TEST.md section 7.
+MEM_PER_CELL="${DISPERSION_MEM_PER_CELL:-1000}"      # MEASURED LOWER BOUND (VmHWM 5279 MB at 5,575,680 cells, 2026-11-30)
+MEM_CELLS_MEASURED=5575680      # the cell count that VmHWM was measured at
+MEM_HWM_MEASURED_MB=5279        # VmHWM of the real child at that count
+
+# --- held geometry, in PRODUCTION cells (boxstudy scales them) ---------------
+N_CLEAN0=18                 # the reference row's clearance, held: 4.8 mm/side
+STRIP0=12                   # strip cells, held
+PML0=6                      # n_pml, held
+NX0=440                     # x cells at n_sub 6 (boxstudy's NX module constant)
+N_REF0=1
+N_AIR0=27
+N_TOP0=0
+X_FIRST0=18                 # station window, production cells (boxstudy X_FIRST)
+X_LAST0=423                 # NX - n_pml - n_ref - 10 at production counts
+WARM0=2400                  # the ramp, held physically: x FAC steps
+ACC0=1350                   # 4.000000 RF periods, held physically: x FAC steps
+RATE=3.5721e-07             # s per CELL-step, from the 696,960-cell PEC solve
+MM_PER_CELL0=0.2666666667   # 1/3.75 mm at production counts (clearance only)
+SETTLE_TOL=0.01             # emfit.studies.MS_SETTLE_TOL, quoted for the verdict
+POLL=2
+PROGRESS_EVERY=60
+
+# --- the resolved geometry AT THIS n_sub (what the builder will build) -------
+N_STRIP=$(( STRIP0 * FAC ))
+N_CLEAN=$(( N_CLEAN0 * FAC ))
+N_PML=$(( PML0 * FAC ))
+N_REF=$(( N_REF0 * FAC ))
+N_AIR=$(( N_AIR0 * FAC ))
+N_TOP=$(( N_TOP0 * FAC ))
+N_LINE=$(( NX0 * FAC - N_PML - N_REF ))
+NX=$(( N_PML + N_REF + N_LINE ))                 # = NX0 * FAC
+NY=$(( N_STRIP + 2 * N_CLEAN ))                  # PEC y walls: no lateral layer
+NZ=$(( N_SUB + N_AIR + N_TOP ))
+J0=$N_CLEAN                                      # = n_pml + (n_clean - n_pml)
+J1=$(( J0 + N_STRIP ))                           # INCLUSIVE node range for reduce
+XF=$(( X_FIRST0 * FAC ))
+XL=$(( X_LAST0 * FAC ))
+NST=$(( XL - XF + 1 ))
+WARM=$(( WARM0 * FAC ))
+ACC=$(( ACC0 * FAC ))
+NSTEPS=$(( WARM + GUARD + ACC ))
+CELLS=$(( NX * NY * NZ ))
+K_STRIP=$N_SUB                                   # boxstudy: strip on node k=n_sub
+
+H_CELL="$(awk -v n="$N_SUB" 'BEGIN { printf "%.7e", 1.6e-3 / n }')"     # T.H / n_sub
+DT="$(awk -v n="$N_SUB" 'BEGIN { printf "%.8e", 0.99 * (1.6e-3 / n) / (299792458.0 * 1.7320508075688772) }')"
+H_MM="$(awk -v h="$H_CELL" 'BEGIN { printf "%.7f", 1000.0 * h }')"
+GUARD_PERIODS="$(awk -v g="$GUARD" -v dt="$DT" 'BEGIN { printf "%.6f", g * dt / 1.71592e-10 }')"
+GUARD_SECS="$(awk -v g="$GUARD" -v dt="$DT" 'BEGIN { printf "%.8e", g * dt }')"
+MM_CLEAR="$(awk -v n="$N_CLEAN0" -v m="$MM_PER_CELL0" 'BEGIN { printf "%.1f", n * m }')"
+
+DUMP="$OUT/dump_box_base_sub${N_SUB}_pec_g${GUARD}.npz"
+SOLVELOG="$ROOT/$OUT/dispersion_nsub12_solve.log"
+
+# --- the recorded reference this run is read against (quoted, not re-run) ----
+ANCHOR_RED="temp/box_width/settle_guard_reduce.txt"        # the g0r / g1350 pair
+ANCHOR_G_TAG="g1350"
+ANCHOR_U_TAG="g0r"
+ANCHOR_DUMP="temp/box_width/dump_box_base_pec_g1350.npz"   # n_sub 6, ny 48, h 0.2666667 mm
+REF_PPM="+28.672"           # nc18 PEC guarded, --ny 48 --strip 18 30 (quoted fallback)
+REF_ALPHA="0.001430"
+REF_TAPER="0.090045"
+REF_U_PPM="-347.810"        # the same box, guard off, same reducer
+PRED_INV="+29.765"          # R1: the excess belongs to the box -> unmoved at h/2
+PRED_QUART="+7.441"         # R2: h^2 dispersion -> quartered at h/2
+
+if [ "$PLAN" -eq 1 ]; then
+    LOG=/dev/null           # plan/dry mode writes NOTHING
+    RED=/dev/null
+fi
+
+# boxstudy's imports live in the project venv; the earlier sweeps assumed the
+# operator had exported it.  Set it here if it is not already on PYTHONPATH.  The
+# compiled kernel (emfit_core) is installed INTO the venv's site-packages by
+# `pip install -e .`, but README's explicit-compiler recipe writes it to
+# build/cpp instead, so either directory is enough to make the import work.
+PP_ADDED=""
+for _PP in "$ROOT/.venv/lib/python3.12/site-packages" "$ROOT/build/cpp"; do
+    [ -d "$_PP" ] || continue
+    case ":${PYTHONPATH:-}:" in
+        *":$_PP:"*) : ;;
+        *) PYTHONPATH="$_PP${PYTHONPATH:+:$PYTHONPATH}"
+           PP_ADDED="${PP_ADDED:+$PP_ADDED:}$_PP" ;;
+    esac
+done
+[ -n "$PP_ADDED" ] && export PYTHONPATH
+# Nothing below may leave a __pycache__ behind in plan mode (plan writes nothing),
+# and in run mode it keeps the tree clean across a 6-hour job.
+export PYTHONDONTWRITEBYTECODE=1
+
+if [ "$PLAN" -eq 0 ]; then
+    mkdir -p "$ROOT/$OUT"
+    mkdir -p "$(dirname "$LOG")" 2>/dev/null
+fi
+
+cd "$ROOT" || exit 2            # every path below is relative to the root
+
+say() { printf '%s\n' "$*" | tee -a "$LOG"; }
+hms() { awk -v s="$1" 'BEGIN { printf "%d min %02d s", int(s / 60), s % 60 }'; }
+secs_of() { awk -v c="$1" -v s="$2" -v r="$RATE" 'BEGIN { printf "%d", c * s * r + 0.5 }'; }
+
+# The reference ppm pair is READ out of settle_reduce.py's own output, never
+# re-typed: anchor_ppm <tag> -> the ppm= field of the TEM block carrying that
+# tag= (nothing is printed when the file or the line is absent, and the caller
+# then says so instead of inventing a number).
+anchor_ppm() {
+    [ -s "$ROOT/$ANCHOR_RED" ] || return 0
+    awk -v want="$1" '
+        $1 == "TEM" {
+            t = ""; p = ""
+            for (i = 2; i <= NF; i++) {
+                if ($i ~ /^tag=/) t = substr($i, 5)
+                if ($i ~ /^ppm=/) p = substr($i, 5)
+            }
+            if (t == want && p != "") { print p; exit }
+        }' "$ROOT/$ANCHOR_RED" 2>/dev/null
+}
+ANCHOR_G_PPM="$(anchor_ppm "$ANCHOR_G_TAG")"
+ANCHOR_U_PPM="$(anchor_ppm "$ANCHOR_U_TAG")"
+[ -n "$ANCHOR_G_PPM" ] || ANCHOR_G_PPM="$REF_PPM"
+ANCHOR_DELTA_PPM="-"
+if [ -n "$ANCHOR_G_PPM" ] && [ -n "$ANCHOR_U_PPM" ]; then
+    ANCHOR_DELTA_PPM="$(awk -v g="$ANCHOR_G_PPM" -v u="$ANCHOR_U_PPM" \
+        'BEGIN { printf "%+.1f", g - u }')"
+fi
+PRED_GAP="$(awk -v a="$PRED_INV" -v b="$PRED_QUART" 'BEGIN { printf "%.3f", a - b }')"
+
+NOMINAL="$(secs_of "$CELLS" "$NSTEPS")"
+BUDGET="$(awk -v n="$NOMINAL" 'BEGIN { printf "%d", 1.35 * n }')"
+
+# --- the guard gate, before anything else ------------------------------------
+say "================================================================"
+say " DISPERSION at --n-sub $N_SUB: box or cell?  $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+say " mode    $([ "$PLAN" -eq 1 ] && { [ "$DRY" -eq 1 ] && echo 'DRY RUN -- nothing is executed' || echo 'PLAN ONLY -- nothing is executed'; } || echo 'RUN')"
+say " root    $ROOT"
+say " pythonpath  ${PP_ADDED:-not touched (already on PYTHONPATH, or no .venv/build/cpp to add)}"
+say " out     $OUT"
+say " log     $LOG$([ -n "$TEE_PATH" ] && echo "   (--tee $TEE_PATH)")"
+say " reduce  $RED"
+say " question  the guarded PEC-wall row reads $REF_PPM ppm at h = 0.2666667 mm; what does"
+say "           the SAME physical box read at h/2 = $H_MM mm?"
+say " n_sub   $N_SUB  (boxstudy pre-registers $N_SUB0, factor $FAC; cell $H_CELL m, dt $DT s)"
+say " held    strip $STRIP0 cells, n_clean $N_CLEAN0 ($MM_CLEAR mm/side), n_pml $PML0, nz-by-n_air"
+say "         $N_AIR0, nx $NX0, warm $WARM0, acc $ACC0 -- ALL in PRODUCTION cells; boxstudy"
+say "         scales them by $FAC, this script passes the production counts on purpose"
+say "         (passing the resolved ones would ask for n_clean $(( N_CLEAN0 * FAC * FAC )) and a"
+say "         different box: see the header)"
+
+if [ "$GUARD" -eq 1350 ] && [ "$N_SUB" -ne "$N_SUB0" ]; then
+    say ""
+    say "  FATAL   DISPERSION_GUARD=$GUARD at --n-sub $N_SUB.  The guard is a STEP count and dt"
+    say "          HALVES under this refinement: at n_sub $N_SUB0, $GUARD steps is 4.000000 RF"
+    say "          periods (the transition that was measured); at n_sub $N_SUB it is only"
+    say "          $GUARD_PERIODS periods, i.e. half the settling.  Quoting such a record against"
+    say "          the +28.672 ppm reference would compare a 2-period guard with a 4-period"
+    GUARD_OK=$(( 1350 * FAC ))
+    say "          one.  Use DISPERSION_GUARD=$GUARD_OK (4 periods), which makes THIS record"
+    say "          warm $WARM + guard $GUARD_OK + acc $ACC = $(( WARM + GUARD_OK + ACC )) nsteps (the"
+    say "          $GUARD you asked for would have been $NSTEPS nsteps: a shorter, differently"
+    say "          settled record), or 0 (unguarded, $(( WARM + ACC )) nsteps)."
+    say "          Nothing was run."
+    say " STATUS  FAILED (rc 2)"
+    say "================================================================"
+    exit 2
+fi
+if [ "$GUARD" -ne $(( 1350 * FAC )) ]; then
+    say "  WARNING  DISPERSION_GUARD=$GUARD is not $(( 1350 * FAC )) steps = 4.000000 RF periods at"
+    say "           this n_sub (it is $GUARD_PERIODS periods).  The reference record was taken"
+    say "           with a 4-period guard; a different guard is a different record, and the"
+    say "           R1/R2 reading below still applies to the ppm but not to the comparison"
+    say "           of settling behaviour."
+fi
+
+# --- preflight: fail fast, BEFORE the 6-hour run -----------------------------
+FPY=""
+if ! command -v python3 >/dev/null 2>&1; then
+    if [ "$PLAN" -eq 1 ]; then
+        say ""
+        say "  preflight   WARNING: python3 not on PATH (plan/dry run: reported, not fatal)"
+    else
+        say ""
+        say "  preflight   FATAL: python3 not on PATH -- python3 runs both commands.  Nothing was run."
+        say " STATUS  FAILED (rc 2)"
+        say "================================================================"
+        exit 2
+    fi
+else
+    FPY="$(python3 -V 2>&1)"
+fi
+
+_missing=""
+for f in tools/host/box/boxstudy.py tools/host/box/settle_reduce.py; do
+    [ -f "$ROOT/$f" ] || _missing="$_missing $f"
+done
+if [ -n "$_missing" ]; then
+    say ""
+    say "  preflight   FATAL: missing under $ROOT:$_missing"
+    say "              Nothing was run."
+    say " STATUS  FAILED (rc 2)"
+    say "================================================================"
+    exit 2
+fi
+
+# The two things that actually break a boxstudy run here: the package must
+# import (emfit.evolve is what studies' step loop pulls in) and the compiled
+# kernel must resolve to a real file, not a stale/absent build.
+IMPORT_STATUS="$(python3 - <<'PY' 2>&1
+import importlib, os
+try:
+    import emfit.evolve                       # noqa: F401  (studies' step loop)
+except Exception as exc:                      # noqa: BLE001
+    print("FATAL emfit.evolve: %s: %s" % (type(exc).__name__, exc)); raise SystemExit(0)
+try:
+    ec = importlib.import_module("emfit_core")
+except Exception as exc:                      # noqa: BLE001
+    print("FATAL emfit_core: %s: %s" % (type(exc).__name__, exc)); raise SystemExit(0)
+f = getattr(ec, "__file__", None) or "?"
+print("ok emfit.evolve + emfit_core at %s%s" % (f, "" if os.path.exists(f) else " (MISSING ON DISK)"))
+PY
+)"
+MEM="$(awk '/^MemAvailable:/ {printf "%.1f GiB free mem", $2/1048576}' /proc/meminfo 2>/dev/null)"
+_free_kb() {
+    local k
+    k=$(df -Pk "$ROOT/$OUT" 2>/dev/null | awk 'NR==2 {print $4}')
+    [ -n "${k:-}" ] || k=$(df -Pk "$ROOT" 2>/dev/null | awk 'NR==2 {print $4}')
+    printf '%s' "${k:-}"
+}
+DISK="$(awk -v k="$(_free_kb)" 'BEGIN { if (k > 0) printf "%.1f GiB free disk", k/1048576; else printf "free disk unknown" }')"
+say ""
+say "  preflight   python3 ${FPY:-?}"
+say "  imports     $IMPORT_STATUS"
+say "  machine     nproc $(nproc 2>/dev/null || echo '?')${MEM:+   $MEM}${DISK:+   $DISK}"
+if [ "$PLAN" -eq 1 ]; then
+    say "              NOTE: MemAvailable/disk above are read from the CONTAINER this command"
+    say "              runs in, NOT from the host.  In a sandboxed plan run they are the"
+    say "              container limit and the gate below is indicative only; the real gate"
+    say "              is the one the run mode applies on the host."
+fi
+case "$IMPORT_STATUS" in
+    ok*) : ;;
+    *)
+        if [ "$PLAN" -eq 1 ]; then
+            say "              (plan/dry run: reported, not fatal)"
+        else
+            say "              FATAL: boxstudy cannot import its own dependencies above."
+            say "              Nothing was run.  Fix the import path (PYTHONPATH / the venv)"
+            say "              and re-run."
+            say " STATUS  FAILED (rc 2)"
+            say "================================================================"
+            exit 2
+        fi
+        ;;
+esac
+say "================================================================"
+
+# --- the memory gate ---------------------------------------------------------
+MEM_EST_GIB="$(awk -v c="$CELLS" -v b="$MEM_PER_CELL" 'BEGIN { printf "%.2f", c * b / 1073741824.0 }')"
+MEM_AVAIL_GIB="$(awk '/^MemAvailable:/ {printf "%.2f", $2 / 1048576}' /proc/meminfo 2>/dev/null)"
+[ -n "$MEM_AVAIL_GIB" ] || MEM_AVAIL_GIB="0.00"
+MEM_HEAD_GIB="$(awk -v a="$MEM_AVAIL_GIB" -v e="$MEM_EST_GIB" 'BEGIN { printf "%+.2f", 0.85 * a - e }')"
+MEM_OK=0
+awk -v a="$MEM_AVAIL_GIB" -v e="$MEM_EST_GIB" 'BEGIN { exit !(e <= 0.85 * a) }' && MEM_OK=1
+# The runtime ceiling -- min(estimate bound, machine bound), NOT the estimate bound
+# alone.  The estimate is a LOWER bound (see MEM_PER_CELL), so a ceiling taken from it
+# alone sits BELOW what the run legitimately needs: taken from the earlier, too-low
+# B/cell it was 4244 MB while a real child on this geometry reached VmHWM 5279 MB,
+# i.e. it would have killed a healthy run on a memory-rich host.
+#   estimate bound  1.25 x estimate + 256 MB (25 % slack + interpreter/geometry floor);
+#                   this is what trips first on a memory-rich host.
+#   machine bound   0.9 x the MemAvailable read here, at gate time: leave the host 10 %
+#                   and never let a watchdog allow more than the machine has.
+# The smaller wins and the reason is printed, so the operator can see which bound it was.
+MEM_EST_MB="$(awk -v e="$MEM_EST_GIB" 'BEGIN { printf "%.0f", e * 1024 }')"
+MEM_EST_CEIL_MB="$(awk -v c="$CELLS" -v b="$MEM_PER_CELL" 'BEGIN { printf "%d", (c * b / 1048576.0) * 1.25 + 256 }')"
+MEM_MACH_CEIL_MB="$(awk -v a="$MEM_AVAIL_GIB" 'BEGIN { printf "%d", a * 1024 * 0.9 }')"
+if [ -n "${DISPERSION_MEM_CEIL_MB:-}" ]; then
+    MEM_CEIL_MB="$DISPERSION_MEM_CEIL_MB"
+    MEM_CEIL_WHY="OPERATOR OVERRIDE: DISPERSION_MEM_CEIL_MB=$MEM_CEIL_MB MB supersedes both bounds (estimate $MEM_EST_CEIL_MB MB, machine $MEM_MACH_CEIL_MB MB)"
+elif [ "$MEM_EST_CEIL_MB" -le "$MEM_MACH_CEIL_MB" ]; then
+    MEM_CEIL_MB="$MEM_EST_CEIL_MB"
+    MEM_CEIL_WHY="FROM THE ESTIMATE: 1.25 x $MEM_EST_MB MB + 256 MB = $MEM_EST_CEIL_MB MB, which is below the machine's 0.9 x $MEM_AVAIL_GIB GiB = $MEM_MACH_CEIL_MB MB"
+else
+    MEM_CEIL_MB="$MEM_MACH_CEIL_MB"
+    MEM_CEIL_WHY="FROM THE MACHINE: 0.9 x MemAvailable-at-start $MEM_AVAIL_GIB GiB = $MEM_MACH_CEIL_MB MB, which is below the estimate's 1.25 x $MEM_EST_MB MB + 256 MB = $MEM_EST_CEIL_MB MB"
+fi
+DUMP_MB="$(awk -v st="$NST" -v ny="$NY" -v nz="$NZ" 'BEGIN { printf "%d", (st * ny * nz * 115) / 1048576 + 1 }')"
+NEED_MB=$(( DUMP_MB + 50 ))
+free_mb="$(awk -v k="$(_free_kb)" 'BEGIN { printf "%d", k / 1024 }')"
+
+say ""
+say " RESOURCES (gated here, before the first step)"
+say "   cells     $CELLS = nx $NX x ny $NY x nz $NZ   (ratio to the nc18 PEC row 696960:"
+say "             $(awk -v c="$CELLS" 'BEGIN { printf "%.3f", c / 696960 }')x)"
+say "   steps     warm $WARM + guard $GUARD + acc $ACC = $NSTEPS"
+say "   nominal   $NOMINAL s ($(hms "$NOMINAL")) at $RATE s per cell-step; budget $BUDGET s"
+say "             (the run prints its MEASURED wall time, so this projection is never quoted)"
+say "   memory    estimate $MEM_EST_MB MB = $MEM_EST_GIB GiB = $CELLS cells x ${MEM_PER_CELL} B/cell"
+say "             MEASURED LOWER BOUND (VmHWM $MEM_HWM_MEASURED_MB MB at $MEM_CELLS_MEASURED cells, 2026-11-30):"
+say "             a real child on this geometry held $MEM_HWM_MEASURED_MB MB 15 s in, so ${MEM_PER_CELL} B/cell is a FLOOR --"
+say "             the true peak is at least this, and this gate is not an upper bound."
+say "             Provenance: temp/box_width/provenance/DISPERSION_NSUB12_MEMORY.md and"
+say "             DISPERSION_NSUB12_POSTRUN_TEST.md 7 ($MEM_PER_CELL is DISPERSION_MEM_PER_CELL;"
+say "             override it with a wall-clock VmHWM once one exists)."
+say "             watchdog  the solve child is TERMed when its VmHWM exceeds $MEM_CEIL_MB MB"
+say "             ($(awk -v m="$MEM_CEIL_MB" 'BEGIN { printf "%.2f", m / 1024 }') GiB)"
+say "             ceiling   $MEM_CEIL_WHY"
+say "             MemAvailable $MEM_AVAIL_GIB GiB   85 % of it $(awk -v a="$MEM_AVAIL_GIB" 'BEGIN { printf "%.2f", 0.85 * a }') GiB"
+say "             headroom $MEM_HEAD_GIB GiB   -> $([ "$MEM_OK" -eq 1 ] && echo 'FITS' || echo 'DOES NOT FIT')"
+say "   disk      dump ~$DUMP_MB MB, gate needs $NEED_MB MB; free $free_mb MB"
+if [ "$MEM_OK" -eq 0 ] || { [ "${free_mb:-0}" -gt 0 ] && [ "${free_mb:-0}" -lt "$NEED_MB" ]; }; then
+    say ""
+    if [ "$PLAN" -eq 1 ]; then FIT_LABEL="WOULD FAIL"; else FIT_LABEL="FATAL"; fi
+    say "  $FIT_LABEL   the box does not fit.  The arithmetic, plainly:"
+    say "              $CELLS cells x ${MEM_PER_CELL} B/cell = $MEM_EST_MB MB = $MEM_EST_GIB GiB needed,"
+    say "              MemAvailable $MEM_AVAIL_GIB GiB; this gate allows 85 % of it = $(awk -v a="$MEM_AVAIL_GIB" 'BEGIN { printf "%.2f", 0.85 * a }') GiB."
+    say "              What would fit at ${MEM_PER_CELL} B/cell: $(awk -v a="$MEM_AVAIL_GIB" -v b="$MEM_PER_CELL" 'BEGIN { printf "%.0f", 0.85 * a * 1073741824.0 / b }') cells"
+    say "              (this box is $CELLS, i.e. $(awk -v a="$MEM_AVAIL_GIB" -v b="$MEM_PER_CELL" -v c="$CELLS" 'BEGIN { printf "%.2f", c * b / (0.85 * a * 1073741824.0) }')x that)."
+    say "          Escalation, in this order, and"
+    say "          NEVER applied silently -- each one changes the experiment:"
+    say "            (a) free host memory (close the other solves) and re-run;"
+    say "            (b) --n-clean 12 -> ny $(( N_STRIP + 2 * ( 12 * FAC ) )) -> $(( NX * ( N_STRIP + 2 * ( 12 * FAC ) ) * NZ )) cells, a"
+    say "                narrower clean box: a different geometry, not this test;"
+    say "            (c) a shorter box (fewer x cells): a different box again."
+    if [ "$PLAN" -eq 1 ]; then
+        say "          plan/dry run: reported only; nothing is run here, so nothing is refused."
+    else
+        say "          Nothing was run."
+        say " STATUS  FAILED (rc 2)"
+        say "================================================================"
+        exit 2
+    fi
+fi
+
+# --- the recorded reference, and the rule this run is read by ----------------
+say ""
+say " RECORDED REFERENCE (quoted, not re-run here)"
+say "   guarded row    n_clean $N_CLEAN0 = $MM_CLEAR mm, guard 1350, PEC walls, ny 48"
+say "                  (n_sub $N_SUB0, h 0.2666667 mm):  ppm $ANCHOR_G_PPM"
+say "                  alpha_lin $REF_ALPHA Np/m   amp_taper $REF_TAPER %"
+say "                  dump $ANCHOR_DUMP"
+if [ -s "$ROOT/$ANCHOR_DUMP" ]; then
+    say "                  on disk: $(wc -c <"$ROOT/$ANCHOR_DUMP") bytes"
+else
+    say "                  NOT on disk -- the reference above is a quoted number only, and"
+    say "                  this run cannot re-check it.  That does not stop the reading:"
+    say "                  the R1/R2 predictions are pre-declared numbers."
+fi
+say "   same box, guard off   TEM tag=$ANCHOR_U_TAG  ppm $ANCHOR_U_PPM, so the guard is"
+say "                  worth $ANCHOR_DELTA_PPM ppm on this estimator.  Read from"
+say "                  $ANCHOR_RED at run time; nothing is re-reduced here."
+say ""
+say " VERDICT RULE (fixed before the run; nothing below may be re-worded later)"
+say "   0. VALIDITY.  The run counts only if the dump exists and is non-empty, the solve log"
+say "      carries one 'SETTLE verdict:' line, and settle_reduce.py printed a 'TEM' line with"
+say "      a ppm and an alpha_lin.  Missing any of these, nothing is read."
+say "   1. SETTLEDNESS.  If the reducer's beta drift |ppm_half_first - ppm_half_second|"
+say "      exceeds $SETTLE_TOL * |ppm| (or the drift is unavailable) the record is UNSETTLED:"
+say "      the ppm is printed but not quoted, and the answer is 'grow the guard', not"
+say "      anything about dispersion.  The solve's own 'SETTLE verdict:' line is printed too"
+say "      and both must agree before the number is quotable."
+say "   2. ONE ESTIMATOR.  This run is compared with exactly three numbers, all of them"
+say "      settle_reduce.py TEM ppm on a PEC box:  the reference $ANCHOR_G_PPM (n_sub $N_SUB0,"
+say "      h 0.2666667 mm) and the two pre-declared predictions $PRED_INV / $PRED_QUART."
+say "      No CE2/flux number is an input here."
+say "   3. BAND.  TARGET = $TARGET ppm (DISPERSION_TARGET_PPM).  The predictions are $PRED_GAP ppm"
+say "      apart, so a band narrower than half of that distinguishes them; a band that is"
+say "      WIDER cannot, and the script prints the band it used.  The band is NOT armed by"
+say "      a recorded repeat of either box on disk -- there is none."
+say "   4. R1 / R2 / R3."
+say "      R1 INVARIANT   |ppm - ($PRED_INV)| <= $TARGET  -> the excess belongs to the fixed"
+say "                     physical box, not to h; h^2 scaling is ruled out at this band."
+say "      R2 QUARTERED   |ppm - ($PRED_QUART)| <= $TARGET  -> consistent with h^2 numerical"
+say "                     dispersion; the reference is (mostly) a discretisation artefact."
+say "      R3 NEITHER     anything else: both distances printed, no claim made."
+say "   5. SCOPE.  Both boxes are PEC-walled in y, so this run says NOTHING about the PML,"
+say "      the absorber, or any absorption budget.  It also cannot see which part of a"
+say "      fixed-box excess is physical: it only separates 'moves with h' from 'does not'."
+say "      No answer here may be announced before the record exists."
+
+# --- plan / dry-run: derive everything, run nothing, write nothing -----------
+if [ "$PLAN" -eq 1 ]; then
+    say "================================================================"
+    say " THE BOX (resolved by boxstudy at --n-sub $N_SUB; this is what gets built)"
+    say "   n_strip   $N_STRIP = $STRIP0 x $FAC production cells   (CLI --strip-cells $STRIP0)"
+    say "   n_clean   $N_CLEAN = $N_CLEAN0 x $FAC                  (CLI --n-clean $N_CLEAN0)"
+    say "   n_pml     $N_PML = $PML0 x $FAC   n_ref $N_REF   n_air $N_AIR   n_top $N_TOP"
+    say "   n_sub     $N_SUB   cell $H_CELL m   dt $DT s   k_strip $K_STRIP (strip on node k=$K_STRIP)"
+    say "   ny        $NY = n_strip + 2*n_clean = $N_STRIP + 2*$N_CLEAN   (PEC walls: no lateral layer)"
+    say "   nz        $NZ = n_sub + n_air + n_top = $N_SUB + $N_AIR + $N_TOP"
+    say "   nx        $NX = n_pml + n_ref + n_line = $N_PML + $N_REF + $N_LINE   (production 440 x $FAC)"
+    say "   strip     y nodes $J0..$J1 INCLUSIVE for the reduce (j0 = n_clean = $J0, j1 = j0 + n_strip)"
+    say "   stations  $NST = $XF..$XL cells, one plane per cell (production 406 -> $NST at n_sub $N_SUB)"
+    say "   cells     $CELLS"
+    say "   dump      $DUMP"
+    say "   guard     $GUARD steps = $GUARD_SECS s = $GUARD_PERIODS RF periods (T0 1.71592e-10 s)"
+    say "   nsteps    $WARM + $GUARD + $ACC = $NSTEPS"
+    say ""
+    say " WHAT WOULD RUN"
+    if [ "$DRY" -eq 1 ]; then
+        printf '   python3 %q --variant base --n-sub %s --strip-cells %s --n-pml %s --n-clean %s --pec-walls --n-guard %s --npz-out %q >>%q 2>&1\n' \
+            "$ROOT/tools/host/box/boxstudy.py" "$N_SUB" "$STRIP0" "$PML0" "$N_CLEAN0" "$GUARD" \
+            "$ROOT/$DUMP" "$SOLVELOG"
+    else
+        say "   python3 tools/host/box/boxstudy.py --variant base --n-sub $N_SUB --strip-cells $STRIP0 \\"
+        say "       --n-pml $PML0 --n-clean $N_CLEAN0 --pec-walls --n-guard $GUARD \\"
+        say "       --npz-out $DUMP"
+    fi
+    printf '   python3 %q --warm %s --acc %s --tag sub%s --ny %s --nz %s --k-strip %s --strip %s %s %q\n' \
+        "$ROOT/tools/host/box/settle_reduce.py" "$WARM" "$ACC" "$N_SUB" "$NY" "$NZ" \
+        "$K_STRIP" "$J0" "$J1" "$ROOT/$DUMP"
+    say ""
+    say "   note the CLI counts are PRODUCTION cells ($STRIP0/$N_CLEAN0/$PML0), not the resolved"
+    say "   $N_STRIP/$N_CLEAN/$N_PML: boxstudy applies the n_sub factor AFTER the override."
+    if [ -s "$ROOT/$DUMP" ]; then
+        say "   the dump is already on disk ($(wc -c <"$ROOT/$DUMP") bytes): the solve WOULD be skipped"
+        say "   and only the reduce run (--force re-solves)."
+    fi
+    say ""
+    say " THE TWO READINGS, side by side"
+    say "   reference (n_sub $N_SUB0, h 0.2666667 mm)   ppm $ANCHOR_G_PPM"
+    say "   R1 invariant  (h/$FAC, same box)          ppm $PRED_INV"
+    say "   R2 quartered  (h^2 dispersion)            ppm $PRED_QUART"
+    say "   band $TARGET ppm; the predictions are $PRED_GAP ppm apart"
+    say ""
+    say " COST  $NOMINAL s ~ $(hms "$NOMINAL") nominal, budget $BUDGET s, at $RATE s per cell-step"
+    say ""
+    say " NOTE  settle_reduce.py's own SETTLE line reports nsteps = warm + acc = $(( WARM + ACC )),"
+    say "       because the reducer does not know about the guard.  The RECORD is $NSTEPS steps;"
+    say "       every nsteps this script quotes comes from its own CLEAR line, not from the"
+    say "       reducer."
+    say " NOTE  settle_reduce.py's MODEL block models the UNGUARDED turn-on, so on a guarded row"
+    say "       it is not a prediction of that row.  It stays in the reduce file because it is"
+    say "       the dump's own output, and it is never tabulated here."
+    say " NOTE  settle_reduce.py:98 hardcodes a 48-cell y slice for pair3_*.  That is the full"
+    say "       transverse plane only at ny 48, so at ny $NY it is a different, off-centre"
+    say "       estimator: SETTLE2 pair3_* are suppressed from this script's echo and the"
+    say "       reason is written into the reduce file."
+    say " NOTE  settle_reduce.py:36 hardcodes CELL = 2.6666667e-4 m.  At h/2 that is harmless:"
+    say "       laplace_tem()'s stencil is 4/-1 (h never enters the matrix), the stations come"
+    say "       from the dump's plane_station_x, and cell only reaches _capacitance() (not"
+    say "       printed here).  See the header."
+    say "================================================================"
+    say " STATUS  ok ($([ "$DRY" -eq 1 ] && echo 'dry run' || echo 'plan') -- nothing run)"
+    exit 0
+fi
+
+# --- live progress -----------------------------------------------------------
+# The child's own line is the only trustworthy clock:
+#   step 1275/10200  12.50%  elapsed 640.1 s  eta 4454 s
+# boxstudy prints it every 25 steps.
+progress_fields() {   # progress_fields <log> <nsteps>
+    awk -v total="$2" '
+        $1 == "step" && $2 ~ /^[0-9]+\/[0-9]+$/ { last = $0; have = 1 }
+        END {
+            if (!have) { printf "0\t?\t?\t?\t?\n"; exit }
+            split(last, f, " ")
+            pct = f[3]; gsub(/%/, "", pct)
+            printf "1\t%s\t%s\t%s %s\t%s %s\n", pct, f[2], f[5], f[6], f[8], f[9]
+        }' "$1" 2>/dev/null
+}
+bar() {          # bar <pct 0..100> <width>
+    local p="$1" w="$2" f i s=""
+    [ "$p" -lt 0 ] 2>/dev/null && p=0
+    [ "$p" -gt 100 ] 2>/dev/null && p=100
+    f=$(( p * w / 100 ))
+    for (( i = 0; i < w; i++ )); do
+        if [ "$i" -lt "$f" ]; then s="$s#"; else s="$s."; fi
+    done
+    printf '%s' "$s"
+}
+
+LASTSHOW=0
+LASTN=""
+render_progress() {   # render_progress <tag> <eta_nominal> <t0> <nsteps>
+    local tag="$1" eta="$2" t0="$3" total="$4"
+    local have pct n el et now wall left pctnum est line
+    IFS=$'\t' read -r have pct n el et < <(progress_fields "$RUNLOG" "$total")
+    now=$(date +%s)
+    wall=$(( now - t0 ))
+    est=""
+    if [ "$have" = "1" ] && [ "$et" != "?" ] && [ "$el" != "?" ]; then
+        pctnum="${pct%%.*}"; [ -z "$pctnum" ] && pctnum=0
+        el="${el% s}"; et="${et% s}"
+        line="step $n"
+    else
+        # No solver line yet (imports, geometry build, the first 25 steps):
+        # drive the bar from wall time against the projection and LABEL it, so a
+        # projected number is never mistaken for a measured one.
+        est="ESTIMATE "
+        pctnum=$(( eta > 0 ? wall * 100 / eta : 0 ))
+        [ "$pctnum" -gt 99 ] && pctnum=99
+        el="$wall"
+        left=$(( eta - wall )); [ "$left" -lt 0 ] && left=0
+        et="$left"
+        line="?/$total"
+    fi
+    if [ -t 1 ]; then
+        printf '\r  %-7s [%s] %3d%%  %-14s elapsed %6s s  eta %6s s %s   ' \
+            "$tag" "$(bar "$pctnum" 20)" "$pctnum" "$line" "$el" "$et" "$est"
+    else
+        if [ $(( now - LASTSHOW )) -ge "$PROGRESS_EVERY" ] || [ "$LASTSHOW" -eq 0 ]; then
+            printf '  %-7s [%s] %3d%%  %-14s elapsed %6s s  eta %6s s %s\n' \
+                "$tag" "$(bar "$pctnum" 20)" "$pctnum" "$line" "$el" "$et" "$est"
+            LASTSHOW=$now
+        fi
+        if [ "$n" != "$LASTN" ]; then
+            LASTN="$n"
+        elif [ "$have" = "1" ] && [ $(( now - LASTSHOW )) -lt "$POLL" ]; then
+            printf '  [heartbeat] %s log has not advanced past %s for a poll (elapsed %s s)\n' \
+                "$tag" "$n" "$wall"
+        fi
+    fi
+}
+
+# --- interruption ------------------------------------------------------------
+CHILD=""
+RUNLOG=""
+on_signal() {
+    trap '' INT TERM
+    printf '\n'
+    say "[interrupt] signal received -- stopping the solve"
+    if [ -n "$CHILD" ] && kill -0 "$CHILD" 2>/dev/null; then
+        kill -TERM "$CHILD" 2>/dev/null
+        for _ in 1 2 3 4 5 6; do
+            kill -0 "$CHILD" 2>/dev/null || break
+            sleep 1
+        done
+        kill -0 "$CHILD" 2>/dev/null && kill -KILL "$CHILD" 2>/dev/null
+    fi
+    say "            nothing was recorded as done; the dump (if any) is incomplete"
+    say "            interrupted, rerun the same command to resume"
+    exit 130
+}
+trap on_signal INT TERM
+
+: >"$RED"
+fail=0
+TAG="sub${N_SUB}"
+ELAPSED=""
+
+say ""
+say "----------------------------------------------------------------"
+say "[solve] $TAG  n_sub $N_SUB  cell $H_CELL m  ny $NY  nz $NZ  nx $NX"
+say "            strip nodes $J0..$J1 (inclusive), k_strip $K_STRIP"
+say "            cells $CELLS   steps $WARM + $GUARD + $ACC = $NSTEPS"
+say "            nominal ${NOMINAL} s ($(hms "$NOMINAL"))   budget $BUDGET s"
+say "            dump $DUMP"
+
+if [ -s "$ROOT/$DUMP" ] && [ "$FORCE" -eq 0 ]; then
+    say "[skip] $TAG: dump already present ($(wc -c <"$ROOT/$DUMP") bytes) -- reducing it only (--force re-solves)"
+else
+    [ -s "$ROOT/$DUMP" ] && say "[force] $TAG: existing dump ($(wc -c <"$ROOT/$DUMP") bytes) will be overwritten"
+    RUNLOG="$SOLVELOG"
+    : >"$RUNLOG"
+    LASTSHOW=0
+    LASTN=""
+    t0=$(date +%s)
+    python3 "$ROOT/tools/host/box/boxstudy.py" --variant base --n-sub "$N_SUB" \
+        --strip-cells "$STRIP0" --n-pml "$PML0" --n-clean "$N_CLEAN0" --pec-walls \
+        --n-guard "$GUARD" --npz-out "$ROOT/$DUMP" >>"$RUNLOG" 2>&1 &
+    CHILD=$!
+    say "[run]  $TAG launched pid $CHILD  $(date -u '+%H:%M:%S') UTC  log $OUT/dispersion_nsub12_solve.log"
+    while kill -0 "$CHILD" 2>/dev/null; do
+        sleep "$POLL"
+        render_progress "$TAG" "$NOMINAL" "$t0" "$NSTEPS"
+        # --- RSS watchdog --------------------------------------------------
+        # The gate above is an ESTIMATE; this is the enforced ceiling.  VmHWM is
+        # the kernel's own high-water mark for the solve child, so it cannot miss
+        # an allocation the child already made.  Over the ceiling the child is
+        # TERMed (then KILLed by on_signal's pattern) and the run is recorded as
+        # OOM-WATCHDOG, never as a solve that simply stopped producing lines.
+        HWM_KB="$(awk '/^VmHWM:/ {print $2; exit}' "/proc/$CHILD/status" 2>/dev/null)"
+        if [ -n "${HWM_KB:-}" ] && [ "$HWM_KB" -gt "$(( MEM_CEIL_MB * 1024 ))" ]; then
+            WDG_MB=$(( HWM_KB / 1024 ))
+            say "[watchdog] $TAG: VmHWM ${WDG_MB} MB exceeds the ${MEM_CEIL_MB} MB ceiling"
+            say "           (DISPERSION_MEM_CEIL_MB; gate said ${MEM_EST_GIB} GiB at ${MEM_PER_CELL}"
+            say "           B/cell) -- TERMing pid $CHILD.  This run is OOM-WATCHDOG, not a"
+            say "           solve, and nothing may be read from its dump."
+            kill -TERM "$CHILD" 2>/dev/null
+            WDGD=1
+            break
+        fi
+    done
+    wait "$CHILD"
+    src=$?
+    CHILD=""
+    [ -t 1 ] && printf '\n'
+    ELAPSED=$(( $(date +%s) - t0 ))
+    if [ "$src" -ne 0 ]; then
+        [ "${WDGD:-0}" -eq 1 ] && say "[abort] $TAG: killed by the RSS watchdog at ${ELAPSED} s, not by the solver"
+        say "[abort] $TAG: boxstudy exited $src after ${ELAPSED} s -- last lines:"
+        tail -n 15 "$RUNLOG" 2>/dev/null | sed 's/^/        /'
+        fail=1
+    elif [ ! -s "$ROOT/$DUMP" ]; then
+        say "[abort] $TAG: run finished rc=0 but the dump is missing or empty: $ROOT/$DUMP"
+        fail=1
+    else
+        pct=0
+        [ "$NOMINAL" -gt 0 ] && pct=$(( ELAPSED * 100 / NOMINAL ))
+        rate=$(awk -v w="$ELAPSED" -v c="$CELLS" -v n="$NSTEPS" 'BEGIN { printf "%.4e", w / (c * n) }')
+        say "[done] $TAG ${ELAPSED} s (nominal ${NOMINAL} s, ${pct}% of it, $rate s/cell-step) dump $(wc -c <"$ROOT/$DUMP") bytes"
+        if [ "$ELAPSED" -gt "$BUDGET" ]; then
+            say "  NOTE  wall ${ELAPSED} s exceeds the ${BUDGET} s budget -- re-check the machine load"
+        fi
+    fi
+fi
+RUNLOG="$SOLVELOG"
+
+# The row's OWN settling/budget lines: read from the solve log, never recomputed.
+DRIFT="-"; SETV="-"; BUDR="-"; BUDV="-"
+if [ -f "$SOLVELOG" ] && [ "$([ -s "$ROOT/$DUMP" ] && echo y)" = "y" ]; then
+    DRIFT=$(grep -m1 '^SETTLE beta:' "$SOLVELOG" 2>/dev/null | sed -n 's/.*|drift|\/|beta| = \([^ ]*\).*/\1/p')
+    SETV=$(grep -m1 '^SETTLE verdict:' "$SOLVELOG" 2>/dev/null | sed -n 's/^SETTLE verdict: \([A-Za-z]*\).*/\1/p')
+    BUDR=$(grep -m1 '^BUDGET ' "$SOLVELOG" 2>/dev/null | sed -n 's/.* rel=\([^ ]*\).*/\1/p')
+    BUDV=$(grep -m1 '^BUDGET ' "$SOLVELOG" 2>/dev/null | sed -n 's/.* tol=[^ ]* \([A-Za-z]*\).*/\1/p')
+    [ -n "$DRIFT" ] || DRIFT="-"
+    [ -n "$SETV" ] || SETV="-"
+    [ -n "$BUDR" ] || BUDR="-"
+    [ -n "$BUDV" ] || BUDV="-"
+fi
+
+if [ "$fail" -eq 0 ]; then
+    say "[reduce] $TAG warm $WARM acc $ACC ny $NY nz $NZ k_strip $K_STRIP strip $J0 $J1 -> $RED"
+    python3 "$ROOT/tools/host/box/settle_reduce.py" --warm "$WARM" --acc "$ACC" \
+        --tag "$TAG" --ny "$NY" --nz "$NZ" --k-strip "$K_STRIP" --strip "$J0" "$J1" \
+        "$ROOT/$DUMP" 2>&1 | tee -a "$RED" \
+        | sed -E 's/ pair3_[A-Za-z0-9_]*=[^ ]*//g'   # echo only: reduce file keeps them
+    rrc=${PIPESTATUS[0]}
+    if [ "$rrc" -ne 0 ]; then
+        say "[abort] $TAG: settle_reduce.py exited $rrc -- nothing is read from this run"
+        fail=1
+    fi
+    printf 'CLEAR tag=%s sub=%d h_mm=%s nc=%d mm=%s ny=%d j0=%d j1=%d cells=%d nsteps=%d drift_rel=%s sette_verdict=%s budget_rel=%s wall_s=%s\n' \
+        "$TAG" "$N_SUB" "$H_MM" "$N_CLEAN0" "$MM_CLEAR" "$NY" "$J0" "$J1" "$CELLS" "$NSTEPS" \
+        "$DRIFT" "$SETV" "$BUDR" "${ELAPSED:-skip}" >>"$RED"
+    printf '# NOTE %s: the SETTLE2 pair3_* values above are SUPPRESSED and not quoted -- settle_reduce.py:98 hardcodes a 48-cell y slice, which is the full transverse plane only at ny 48, so at ny %s it is a different off-centre estimator.\n' \
+        "$TAG" "$NY" >>"$RED"
+    printf '# NOTE %s: nsteps=%s is THIS record (warm %s + guard %s + acc %s).  The reducer SETTLE line says nsteps=%s because the reducer does not know about the guard.\n' \
+        "$TAG" "$NSTEPS" "$WARM" "$GUARD" "$ACC" "$(( WARM + ACC ))" >>"$RED"
+    printf '# NOTE %s: settle_reduce.py:36 hardcodes CELL=2.6666667e-04 m while this dump is h=%s m.  Harmless for the TEM ppm (laplace_tem stencil is 4/-1, stations come from the dump plane_station_x); cell only reaches _capacitance(), which is not printed.\n' \
+        "$TAG" "$H_CELL" >>"$RED"
+fi
+
+# --- the numbers that just landed -------------------------------------------
+field_of() {   # field_of <block> <tag> <key> <file>  -> value or empty
+    awk -v want="$1" -v tg="$2" -v key="$3" '
+        $1 == want {
+            t = ""; v = ""
+            for (i = 2; i <= NF; i++) {
+                if ($i ~ /^tag=/) t = substr($i, 5)
+                if (index($i, key "=") == 1) v = substr($i, length(key) + 2)
+            }
+            if (t == tg) { print v; exit }
+        }' "$4" 2>/dev/null
+}
+settle_field() {   # settle_field <tag> <key> <file>  -> value or empty
+    # settle_reduce.py prints alpha_lin / amp_taper_pct on a TAG-LESS "SETTLE "
+    # continuation line that follows the "SETTLE tag=..." line, so field_of (which
+    # needs tag= on the same line) can never see them.  This matches the tag-less
+    # line that belongs to <tag> instead.
+    awk -v tg="$1" -v key="$2" '
+        $1 == "SETTLE" {
+            hastag = 0; v = ""
+            for (i = 2; i <= NF; i++) {
+                if ($i ~ /^tag=/) { hastag = 1; cur = substr($i, 5) }
+                if (index($i, key "=") == 1) v = substr($i, length(key) + 2)
+            }
+            if (!hastag && cur == tg && v != "") { print v; exit }
+        }' "$3" 2>/dev/null
+}
+PPM="$(field_of TEM "$TAG" ppm "$RED")"
+ALPHA="$(settle_field "$TAG" alpha_lin "$RED")"
+TAPER="$(settle_field "$TAG" amp_taper_pct "$RED")"
+H1="$(field_of TEM "$TAG" half_first_ppm "$RED")"
+H2="$(field_of TEM "$TAG" half_second_ppm "$RED")"
+
+say ""
+say "================================================================"
+say " RESULT at --n-sub $N_SUB  (h $H_MM mm, $CELLS cells, $NSTEPS steps)"
+say "----------------------------------------------------------------"
+if [ -z "$PPM" ]; then
+    say " [invalid] no TEM ppm line in $RED -- settle_reduce.py could not read this dump"
+    say "           (see the FAILED= token above).  Nothing about dispersion is read; a"
+    say "           missing number is not evidence for either reading."
+else
+    printf '  %-22s %-12s %s\n' "quantity" "this run" "reference (n_sub $N_SUB0, h 0.2666667 mm)" | tee -a "$LOG"
+    printf '  %-22s %-12s %s\n' "TEM beta vs k0" "$PPM ppm" "$ANCHOR_G_PPM ppm" | tee -a "$LOG"
+    printf '  %-22s %-12s %s\n' "alpha_lin" "${ALPHA:-?} Np/m" "$REF_ALPHA Np/m" | tee -a "$LOG"
+    printf '  %-22s %-12s %s\n' "amp_taper" "${TAPER:-?} %" "$REF_TAPER %" | tee -a "$LOG"
+    printf '  %-22s %-12s %s\n' "half-window ppm" "${H1:-?} / ${H2:-?}" "(the two halves of this record)" | tee -a "$LOG"
+    say ""
+    say "  pre-declared, fixed before the run:"
+    say "    R1 invariant (excess belongs to the box)   $PRED_INV ppm"
+    say "    R2 quartered (h^2 dispersion)             $PRED_QUART ppm"
+    say "    band                                      $TARGET ppm   (gap $PRED_GAP ppm)"
+    say ""
+    awk -v ppm="$PPM" -v inv="$PRED_INV" -v q="$PRED_QUART" -v ref="$ANCHOR_G_PPM" \
+        -v band="$TARGET" -v drift="$DRIFT" -v setv="$SETV" -v budv="$BUDV" \
+        -v tol="$SETTLE_TOL" -v h="$(printf '%s' "$H_MM")" '
+        function abs(x) { return (x < 0) ? -x : x }
+        BEGIN {
+            P = ppm + 0.0; I = inv + 0.0; Q = q + 0.0; R = ref + 0.0; T = band + 0.0
+            dI = P - I; dQ = P - Q; dR = P - R
+            printf "  [this run]   %+.3f ppm   vs reference %+.3f  -> %+.3f ppm\n", P, R, dR
+            printf "  [distance]   |ppm - R1| = %.3f ppm   |ppm - R2| = %.3f ppm   band %.3f\n", abs(dI), abs(dQ), T
+            printf "  [settled]    solve SETTLE verdict %s, beta drift_rel %s (tol %.2f); budget %s\n", setv, drift, tol, budv
+            quotable = 1
+            if (setv != "PASS" || drift == "-" || drift == "") quotable = 0
+            else if (drift + 0.0 > tol) quotable = 0
+            if (budv != "PASS") quotable = 0
+            if (!quotable) {
+                printf "  [reading]    NOT QUOTABLE: this record did not pass the settledness and/or\n"
+                printf "               budget gate (rule 1).  The ppm above is printed, not quoted, and\n"
+                printf "               the answer to the question is grow the guard / fix the run, not\n"
+                printf "               anything about dispersion.\n"
+                exit
+            }
+            if (abs(dI) <= T) {
+                printf "  [reading]    R1 INVARIANT: the %+.1f ppm excess is unmoved by halving h.\n", P
+                printf "               It is a property of the fixed physical box (strip, clearance,\n"
+                printf "               air column, PEC lid), not of the cell: h^2 scaling is ruled out\n"
+                printf "               at a %.0f ppm band.  This says NOTHING about the PML -- both boxes\n", T
+                printf "               are PEC-walled.\n"
+            } else if (abs(dQ) <= T) {
+                printf "  [reading]    R2 QUARTERED: the %+.1f ppm excess is what h^2 numerical\n", P
+                printf "               dispersion predicts at h/2, so the %+.1f ppm reference is (mostly) a\n", R
+                printf "               discretisation artefact of the 0.2666667 mm cell and would keep\n"
+                printf "               shrinking on a finer mesh.\n"
+            } else {
+                printf "  [reading]    R3 NEITHER: %+.3f ppm sits %.3f ppm from R1 and %.3f ppm from R2,\n", P, abs(dI), abs(dQ)
+                printf "               both outside the %.0f ppm band.  Neither reading is claimed; the two\n", T
+                printf "               remain the numbers any explanation has to be measured against.\n"
+            }
+        }' | tee -a "$LOG"
+    # This pipeline's status is CHECKED.  awk's status used to be dropped here, so a
+    # fatal in the block printed 'STATUS ok' over a lost verdict -- the whole
+    # [this run]/[distance]/[settled]/[reading] decision silently missing.  A missing
+    # verdict is a failed run and it says so.
+    vrc=${PIPESTATUS[0]}
+    if [ "$vrc" -ne 0 ]; then
+        say "[abort] $TAG: the verdict block (awk) exited $vrc -- [this run]/[distance]/[settled]/[reading]"
+        say "        were NOT printed.  This run has no reading, so 'STATUS ok' would be a lie:"
+        say "        the numbers above are raw scrapes, not a verdict."
+        fail=1
+    fi
+    say ""
+    say "  [scope]      PEC-walled box, one solve, one number.  It separates 'moves with h'"
+    say "               from 'does not'; it cannot say which part of a fixed-box excess is"
+    say "               physical, and it tests no absorber."
+    say ""
+    printf '  SCALARS sub=%s h_mm=%s cells=%s beta_ppm=%s alpha=%s n_guard=%s nsteps=%s wall_s=%s sette=%s budget=%s\n' \
+        "$N_SUB" "$H_MM" "$CELLS" "$PPM" "${ALPHA:-?}" "$GUARD" "$NSTEPS" "${ELAPSED:-skip}" "$SETV" "$BUDV" \
+        | tee -a "$LOG"
+    printf 'SCALARS sub=%s h_mm=%s cells=%s beta_ppm=%s alpha=%s n_guard=%s nsteps=%s wall_s=%s sette=%s budget=%s\n' \
+        "$N_SUB" "$H_MM" "$CELLS" "$PPM" "${ALPHA:-?}" "$GUARD" "$NSTEPS" "${ELAPSED:-skip}" "$SETV" "$BUDV" >>"$RED"
+fi
+
+say ""
+say "  reduce file  $RED"
+say "  solve log    $OUT/dispersion_nsub12_solve.log"
+say "  rerun        tools/host/box/dispersion_nsub12.sh$( [ "$FORCE" -eq 1 ] && echo ' --force')$( [ -n "$TEE_PATH" ] && echo " --tee $TEE_PATH")"
+
+if [ "$fail" -eq 0 ]; then
+    say " STATUS  ok -- read $RED"
+else
+    say " STATUS  FAILED (rc $fail) -- see $LOG"
+fi
+say "================================================================"
+exit "$fail"
