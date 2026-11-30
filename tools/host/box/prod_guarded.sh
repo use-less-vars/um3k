@@ -51,7 +51,7 @@
 #
 # usage
 #   bash tools/host/box/prod_guarded.sh --plan        # what WOULD run; writes NOTHING
-#   bash tools/host/box/prod_guarded.sh --dry-run     # same, plus the preflight
+#   bash tools/host/box/prod_guarded.sh --dry-run     # plan block under a [dry-run] label; the preflight is NOT run
 #   bash tools/host/box/prod_guarded.sh               # solve + reduce (~7 min)
 #   bash tools/host/box/prod_guarded.sh --force       # re-solve even if the dump exists
 #
@@ -248,7 +248,7 @@ if [ "$PLAN" -eq 1 ]; then
     say "          with settle_reduce.py at ONE window; the guard effect is TEM ppm(g0) - TEM ppm(g$GUARD)"
     say "[$([ "$DRY" -eq 1 ] && echo dry-run || echo plan)] NOTE settle_reduce.py's MODEL block models the UNGUARDED turn-on"
     say "          (ramp ends where the window opens); it is echoed but NOT valid for guard > 0."
-    say "[$([ "$DRY" -eq 1 ] && echo dry-run || echo plan)] plan writes NOTHING (log is /dev/null, no directory, no dump)"
+    say "[$([ "$DRY" -eq 1 ] && echo dry-run || echo plan)] plan writes NOTHING (log is /dev/null, no directory, no dump; this block stops before [1/3], so no preflight)"
     say "================================================================"
     exit 0
 fi

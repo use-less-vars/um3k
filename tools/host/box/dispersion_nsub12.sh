@@ -89,12 +89,15 @@
 # THE GUARD IS NOT SCALED BY --n-sub, ON PURPOSE, AND THAT IS A GATE HERE.  The
 # guard is a step count in the RECORD, so its physical length is guard*dt and dt
 # HALVES under --n-sub 12.  The measured transition was 1350 steps, which at
-# n_sub 6 is 6.8636695e-10 s = 4.000000 RF periods; at n_sub 12 the same 1350
-# steps is 2.000000 periods, i.e. half the settling that was measured.  This
+# n_sub 6 is 6.8636695e-10 s = 3.999994 RF periods; at n_sub 12 the same 1350
+# steps is 1.999997 periods, i.e. half the settling that was measured.  This
 # script therefore REFUSES --n-guard 1350 at --n-sub 12 (exit 2, with the
 # arithmetic) rather than quietly re-labelling a two-period guard as the
-# four-period one.  The default is 2700 steps = 6.86366953e-10 s = 4.000000
+# four-period one.  The default is 2700 steps = 6.86366954e-10 s = 3.999994
 # periods (T0 = 1.71592e-10 s), the same physical guard as the reference row.
+# Those counts divide by the ROUNDED T0 = 1.71592e-10 s; against the exact
+# T0 = 1/F0 = 1.7159174e-10 s the same two guards are 4.000000 and 2.000000
+# periods.  Every RF-period count this script prints is the rounded-T0 one.
 # n_guard only ADDS steps (boxstudy.py:52-59): f*dt*acc = 4.000000 either way, so
 # the tone does not move and the two records are read on the same DFT bin.
 #
@@ -119,12 +122,12 @@
 # COST.  880 x 96 x 66 = 5,575,680 cells (8.00x the 696,960-cell nc18 PEC row),
 # warm 4800 + guard 2700 + acc 2700 = 10,200 steps.  At 3.5721e-07 s per
 # CELL-step (the rate the 696,960-cell PEC solve implies: 1558 s) that is
-# ~20,317 s ~ 5 h 39 min.  Projections run +-20 %; the run prints its MEASURED
+# ~20315 s ~ 5 h 39 min.  Projections run +-20 %; the run prints its MEASURED
 # wall time and the rate it implies, so the projection is never what gets quoted.
 # This supersedes settle_clearance.sh's 3.4167e-07 estimate on the same box.
 # The rate above is an IDLE-HOST best case.  The one MEASURED run of the 119-grid
 # production solve did 4537/5100 steps in ~580 s = 7.82 steps/s = 5.42e-07 s per
-# cell-step, 1.5x slower; at that rate this box is ~30,824 s ~ 8 h 34 min.  The
+# cell-step, 1.5x slower; at that rate this box is ~30825 s ~ 8 h 34 min.  The
 # SECOND number is the budget -- quoting the first as a prediction is how a
 # "5 h 39 min" estimate turns into an 8 h 34 min night.
 #
@@ -194,7 +197,7 @@ usage() {
         "  DISPERSION_OUT           output dir, default temp/box_width/dispersion" \
         "  DISPERSION_N_SUB         substrate cells, default 12 (cell = 1.6 mm / N_SUB;" \
         "                           must be a multiple of 6 or boxstudy refuses)" \
-        "  DISPERSION_GUARD         guard in steps, default 2700 (4.000000 RF periods at" \
+        "  DISPERSION_GUARD         guard in steps, default 2700 (3.999994 RF periods at" \
         "                           n_sub 12); 1350 is REFUSED at n_sub 12, see the header" \
         "  DISPERSION_TARGET_PPM    band that decides R1/R2, default 5" \
         "  DISPERSION_MEM_PER_CELL  bytes per cell for the a-priori memory gate, default 1000" \
@@ -297,7 +300,7 @@ N_TOP0=0
 X_FIRST0=18                 # station window, production cells (boxstudy X_FIRST)
 X_LAST0=423                 # NX - n_pml - n_ref - 10 at production counts
 WARM0=2400                  # the ramp, held physically: x FAC steps
-ACC0=1350                   # 4.000000 RF periods, held physically: x FAC steps
+ACC0=1350                   # 3.999994 RF periods, held physically: x FAC steps
 RATE=3.5721e-07             # s per CELL-step, from the 696,960-cell PEC solve
 RATE_OBS=5.42e-07           # s per CELL-step, MEASURED (2026-11-30 prod Run 1: 7.82 steps/s)
 STALL_SECS="${DISPERSION_STALL_SECS:-180}"   # s with NO NEW step count before we call it stuck
@@ -441,7 +444,7 @@ say "         different box: see the header)"
 if [ "$GUARD" -eq 1350 ] && [ "$N_SUB" -ne "$N_SUB0" ]; then
     say ""
     say "  FATAL   DISPERSION_GUARD=$GUARD at --n-sub $N_SUB.  The guard is a STEP count and dt"
-    say "          HALVES under this refinement: at n_sub $N_SUB0, $GUARD steps is 4.000000 RF"
+    say "          HALVES under this refinement: at n_sub $N_SUB0, $GUARD steps is 3.999994 RF"
     say "          periods (the transition that was measured); at n_sub $N_SUB it is only"
     say "          $GUARD_PERIODS periods, i.e. half the settling.  Quoting such a record against"
     say "          the +28.672 ppm reference would compare a 2-period guard with a 4-period"
@@ -456,7 +459,7 @@ if [ "$GUARD" -eq 1350 ] && [ "$N_SUB" -ne "$N_SUB0" ]; then
     exit 2
 fi
 if [ "$GUARD" -ne $(( 1350 * FAC )) ]; then
-    say "  WARNING  DISPERSION_GUARD=$GUARD is not $(( 1350 * FAC )) steps = 4.000000 RF periods at"
+    say "  WARNING  DISPERSION_GUARD=$GUARD is not $(( 1350 * FAC )) steps = 3.999994 RF periods at"
     say "           this n_sub (it is $GUARD_PERIODS periods).  The reference record was taken"
     say "           with a 4-period guard; a different guard is a different record, and the"
     say "           R1/R2 reading below still applies to the ppm but not to the comparison"
