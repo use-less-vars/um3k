@@ -15,7 +15,13 @@
 # run_s0_pecbox.py with every argument forwarded verbatim.
 #
 # COST: --selftest and --load are a few seconds.  The default Stage-0 solve is
-# 440x60x33 = 871200 cells x 3750 steps ~ 3.3e9 cell-steps ~ 31 min wall clock.
+# 440x60x33 = 871200 cells x 3750 steps = 3.267e9 cell-steps, and it is MEASURED
+# at 140.9 s on the host = 2.32e7 cell-steps/s (audit off, no checkpoints).
+# The earlier "~31 min" figure came from the 1.744e6 cell-steps/s constant
+# (1873.8 s for the same 3.267e9 cell-steps): that constant describes the
+# audit-on / checkpoint-on PYTHON path, not the compiled-kernel path this
+# driver takes, so it is 13.3x too slow here.  --ringdown costs the same ~140 s
+# (same box, same 3750 steps, plane dump off).
 #
 # OUTPUTS, all REPO-ROOT relative (tools/host/*/*/out/ is gitignored):
 #   out/stage0_result.json   the solve's result, verdicts and layer record

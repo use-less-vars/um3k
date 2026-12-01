@@ -74,6 +74,15 @@ Every figure below is an ESTIMATE derived from that anchor, nsteps = 3750, and
 n_clean_hi` (`:3149`), nz = 33. Production is nx=440, ny=60, nz=33 = 871,200 cells
 (consistent with the run log's `cells=871200`).
 
+**POST-HOC CORRECTION (added after the run; the figures above are left as written).**
+Measured on the host, the full Stage-0 solve (3750 steps, 871,200 cells, audit off, no
+checkpoints) takes **140.9 s**, i.e. **2.32e7 cell-steps/s** -- **13.3x faster** than the
+1.744e6 cell-steps/s constant this section is built on (OLD: 1873.8 s / 1.744e6 ---
+NEW: 140.9 s / 2.32e7). The 1.744e6 constant is valid only for the audit-on /
+checkpoint-on PYTHON path, not for the compiled-kernel path these runs take. Read every
+ESTIMATE and every table entry in this section (and the Stage totals below) with that
+factor: divide by 13.3 for the host wall clock. The ratios BETWEEN stages are unaffected.
+
 **Stage 0 — calibration, EXACT answer |Gamma| = 1.0000.** Closed PEC box: no layer on any
 face, same excitation, same f, same mesh, fit in the span between the source and the far
 wall. Reachable today with **zero emfit change but not zero code change**: passing
@@ -148,6 +157,11 @@ disappointment. A validation that can only succeed by finding a bug is not a val
 - **Python, small, post-processing only:** the A2 adapter (V per plane from `plane_Ez`),
   no solver change, no review of physics.
 - Single-ended/asymmetric x PML, if wanted later: a `walls=` argument, not new physics.
+- **Post-hoc wall-clock correction (see the note in 5).** This section's cost basis was
+  1.744e6 cell-steps/s, which gives 1873.8 s for the 3.267e9 cell-steps of the default
+  run. MEASURED on the host: **140.9 s = 2.32e7 cell-steps/s, 13.3x faster** (audit off,
+  no checkpoints). The 1.744e6 constant holds only for the audit-on / checkpoint-on
+  Python path. Old 1873.8 s -> new 140.9 s; nothing else in this section changes.
 
 ## 8. What this does NOT validate
 
@@ -287,5 +301,8 @@ and remains mandatory.
    but the corrected container smoke came in an order of magnitude faster, so the printed
    estimate is probably conservative. It must not be revised on the strength of one
    container measurement; the host run settles it. Peak RSS 877 MB is recorded here so that
-   a full run is known to need more than 1 GB.
+   a full run is known to need more than 1 GB. **Settled:** the host measured 140.9 s for
+   the full Stage-0 solve = 2.32e7 cell-steps/s, 13.3x the 1.744e6 constant, which holds
+   only for the audit-on / checkpoint-on Python path. The estimate is revised as recorded
+   in the post-hoc correction in section 5; it is not rewritten in place.
 

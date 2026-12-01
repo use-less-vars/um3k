@@ -21,10 +21,22 @@ fitted reflection from the first station to the wall
 
 ## Commands
 
-    tools/host/pml-validation/run.sh --selftest          # 6 synthetic checks, ~2 s
+    tools/host/pml-validation/run.sh --selftest          # 12 synthetic checks, ~2 s
     tools/host/pml-validation/run.sh --load temp/ckpt_scale/prod1/r.npz \
-        --j-centre 30 --n-sub 6 --wall-x 0.11733333333333335
-    tools/host/pml-validation/run.sh                     # the Stage-0 solve, ~31 min
+        --j-centre 30 --n-sub 6 --wall-x 0.11733333333333335 [--residual-spectrum]
+    tools/host/pml-validation/run.sh --ringdown          # drive cut at n_warm
+    tools/host/pml-validation/run.sh                     # the Stage-0 solve, ~140 s
+
+`--residual-spectrum` (with `--load`, zero-cost) projects what the two-wave fit
+left behind onto `exp(+1j*B*z)` for `B` in `0 .. 2*beta` -- a projection, not a
+three-wave refit (`fit_line` refuses `n_wave` outside (1, 2)); its reading is
+not one of the three gates.  `--ringdown` is the drive-cut energy-decay
+discriminator: same box and steps, drive off at `n_warm`, energy CSV written
+and flushed every step to `out/ringdown_energy.csv`, json to
+`out/ringdown_result.json`.  Both run-times quoted above are MEASURED on the
+host (140.9 s = 2.32e7 cell-steps/s for 3.267e9 cell-steps, audit off, no
+checkpoints); the older ~31 min figure came from the 1.744e6 cell-steps/s
+constant, which holds only for the audit-on / checkpoint-on Python path.
 
 `run.sh` cds to the repository root from anywhere and resolves the interpreter
 (numpy + `emfit.ports` required; `emfit.studies` required for a solve, which is
