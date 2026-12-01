@@ -527,7 +527,7 @@ stage_T2a() {
 # restore, which is what this stage requires; it is not a hard error, and the
 # DETAIL below records which behaviour was seen so nobody has to guess.
 stage_T2b() {
-  local src="$WORK/ckpt_t1" dst="$WORK/ckpt_t2b" rc foreign
+  local src="$WORK/ckpt_t1" dst="$WORK/ckpt_t2b" rc foreign cperr
   say "=== T2b: same dir, one geometry flag changed (--n-clean $(( NCLEAN + 1 )))"
   if [ -z "$(newest_step "$src")" ]; then
     say "no checkpoint from T1; brewing a cheap one (--ckpt-every 5, 30 s cap)"
@@ -545,11 +545,23 @@ stage_T2b() {
   fi
   foreign=$(newest_step "$src")
   [ -n "$foreign" ] || { record T2b FAIL "no checkpoint to plant a mismatch against"; return 1; }
+  # The checkpoint tag is NOT "box_$VARIANT": boxstudy writes "<tag>-step########"
+  # and the tag carries the geometry suffix (box_base_pml2_nc4_pec...), so the
+  # old "box_$VARIANT-step*" globs matched NOTHING here and the cp died with a
+  # cannot-stat that 2>/dev/null hid -- the stage then failed on this script's
+  # own message alone.  Match the pair pattern itself, exactly as newest_step()
+  # does, and keep cp's own words in the FAIL detail.
   mkdir -p -- "$dst"
-  rm -f -- "$dst"/box_"$VARIANT"-step*.npz "$dst"/box_"$VARIANT"-step*.json \
+  rm -f -- "$dst"/*-step[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].npz \
+           "$dst"/*-step[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].json \
            "$WORK/dump_mismatch.npz"
-  cp -- "$src"/box_"$VARIANT"-step*.npz "$src"/box_"$VARIANT"-step*.json "$dst"/ 2>/dev/null || {
-    record T2b FAIL "could not copy the checkpoint into $dst"; return 1; }
+  cperr=$( cp -- "$src"/*-step[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].npz \
+                 "$src"/*-step[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].json \
+                 "$dst"/ 2>&1 ) || {
+    record T2b FAIL "could not copy the checkpoint into $dst: $(printf '%s' "$cperr" | head -n 1)"
+    return 1; }
+  [ -n "$(newest_step "$dst")" ] || {
+    record T2b FAIL "the copy into $dst left no checkpoint manifest behind"; return 1; }
   say "planted step $(( 10#$foreign )) from a $NCLEAN-clean box into a $(( NCLEAN + 1 ))-clean run"
   SOLVE_TIMEOUT=20
   run_solve "$WORK/t2b_mismatch.log" --variant "$VARIANT" --n-sub "$NSUB" \
