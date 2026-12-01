@@ -190,3 +190,47 @@ OPEN validation item, carried from the briefing and not re-verified in this reco
 not dropped because checkpointing closed, and it is not covered by anything above: this
 proposal validates a boundary condition, that item validates the interior scheme. Two
 separate ledger lines.
+
+## 11. Addendum -- corrections from implementation
+
+Implementation falsified parts of this proposal. They are recorded here rather than edited
+in the sections above, so that each correction stays visible next to the claim it replaces.
+
+1. **A closed box needs more than a wall-list override, and the proposal's mechanism does
+   not exist.** `emfit/pml.py:191-194` refuses an empty wall list ("a layer that damps no
+   wall damps nothing"), so `walls=()` cannot close the box. The implemented route is
+   build-then-flatten: build the layer exactly as `microstrip_wave` asks for it, then zero
+   `sigma_e` and `sigma_m`. That is bit-exact, because every damping multiplier becomes
+   `exp(-0*dt/EPS0) = 1.0` and `damp_e` / `damp_h` are no-ops (`pml.py:689-694`), while all
+   six faces keep the PEC default studies already sets at `studies.py:3182`. `n_pml = 0`
+   is still refused (`studies.py:3091-3093`) and is still not used.
+
+2. **The station-voltage convention named in section 3 was not faithful to production.**
+   The longbox precedent does not carry over: production takes the centre-column line
+   integral with no `dz` (`studies.py:2495` / `:2510`, via `column_path` at `ports.py:253`),
+   and the adapter rebuilds exactly that. The difference is measurable, not cosmetic: on
+   prod1 the column `j = 30` gives |Gamma| = 0.001990 against 0.002124 at both `j = 24` and
+   `j = 36`.
+
+3. **A consequence the proposal did not state: `fit_line` refers gamma to z = 0, so
+   de-embedding to the wall is `gamma * exp(2(alpha + j*beta)*L)`.** |Gamma| is invariant
+   under a sign flip of V, the wall phase is not, so the acceptance gate must include the
+   phase and not the magnitude alone.
+
+4. **A phase tolerance is now in the gates (+-30 deg) and it is not in the section 9 list.**
+   It is an implementation choice, flagged for TE sign-off exactly as the |Gamma| tolerance
+   of 9.1 is: |phase_deg_wall| within 30 deg of 180 at the de-embedded wall.
+
+5. **The Stage 0 cavity is bigger than the proposal assumed.** Because `n_pml = 0` is
+   refused, the cavity INCLUDES the former 6-cell layer border, so the de-embedding wall
+   sits at the full 440-cell length, 0.117333 m, and not at the inner edge of the old layer.
+   Anyone comparing Stage 0 against a Stage 1 run must know that the cavity got bigger.
+
+6. **De-risking evidence, recorded as a smoke check and not as a result.** A 48 x 60 x 33,
+   400-step wire-up solve returned |Gamma_wall| = 1.000074, phase 179.994 deg and a two-wave
+   residual of 6.1e-05 before the production run was launched. That is a smoke check of the
+   wiring, NOT the Stage 0 result, which is still outstanding.
+
+The harness lives at `tools/host/pml-validation/` (`run.sh --selftest`, `run.sh --load
+<dump> ...`, `run.sh` for the Stage 0 solve). Stage 1 is unaffected by all six points above
+and remains mandatory.
