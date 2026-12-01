@@ -268,7 +268,13 @@ usage() {
         "                           = max(4 x observed-rate nominal, nominal + 3600), exit 3" \
         "  DISPERSION_PROC_ROOT     procfs root for the PER-PID reads (stat, status, oom_score_adj," \
         "                           cmdline), default /proc; tests only -- the system-wide files" \
-        "                           that decide the memory gate (/proc/meminfo) are NOT rerouted"
+        "                           that decide the memory gate (/proc/meminfo) are NOT rerouted" \
+        "  CKPT_DIR                 checkpoint directory for the solve; UNSET (the default) means no" \
+        "                           checkpointing at all.  Set = the full stepper state is written there" \
+        "                           every CKPT_EVERY steps (default 250) and the CKPT_KEEP (default 2)" \
+        "                           newest are kept, so a killed run can be resumed" \
+        "  CKPT_RESUME              1 = continue from the newest checkpoint in CKPT_DIR instead of" \
+        "                           starting over; REFUSED without CKPT_DIR"
 }
 
 PLAN=0
@@ -318,6 +324,39 @@ RELAUNCH_ARGS=""
 # subshell): nohup EXECS, so $! stays the solver's pid and the watchdog keeps watching
 # the right process.  Empty means "not found", which is reported, never assumed away.
 DETACH="$(command -v nohup 2>/dev/null)"
+
+# --- checkpointing: OPT-IN, and INERT unless CKPT_DIR is in the environment ---
+# boxstudy writes the whole stepper state every --ckpt-every steps, so a killed
+# ten-hour solve can be CONTINUED instead of restarted.  With CKPT_DIR unset,
+# CKPT_ARGS stays an EMPTY array: its expansion on the solve's command line
+# vanishes, so the argv is byte-identical to the pre-checkpoint one.
+CKPT_ARGS=()                # what the solve is actually given, one quoted word per flag
+CKPT_FLAGS=""               # the same flags as one string, for --dry-run's PRINTOUT only
+CKPT_STATE="OFF -- CKPT_DIR is not set: nothing is checkpointed, so an interrupted run restarts from step 0"
+if [ "${CKPT_RESUME:-0}" = 1 ] && [ -z "${CKPT_DIR:-}" ]; then
+    # Not downgraded to a fresh run: a resume that silently began at step 0 would
+    # produce a dump that LOOKS resumed and is not (boxstudy.py refuses the same
+    # combination, for the same reason).
+    printf '[usage] FATAL: CKPT_RESUME=1 needs CKPT_DIR to say what to resume from.\n' >&2
+    printf '        There is nothing to resume without a checkpoint directory, and this run\n' >&2
+    printf '        will not silently start from step 0 in a mode that says RESUME.\n' >&2
+    exit 2
+fi
+if [ -n "${CKPT_DIR:-}" ]; then
+    # Absolute, so the count below and boxstudy (which runs after `cd $ROOT`) mean
+    # the same directory.
+    case "$CKPT_DIR" in /*) : ;; *) CKPT_DIR="$PWD/$CKPT_DIR" ;; esac
+    CKPT_ARGS=(--ckpt-dir "$CKPT_DIR" --ckpt-every "${CKPT_EVERY:-250}" --ckpt-keep "${CKPT_KEEP:-2}")
+    CKPT_FLAGS="${CKPT_ARGS[*]}"
+    CKPT_N="$(ls -1 -- "$CKPT_DIR" 2>/dev/null | wc -l)"
+    if [ "${CKPT_RESUME:-0}" = 1 ]; then
+        CKPT_ARGS+=(--resume)
+        CKPT_FLAGS="$CKPT_FLAGS --resume"
+        CKPT_STATE="RESUME from $CKPT_DIR (${CKPT_N:-0} file(s) there) -- boxstudy prints the step it continues at"
+    else
+        CKPT_STATE="FRESH start in $CKPT_DIR (${CKPT_N:-0} file(s) there, DISCARDED first; CKPT_RESUME=1 would continue instead)"
+    fi
+fi
 
 # --- the moving part: n_sub.  Everything else is held. ------------------------
 N_SUB="${DISPERSION_N_SUB:-12}"
@@ -512,6 +551,7 @@ say " pythonpath  ${PP_ADDED:-not touched (already on PYTHONPATH, or no .venv/bu
 say " out     $OUT"
 say " log     $LOG$([ -n "$TEE_PATH" ] && echo "   (--tee $TEE_PATH)")"
 say " reduce  $RED"
+say " ckpt    $CKPT_STATE"
 say " question  the guarded PEC-wall row reads $REF_PPM ppm at h = 0.2666667 mm; what does"
 say "           the SAME physical box read at h/2 = $H_MM mm?"
 say " n_sub   $N_SUB  (boxstudy pre-registers $N_SUB0, factor $FAC; cell $H_CELL m, dt $DT s)"
@@ -815,9 +855,9 @@ if [ "$PLAN" -eq 1 ]; then
     say ""
     say " WHAT WOULD RUN"
     if [ "$DRY" -eq 1 ]; then
-        printf '   python3 %q --variant base --n-sub %s --strip-cells %s --n-pml %s --n-clean %s --pec-walls --n-guard %s --npz-out %q >>%q 2>&1\n' \
+        printf '   python3 %q --variant base --n-sub %s --strip-cells %s --n-pml %s --n-clean %s --pec-walls --n-guard %s --npz-out %q%s >>%q 2>&1\n' \
             "$ROOT/tools/host/box/boxstudy.py" "$N_SUB" "$STRIP0" "$PML0" "$N_CLEAN0" "$GUARD" \
-            "$ROOT/$DUMP.part.npz" "$SOLVELOG"
+            "$ROOT/$DUMP.part.npz" "${CKPT_FLAGS:+ $CKPT_FLAGS}" "$SOLVELOG"
     else
         say "   python3 tools/host/box/boxstudy.py --variant base --n-sub $N_SUB --strip-cells $STRIP0 \\"
         say "       --n-pml $PML0 --n-clean $N_CLEAN0 --pec-walls --n-guard $GUARD \\"
@@ -1057,7 +1097,12 @@ on_signal() {
         kill -0 "$CHILD" 2>/dev/null && kill -KILL "$CHILD" 2>/dev/null
     fi
     say "            nothing was recorded as done; the dump (if any) is incomplete"
-    say "            interrupted, rerun the same command to resume"
+    if [ -n "${CKPT_DIR:-}" ]; then
+        say "            interrupted -- resume with the SAME command plus CKPT_DIR=$CKPT_DIR CKPT_RESUME=1"
+        say "            (continues from the newest checkpoint; the reduce file is APPENDED to, not wiped)"
+    else
+        say "            interrupted -- no checkpoint (CKPT_DIR unset), so a rerun RESTARTS from step 0"
+    fi
     exit 130
 }
 trap on_signal INT TERM
@@ -1091,7 +1136,14 @@ chown_outputs() {
 }
 trap chown_outputs EXIT
 
-: >"$RED"
+# A resume APPENDS: the reduce text of an earlier attempt is EVIDENCE and relaunching
+# must not destroy it.  A fresh run truncates, exactly as before.
+if [ "${CKPT_RESUME:-0}" = 1 ] && [ -s "$RED" ]; then
+    printf '\n===== %s  RESUME (CKPT_DIR=%s, CKPT_RESUME=1) -- the reduce text above is from an EARLIER attempt and is KEPT =====\n\n' \
+        "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "${CKPT_DIR:-?}" >>"$RED"
+else
+    : >"$RED"
+fi
 fail=0
 TAG="sub${N_SUB}"
 ELAPSED=""
@@ -1126,6 +1178,22 @@ else
     elif [ -s "$ROOT/$DUMP" ]; then
         say "[force] $TAG: existing dump ($(wc -c <"$ROOT/$DUMP") bytes) will be overwritten"
     fi
+    # A killed attempt leaves $DUMP.part.npz behind.  It is NOT a record (boxstudy writes
+    # it only at the END of a clean solve, and a kill mid-save can leave it truncated), so
+    # it is moved aside -- never deleted, and never mistaken for this run's output.
+    if [ -e "$ROOT/$DUMP.part.npz" ]; then
+        PARTOLD="$ROOT/$DUMP.part.npz.rejected-$(date -u '+%Y%m%dT%H%M%SZ')"
+        if mv -- "$ROOT/$DUMP.part.npz" "$PARTOLD"; then
+            say "[stale] $TAG: an earlier attempt left $DUMP.part.npz behind (a partial write, not a"
+            say "            record): moved it aside to ${PARTOLD#"$ROOT/"} (never deleted); this run writes a new one"
+        else
+            say "[abort] $TAG: $DUMP.part.npz is left over from an earlier attempt and it could not be"
+            say "        moved aside to ${PARTOLD#"$ROOT/"} -- refusing to solve over it"
+            say " STATUS  FAILED (rc 1)"
+            say "================================================================"
+            exit 1
+        fi
+    fi
     RUNLOG="$SOLVELOG"
     : >"$RUNLOG"
     LASTSHOW=0
@@ -1148,9 +1216,12 @@ else
     # nohup is missing DETACH is empty, the expansion below vanishes, and the run is
     # plain-backgrounded -- the [hup] line then says it will die with the terminal
     # instead of leaving that to be discovered ten hours later.
+    # CKPT_ARGS is EMPTY unless CKPT_DIR was in the environment, so on a default launch
+    # the expansion below vanishes and this argv is byte-identical to today's.
     ${DETACH:+"$DETACH"} python3 "$ROOT/tools/host/box/boxstudy.py" --variant base --n-sub "$N_SUB" \
         --strip-cells "$STRIP0" --n-pml "$PML0" --n-clean "$N_CLEAN0" --pec-walls \
-        --n-guard "$GUARD" --npz-out "$ROOT/$DUMP.part.npz" >>"$RUNLOG" 2>&1 &
+        --n-guard "$GUARD" --npz-out "$ROOT/$DUMP.part.npz" \
+        ${CKPT_ARGS[@]+"${CKPT_ARGS[@]}"} >>"$RUNLOG" 2>&1 &
     CHILD=$!
     say "[run]  $TAG launched pid $CHILD  $(date -u '+%H:%M:%S') UTC  log $OUT/dispersion_nsub12_solve.log"
     # Claim nothing is assumed above: read the child's OWN cmdline back.  If it carries
