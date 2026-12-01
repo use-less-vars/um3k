@@ -75,10 +75,19 @@ CKPT_LIB="$CKPT_LIB_DIR/ckpt_test_lib.sh"
 # shellcheck source=tools/host/box/ckpt_test_lib.sh
 . "$CKPT_LIB"
 
-# --- the box: boxstudy's own "production box", nothing typed twice -----------
-PROD_NX=440
-PROD_NY=60            # variant 'base' under --n-pml 2 --n-clean 4
-PROD_NZ=33
+# --- the box: boxstudy OWNS it, this file only states the EXPECTATION ---------
+# None of this is a KNOB.  box_args() passes `--variant $VARIANT` and nothing
+# else, so the box is whatever boxstudy's _GEOM pre-registers for that variant
+# (base: n_strip 12, n_pml 6, n_clean 18, n_sub 6, n_air 27, n_top 0).  These
+# counts are what that box MUST resolve to, and ckpt_geom_guard() below asks
+# boxstudy ITSELF for the resolved numbers BEFORE any solve starts: a wrong
+# geometry is refused in ~4 s instead of after a 19-40 min solve.  That is the
+# bug this block used to hide -- the header said "nothing typed twice" while
+# stage R/S ran base + `--n-pml 2 --n-clean 4`, i.e. ny=24 = 348480 cells (and
+# 290400 with --pec-walls on top), and called it production.
+PROD_NX=440                                           # nx = n_pml+n_ref+n_line
+PROD_NY=60                                            # 2*6 + 12 + 2*18
+PROD_NZ=33                                            # n_sub 6 + n_air 27 + 0
 PROD_CELLS=$(( PROD_NX * PROD_NY * PROD_NZ ))          # 871200
 PROD_NSTEPS=3750
 PROD_NWARM=2400                                       # warm-up (boxstudy WARM)
@@ -158,9 +167,16 @@ PAIR_TOL_PCT=3                # S1: the measured pair must sit within this % of 
 
 VARIANT=${CKPT_VARIANT:-base}
 PY=${PYTHON:-python3}
-NPML=${CKPT_NPML:-2}
-NCLEAN=${CKPT_NCLEAN:-4}
-NSUB=${CKPT_NSUB:-6}
+# CKPT_NPML / CKPT_NCLEAN / CKPT_NSUB are GONE, and naming them in a refusal is
+# the only honest way to retire them: a silently-ignored CKPT_NPML=2 would look
+# like it shaped the box while the run used boxstudy's own counts.
+for _dead in CKPT_NPML CKPT_NCLEAN CKPT_NSUB; do
+  [ -z "${!_dead:-}" ] || die "$_dead is no longer read: the box comes from" \
+    "boxstudy's own _GEOM[$VARIANT] and box_args() passes --variant only, so" \
+    "setting it would silently do NOTHING.  Unset it, and either pick a" \
+    "pre-registered box with CKPT_VARIANT or change the expectation block above."
+done
+unset _dead
 
 WORK=""
 REUSE=0
@@ -250,8 +266,6 @@ unset _v
 [ "$EVERY" -ge 1 ] || die "--every $EVERY keeps nothing (boxstudy refuses it)"
 [ "$KEEP" -ge 1 ] || die "--keep $KEEP keeps nothing (boxstudy refuses it)"
 [ "$KILL_AT" -gt 0 ] || KILL_AT=$(( 3 * EVERY ))
-[ $(( NSUB % 6 )) -eq 0 ] || die "n_sub $NSUB is not a multiple of 6"
-[ "$NCLEAN" -gt "$NPML" ] || die "n_clean ($NCLEAN) must exceed n_pml ($NPML)"
 
 for _lst in "$STAGES_SEL" "$REDO_SEL"; do
   [ -n "$_lst" ] || continue
@@ -301,7 +315,8 @@ plan_text() {
               'BEGIN{printf "%.0f", (n-k)*p}')
 
   say "PLAN -- production box $PROD_NX x $PROD_NY x $PROD_NZ = $PROD_CELLS cells," \
-      "$PROD_NSTEPS steps (warm $PROD_NWARM + acc $PROD_NACC), variant '$VARIANT'"
+      "$PROD_NSTEPS steps (warm $PROD_NWARM + acc $PROD_NACC), variant '$VARIANT'" \
+      "(boxstudy resolves it before stage R: ckpt_geom_guard)"
 
   say "COST -- a RANGE, not one number.  The per-cell-step rate is not a constant:"
   say "        it contains the Krylov iteration count, which grows with the box."
@@ -345,7 +360,8 @@ plan_text() {
   say "          $PROD_NX x  $PROD_NY x $PROD_NZ  n_st $PROD_NST  $PROD_NACC rows   $pair_mb MB  <- production, what S1 checks"
   say "          880 x 120 x 66  n_st 811  2700 rows   $(mb1 "$rung") MB  <- --n-sub 12, see below"
   say "        --n-sub 12 doubles every count (n_stations 811, 2700 accumulation"
-  say "        steps) at variant '$VARIANT' --n-pml $NPML --n-clean $NCLEAN, so a pair"
+  say "        steps) at variant '$VARIANT' with NO --n-pml/--n-clean override (the"
+  say "        box _GEOM[$VARIANT] pre-registers), so a pair"
   say "        there is ~$(mb1 "$rung") MB -- $(awk -v a="$rung" -v b="$PRED_PAIR_BYTES" \
       'BEGIN{ printf "%.1f", a / b }')x this one -- and"
   say "        the RATE above was measured at $PROD_CELLS cells, not at that size.  A"
@@ -420,7 +436,7 @@ repo=$REPO
 host=$(uname -n)
 variant=$VARIANT
 every=$EVERY keep=$KEEP kill_at=$KILL_AT min_pair_mb=$MIN_PAIR_MB smoke=$SMOKE
-pinned_nsub=$NSUB pinned_npml=$NPML pinned_nclean=$NCLEAN
+box_source=boxstudy_GEOM_$VARIANT     # PROD_* above is the EXPECTATION only
 pred_pair_bytes=$PRED_PAIR_BYTES
 EOF
 ckpt_state "$STATE" "start work=$WORK_ABS variant=$VARIANT every=$EVERY keep=$KEEP kill_at=$KILL_AT"
@@ -443,8 +459,92 @@ resume_step() {    # log -> N from "so the solve continues at step N"
 }
 
 box_args() {       # -> the boxstudy arguments every stage here shares
-  printf '%s\n' --variant "$VARIANT" --n-pml "$NPML" --n-clean "$NCLEAN" --n-sub "$NSUB"
+  # --variant and NOTHING else.  A geometry flag here is what made "production
+  # scale" run a 348480-cell box; ckpt_geom_guard() refuses one outright.
+  printf '%s\n' --variant "$VARIANT"
 }
+
+# --- geometry pre-check: ask boxstudy, never trust a comment ------------------
+# The argv the stages use is box_args(), so the box is whatever _GEOM pre-
+# registers.  This runs boxstudy's OWN parser, its OWN args->globals mapping and
+# its OWN _resolve() on that exact argv, then compares with the expectation
+# block at the top.  Measured cost: 3.6 s to import, 0.00 s to resolve -- against
+# 19-40 min for the solve it refuses.  Probe exit: 0 = it IS the box, 1 = a
+# different box, 2 = the argv carries a geometry knob at all.
+ckpt_geom_guard() {   # ($@ = the argv the stages pass to boxstudy)
+  local out rc=0
+  out=$(
+    "$PY" - "$(dirname -- "$BS")" "$PROD_NX" "$PROD_NY" "$PROD_NZ" \
+          "$PROD_CELLS" "$PROD_NSTEPS" "$PROD_NST" "$@" 2>&1 <<'PY'
+import sys
+boxdir = sys.argv[1]
+e_nx, e_ny, e_nz, e_cells, e_steps, e_nst = (int(v) for v in sys.argv[2:8])
+argv = sys.argv[8:]
+sys.path.insert(0, boxdir)
+import boxstudy as B                    # noqa: E402 -- path set just above
+a = B._parser().parse_args(argv)        # boxstudy's defaults, not this file's
+carried = []                            # 1) no geometry knob in the argv
+if a.strip_cells != 12:
+    carried.append("--strip-cells %d" % a.strip_cells)
+if a.n_pml != 6:
+    carried.append("--n-pml %d" % a.n_pml)
+for _nm, _v in (("--n-clean", a.n_clean), ("--n-sub", a.n_sub),
+                ("--eps-r", a.eps_r), ("--fill-eps", a.fill_eps)):
+    if _v is not None:
+        carried.append("%s %s" % (_nm, _v))
+if a.n_guard != 0:
+    carried.append("--n-guard %d" % a.n_guard)
+if a.pec_walls:
+    carried.append("--pec-walls")
+if a.smoke:
+    carried.append("--smoke")
+print("[geom] argv: %s" % (" ".join(argv) or "(none)"))
+if carried:
+    print("[geom] REFUSED: the stages would pass %s.  A geometry flag makes the"
+          " production claim depend on the flag -- which is how 440x60x33"
+          " silently became 440x24x33.  The box must come from _GEOM[%r] and be"
+          " CHECKED.  Nothing has been solved."
+          % (" ".join(carried), a.variant or "base"))
+    sys.exit(2)
+# 2) main()'s args->globals mapping, verbatim (boxstudy.py:1388-1396)
+B._STRIP_CLI = int(a.strip_cells)
+B._PML_CLI = int(a.n_pml)
+B._PEC_CLI = bool(a.pec_walls)
+B._NCLEAN_CLI = None if a.n_clean is None else int(a.n_clean)
+B._NSUB_CLI = None if a.n_sub is None else int(a.n_sub)
+r = B._resolve(a.variant, smoke=False)  # the REAL box, never the smoke line
+steps = r["warm"] + int(a.n_guard) + r["acc"]
+got = (r["nx"], r["ny"], r["nz"], r["total_cells"], steps, r["n_stations"])
+exp = (e_nx, e_ny, e_nz, e_cells, e_steps, e_nst)
+print("[geom] variant %r resolves nx=%d ny=%d nz=%d = %d cells, %d steps"
+      " (warm %d + acc %d), n_stations %d"
+      % (r["variant"], r["nx"], r["ny"], r["nz"], r["total_cells"], steps,
+         r["warm"], r["acc"], r["n_stations"]))
+diff = ", ".join("%s %d (expected %d)" % (l, g, e) for l, g, e in
+                 zip(("nx", "ny", "nz", "cells", "steps", "n_stations"),
+                     got, exp) if g != e)
+if diff:
+    print("[geom] REFUSED: variant %r is a DIFFERENT box: %s.  R/S would spend"
+          " 19-40 min producing evidence about the wrong geometry, so nothing"
+          " is started.  Set the expectation block to the box you mean, or run"
+          " that variant with boxstudy directly." % (r["variant"], diff))
+    sys.exit(1)
+print("[geom] OK: this is the box the stages assert.")
+PY
+  ) || rc=$?
+  printf '%s\n' "$out" | sed 's/^/  /'
+  if [ "$SMOKE" -eq 1 ]; then
+    void "geometry: reported above, NOT required (--smoke), so this run is not" \
+         "evidence about the $PROD_CELLS-cell box (probe exit $rc)"
+    return 0
+  fi
+  [ "$rc" -eq 0 ] || die "geometry pre-check refused (probe exit $rc): no" \
+    "solve was started, and none will be until the box above is the box the" \
+    "expectation block names."
+  ok "geometry: boxstudy resolves the production box (guard exit 0)"
+}
+
+ckpt_geom_guard $(box_args)
 
 # =========================== stage R ========================================
 stage_R() {
@@ -458,12 +558,17 @@ stage_R() {
   cells=$(banner_field "$WORK/R.log" "total cells")
   nsteps=$(nsteps_of_log "$WORK/R.log")
   if [ "$SMOKE" -eq 1 ]; then
-    ok "R: --smoke, production geometry not required (cells=${cells:-?} steps=${nsteps:-?})"
+    void "R: --smoke: the box is ${cells:-?} cells / ${nsteps:-?} steps and the" \
+         "production-geometry claim is NOT checked in this mode, so this run is" \
+         "not evidence about the $PROD_CELLS-cell box"
   elif [ "${cells:-}" = "$PROD_CELLS" ]; then
-    ok "R: production geometry: $cells cells == $PROD_NX*$PROD_NY*$PROD_NZ"
+    ok "R: production geometry, from the run's OWN banner: $cells cells ==" \
+       "$PROD_NX*$PROD_NY*$PROD_NZ (a second check: ckpt_geom_guard already" \
+       "resolved this before the solve)"
   else
     bad "R: banner says ${cells:-<none>} cells, expected $PROD_CELLS;" \
-        "this is NOT the production box, so a pass here would mean nothing"
+        "ckpt_geom_guard passed on the same argv, so the banner and the guard" \
+        "DISAGREE -- trust neither until that is explained"
   fi
   if [ "${nsteps:-}" = "$PROD_NSTEPS" ]; then
     ok "R: $nsteps steps == production"
