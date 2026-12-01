@@ -89,6 +89,31 @@ section 2 cost 22.5 hours.
 
 ---
 
+## 3a. G2 is now closeable
+
+Section 1's rule was written when no checkpoint existed. One does: `boxstudy.py` takes
+`--ckpt-dir`, `--ckpt-every` (default 250), `--ckpt-keep` (default 2) and `--resume`; storage in
+`emfit/checkpoint.py`, resume wiring in `emfit/studies.py`, and the launcher side in
+`tools/host/box/ckpt_launcher.patch`, applied by `apply_ckpt_patch.sh`, which refuses to patch
+while a solve is live. Nothing in G2 is softened: the row still asks for a kill and a resume.
+
+The proof is one command:
+
+    bash tools/host/box/test_ckpt_resume.sh
+
+It refuses to start while a solve looks live unless `--force` is given. It runs T0 (determinism),
+then T1 -- SIGKILL mid-flight, resume, compare the dumped arrays with an uninterrupted run's -- then
+the corruption and finished-run cases. Tens of minutes, not seconds. Its output, with the kill
+timestamp, is the artefact G2 wants.
+
+Two facts keep this honest: the test exists but has never been executed anywhere, and a green unit
+test on the storage layer is not evidence that a resumed run is the same run. Section 5 stays the
+specification, section 1 stays in force until T1 is recorded, and section 8's "no checkpoint code
+exists" is now out of date -- this section is the correction. Flags, exit codes and the limits of
+the evidence: `docs/CHECKPOINT_RESUME.md`.
+
+---
+
 ## 4. The pilot
 
 A deliberately truncated run at the exact production config: a few hundred steps, not the full
