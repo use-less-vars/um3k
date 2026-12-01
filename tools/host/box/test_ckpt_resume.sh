@@ -173,6 +173,43 @@ cd "$REPO"
 [ -f "$BS" ] || die "$BS not found under $REPO"
 command -v "$PY" >/dev/null 2>&1 || die "$PY not found"
 
+# --- the interpreter and its import path: EXACTLY the production launcher's ----
+# tools/host/box/dispersion_nsub12.sh runs a plain `python3` from PATH and puts
+# the project venv's site-packages and build/cpp on PYTHONPATH, because that is
+# where the compiled kernel (emfit_core) actually lives.  Without them
+# emfit.evolve._load_kernel() raises -- by design -- rather than silently
+# recording step_engine='python', so stage T0 died 2 s in on an import, not on
+# determinism.  Resolved ONCE, here; run_solve() is the only place a stage
+# executes boxstudy, and every stage inherits this environment.
+PP_ADDED=""
+py_resolve() {   # -> exports PYTHONPATH as the launcher builds it; sets PP_ADDED
+  local _PP
+  for _PP in "$REPO/.venv/lib/python3.12/site-packages" "$REPO/build/cpp"; do
+    [ -d "$_PP" ] || continue
+    case ":${PYTHONPATH:-}:" in
+      *":$_PP:"*) : ;;
+      *) PYTHONPATH="$_PP${PYTHONPATH:+:$PYTHONPATH}"
+         PP_ADDED="${PP_ADDED:+$PP_ADDED:}$_PP" ;;
+    esac
+  done
+  if [ -n "$PP_ADDED" ]; then export PYTHONPATH; fi
+  return 0
+}
+py_resolve
+# which engine every stage below will run, said out loud BEFORE the first solve:
+# an extension that cannot be imported is a broken harness now, not a fallback.
+if ! ENGINE=$("$PY" -c 'import json, sys, emfit.evolve as e
+r = e.engine_report()
+r["emfit_core"] = getattr(sys.modules.get("emfit_core"), "__file__", None)
+print(json.dumps(r))' 2>&1); then
+  say "engine probe FAILED: $PY cannot import emfit.evolve / emfit_core"
+  printf '%s\n' "$ENGINE" | sed 's/^/    /'
+  say "PYTHONPATH=${PYTHONPATH:-<unset>}"
+  die "no usable compiled kernel -- fix the import path above or pass PYTHON=<venv python>; --force-python / EMFIT_FORCE_PYTHON=1 is the ONLY deliberate way to the Python reference"
+fi
+say "interpreter $PY ($("$PY" -V 2>&1))  pythonpath ${PP_ADDED:-not touched}"
+say "engine      $ENGINE (every stage)"
+
 # --- do not compete with a live solve ---------------------------------------
 live_solves() {
   if command -v pgrep >/dev/null 2>&1; then
