@@ -76,6 +76,17 @@
 # =============================================================================
 set -euo pipefail
 
+# --- shared machinery: ckpt_test_lib.sh OWNS it -------------------------------
+# say/die/warn, the interpreter preflight, the live-solve guard, the work-dir
+# validation, the table of record, the solve driver and cmp_npz all live there
+# now; this file keeps only its stages and its argument handling.
+CKPT_LIB_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+CKPT_LIB="$CKPT_LIB_DIR/ckpt_test_lib.sh"
+[ -f "$CKPT_LIB" ] || { printf '[ckpt-test] FATAL: %s not found\n' "$CKPT_LIB" >&2
+                        exit 2; }
+# shellcheck source=tools/host/box/ckpt_test_lib.sh
+. "$CKPT_LIB"
+
 # --- the geometry: the smallest box the builder will actually RUN ------------
 # Every count below is provably the floor, see the COST note above.  They are
 # shell vars (not flags) so the operator can only change them deliberately.
@@ -132,8 +143,7 @@ usage() {
 EOF
 }
 
-die() { printf '[ckpt-test] FATAL: %s\n' "$*" >&2; exit 2; }
-say() { printf '[ckpt-test] %s\n' "$*"; }
+# die()/say()/warn() come from ckpt_test_lib.sh (sourced above).
 
 # --- arguments ---------------------------------------------------------------
 while [ $# -gt 0 ]; do
@@ -183,211 +193,47 @@ cd "$REPO"
 [ -f "$BS" ] || die "$BS not found under $REPO"
 command -v "$PY" >/dev/null 2>&1 || die "$PY not found"
 
+
 # --- the interpreter and its import path: EXACTLY the production launcher's ----
-# tools/host/box/dispersion_nsub12.sh runs a plain `python3` from PATH and puts
-# the project venv's site-packages and build/cpp on PYTHONPATH, because that is
-# where the compiled kernel (emfit_core) actually lives.  Without them
-# emfit.evolve._load_kernel() raises -- by design -- rather than silently
-# recording step_engine='python', so stage T0 died 2 s in on an import, not on
-# determinism.  Resolved ONCE, here; run_solve() is the only place a stage
-# executes boxstudy, and every stage inherits this environment.
-PP_ADDED=""
-py_resolve() {   # -> exports PYTHONPATH as the launcher builds it; sets PP_ADDED
-  local _PP
-  for _PP in "$REPO/.venv/lib/python3.12/site-packages" "$REPO/build/cpp"; do
-    [ -d "$_PP" ] || continue
-    case ":${PYTHONPATH:-}:" in
-      *":$_PP:"*) : ;;
-      *) PYTHONPATH="$_PP${PYTHONPATH:+:$PYTHONPATH}"
-         PP_ADDED="${PP_ADDED:+$PP_ADDED:}$_PP" ;;
-    esac
-  done
-  if [ -n "$PP_ADDED" ]; then export PYTHONPATH; fi
-  return 0
-}
-py_resolve
-# which engine every stage below will run, said out loud BEFORE the first solve:
-# an extension that cannot be imported is a broken harness now, not a fallback.
-if ! ENGINE=$("$PY" -c 'import json, sys, emfit.evolve as e
-r = e.engine_report()
-r["emfit_core"] = getattr(sys.modules.get("emfit_core"), "__file__", None)
-print(json.dumps(r))' 2>&1); then
-  say "engine probe FAILED: $PY cannot import emfit.evolve / emfit_core"
-  printf '%s\n' "$ENGINE" | sed 's/^/    /'
-  say "PYTHONPATH=${PYTHONPATH:-<unset>}"
-  die "no usable compiled kernel -- fix the import path above or pass PYTHON=<venv python>; --force-python / EMFIT_FORCE_PYTHON=1 is the ONLY deliberate way to the Python reference"
-fi
-say "interpreter $PY ($("$PY" -V 2>&1))  pythonpath ${PP_ADDED:-not touched}"
-say "engine      $ENGINE (every stage)"
+# OWED BY ckpt_test_lib.sh, ckpt_preflight_engine(): resolves PYTHONPATH the way
+# tools/host/box/dispersion_nsub12.sh does (venv site-packages, build/cpp), then
+# says which engine every stage below will run.  A stage that imports nothing is
+# a broken harness, and that is decided here, before the first solve.
+ckpt_preflight_engine
+
 
 # --- do not compete with a live solve ---------------------------------------
-live_solves() {
-  if command -v pgrep >/dev/null 2>&1; then
-    pgrep -af 'dispersion_nsub12|boxstudy' 2>/dev/null || true
-  else
-    ps -eo pid=,args= 2>/dev/null | grep -E 'dispersion_nsub12|boxstudy' || true
-  fi
-}
-HITS=$(live_solves | awk -v me="$$" -v pa="$PPID" 'NF && $1 != me && $1 != pa \
-        && $0 !~ /test_ckpt_resume/ && $0 !~ /pgrep -af/ && $0 !~ /ps -eo/ {print}')
-if [ -n "$HITS" ] && [ "$FORCE" -eq 0 ]; then
-  printf '[ckpt-test] REFUSING to start: a solve looks live on this host.\n' >&2
-  printf '%s\n' "$HITS" | sed 's/^/[ckpt-test]   /' >&2
-  printf '[ckpt-test] This test would compete for the same cores and RAM.\n' \
-         '           Wait for the solve, or pass --force if you are certain.\n' >&2
-  exit 2
-fi
+# OWED BY ckpt_test_lib.sh, ckpt_guard_live_solves(): lists a live solve and
+# exits 2 unless --force was passed.
+ckpt_guard_live_solves
+
 
 # --- the work dir: validated, never destructive ------------------------------
-if [ -z "$WORK" ]; then
-  WORK="temp/ckpt_test/$(date -u +%Y%m%dT%H%M%SZ)"
-elif [ "$REUSE" -eq 0 ] && [ -d "$WORK" ] && [ -n "$(ls -A "$WORK" 2>/dev/null || true)" ]; then
-  say "note: $WORK is not empty (pass --reuse to reuse its recorded PASSes)"
-fi
-case "$WORK" in
-  ''|.|..|/|*/) die "refusing to use '$WORK' as the work dir" ;;
-esac
-mkdir -p -- "$WORK"
-WORK_ABS=$(cd -- "$WORK" && pwd)
-case "$WORK_ABS" in
-  */temp/box_width/dispersion|*/temp/box_width/dispersion/*)
-    die "$WORK_ABS is inside the LIVE solver's directory; pick another --work" ;;
-esac
-if [ "$(printf '%s' "$WORK_ABS" | tr -cd '/' | wc -c)" -lt 2 ]; then
-  die "refusing to use '$WORK_ABS': too close to the filesystem root"
-fi
-RESULTS="$WORK/results.tsv"
-[ -f "$RESULTS" ] || : > "$RESULTS"
-say "work dir: $WORK_ABS"
+# OWED BY ckpt_test_lib.sh, ckpt_setup_work(): makes the dir, refuses '.'/'..'/
+# '/'/a trailing slash, refuses anything inside the LIVE solver's directory,
+# and opens $RESULTS.  The argument is this test's default root.
+ckpt_setup_work temp/ckpt_test
+
 
 # --- the table of record -----------------------------------------------------
-record() {   # stage result detail
-  local s=$1 r=$2 d=$3 tmp="$WORK/results.tsv.tmp"
-  d=$(printf '%s' "$d" | tr '\t\n' '  ')
-  awk -F'\t' -v s="$s" '$1 != s' "$RESULTS" > "$tmp" 2>/dev/null || : > "$tmp"
-  printf '%s\t%s\t%s\n' "$s" "$r" "$d" >> "$tmp"
-  mv -f -- "$tmp" "$RESULTS"
-}
-recorded_pass() {  # stage -> 0 iff PASS is on record
-  awk -F'\t' -v s="$1" '$1 == s && $2 == "PASS" {f = 1} END {exit !f}' "$RESULTS" 2>/dev/null
-}
-selected() {  # stage -> 0 iff it was asked for on the command line
-  [ -z "$STAGES_SEL" ] && return 0
-  case ",$STAGES_SEL," in *",$1,"*) return 0 ;; esac
-  return 1
-}
-must_redo() {
-  [ -n "$REDO_SEL" ] || return 1
-  case ",$REDO_SEL," in *",$1,"*) return 0 ;; esac
-  return 1
-}
+# OWED BY ckpt_test_lib.sh: record() / recorded_pass() / selected() / must_redo()
+# (they read $RESULTS, $STAGES_SEL and $REDO_SEL from here).
 _sel_n=0
 for _stg in "${ALL_STAGES[@]}"; do
   if selected "$_stg"; then _sel_n=$(( _sel_n + 1 )); fi
 done
 [ "$_sel_n" -ge 1 ] || die "no stage selected (nothing to do)"
 
+
 # --- running a solve, with a progress display you can watch -------------------
-newest_step() {   # dir -> newest 8-digit step with a MANIFEST (written last)
-  [ -d "$1" ] || return 0
-  ls -1 "$1" 2>/dev/null | sed -n 's/.*-step\([0-9]\{8\}\)\.json$/\1/p' \
-    | sort -n | tail -n 1
-}
-nsteps_of_log() {   # parse boxstudy's own banner: the last "= N" on the line
-  [ -f "$1" ] || return 0
-  awk '/^nsteps /{v = ""; for (i = 1; i <= NF; i++) if ($i == "=") v = $(i + 1); print v}' \
-    "$1" | tail -n 1
-}
-stream() {   # log -> echo the lines printed since last call (boxstudy's own
-  local n                                 # "step n/N ... eta" line is the meter)
-  n=$(wc -l < "$1" 2>/dev/null || printf 0)
-  if [ "$n" -gt "$LAST_PRINTED" ]; then
-    sed -n "$(( LAST_PRINTED + 1 )),${n}p" "$1"
-    LAST_PRINTED=$n
-  fi
-}
-run_solve() {   # log, boxstudy args... -> sets SOLVE_RC / KILLED
-  local log=$1 t0 quiet=0 st
-  shift
-  : > "$log"
-  LAST_PRINTED=0
-  if [ "$SOLVE_TIMEOUT" -gt 0 ]; then
-    timeout -- "$SOLVE_TIMEOUT" "$PY" "$BS" "$@" >> "$log" 2>&1 &
-  else
-    "$PY" "$BS" "$@" >> "$log" 2>&1 &
-  fi
-  SOLVE_PID=$!
-  t0=$SECONDS
-  while kill -0 "$SOLVE_PID" 2>/dev/null; do
-    stream "$log"
-    if [ -n "$WATCH_DIR" ] && [ "$KILL_AT" -gt 0 ]; then
-      st=$(newest_step "$WATCH_DIR")
-      if [ -n "$st" ] && [ $(( 10#$st )) -ge "$KILL_AT" ]; then
-        kill -9 "$SOLVE_PID" 2>/dev/null || true
-        KILLED=1
-        say "SIGKILL sent at step $(( 10#$st )) (>= $KILL_AT), $(( SECONDS - t0 )) s in"
-        break
-      fi
-    fi
-    if [ $(( SECONDS - t0 )) -gt "$SOLVE_MAX" ]; then
-      kill -9 "$SOLVE_PID" 2>/dev/null || true
-      say "HARD CAP: killed after ${SOLVE_MAX} s (raise with CKPT_MAX_SECONDS)"
-      break
-    fi
-    sleep 1
-    quiet=$(( quiet + 1 ))
-    if [ "$quiet" -ge 30 ]; then
-      say "... still running, $(( SECONDS - t0 )) s elapsed (no new output)"
-      quiet=0
-    fi
-  done
-  wait "$SOLVE_PID" && SOLVE_RC=0 || SOLVE_RC=$?
-  stream "$log"
-  say "boxstudy exited $SOLVE_RC after $(( SECONDS - t0 )) s"
-  return 0
-}
+# OWED BY ckpt_test_lib.sh: newest_step() / nsteps_of_log() / stream() /
+# run_solve().  The knob defaults there ARE what these stages were written
+# against: kill -9 at the watched step, no grace window, no heartbeat.
+
 
 # --- array-content comparison: the ONLY honest way to compare npz dumps ------
-cmp_npz() {  # a b -> 0 identical, 1 differs, 2 could not compare; sets CMP_DETAIL
-  local a=$1 b=$2 rc=0
-  CMP_DETAIL=$("$PY" - "$a" "$b" <<'PY'
-import sys
-try:
-    import numpy as np
-except Exception as exc:                                  # noqa: BLE001
-    print("numpy unavailable: %s" % exc); sys.exit(2)
-pa, pb = sys.argv[1], sys.argv[2]
-try:
-    a = np.load(pa, allow_pickle=False)
-    b = np.load(pb, allow_pickle=False)
-except Exception as exc:                                  # noqa: BLE001
-    print("cannot load: %s" % exc); sys.exit(2)
-ka, kb = set(a.files), set(b.files)
-if ka != kb:
-    print("KEY SETS DIFFER: only in A %r, only in B %r"
-          % (sorted(ka - kb), sorted(kb - ka))); sys.exit(1)
-bad, scalars = [], 0
-for k in sorted(ka):
-    x, y = a[k], b[k]
-    if x.shape != y.shape or x.dtype != y.dtype:
-        bad.append("%s: shape/dtype %r %r vs %r %r"
-                   % (k, x.shape, x.dtype, y.shape, y.dtype)); continue
-    if x.ndim == 0:
-        scalars += 1
-    if x.tobytes() != y.tobytes():
-        n = int(np.size(x))
-        diff = (int(np.count_nonzero(x != y)) if n and x.dtype.kind in "fiub"
-                else None)
-        bad.append("%s: BYTES DIFFER (%d element(s)%s)"
-                   % (k, n, "" if diff is None else ", %d unequal" % diff))
-if bad:
-    print("%d of %d key(s) differ: %s" % (len(bad), len(ka), "; ".join(bad[:4])))
-    sys.exit(1)
-print("%d key(s) bit-identical (%d scalar(s))" % (len(ka), scalars))
-PY
-  ) || rc=$?
-  return "$rc"
-}
+# OWED BY ckpt_test_lib.sh, cmp_npz(): sets CMP_DETAIL; 0 bit-identical,
+# 1 differs, 2 could not compare.
 
 # =============================================================================
 # STAGE T0 -- determinism baseline
