@@ -245,8 +245,10 @@ nsteps_of_log() {   # parse boxstudy's own banner: the last "= N" on the line
 }
 stream() {   # log -> echo the lines printed since last call (boxstudy's own
   local n                                 # "step n/N ... eta" line is the meter)
-  n=$(wc -l < "$1" 2>/dev/null || printf 0)
+  STREAM_N=0                              # -> lines THIS call printed; the caller
+  n=$(wc -l < "$1" 2>/dev/null || printf 0)   # needs to tell output from silence
   if [ "$n" -gt "$LAST_PRINTED" ]; then
+    STREAM_N=$(( n - LAST_PRINTED ))
     sed -n "$(( LAST_PRINTED + 1 )),${n}p" "$1"
     LAST_PRINTED=$n
   fi
@@ -298,6 +300,18 @@ run_solve() {   # log, boxstudy args... -> sets SOLVE_RC / KILLED
     fi
     sleep 1
     quiet=$(( quiet + 1 ))
+    if [ "$STREAM_N" -gt 0 ]; then
+      # Output ARRIVED on the last tick, so the counter's premise ("nothing has
+      # been said for a while") is gone: reset it.  Without this reset the
+      # counter was just a count of loop iterations and printed "(no new
+      # output)" every 30 s regardless -- a LIE whenever boxstudy's own meter is
+      # printing, which at production geometry is every 25 steps (~11 s).  This
+      # also changes the output of test_ckpt_resume.sh, but only in the
+      # genuinely-silent case this line was written for: a silent run still gets
+      # it at 30 s, and no run that used to print is now silent.
+      # CKPT_HEARTBEAT_S is untouched -- it is deliberately independent of this.
+      quiet=0
+    fi
     if [ "$quiet" -ge 30 ]; then
       say "... still running, $(( SECONDS - t0 )) s elapsed (no new output)"
       quiet=0

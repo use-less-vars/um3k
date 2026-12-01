@@ -5,10 +5,12 @@
 # tools/host/box/test_ckpt_resume.sh proves checkpoint/resume is CORRECT on a
 # small box.  This proves it still HOLDS on the box the project actually runs:
 #
-#   R    a reference solve of the production box, NO checkpointing   (19-40 min)
+#   R    a reference solve of the production box, NO checkpointing
+#        (MEASURED 1876 s = 31.3 min, first production run 2026-12-01)
 #   S    the same box WITH --ckpt-dir, SIGTERMed once a checkpoint at
 #        step >= --kill-at exists (grace window, then SIGKILL), then
-#        resumed to the end: the resumed run must reach the last step (19-40 min)
+#        resumed to the end: the resumed run must reach the last step
+#        (MEASURED 1701 s = 28.4 min on that run, killed and resumed at step 750)
 #   CMP  R's dump vs S's dump, per key .tobytes(): BIT-IDENTICAL
 #
 # What only this test can catch, and the small box cannot:
@@ -34,16 +36,43 @@
 #   * it does not exercise the fingerprint-mismatch refusal (that is T2b/T2d
 #     in test_ckpt_resume.sh, which is cheap and already covers it).
 #
-# COST.  A RANGE, because the two anchors bracket it and no production-geometry
-# timing has been measured on this host:
+# COST.  THREE anchors, and the MIDDLE one is MEASURED at this geometry on this
+# host.  The two outer rates stay as a BRACKET, because the per-cell-step rate is
+# not a constant -- it carries the Krylov iteration count, which grows with the
+# box:
 #   lower  3.4681e-07 s/(cell*step)  the large-run anchor
+#   MEAS   5.18e-07   s/(cell*step)  THE FIRST PRODUCTION RUN HERE, 2026-12-01:
+#                                    0.45 s/step read off the run's own meter
+#                                    (25 steps per ~11 s).  The WALL CLOCK of
+#                                    that run was higher, so plan with THAT:
+#                                      R 1876 s = 31.3 min (0.50 s/step, no ckpt)
+#                                      S 1701 s = 28.4 min (0.45 s/step, kill 750)
+#                                      R + S + CMP = 3577 s = 59.6 min
 #   upper  7.396e-07  s/(cell*step)  measured on the small box (805.4 s for
 #                                    1.089e9 cell-steps) -- an UPPER bound,
 #                                    because per-step overhead is amortised
 #                                    over few cells there
-#   871200 cells * 3750 steps -> 0.30-0.64 s/step -> 19-40 min per solve,
-#   38-81 min for R + S plus CMP (seconds).  --plan prints this and runs
-#   NOTHING.
+#   871200 cells * 3750 steps -> 0.30-0.64 s/step from the bracket -> 19-40 min
+#   per solve, 38-81 min for R + S plus CMP; the measured run came in at 3577 s.
+#   The measured anchor is for variant base and NO --pec-walls only: it is STILL
+#   NOT KNOWN for --n-sub 12 (4x the cells, and nothing has been timed there).
+#   --plan prints all of this and runs NOTHING.
+#
+# MEASURED SO FAR (first production run, 2026-12-01, temp/ckpt_scale/prod1,
+# variant base, no --pec-walls, 440x60x33 = 871200 cells, 3750 steps):
+#   * R PASS in 1876 s -> r.npz;  S PASS in 1701 s -> s.npz.  The SIGTERM landed
+#     at step 750 and the resume landed on EXACTLY step 750 -- the newest
+#     complete pair, not one step off in either direction;
+#   * CMP PASS: 28 keys bit-identical (6 of them scalars), so at production size
+#     the resumed run reproduces the uninterrupted one byte for byte;
+#   * one dump is EXACTLY 79011051 B (MEAS_DUMP_BYTES): r.npz and s.npz are both
+#     exactly that, so the constant is now CONFIRMED against the files on disk,
+#     not just quoted;
+#   * one checkpoint pair came out 122106268 B (npz 122105105 + manifest 1163)
+#     against PRED_PAIR_BYTES 122105886 B -- +382 B, +0.0003 % -- so the SIZE
+#     model is CONFIRMED at production geometry too, not only at the small box.
+#   Still NOT measured: --n-sub 12, --pec-walls, a second host, and a torn write
+#   (none occurred, which is good news and not evidence).
 #
 # SIZE GATE.  S1 holds the measured pair to the predicted one within +/-3 %.
 # That is a CONSISTENCY check on the state's composition -- a truncated or
@@ -81,7 +110,7 @@ CKPT_LIB="$CKPT_LIB_DIR/ckpt_test_lib.sh"
 # (base: n_strip 12, n_pml 6, n_clean 18, n_sub 6, n_air 27, n_top 0).  These
 # counts are what that box MUST resolve to, and ckpt_geom_guard() below asks
 # boxstudy ITSELF for the resolved numbers BEFORE any solve starts: a wrong
-# geometry is refused in ~4 s instead of after a 19-40 min solve.  That is the
+# geometry is refused in ~4 s instead of after a 1876 s solve.  That is the
 # bug this block used to hide -- the header said "nothing typed twice" while
 # stage R/S ran base + `--n-pml 2 --n-clean 4`, i.e. ny=24 = 348480 cells (and
 # 290400 with --pec-walls on top), and called it production.
@@ -95,6 +124,15 @@ PROD_NACC=$(( PROD_NSTEPS - PROD_NWARM ))              # 1350 accumulation steps
 PROD_NST=406                                          # n_stations (x cells 18..423)
 S_PER_CELL_STEP_LO=0.00000034681                      # large-run anchor, LOWER
 S_PER_CELL_STEP_HI=0.00000073960                      # small-box measured, UPPER
+# The MEASURED anchor (first production run on this host, see the header).  The
+# meter's own figure is 0.45 s/step = 5.18e-7 s/(cell*step); the wall clock of
+# the same pair of solves was higher, so the WALL number is what a plan should
+# use and this rate is the anchor the two outer rates are compared against.
+S_PER_CELL_STEP_MEAS=0.000000518                      # measured here, ANCHOR
+MEAS_R_SECONDS=1876                                   # measured wall clock, R
+MEAS_S_SECONDS=1701                                   # measured wall clock, S
+MEAS_TOTAL_SECONDS=3577                               # measured R + S + CMP
+MEAS_RESUME_STEP=750                                  # step the resume landed on
 
 # --- what one checkpoint pair WEIGHS: PREDICTED from the layout, not guessed --
 # The pair is the npz plus its .json manifest.  np.savez writes ZIP_STORED
@@ -200,9 +238,9 @@ SOLVE_MAX=${CKPT_MAX_SECONDS:-7200}    # two production solves fit inside this
 
 ALL_STAGES=(R S CMP)
 STAGE_DESC=(
-  "R    reference: production box, NO checkpointing -> r.npz (19-40 min)"
-  "S    same box with --ckpt-dir, SIGTERM at step >= --kill-at, then --resume -> s.npz (19-40 min)"
-  "CMP  cmp_npz r.npz s.npz: every key bit-identical (seconds)"
+  "R    reference: production box, NO checkpointing -> r.npz (measured 1876 s)"
+  "S    same box with --ckpt-dir, SIGTERM at step >= --kill-at, then --resume -> s.npz (measured 1701 s at kill 750)"
+  "CMP  cmp_npz r.npz s.npz: every key bit-identical (0 s on the measured run)"
 )
 
 usage() {
@@ -290,7 +328,7 @@ mb1()  { awk -v b="$1" 'BEGIN{ printf "%.1f", b / 1000000 }'; }   # bytes -> MB
 min1() { awk -v s="$1" 'BEGIN{ printf "%.1f", s / 60 }'; }       # seconds -> min
 
 plan_text() {
-  local ps_lo ps_hi t_lo t_hi rs_lo rs_hi part1_lo resume_lo
+  local ps_lo ps_hi t_lo t_hi rs_lo rs_hi part1_lo resume_lo ps_meas t_meas
   local disk sc_pred sc_delta rung pair_mb
 
   # The size model checks ITSELF first: run the same ckpt_pair_predict the S1
@@ -308,6 +346,8 @@ plan_text() {
   ps_hi=$(awk -v c="$PROD_CELLS" -v s="$S_PER_CELL_STEP_HI" 'BEGIN{printf "%.4f", c*s}')
   t_lo=$(awk -v n="$PROD_NSTEPS" -v p="$ps_lo" 'BEGIN{printf "%.0f", n*p}')
   t_hi=$(awk -v n="$PROD_NSTEPS" -v p="$ps_hi" 'BEGIN{printf "%.0f", n*p}')
+  ps_meas=$(awk -v c="$PROD_CELLS" -v s="$S_PER_CELL_STEP_MEAS" 'BEGIN{printf "%.4f", c*s}')
+  t_meas=$(awk -v n="$PROD_NSTEPS" -v p="$ps_meas" 'BEGIN{printf "%.0f", n*p}')
   rs_lo=$(( 2 * t_lo ))      # R and S are each a full solve
   rs_hi=$(( 2 * t_hi ))
   part1_lo=$(awk -v k="$KILL_AT" -v p="$ps_lo" 'BEGIN{printf "%.0f", k*p}')
@@ -318,18 +358,31 @@ plan_text() {
       "$PROD_NSTEPS steps (warm $PROD_NWARM + acc $PROD_NACC), variant '$VARIANT'" \
       "(boxstudy resolves it before stage R: ckpt_geom_guard)"
 
-  say "COST -- a RANGE, not one number.  The per-cell-step rate is not a constant:"
-  say "        it contains the Krylov iteration count, which grows with the box."
-  say "        Both ends are named assumptions, not a fitted middle:"
-  say "          lower  $S_PER_CELL_STEP_LO s/(cell*step)   large-run anchor"
-  say "          upper  $S_PER_CELL_STEP_HI s/(cell*step)   measured small box"
+  say "COST -- three anchors, and the MIDDLE one is MEASURED at this geometry on"
+  say "        this host (2026-12-01).  The per-cell-step rate is not a constant:"
+  say "        it contains the Krylov iteration count, which grows with the box, so"
+  say "        the outer two stay a BRACKET and the measured line is the one to"
+  say "        plan with:"
+  say "          lower  $S_PER_CELL_STEP_LO s/(cell*step)  large-run anchor"
+  say "          MEAS   $S_PER_CELL_STEP_MEAS s/(cell*step)  FIRST production run here"
+  say "                 $ps_meas s/step from the run's own meter = $t_meas s for"
+  say "                 $PROD_NSTEPS steps (25 steps per ~11 s at the top of the run)"
+  say "          upper  $S_PER_CELL_STEP_HI s/(cell*step)  measured small box"
   say "                                             (805.4 s over 1.089e9 cell-steps)"
-  say "        -> $ps_lo-$ps_hi s per step;  one solve = $t_lo-$t_hi s" \
-      "= $(min1 "$t_lo")-$(min1 "$t_hi") min"
-  say "        R (no checkpointing) + S (with one, then resumed) = TWO solves:"
-  say "          $rs_lo-$rs_hi s = $(min1 "$rs_lo")-$(min1 "$rs_hi") min, + CMP (seconds)."
-  say "        S alone, cut at step $KILL_AT of $PROD_NSTEPS (lower rate):"
-  say "          part 1 ~$part1_lo s, resume ~$resume_lo s."
+  say "        bracket: $ps_lo-$ps_hi s per step -> one solve = $t_lo-$t_hi s ="
+  say "                 $(min1 "$t_lo")-$(min1 "$t_hi") min.  The measured rate is inside it."
+  say "        MEASURED on this host, and the meter reads ~10 % LOW here -- use the"
+  say "        WALL CLOCK:"
+  say "          R $MEAS_R_SECONDS s = $(min1 "$MEAS_R_SECONDS") min (0.50 s/step, no checkpointing)"
+  say "          S $MEAS_S_SECONDS s = $(min1 "$MEAS_S_SECONDS") min (SIGTERM at step $MEAS_RESUME_STEP, resumed from"
+  say "            there: 330.1 s to the kill + 1367.1 s of resume, each read off"
+  say "            the stage log's own meter)"
+  say "          R + S + CMP = $MEAS_TOTAL_SECONDS s = $(min1 "$MEAS_TOTAL_SECONDS") min for the whole test."
+  say "        NOT KNOWN for --n-sub 12: nothing has been timed at that size, and"
+  say "        this rate was measured at $PROD_CELLS cells."
+  say "        Bracket for S alone, cut at step $KILL_AT of $PROD_NSTEPS (lower rate):"
+  say "          part 1 ~$part1_lo s, resume ~$resume_lo s; measured 330 s + 1367 s"
+  say "          at kill $MEAS_RESUME_STEP."
   say "        Nothing below this line runs anything."
 
   say "SIZE -- one checkpoint pair (npz + .json manifest), predicted from the array"
@@ -346,8 +399,9 @@ plan_text() {
   say "        per-station plane and flux-budget state at n_stations $PROD_NST."
 
   disk=$(( KEEP * PRED_PAIR_BYTES + 2 * MEAS_DUMP_BYTES ))
-  say "DISK -- one dump (r.npz or s.npz) is $MEAS_DUMP_BYTES B ($(mb1 "$MEAS_DUMP_BYTES") MB):"
-  say "        quoted from a measured dump, not derived -- the dump's layout is not"
+  say "DISK -- one dump (r.npz or s.npz) is EXACTLY $MEAS_DUMP_BYTES B ($(mb1 "$MEAS_DUMP_BYTES") MB):"
+  say "        CONFIRMED on the first production run -- r.npz and s.npz on disk are"
+  say "        both exactly that many bytes.  Not derived: the dump's layout is not"
   say "        modelled here.  Footprint with --keep $KEEP plus both dumps for CMP:"
   say "        $KEEP x $pair_mb + 2 x $(mb1 "$MEAS_DUMP_BYTES") = ~$(mb1 "$disk") MB in the work dir."
 
@@ -417,7 +471,7 @@ if [ "$STATUS" -eq 1 ]; then
     _torn=$(ckpt_incomplete_pairs "$CKPTDIR" | tr '\n' ' ')
     say "  complete pairs: ${_pairs:-none}"
     say "  torn pairs:     ${_torn:-none}"
-    ckpt_pair_sizes "$CKPTDIR" | sed 's/^/    step /' | \
+    ckpt_pair_sizes "$CKPTDIR" | \
       awk '{printf "    step %s  npz %d B  json %d B\n", $1, $2, $3}'
   else
     say "  (not created yet)"
@@ -469,7 +523,7 @@ box_args() {       # -> the boxstudy arguments every stage here shares
 # registers.  This runs boxstudy's OWN parser, its OWN args->globals mapping and
 # its OWN _resolve() on that exact argv, then compares with the expectation
 # block at the top.  Measured cost: 3.6 s to import, 0.00 s to resolve -- against
-# 19-40 min for the solve it refuses.  Probe exit: 0 = it IS the box, 1 = a
+# 1876 s for the solve it refuses.  Probe exit: 0 = it IS the box, 1 = a
 # different box, 2 = the argv carries a geometry knob at all.
 ckpt_geom_guard() {   # ($@ = the argv the stages pass to boxstudy)
   local out rc=0
@@ -525,7 +579,7 @@ diff = ", ".join("%s %d (expected %d)" % (l, g, e) for l, g, e in
                      got, exp) if g != e)
 if diff:
     print("[geom] REFUSED: variant %r is a DIFFERENT box: %s.  R/S would spend"
-          " 19-40 min producing evidence about the wrong geometry, so nothing"
+          " 1876 s producing evidence about the wrong geometry, so nothing"
           " is started.  Set the expectation block to the box you mean, or run"
           " that variant with boxstudy directly." % (r["variant"], diff))
     sys.exit(1)
@@ -549,7 +603,7 @@ ckpt_geom_guard $(box_args)
 # =========================== stage R ========================================
 stage_R() {
   local cells nsteps
-  say "R: reference solve of the production box, NO checkpointing"
+  say "R: reference solve of the production box, NO checkpointing (measured 1876 s)"
   run_solve "$WORK/R.log" $(box_args) --npz-out "$R_NPZ"
   [ "$SOLVE_RC" -eq 0 ] || { bad "R: boxstudy exited $SOLVE_RC (see $WORK/R.log)"; return; }
   [ -f "$R_NPZ" ] || { bad "R: no dump at $R_NPZ"; return; }
@@ -584,6 +638,7 @@ stage_R() {
 stage_S() {
   local pairs n torn st0 sizes bytes mb delta dpct death resumed killed lo hi
   say "S part 1: same box WITH --ckpt-dir, SIGTERM once a pair >= step $KILL_AT exists"
+  say "          (measured: 1701 s for the whole stage, 330 s of it up to the kill)"
   rm -rf -- "$CKPTDIR"
   WATCH_DIR="$CKPTDIR"
   KILLED=0
@@ -694,7 +749,8 @@ stage_S() {
     [ -n "${death:-}" ] && [ "$resumed" -le "$death" ] \
       && ok "S2: resumed at $resumed <= the step the killed run died at ($death)" \
       || bad "S2: resumed at $resumed, past the death step ${death:-<none>}"
-    [ "$resumed" -lt 3750 ] || bad "S2: resumed at $resumed, which is not before the end"
+    [ "$resumed" -lt "$PROD_NSTEPS" ] \
+      || bad "S2: resumed at $resumed, which is not before the end ($PROD_NSTEPS steps)"
   fi
   ckpt_state "$STATE" "S done kill_at=$KILL_AT death=${death:-?} pairs=${n} resumed=${resumed:-?} pair_mb=$mb"
 }
