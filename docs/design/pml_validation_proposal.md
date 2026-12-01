@@ -234,3 +234,58 @@ in the sections above, so that each correction stays visible next to the claim i
 The harness lives at `tools/host/pml-validation/` (`run.sh --selftest`, `run.sh --load
 <dump> ...`, `run.sh` for the Stage 0 solve). Stage 1 is unaffected by all six points above
 and remains mandatory.
+
+## 12. Addendum 2 -- the reference configuration was transcribed, and that is its own defect
+
+1. **The mesh was hand-assembled and the gate refused to solve on the host.** The Stage 0
+   driver was first written with a mesh typed out from a log, and its mesh assert refused to
+   run: ny came out 42 where production is 60. Four counts were wrong at the same time:
+   `n_ref` 2 against 1, `n_line` 432 against 433, `n_air` 21 against 27, `n_top` 6 against 0,
+   and `eps_r` 4.4 against prod1's actual 1.0. In addition `expected_shape()` used ONE
+   `n_clean` term where the strip sits `n_clean` cells off the PML inner face on both sides
+   (`studies.py:3115-3117`, `boxstudy.py:953-955`), and that is what actually moved ny:
+   2*6 + 12 + 18 = 42 against the real 2*6 + 12 + 2*18 = 60.
+
+2. **The lesson is a rule for every validation harness in this repo, not a note about one
+   file.** A harness that transcribes its own reference configuration has already failed at
+   being a reference: the transcription is an unvalidated second implementation of the very
+   thing being validated, and its errors look exactly like results. Geometry must be
+   resolved by calling the same code path the validated run calls. Stage 0 now calls
+   `boxstudy._resolve("base", smoke=False)`, the same call prod1's launcher made
+   (`tools/host/box/test_ckpt_scale.sh:569-571`, `run.env` line `box_source=boxstudy_GEOM_base`),
+   and the counts are copied from `_GEOM["base"]` (`boxstudy.py:148-151`) rather than
+   recomputed.
+
+3. **The gate is five cross-checks, not one assert, and each prints both sides.** Box
+   dimensions (`(nx, ny, nz)` = 440, 60, 33); cell count (871200); plane dump shape
+   (406, 61, 33), i.e. `n_stations` x `ny+1` x `nz`; the frozen copy against the resolved
+   counts; and the realised dump shape against prod1's actual file
+   `temp/ckpt_scale/prod1/r.npz`. Why: a wrong mesh must not be able to reach a solve, and
+   especially must not reach one silently. A silent solve on the wrong geometry would have
+   returned a plausible |Gamma| on the wrong box and nothing downstream would have known.
+
+4. **Corrected smoke, recorded explicitly as a wiring check and not a result.** Full
+   440 x 60 x 33 over 300 steps returned |Gamma_wall| = 1.7205, wall phase -50.7 deg,
+   two-wave residual 0.2321, solver 17.3 s, peak RSS 877 MB, realised `plane_Ez`
+   (406, 61, 33) equal to prod1's. All three verdicts FAIL by design: 300 steps is the ramp,
+   and the record never contains the tone the gate assumes. What it proves is narrower and
+   still worth having: mesh resolution, layer flattening and dump shape are correct at
+   production size.
+
+5. **This supersedes point 6 of section 11.** The earlier 48 x 60 x 33, 400-step smoke that
+   returned |Gamma_wall| = 1.000074 did prove the layer flattening and the fit path, and
+   that still stands, but it ran on the wrong transcribed configuration and not at
+   production size, so it must not be cited as production-scale evidence.
+
+6. **The default configuration now uses `eps_r` = 1.0, prod1's actual value, not 4.4.** The
+   PEC anchor |Gamma| = 1 is independent of `eps_r` for a lossless medium, so Stage 0 is not
+   weakened by this choice, but Stage 1 must use the same configuration or the two stages
+   are not comparable.
+
+7. **The printed throughput estimate is probably conservative, and one measurement does not
+   settle it.** The 1.744e6 cell-steps/s constant implies about 1873 s for the default run,
+   but the corrected container smoke came in an order of magnitude faster, so the printed
+   estimate is probably conservative. It must not be revised on the strength of one
+   container measurement; the host run settles it. Peak RSS 877 MB is recorded here so that
+   a full run is known to need more than 1 GB.
+
