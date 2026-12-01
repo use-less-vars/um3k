@@ -179,6 +179,39 @@
 # The dump scales with stations x ny x nz: 811*96*66 station-cells at the recorded
 # 115 bytes per station-cell (73.8 MB over 406*48*33) is ~0.56 GiB.
 #
+# OOM PROTECTION, AND WHAT IT IS WORTH.  A child that grows to ~5.3 GB on a host that
+# is already short of memory is exactly what an OOM killer picks first.  Immediately
+# after the spawn this script writes -1000 (the floor) to /proc/<child>/oom_score_adj,
+# READS IT BACK, and prints ONE [oom] line that says what actually happened: protected,
+# refused for want of privilege (with the sudo relaunch line), nothing to protect
+# because the child had already gone, or no such file on this kernel.  It NEVER fails
+# the launch when the protection fails -- an unprotected solve still solves, the
+# operator just has to know it is killable.  The read-back is the evidence; the value
+# on that line is the kernel's answer, not the number this script meant to write.
+# Against earlyoom and the kernel OOM killer -1000 is a CERTAIN skip: both rank
+# PROCESSES by oom_score_adj.  Against systemd-oomd it is only PROBABLE: that daemon
+# selects a whole CGROUP on memory pressure and does not read a process's score, so
+# nothing here can promise it will be passed over.
+#
+# SIGHUP / A CLOSED TERMINAL.  A 6-hour solve must not die because a laptop lid shut.
+# The child is started under nohup, which sets SIGHUP to SIG_IGN and EXECS the solver
+# IN PLACE -- so the pid in $CHILD is still python3's pid, not a wrapper's.  That
+# matters more than it looks: the watchdog's whole liveness test is kill -0 $CHILD
+# plus /proc/$CHILD/stat, so a wrapper (setsid --wait, a subshell, an `sh -c`) would
+# leave the CPU key reading the wrapper -- 0 CPU forever -- and a healthy solve would
+# be TERMed as a stall.  The script therefore checks the tracked pid's cmdline and
+# says so if it does not name boxstudy.py.  If nohup is missing it starts the child
+# anyway and SAYS the child is not detached, rather than implying protection it does
+# not have.
+#
+# SUDO.  Run as root (sudo -E bash ...), every artefact is root-owned and the operator
+# who started the run cannot read or overwrite it.  When EUID is 0 and SUDO_USER is
+# set, an EXIT trap hands back exactly the files THIS run writes -- the dump, its
+# .part.npz, the reduce file, the solve log, the run log -- to "$SUDO_USER:".  Their
+# DIRECTORIES are deliberately not touched: --tee can put a log beside the repo root,
+# and a trap that chowns a directory it was merely handed is a trap that chowns the
+# repository.
+#
 # RESTARTABLE.  A dump already on disk that VALIDATES -- the record's own keys and
 # station geometry, not just its size -- is not re-solved, only re-reduced; --force
 # re-runs over it.  An invalid or truncated dump is moved aside to
@@ -232,7 +265,10 @@ usage() {
         "                           counts, i.e. while there is no period to measure, default 600" \
         "  DISPERSION_PROGRESS_EVERY  seconds between [hb] heartbeats in this run log, default 60" \
         "  DISPERSION_CAP_S         absolute wall cap for the solve child, in seconds; default" \
-        "                           = max(4 x observed-rate nominal, nominal + 3600), exit 3"
+        "                           = max(4 x observed-rate nominal, nominal + 3600), exit 3" \
+        "  DISPERSION_PROC_ROOT     procfs root for the PER-PID reads (stat, status, oom_score_adj," \
+        "                           cmdline), default /proc; tests only -- the system-wide files" \
+        "                           that decide the memory gate (/proc/meminfo) are NOT rerouted"
 }
 
 PLAN=0
@@ -268,6 +304,20 @@ if [ -n "$TEE_PATH" ]; then
         *)  LOG="$ROOT/$TEE_PATH" ;;
     esac
 fi
+
+# The sudo remedy line has to name a command the operator can paste, so it is built
+# from the invocation this run actually used, and the script is named absolutely (the
+# remedy is printed from a run whose CWD the operator may have forgotten).
+SELF="$HERE/$(basename -- "${BASH_SOURCE[0]}")"
+RELAUNCH_ARGS=""
+[ "$FORCE" -eq 1 ] && RELAUNCH_ARGS="$RELAUNCH_ARGS --force"
+[ -n "$TEE_PATH" ] && RELAUNCH_ARGS="$RELAUNCH_ARGS --tee $TEE_PATH"
+
+# nohup, if it is there, detaches the solve child from SIGHUP.  It is resolved to an
+# absolute path once, here, and used as a PREFIX (never as a wrapper function or a
+# subshell): nohup EXECS, so $! stays the solver's pid and the watchdog keeps watching
+# the right process.  Empty means "not found", which is reported, never assumed away.
+DETACH="$(command -v nohup 2>/dev/null)"
 
 # --- the moving part: n_sub.  Everything else is held. ------------------------
 N_SUB="${DISPERSION_N_SUB:-12}"
@@ -849,6 +899,17 @@ last_step_n() {   # last_step_n <log> -> the last step number the child printed,
 CLK_TCK="$(getconf CLK_TCK 2>/dev/null)"
 case "$CLK_TCK" in ''|*[!0-9]*) CLK_TCK=100 ;; esac
 [ "$CLK_TCK" -gt 0 ] 2>/dev/null || CLK_TCK=100
+# --- which procfs -------------------------------------------------------------
+# Every PER-PID read below (stat, status, oom_score_adj, cmdline) goes through
+# PROC_ROOT instead of a literal /proc, so a test can point them at a stub tree
+# (DISPERSION_PROC_ROOT) without touching the real one.  Production never sets it.
+# The SYSTEM-WIDE files are deliberately NOT rerouted: /proc/meminfo still decides the
+# memory gate, because a test that could move that too could make the gate "FITS" for
+# a box that does not fit, and that is not a thing a test should be able to do.
+PROC_ROOT="${DISPERSION_PROC_ROOT:-/proc}"
+PROC_ROOT="${PROC_ROOT%/}"
+[ -n "$PROC_ROOT" ] || PROC_ROOT=/proc
+
 proc_stat() {    # proc_stat <pid> -> "<state> <utime+stime ticks>"; empty if the pid is gone
     # Field 3 of /proc/PID/stat is the state letter, 14 and 15 are utime and stime.  The
     # comm field (2) is parenthesised and may contain spaces and ')' -- "(my ) prog)" --
@@ -860,10 +921,71 @@ proc_stat() {    # proc_stat <pid> -> "<state> <utime+stime ticks>"; empty if th
         n = split(substr($0, i + 1), f, " ")
         if (n < 13) exit
         printf "%s %d\n", f[1], f[12] + f[13]
-    }' "/proc/$1/stat" 2>/dev/null
+    }' "$PROC_ROOT/$1/stat" 2>/dev/null
 }
 proc_rss_mb() {  # proc_rss_mb <pid> -> VmRSS in MB, rounded; empty if the pid is gone
-    awk '/^VmRSS:/ { printf "%d\n", ($2 + 512) / 1024; exit }' "/proc/$1/status" 2>/dev/null
+    awk '/^VmRSS:/ { printf "%d\n", ($2 + 512) / 1024; exit }' "$PROC_ROOT/$1/status" 2>/dev/null
+}
+
+# --- the OOM protection -------------------------------------------------------
+# oom_protect <pid> -- prints ONE [oom] line (plus the remedy line when the write was
+# refused for want of privilege) and ALWAYS returns 0: a launch must never fail because
+# the protection did.  -1000 is the floor of oom_score_adj (its real floor is the
+# process's oom_score_adj_min, which is -1000 only for a process that already had it),
+# and lowering the score below its current value needs CAP_SYS_RESOURCE -- root, or
+# sudo.  An unprivileged launcher is refused with EACCES and the run stays killable.
+# The value on the success line is READ BACK from the kernel, not echoed from here: if
+# the write silently did not take, the line says so instead of claiming protection.
+OOM_ADJ=-1000
+oom_protect() {
+    local pid="$1" f="$PROC_ROOT/$1/oom_score_adj" back msg rc priv st
+    # A finished child is not protected.  kill -0 still succeeds on a zombie, so the
+    # state letter from /proc/PID/stat is what decides -- and this line must not claim
+    # to have protected a pid that has already gone (the launcher reports the exit
+    # below as [died], never as a stall).
+    st="$(proc_stat "$pid")"
+    st="${st%% *}"
+    if [ "$st" = "Z" ]; then
+        say "[oom]  nothing to protect: pid $pid had already exited when oom_score_adj was set (state Z in $PROC_ROOT/$pid/stat)"
+        return 0
+    fi
+    if [ ! -e "$f" ]; then
+        if kill -0 "$pid" 2>/dev/null; then
+            say "[oom]  NOT protected: $f does not exist on this kernel, so oom_score_adj cannot be set (it arrived in 2.6.36; an older kernel, or a procfs mounted without it) -- this run is killable by earlyoom/systemd-oomd"
+        else
+            say "[oom]  nothing to protect: pid $pid had already left procfs before oom_score_adj could be set ($f does not exist)"
+        fi
+        return 0
+    fi
+    msg="$( { printf '%s\n' "$OOM_ADJ" >"$f"; } 2>&1 )"
+    rc=$?
+    back="$(cat -- "$f" 2>/dev/null)"
+    if [ "$rc" -eq 0 ] && [ "$back" = "$OOM_ADJ" ]; then
+        say "[oom]  protected pid $pid oom_score_adj=$back (earlyoom and the kernel OOM killer will skip it)"
+        return 0
+    fi
+    if [ "$rc" -ne 0 ]; then
+        priv=0
+        [ "$EUID" -eq 0 ] || priv=1                     # only root can lower the score
+        case "$msg" in *enied*|*ermitted*|*ermission*) priv=1 ;; esac
+        case "$msg" in *ead-only*)
+            # A read-only procfs (a container's, a read-only remount) is NOT a
+            # privilege problem and sudo would not fix it, so it is not offered.
+            say "[oom]  NOT protected: $f is on a read-only procfs here, so oom_score_adj cannot be written -- this run is killable by earlyoom/systemd-oomd"
+            say "        sudo would not fix it: the procfs is read-only, not the privilege (the kernel said: ${msg:-no message})"
+            return 0 ;;
+        esac
+        if [ "$priv" -eq 1 ]; then
+            say "[oom]  NOT protected: cannot lower oom_score_adj without privilege -- this run is killable by earlyoom/systemd-oomd"
+            say "        relaunch as: sudo -E bash $SELF$RELAUNCH_ARGS   (the kernel said: ${msg:-no message})"
+        else
+            say "[oom]  NOT protected: writing $OOM_ADJ to $f failed (${msg:-no message from the kernel}) -- this run is killable by earlyoom/systemd-oomd"
+        fi
+        return 0
+    fi
+    # The write returned 0 and the value did not stick: report what the kernel holds.
+    say "[oom]  NOT protected: wrote $OOM_ADJ to $f but the kernel reads back '${back:-nothing}', so this run is killable by earlyoom/systemd-oomd"
+    return 0
 }
 stall_eff_of() { # stall_eff_of <longest observed print interval s> <floor s> -> limit s
     awk -v p="$1" -v f="$2" 'BEGIN { v = 3 * p * 1.5; if (v < f) v = f; printf "%d\n", v + 0.5 }'
@@ -940,6 +1062,35 @@ on_signal() {
 }
 trap on_signal INT TERM
 
+# --- giving the artefacts back under sudo ------------------------------------
+# A run started with `sudo -E bash <script>` writes every artefact as root, which
+# leaves the operator unable to overwrite, reduce or delete their own output without
+# another sudo.  When (and only when) this is a sudo run -- EUID 0 with SUDO_USER set
+# to a real, different, existing user -- the files THIS RUN writes are handed back on
+# exit.  Only files, never directories: $OUT may be a directory the operator owns and
+# --tee can put the launcher log next to the repo root, so a directory chown here would
+# silently take ownership of things this run did not create.  Every path is built from
+# this run's own variables, and symlinks and the /dev sinks are skipped: chown follows
+# symlinks, which would be a way to write outside the run.  A failed chown prints one
+# line and never changes the exit status -- losing ownership is a nuisance, turning a
+# finished ten-hour solve into a failure is not.
+chown_outputs() {
+    local f
+    [ "$EUID" -eq 0 ] || return 0
+    [ -n "${SUDO_USER:-}" ] || return 0
+    [ "$SUDO_USER" != "root" ] || return 0
+    id -u "$SUDO_USER" >/dev/null 2>&1 || return 0
+    for f in "$ROOT/$DUMP" "$ROOT/$DUMP.part.npz" "$RED" "$SOLVELOG" "$RUNLOG" "$LOG"; do
+        case "$f" in ''|/dev/null|/dev/stdout|/dev/stderr|/dev/zero) continue ;; esac
+        [ -e "$f" ] || continue
+        [ -L "$f" ] && continue
+        chown "$SUDO_USER:" "$f" 2>/dev/null || \
+            printf '[chown] %s is still owned by root: chown to %s failed\n' "$f" "$SUDO_USER" >&2
+    done
+    return 0
+}
+trap chown_outputs EXIT
+
 : >"$RED"
 fail=0
 TAG="sub${N_SUB}"
@@ -985,11 +1136,51 @@ else
     # that file passes a `-s` test and the next run would skip the solve and reduce
     # garbage.  Written to the part name and renamed below, only for a clean solve, the
     # final name can only ever hold a record.
-    python3 "$ROOT/tools/host/box/boxstudy.py" --variant base --n-sub "$N_SUB" \
+    # SIGHUP.  The solve is a ten-hour job, so closing the terminal (or losing the
+    # ssh session) must not kill it -- but the pid-based watchdog below reads
+    # $PROC_ROOT/$CHILD/stat and kill -0 "$CHILD", so whatever detaches the child must
+    # NOT insert a process between this script and python3: $! has to be the solver.
+    # nohup is exactly that: it ignores SIGHUP and then EXECs the command IN PLACE, so
+    # the pid is unchanged.  It is used as a PREFIX on the command line (never as a
+    # wrapper function, never `setsid -f`, never `sh -c`): setsid is not on every box
+    # and, when it is not already the process-group leader, it FORKS, which would make
+    # $! the wrapper and every liveness read below a read of the wrong process.  If
+    # nohup is missing DETACH is empty, the expansion below vanishes, and the run is
+    # plain-backgrounded -- the [hup] line then says it will die with the terminal
+    # instead of leaving that to be discovered ten hours later.
+    ${DETACH:+"$DETACH"} python3 "$ROOT/tools/host/box/boxstudy.py" --variant base --n-sub "$N_SUB" \
         --strip-cells "$STRIP0" --n-pml "$PML0" --n-clean "$N_CLEAN0" --pec-walls \
         --n-guard "$GUARD" --npz-out "$ROOT/$DUMP.part.npz" >>"$RUNLOG" 2>&1 &
     CHILD=$!
     say "[run]  $TAG launched pid $CHILD  $(date -u '+%H:%M:%S') UTC  log $OUT/dispersion_nsub12_solve.log"
+    # Claim nothing is assumed above: read the child's OWN cmdline back.  If it carries
+    # boxstudy.py then $CHILD really is the solver and the whole watchdog is sound; if
+    # it does not, a wrapper got in and the CPU-liveness key is reading the wrapper, so
+    # say so now rather than mis-diagnosing a stall later.  An unreadable cmdline (the
+    # child is already gone, or a stub PROC_ROOT has no entry) is reported as nothing
+    # at all -- silence is the only honest output when there is no evidence either way.
+    CHILD_CMD="$(tr '\0' ' ' <"$PROC_ROOT/$CHILD/cmdline" 2>/dev/null)"
+    case "$CHILD_CMD" in
+        '')
+            ;;
+        *boxstudy.py*)
+            if [ -n "$DETACH" ]; then
+                say "[hup]  pid $CHILD is the solver itself (its cmdline carries boxstudy.py) and it runs under $DETACH: SIGHUP is"
+                say "       ignored, so a closed terminal or a dropped ssh session does not kill it, and kill -0 /"
+                say "       $PROC_ROOT/$CHILD/stat still name the solver, so the watchdog keeps reading the right process"
+            else
+                say "[hup]  pid $CHILD is the solver itself (its cmdline carries boxstudy.py) but nohup was not found on this"
+                say "       box, so SIGHUP WILL kill it when the terminal closes -- rerun it under setsid/nohup by hand if"
+                say "       the session is not going to stay open"
+            fi
+            ;;
+        *)
+            say "[hup]  WARNING: pid $CHILD has cmdline '$CHILD_CMD', which does not carry boxstudy.py -- a wrapper sits"
+            say "       between this script and the solver, so kill -0 and the CPU-liveness key below are watching the"
+            say "       wrapper, and the stall diagnosis that follows is about the wrong process"
+            ;;
+    esac
+    oom_protect "$CHILD"
     LAST_STEP=""                # the last step count the child reported
     LAST_PROGRESS=$t0           # the STEP clock: reset ONLY by a NEW step count
     KILLED=""                   # "" | mem | stall | cap
@@ -1073,7 +1264,7 @@ else
         # an allocation the child already made.  Over the ceiling the child is
         # TERMed (then KILLed by on_signal's pattern) and the run is recorded as
         # OOM-WATCHDOG, never as a solve that simply stopped producing lines.
-        HWM_KB="$(awk '/^VmHWM:/ {print $2; exit}' "/proc/$CHILD/status" 2>/dev/null)"
+        HWM_KB="$(awk '/^VmHWM:/ {print $2; exit}' "$PROC_ROOT/$CHILD/status" 2>/dev/null)"
         if [ -n "${HWM_KB:-}" ] && [ "$HWM_KB" -gt "$(( MEM_CEIL_MB * 1024 ))" ]; then
             WDG_MB=$(( HWM_KB / 1024 ))
             say "[watchdog] $TAG: VmHWM ${WDG_MB} MB exceeds the ${MEM_CEIL_MB} MB ceiling"
