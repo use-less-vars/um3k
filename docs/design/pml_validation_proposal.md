@@ -1,0 +1,192 @@
+# PML reflection validation — PROPOSAL FOR REVIEW, not an approved plan
+
+## 1. Question
+
+Is the absorbing layer actually absorbing? Every number the engine has produced sits
+behind a PML: the driver at studies.py:2903-2905 launches into a box whose four lateral
+faces and (when `n_top`) top face are one matched layer (studies.py:3326-3327), and the
+far end answers "how much came back". That boundary has never been tested against a
+known reflection. The only reflection the repo reports (|S11| = 0.0075) is
+port-referenced and contains the lumped port's own mismatch, so it cannot separate
+absorber from source. Until a known-Gamma termination has been measured, every S-metric
+and every "alpha is leakage, not copper" statement rests on an untested assumption.
+
+## 2. Why the existing number cannot answer it
+
+`studies.py:2869-2876`: the two-wave station fit finds `abs(gamma) = 0.0075`
+(|S11| = -42.52 dB) with fit residual 0.0095, stable to a thousandth at 3600/4800 steps.
+(The same number is quoted as -42.52 dB and VSWR 1.0151:1 in
+evidence/board_poc/A_microstrip.json.) It is PORT-REFERENCED, therefore:
+
+1. It is referred to the first station / the port plane, not to the far termination.
+2. The lumped source's own plane is defined only by the gap it drives, so a source
+   mismatch and a termination mismatch are colinear in the fit.
+3. The code says so itself: "What reflects is the port lump plus the 6-cell absorber
+   that terminates the far end, and at this level the absorber's residual is the larger
+   of the two" (evidence/board_poc/A_microstrip.json, `|S11| at the measured plane`).
+4. A single scalar cannot be split into two contributors without an independent handle.
+
+Consequence: measure Gamma at a de-embedded plane in the uniform span, i.e. inside the
+line, not at the source. Only that isolates the TERMINATION. The fit that does it already
+exists (section 3); what does not exist is a termination whose Gamma is known.
+
+## 3. What is required, and what already exists
+
+| Required | Already implemented at |
+|---|---|
+| incident/reflected separation | `emfit/ports.py:681 travelling_waves`, `:727 reflection`; two-wave B/A is the reflection coefficient (`studies.py:1470-1474`, "abs(gamma) is the standing-wave diagnostic") |
+| fit of gamma + beta + alpha from a station series | `ports.py:861 fit_beta`, `:1058 fit_line` (n_wave=2), `:1578 sigma_beta_from_curvature` |
+| de-embedding to a chosen plane | `ports.py:1673 deembed_reflection`; `studies.py:1551-1554 gamma_port` |
+| uniform span at 1-cell station spacing | production: `plane_station_cells` 18..423, step 1 (prod1/r.npz); stations are rint(linspace) onto node layers, `boxstudy.py:607-620` |
+| complex E and H phasors per plane | `plane_Ex/Ey/Ez/Hx/Hy/Hz`, (406, 60/61, 33/34) complex128 in prod1/r.npz; writer `studies.py:2323-2341` |
+| a way to close a wall instead of absorbing on it | PEC is the cell-complex default on all six faces, `operators.py:271-311`; the mask is taken before the layer is built |
+| a driver that swaps the layer without editing emfit | precedent `boxstudy.py:1316` / `:1679` (`S.PML = _pml_pec`), `_pml_pec` at `boxstudy.py:571-600` |
+| VSWR / dB reporting | `evidence/termination/analyze_constrained_fit.py:259` |
+
+Split: the FIT, the de-embedding and the PEC closure are existing code. The missing
+pieces are (a) a ~10-line post-processing adapter that rebuilds V per plane from
+`plane_Ez` — `fit_line` needs only `(z, v)`, and `v`/`i` are EMPTY in plane-capture mode
+(prod1/r.npz) — plus (b) a driver-level wall list. Neither is kernel work.
+
+## 4. The reference answers (known-answer anchors)
+
+| Termination | Exact expected Gamma | Where it follows from |
+|---|---|---|
+| PEC wall | **-1 exactly**, |Gamma| = 1.0000 | tangential E pinned to zero on every edge of that face (`operators.py:292-311`); "Selecting all six walls closes the domain into a cavity" (`:276`). Lossless pinning => total reflection, no approximation enters |
+| ideal PML | **0 exactly** | matched impedance by construction, round-trip = `target**2` in the continuum (`pml.py:47-58`); the ONLY residual is profile discretisation plus whatever the outer wall passes |
+
+Both are EXACT, not approximate, which is what makes them calibrations rather than
+plausibility checks. This is the TE engineer's point: "a measurement algorithm that
+produces a plausible S21 is not necessarily correct". A reflection algorithm that
+reports 1.0000 for a short and falls as the absorber thickens has been tested against
+truth; one that reports a plausible 0.0075 has not.
+
+Not offered as anchors: PMC / open (NOT PRESENT in emfit — only a first-order Mur ABC,
+`emfit/abc.py`; "PMC" occurs only as a reference-case label in tools/host/mode_plot) and
+the dielectric-interface Gamma (textbook `(eta2-eta1)/(eta2+eta1)`, not code — eps_r=4.4
+lives at `studies.py:1184`, nothing computes a Gamma from it).
+
+## 5. The ladder
+
+Cost basis: 1.744e6 cell-steps/s (measured: 871,200 cells x 3750 steps in 1873.8 s).
+Every figure below is an ESTIMATE derived from that anchor, nsteps = 3750, and
+`nx = n_pml + n_ref + n_line` (`studies.py:3148`), `ny = 2*n_pml + n_strip + n_clean_lo +
+n_clean_hi` (`:3149`), nz = 33. Production is nx=440, ny=60, nz=33 = 871,200 cells
+(consistent with the run log's `cells=871200`).
+
+**Stage 0 — calibration, EXACT answer |Gamma| = 1.0000.** Closed PEC box: no layer on any
+face, same excitation, same f, same mesh, fit in the span between the source and the far
+wall. Reachable today with **zero emfit change but not zero code change**: passing
+`n_pml = 0` is refused (`studies.py:3091-3093`, "n_pml must be at least 1"), so the box
+must keep `n_pml >= 1` and the LAYER must be neutralised from the driver — a wall list
+with the wanted faces removed, exactly the mechanism `--pec-walls` already uses for
+ymin/ymax (`boxstudy.py:571-600`). Cost: 871,200 x 3750 = 3.267e9 cell-steps /
+1.744e6 = **1874 s ESTIMATE** (identical geometry to production; a closed cavity may need
+more steps to settle — see 9.5).
+
+**Stage 1 — the layer.** Restore the xmax layer; everything else frozen; step
+`n_pml` 6 / 12 / 20 / 30. Falsifiable prediction: measured reflection must FALL as
+`n_pml` grows; a residual that does not fall is a broken layer, not a thin one.
+Analytic content: `sigma_max ∝ 1/d` (`pml.py:47-58`), so the total one-way attenuation is
+fixed at `-ln|target| = 9.2103 Np` regardless of thickness, and the per-cell average is
+9.2103/n_pml: **6 -> 1.535, 12 -> 0.768, 20 -> 0.461, 30 -> 0.307 Np/cell** (arithmetic
+from the stated constants). Peak (order 2) is `sigma_max` = 3x the mean: **4.60, 2.30,
+1.38, 0.92 Np/cell**. `pml.py:426-429` names ~1.5 Np/cell as where attenuation "stops
+helping" and the measured floor "stalls near -45 dB". So the production 6-cell layer is
+over-driven, and -42.5 dB sitting near a -45 dB floor is consistent with that (a
+hypothesis, not established). Only n_pml >= 20 keeps the peak under the named ceiling.
+
+| n_pml | nx | ny | cells | cell-steps | ESTIMATE |
+|---|---|---|---|---|---|
+| 6 (production) | 440 | 60 | 871,200 | 3.267e9 | 1874 s |
+| 12 | 446 | 72 | 1,059,696 | 3.974e9 | 2279 s |
+| 20 | 454 | 88 | 1,318,416 | 4.944e9 | 2835 s |
+| 30 | 464 | 108 | 1,653,696 | 6.201e9 | 3556 s |
+
+Stage 1 total **10,544 s = 2.93 h ESTIMATE**; Stages 0+1 **12,418 s = 3.45 h ESTIMATE**.
+
+**Stage 2 — frequency.** Same configuration, three to five frequencies across the band
+that matters, because a matched layer is matched at one frequency only (the sigma profile
+is graded in space, not in wavelength). ESTIMATE at n_pml=20: 5 x 2835 =
+**14,175 s = 3.94 h**. Stages 0-2 total **26,592 s = 7.4 h ESTIMATE**.
+
+**Stage 3 — deferred, named not planned:** the S21 cut plane and the load it replaces.
+
+Only two things can move these numbers: the station-span adapter of A2 (no run cost) and
+whether Stage 0 needs a longer record to settle (9.5).
+
+## 6. Acceptance criteria
+
+| Criterion | Pass | Fail means |
+|---|---|---|
+| Stage 0 |Gamma| | within tolerance of 1.0000 (tolerance = open item 9.1) | a reflection estimator that cannot return -1 on a short |
+| Stage 0 fit residual | at or below the values quoted for the production fit (`studies.py:2869-2876`: 0.0095) | a good |Gamma| from a bad fit is a coincidence, not a measurement |
+| Stage 0 phase | Gamma phase within tolerance of pi | |Gamma| alone can be right for the wrong reason |
+| Stage 1 monotonicity | residual falls 6 -> 12 -> 20 -> 30 | a residual flat in n_pml is a broken layer |
+| Stage 1 level | at n_pml = 30, |Gamma| at or below the tabulated -63 dB to -79 dB band (`pml.py:32-37`), accepting the band's own caveat that its cells/λ is not this geometry's | the layer is not delivering the profile it claims |
+| Stage 2 stability | the Stage 1 conclusion holds at every frequency tested | the absorber is frequency-selective and the S-metric is band-limited |
+
+**NULL RESULT (must be stated in advance).** If the layer turns out to be fine at
+n_pml = 6 — Stage 0 returns 1.0000 and Stage 1 shows the 6-cell residual at or below
+its analytic expectation — the correct conclusion is: the assumption behind the existing
+S-metrics was justified and the port-referenced 0.0075 can then be attributed to the port
+lump with confidence. That is a result worth having, and it must not be spun as a
+disappointment. A validation that can only succeed by finding a bug is not a validation.
+
+## 7. What would need code, and what it costs in review burden
+
+- **Nothing in the C++/FIT core.** The PML is a pointwise multiplicative decay with no
+  auxiliary fields and no change to the curl operators (`pml.py:1-30`); PEC is a boolean
+  edge mask (`operators.py:271-311`). No kernel physics is involved anywhere in this
+  ladder.
+- **Python, small, driver-level:** (i) the wall list handed to the layer — the capability
+  is already in `emfit.pml` (`walls=`, "a layer can be opened on one side only",
+  `pml.py:444-457`) and `microstrip_wave` does not expose it because the list is hardcoded
+  (`studies.py:3326-3327`); the precedent for patching it from a driver without touching
+  emfit is `boxstudy.py:1316/1679` + `_pml_pec` (`:571-600`). Review burden: reading one
+  monkeypatch and one print of the realised wall set.
+- **Python, small, post-processing only:** the A2 adapter (V per plane from `plane_Ez`),
+  no solver change, no review of physics.
+- Single-ended/asymmetric x PML, if wanted later: a `walls=` argument, not new physics.
+
+## 8. What this does NOT validate
+
+Bluntly: not the S21 extraction, not the cut plane and the load it implies, not the strip
+dispersion (beta is 4.07% off Hammerstad-Jensen, evidence/board_poc/A_microstrip.json),
+not the port's own mismatch, not amplitude settling (n_warm/guard), not mode purity, and
+nothing 3-D about the device. It answers one question — does a known reflection come back
+as itself — and it answers it only for the termination it tests.
+
+## 9. Open questions for the TE engineer
+
+1. **Tolerance on Stage 0 |Gamma| = 1.0000.** Recommended: | |Gamma| - 1 | <= 0.02 (2%),
+   justified by the existing synthetic-record result, where a genuine B/A = 0.3447 was
+   recovered as 0.34465 (0.01% error,
+   evidence/termination/build_A_50ohm_twin_p51_s11fix.json) — a 2% gate is then ~200x
+   looser than demonstrated performance and still catches a sign or weighting error.
+   Aperture to be agreed, not assumed.
+2. **Must Stage 1 reproduce the analytic sigma bound, or merely be monotone?**
+   Recommended: monotone is the PASS/FAIL criterion; the tabulated dB values
+   (`pml.py:32-37`) are reported alongside as context, because their cells/λ is not this
+   geometry's and treating them as a spec would be a false precision.
+3. **Primary frequency: must it be the production 5.827786 GHz?** Recommended: yes for
+   Stage 0 and Stage 1 (it is the frequency every production claim was made at, and
+   `plane_f` in the dump fixes it); Stage 2 varies it. Note the drive is snapped to an
+   integer cycle count of the record (`studies.py:2915`), so the realised frequency is a
+   property of the record, not of the request.
+4. **Asymmetric-x-PML driver change: authorised now or deferred?** Recommended: deferred.
+   Stage 0 needs only a neutralised layer and Stage 1 only the existing four-wall list;
+   single-ended x is a separate capability with its own test.
+5. **Is a closed-box Stage 0 acceptable as the calibration, given it constrains the fit to
+   a pure standing wave?** Recommended: yes, and it is the strongest available anchor —
+   a pure standing wave is the easiest case for a two-wave fit, so passing it proves the
+   estimator's sign and normalisation; it does NOT prove it in the presence of a
+   travelling component, which is why Stage 1 is required and not optional.
+
+## 10. Ledger
+
+The homogeneous-vacuum Yee dispersion test (+28.7 ppm candidate explanation) remains an
+OPEN validation item, carried from the briefing and not re-verified in this recon. It is
+not dropped because checkpointing closed, and it is not covered by anything above: this
+proposal validates a boundary condition, that item validates the interior scheme. Two
+separate ledger lines.
