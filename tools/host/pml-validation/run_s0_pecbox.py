@@ -24,6 +24,12 @@ default python3), forwarding every argument verbatim:
     tools/host/pml-validation/run.sh --load temp/ckpt_scale/prod1/r.npz \
         --j-centre 30 --n-sub 6 --wall-x 0.11733333333333335
 
+The mesh is RESOLVED, never transcribed: run_stage0() calls
+``boxstudy._resolve("base", smoke=False)`` -- the same call prod1's launcher
+(tools/host/box/test_ckpt_scale.sh:569-571) makes -- and holds the result to
+prod1's own plane dump.  The box therefore has ONE source of truth
+(tools/host/box/boxstudy.py: _GEOM["base"]), not a copy of it.
+
 Default artefacts are REPO-ROOT relative (see DEFAULT_OUT_JSON /
 DEFAULT_PLANES_NPZ below), so the working directory does not matter.
 """
@@ -80,17 +86,43 @@ def _resolve(path):
 
 from plane_voltage import gamma_from_planes, plane_voltage  # noqa: E402
 
-#: Production mesh (identical to the PML run it is compared against).
-#: nx = n_pml + n_ref + n_line = 6 + 2 + 432 = 440
-#: ny = 2*n_pml + n_strip + n_clean = 12 + 12 + 18 + 18 = 60
-#: nz = n_sub + n_air + n_top = 6 + 21 + 6 = 33  ->  871200 cells
+#: prod1's box, as prod1's own banner recorded it
+#: (temp/ckpt_scale/prod1/R.log: "nx = n_pml + n_ref + n_line = 440",
+#: "ny = 2*6 + 12 + 2*18 = 60", "nz = 6 + 27 + 0 = 33", "total cells 871200").
+#: These three tuples are the FENCE the resolved box is held to -- they are
+#: not the mesh, and nothing below is built from them.
+PROD1_BOX = (440, 60, 33)
+PROD1_CELLS = 871200
+#: prod1's plane dump, read off temp/ckpt_scale/prod1/r.npz: plane_Ez
+#: (406, 61, 33) complex128, i.e. (n_stations, ny + 1, nz).  This is the
+#: SECOND, independent statement of the same box -- the y axis of that file is
+#: 61 nodes and no amount of arithmetic in this driver can make it 43.
+PROD1_PLANE_SHAPE = (406, 61, 33)
+PROD1_DUMP = os.path.join("temp", "ckpt_scale", "prod1", "r.npz")
+#: Where boxstudy lives: the builder prod1 was actually launched through.
+BOXSTUDY_DIR = os.path.join(_ROOT, "tools", "host", "box")
+
+#: prod1's box as a FROZEN COPY, copied -- never recomputed.
+#: Counts: boxstudy._GEOM["base"] (boxstudy.py:148-151).  nx: boxstudy NX = 440
+#: (boxstudy.py:118) with n_line = NX - n_pml - n_ref = 433.  x_first/n_stations:
+#: boxstudy X_FIRST = 18 (boxstudy.py:119) and 18..423 (prod1 banner).  eps_r,
+#: cell, dt, f0, nsteps 3750 = 2400 + 1350: prod1's banner and run.env.
+#: The SOLVE does not read this dict: run_stage0() resolves the box by CALLING
+#: boxstudy._resolve("base") (see resolved_box()) and check_production_mesh()
+#: asserts this copy against that call and against prod1's dump.  It stays here
+#: only for the paths that must run without the compiled kernel (--selftest).
 PRODUCTION_MESH = dict(
-    h=1.6e-3, w=3.2e-3, eps_r=4.4,
+    h=1.6e-3, w=3.2e-3, eps_r=1.0,
     n_sub=6, n_strip=12, n_clean=18,
-    n_pml=6, n_ref=2, n_line=432, n_air=21, n_top=6,
-    x_first=10.4e-3, x_last=20.0e-3, n_stations=9,
-    nsteps=3750, plane_capture=True,
+    n_pml=6, n_ref=1, n_line=433, n_air=27, n_top=0,
+    x_first=4.8e-3, x_last=112.8e-3, n_stations=406,
+    nsteps=3750, n_warm=2400, plane_capture=True,
 )
+
+#: The counts the box is a function of -- the frozen copy and the resolved box
+#: are compared key by key on exactly these.
+MESH_KEYS = ("n_sub", "n_strip", "n_clean", "n_pml", "n_ref", "n_line",
+             "n_air", "n_top", "n_stations")
 
 #: Acceptance gates (docs/design/pml_validation_proposal.md sections 6 / 9.1).
 ABS_GAMMA_TOL = 0.02          # | |Gamma| - 1 |
@@ -100,19 +132,130 @@ PHASE_TOL_DEG = 30.0          # de-embedded wall phase against +-180
 CELL_STEPS_PER_S = 1.744e6    # measured throughput, cells*steps per second
 
 
-def expected_shape(mesh=PRODUCTION_MESH):
-    nx = mesh["n_pml"] + mesh["n_ref"] + mesh["n_line"]
-    ny = 2 * mesh["n_pml"] + mesh["n_strip"] + mesh["n_clean"]
-    nz = mesh["n_sub"] + mesh["n_air"] + mesh["n_top"]
+def resolved_box(variant="base"):
+    """prod1's box AS BOXSTUDY RESOLVES IT -- the call prod1's launcher makes.
+
+    prod1 was not launched with a mesh typed into a shell, so there is no table
+    to transcribe: tools/host/box/test_ckpt_scale.sh:569-571 builds the run from
+    ``boxstudy._resolve(variant, smoke=False)``, and boxstudy resolves every
+    count from ``_GEOM[variant]`` (boxstudy.py:148-151, "THE SINGLE SOURCE OF
+    TRUTH for all three boxes") plus NX = 440 (boxstudy.py:118) and
+    X_FIRST = 18 (boxstudy.py:119).  ``temp/ckpt_scale/prod1/run.env`` says the
+    same thing in one line: ``box_source=boxstudy_GEOM_base``.  This is that
+    call.  Lazy, because boxstudy imports ``emfit.studies``.
+    """
+    if BOXSTUDY_DIR not in sys.path:
+        sys.path.insert(0, BOXSTUDY_DIR)
+    import boxstudy
+    return boxstudy._resolve(variant, smoke=False)
+
+
+def cfg_from_resolved(res):
+    """The ``microstrip_wave`` kwargs, built from *res* and nothing else."""
+    cell = float(res["cell"])
+    return dict(
+        h=cell * int(res["n_sub"]),            # = T.H, derived not typed
+        w=cell * int(res["n_strip"]),          # 3.2 mm at n_strip 12
+        eps_r=float(res["eps_r"]),             # prod1 ran eps_r = 1.0
+        n_sub=int(res["n_sub"]), n_strip=int(res["n_strip"]),
+        n_clean=int(res["n_clean"]), n_pml=int(res["n_pml"]),
+        n_ref=int(res["n_ref"]), n_line=int(res["n_line"]),
+        n_air=int(res["n_air"]), n_top=int(res["n_top"]),
+        x_first=float(res["x_first"]) * cell,
+        x_last=float(res["x_last"]) * cell,
+        n_stations=int(res["n_stations"]),
+        nsteps=int(res["warm"]) + int(res["acc"]),
+        # prod1's 2400, so f0 is prod1's 5.827786408 GHz (2400 + 1350 = 3750).
+        # Leaving this to studies' nsteps//4 default would move the tone.
+        n_warm=int(res["warm"]),
+        plane_capture=True,
+    )
+
+
+def expected_shape(cfg):
+    """(nx, ny, nz) the BUILDER's own rules give for *cfg*.
+
+    ny carries **two** n_clean terms: the strip sits n_clean cells off the PML
+    inner face on BOTH sides (boxstudy.py:953-955, studies.py:3115-3117).  The
+    first version of this file wrote ``2*n_pml + n_strip + n_clean`` and got
+    42; that is the bug this function exists to not repeat.
+    """
+    nx = cfg["n_pml"] + cfg["n_ref"] + cfg["n_line"]
+    ny = 2 * cfg["n_pml"] + cfg["n_strip"] + 2 * cfg["n_clean"]
+    nz = cfg["n_sub"] + cfg["n_air"] + cfg["n_top"]
     return nx, ny, nz
 
 
-def check_production_mesh(mesh=PRODUCTION_MESH):
-    nx, ny, nz = expected_shape(mesh)
-    assert (nx, ny, nz) == (440, 60, 33), (nx, ny, nz)
+def check_production_mesh(cfg, res=None):
+    """Assert the box IS prod1's box -- and that prod1's own dump agrees.
+
+    Three independent statements, all asserted: (a) the counts prod1
+    registered (PROD1_BOX / PROD1_CELLS), (b) the plane dump prod1 actually
+    WROTE, whose y axis is 61 nodes (PROD1_PLANE_SHAPE), and (c) the frozen
+    copy above, so neither the copy nor the resolved box can drift alone.
+    """
+    nx, ny, nz = expected_shape(cfg)
+    got = (nx, ny, nz)
+    assert got == PROD1_BOX, (
+        "resolved box (nx, ny, nz) = %r is NOT prod1's %r [n_pml %d, n_ref %d,"
+        " n_line %d -> nx %d; 2*n_pml %d + n_strip %d + 2*n_clean %d -> ny %d;"
+        " n_sub %d + n_air %d + n_top %d -> nz %d]"
+        % (got, PROD1_BOX, cfg["n_pml"], cfg["n_ref"], cfg["n_line"], nx,
+           cfg["n_pml"], cfg["n_strip"], cfg["n_clean"], ny,
+           cfg["n_sub"], cfg["n_air"], cfg["n_top"], nz))
     cells = nx * ny * nz
-    assert cells == 871200, cells
+    assert cells == PROD1_CELLS, (
+        "%d x %d x %d = %d cells, prod1 is %d cells"
+        % (nx, ny, nz, cells, PROD1_CELLS))
+    # (b) prod1's plane dump is (n_stations, ny + 1, nz) -- 61 y NODES for 60 y
+    # cells.  A mesh that satisfies the cell count but not this is still wrong.
+    shape = (int(cfg["n_stations"]), ny + 1, nz)
+    assert shape == PROD1_PLANE_SHAPE, (
+        "this box's plane_Ez would be (n_stations, ny+1, nz) = %r, prod1's dump"
+        " (temp/ckpt_scale/prod1/r.npz) is %r" % (shape, PROD1_PLANE_SHAPE))
+    # (c) the frozen copy and the resolved box must be the same box.
+    frozen = tuple(PRODUCTION_MESH[key] for key in MESH_KEYS)
+    resolved = tuple(cfg[key] for key in MESH_KEYS)
+    assert frozen == resolved, (
+        "the frozen copy (%r) is not the resolved box (%r) on %r"
+        % (frozen, resolved, list(MESH_KEYS)))
+    if res is not None:
+        # (d) the builder's own registration, from boxstudy's resolution.
+        assert (int(res["nx"]), int(res["ny"]), int(res["nz"])) == got, (
+            "boxstudy resolved %r, this driver derived %r from its counts"
+            % ((int(res["nx"]), int(res["ny"]), int(res["nz"])), got))
+        assert int(res["n_stations"]) == int(cfg["n_stations"]), (
+            "boxstudy resolved n_stations %d, cfg says %d"
+            % (int(res["n_stations"]), int(cfg["n_stations"])))
     return nx, ny, nz, cells
+
+
+def check_against_prod1_dump(cfg, path=None):
+    """Read prod1's OWN plane dump and hold the box to its shape.
+
+    check_production_mesh() asserts the registered shape (406, 61, 33).  This
+    reads the file prod1 wrote, so a mesh that agrees with the constant but not
+    with the measurement cannot pass.  Absent file => say so, do not pretend.
+    """
+    nx, ny, nz = expected_shape(cfg)
+    want = (int(cfg["n_stations"]), ny + 1, nz)
+    path = _resolve(path or PROD1_DUMP)
+    if not os.path.exists(path):
+        print("prod1 dump cross-check: %s is not here -- checked the registered"
+              " shape %r only" % (path, PROD1_PLANE_SHAPE))
+        return want, None
+    with np.load(path, allow_pickle=True) as handle:
+        if "plane_Ez" not in handle.files:
+            print("prod1 dump cross-check: %s carries no plane_Ez -- checked the"
+                  " registered shape %r only" % (path, PROD1_PLANE_SHAPE))
+            return want, None
+        got = tuple(int(v) for v in handle["plane_Ez"].shape)
+    assert got == want, (
+        "prod1's plane_Ez %r != this box's (n_stations, ny+1, nz) %r"
+        " [%s]" % (got, want, path))
+    print("prod1 dump cross-check: plane_Ez %r == (n_stations %d, ny+1 %d,"
+          " nz %d) of %s" % (got, want[0], want[1], want[2], path))
+    return want, got
 
 
 def neutralise_emfit_layer(S, record):
@@ -233,8 +376,26 @@ def run_stage0(*, out_json=None, nsteps=None, planes_path=None):
     print("STAGE 0 -- closed PEC box, exact answer |Gamma| = 1.0000")
     print("This run is the measurement; the gates printed below are the")
     print("acceptance thresholds, not results.")
-    nx, ny, nz, cells = check_production_mesh()
-    steps = int(nsteps if nsteps else PRODUCTION_MESH["nsteps"])
+    # The box is RESOLVED, never typed: this is prod1's own call.
+    resolved = resolved_box()
+    cfg = cfg_from_resolved(resolved)
+    nx, ny, nz, cells = check_production_mesh(cfg, resolved)
+    print("box: boxstudy._resolve(%r, smoke=False) -> nx %d ny %d nz %d = %d"
+          " cells; j_centre %d, ix_port %d, cell %r m, eps_r %r"
+          % (resolved["variant"], nx, ny, nz, cells, int(resolved["j_centre"]),
+             int(resolved["ix_port"]), resolved["cell"], cfg["eps_r"]))
+    check_against_prod1_dump(cfg)
+    steps = int(nsteps if nsteps else cfg["nsteps"])
+    if nsteps and steps != int(cfg["nsteps"]):
+        # SMOKE: wiring only.  A shorter record is a DIFFERENT tone (the DFT
+        # bin is k/(n_acc*dt)), so this cannot be a Stage-0 verdict.  n_warm
+        # follows nsteps//4 here so the ramp still completes inside the run.
+        cfg["nsteps"] = steps
+        cfg["n_warm"] = max(1, steps // 4)
+        print("SMOKE: nsteps %d (not prod1's %d), n_warm %d -> the analysed tone"
+              " is NOT prod1's 5.827786408 GHz; wiring only, not a verdict"
+              % (steps, int(resolved["warm"]) + int(resolved["acc"]),
+                 cfg["n_warm"]))
     print("mesh %d x %d x %d = %d cells, %d steps -> %.0f s at %.3e cell-steps/s"
           % (nx, ny, nz, cells, steps, cells * steps / CELL_STEPS_PER_S,
              CELL_STEPS_PER_S))
@@ -243,9 +404,6 @@ def run_stage0(*, out_json=None, nsteps=None, planes_path=None):
 
     import emfit.studies as S                     # lazy: needs the kernel
 
-    cfg = dict(PRODUCTION_MESH)
-    if nsteps:
-        cfg["nsteps"] = int(nsteps)
     planes_path = _resolve(planes_path or DEFAULT_PLANES_NPZ)
     if not planes_path.endswith(".npz"):
         planes_path += ".npz"
@@ -283,7 +441,16 @@ def run_stage0(*, out_json=None, nsteps=None, planes_path=None):
     sys.stdout.flush()
 
     geometry = dict(wave.geometry)
+    realised = (int(geometry["nx"]), int(geometry["ny"]), int(geometry["nz"]))
+    assert realised == (nx, ny, nz), (
+        "the solver BUILT %r, the resolved box was %r" % (realised, (nx, ny, nz)))
     planes = _load_planes(planes_path)
+    got_shape = tuple(int(v) for v in np.asarray(planes["plane_Ez"]).shape)
+    assert got_shape == PROD1_PLANE_SHAPE, (
+        "this run's plane_Ez %r != prod1's %r (n_stations %d, ny+1 %d, nz %d)"
+        % (got_shape, PROD1_PLANE_SHAPE, int(cfg["n_stations"]), ny + 1, nz))
+    print("realised: geometry %r, plane_Ez %r (prod1's %r)"
+          % (realised, got_shape, PROD1_PLANE_SHAPE))
     res, verdicts = run_from_planes(
         planes,
         j_centre=int(geometry["j_centre"]),
@@ -471,7 +638,9 @@ def main(argv=None):
     parser.add_argument("--out", metavar="PATH", default=None,
                         help="json output path")
     parser.add_argument("--nsteps", type=int, default=None,
-                        help="override PRODUCTION_MESH['nsteps'] (smoke runs)")
+                        help="override the resolved box's nsteps: SMOKE only"
+                             " (a shorter record is a DIFFERENT DFT tone, so it"
+                             " is wiring, not a Stage-0 verdict)")
     parser.add_argument("--planes", metavar="PATH", default=None,
                         help="where the solve should write the plane dump")
     args = parser.parse_args(argv)
