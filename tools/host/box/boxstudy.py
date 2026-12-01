@@ -1496,9 +1496,23 @@ def main(argv=None) -> int:
                       " step %d" % (args.ckpt_dir, _at, _nsteps, _at),
                       flush=True)
             else:
+                # A refusal must SAY WHY: the hazard this feature exists to remove
+                # is a run that silently starts over, so name the reason the
+                # newest candidate pair was refused (ck.why() -- field-level when
+                # that manifest carries a fingerprint string, the sha256 pair
+                # otherwise) and how many candidates were refused at all
+                # (ck.rejections(), newest step first).  should_start() above is
+                # what filled both in.
+                _why = ck.why()
+                _nrej = len(ck.rejections())
                 print("[ckpt] RESUME asked for, but %s holds no usable"
-                      " checkpoint: no usable checkpoint, starting from step 0"
-                      % (args.ckpt_dir,), flush=True)
+                      " checkpoint: no usable checkpoint, starting from step 0."
+                      "%s%s"
+                      % (args.ckpt_dir,
+                         "" if not _why else "  WHY: %s" % (_why,),
+                         "" if _nrej <= 1 else
+                         "  (newest of %d rejected pair(s))" % (_nrej,)),
+                      flush=True)
         else:
             # a FRESH run must never silently adopt an older state
             ck.clear()

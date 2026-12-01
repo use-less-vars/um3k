@@ -44,7 +44,10 @@ because the zip trailer is what got cut off.  Invalid pairs never raise out of
 A fingerprint mismatch is the one thing that is *not* just "invalid": an older
 pair written by a different geometry or resolution must not be resumed by
 accident, so :meth:`Checkpoint.load` raises :class:`CheckpointMismatch` (a
-``ValueError``) naming both hashes and the manifest it read.
+``ValueError``) naming both hashes and the manifest it read.  Because a hash
+names no field, the manifest also carries the caller's fingerprint *value* under
+``fingerprint`` (diagnostics only, see :data:`_FP_TEXT_KEY`) so a refusal can say
+which field differed, and every refusal is remembered for :meth:`Checkpoint.why`.
 
 Typical use::
 
@@ -81,6 +84,19 @@ _VERSION = 1
 _FP_KEY = "fingerprint_sha256"
 """Name of the fingerprint both inside the ``.json`` and as a 0-d array in the ``.npz``."""
 
+_FP_TEXT_KEY = "fingerprint"
+"""Manifest key holding the caller's fingerprint VALUE, verbatim, for diagnostics.
+
+DIAGNOSTIC ONLY.  ``fingerprint_sha256`` is the sole usability gate -- see the
+HARD RULE in :meth:`Checkpoint._probe_strict`.  This key exists so a refusal can
+name the field that differed instead of only two 64-character hex strings.
+Manifests written before it existed simply lack it, and reading one only costs
+the detail, never the verdict.
+"""
+
+_WHY_MAX_FIELDS = 6
+"""How many differing fingerprint fields one explanation names before 'and N more'."""
+
 
 def _jsonable(obj: Any) -> Any:
     """Last-resort encoder so a stray numpy scalar in ``meta`` cannot fail a save."""
@@ -104,6 +120,68 @@ def _sha256_of(fingerprint: Any) -> str | None:
     return hashlib.sha256(_canonical_json(fingerprint).encode("utf-8")).hexdigest()
 
 
+def _fp_fields(text: Any) -> dict[str, str] | None:
+    """Split a fingerprint STRING into ``{name: value}``; ``None`` if unparseable.
+
+    The documented form is ``'<kind>/<version> name=value|name=value|...'``, so the
+    header before the first space is dropped (it never had to agree for the two
+    digests to agree) and the rest must be well-formed pairs.  Anything else --
+    a ``dict`` fingerprint, an empty string, a stray item without ``=`` -- returns
+    ``None``, which is how the caller degrades to the sha256-only explanation.
+    """
+    if not isinstance(text, str):
+        return None
+    _head, sep, body = text.partition(" ")
+    if not sep or not body:
+        return None
+    fields: dict[str, str] = {}
+    for item in body.split("|"):
+        name, eq, value = item.partition("=")
+        if not eq or not name:
+            return None
+        fields[name] = value
+    return fields
+
+
+def _fp_why_text(here: Any, on_disk: Any,
+                 limit: int = _WHY_MAX_FIELDS) -> str | None:
+    """Name the fingerprint fields that differ, or ``None`` when that is impossible.
+
+    ``here`` is the caller's current fingerprint, ``on_disk`` the one the manifest
+    stored.  Returns a one-line explanation naming (i) fields present on both sides
+    with different values, both values given, (ii) fields only on disk, (iii)
+    fields only here -- capped at ``limit`` names followed by ``and N more``, so
+    ten changed geometry counts still cost one readable line.
+
+    DIAGNOSTIC ONLY: nothing here decides usability (see the HARD RULE in
+    :meth:`Checkpoint._probe_strict`).  ``None`` means "cannot say" -- an old
+    manifest with no string, a non-string fingerprint, or a malformed one.
+    """
+    mine = _fp_fields(here)
+    theirs = _fp_fields(on_disk)
+    if mine is None or theirs is None:
+        return None
+    changes = []
+    for name in list(mine) + [key for key in theirs if key not in mine]:
+        if name in theirs and name in mine:
+            if mine[name] != theirs[name]:
+                changes.append("%s %s here vs %s on disk"
+                               % (name, mine[name], theirs[name]))
+        elif name in mine:
+            changes.append("%s %s here, absent on disk" % (name, mine[name]))
+        else:
+            changes.append("%s absent here, %s on disk" % (name, theirs[name]))
+    if not changes:
+        # same values, different text: the order or the header moved, which is
+        # not a difference in the run -- say so rather than an empty clause.
+        return ("the two fingerprint strings differ in no field value (only their"
+                " order or header does)")
+    extra = len(changes) - int(limit)
+    if extra > 0:
+        changes = changes[:int(limit)] + ["and %d more" % extra]
+    return "; ".join(changes)
+
+
 def _fsync_dir(path: str) -> None:
     """``fsync`` a directory so the renames inside it are durable (best effort)."""
     flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
@@ -120,7 +198,16 @@ def _fsync_dir(path: str) -> None:
 
 
 class CheckpointMismatch(ValueError):
-    """The checkpoint on disk belongs to a run with a different fingerprint."""
+    """The checkpoint on disk belongs to a run with a different fingerprint.
+
+    ``why`` is the short form of the same complaint: the field-level diff when the
+    manifest carries a parseable fingerprint string, otherwise the sha256 pair.
+    It is what :meth:`Checkpoint.why` hands to a caller that only wants one line.
+    """
+
+    def __init__(self, message: str, why: str = ""):
+        super().__init__(message)
+        self.why = str(why or "")
 
 
 class Checkpoint:
@@ -156,6 +243,9 @@ class Checkpoint:
         self.fingerprint = fingerprint
         self.verbose = bool(verbose)
         self._fp = _sha256_of(fingerprint)
+        # (step, reason) per REFUSED candidate of the last probe sweep, newest
+        # candidate first.  Diagnostics only: it never feeds back into a verdict.
+        self._rejections: list[tuple[int, str]] = []
         self._pair_re = re.compile(r"^%s-step(\d{8,})\.(?:npz|json)$" % re.escape(self.tag))
         self._clear_re = re.compile(r"^%s-step\d{8,}\.(?:npz|json)(?:\.tmp)?$" % re.escape(self.tag))
         if self.enabled:
@@ -221,25 +311,77 @@ class Checkpoint:
         want = self._fp
         got = doc.get(_FP_KEY)
         if got != want:
+            # HARD RULE: the human-readable fingerprint string is DIAGNOSTIC ONLY.
+            # The sha256 above is the SOLE usability gate.  A pair whose string
+            # matches but whose sha256 differs is refused (this branch), and a
+            # pair whose string differs but whose sha256 agrees is ACCEPTED (no
+            # branch here tests the string).  So the diff below can only explain
+            # a verdict, never change one -- and a manifest without the string
+            # (any pair written before _FP_TEXT_KEY existed) or with an
+            # unparseable one simply gets the sha256-only explanation.
+            why = _fp_why_text(self.fingerprint, doc.get(_FP_TEXT_KEY))
             raise CheckpointMismatch(
                 "checkpoint %s was written by a different run: expected "
-                "sha256 %s, on disk %s" % (json_path, want, got))
+                "sha256 %s, on disk %s%s"
+                % (json_path, want, got,
+                   "" if why is None else "; fields that differ: %s" % (why,)),
+                why=("the fingerprint does not match: %s" % (why,)) if why is not None
+                    else ("the fingerprint does not match: sha256 %s here vs %s"
+                          " on disk" % (want, got)))
         if want is not None and (inner is None or str(inner) != str(want)):
             return None
         return doc
 
     def _probe(self, step: int) -> dict | None:
-        """Validity probe that never raises: manifest if valid, else ``None``."""
+        """Validity probe that never raises: manifest if valid, else ``None``.
+
+        The refusal itself is still silent (the verdict is unchanged), but it is
+        now REMEMBERED -- see :meth:`why` / :meth:`rejections` -- so a caller can
+        say why nothing on disk was usable instead of only that nothing was.
+        """
         try:
-            return self._probe_strict(step)
-        except Exception:                                            # noqa: BLE001
+            doc = self._probe_strict(step)
+        except CheckpointMismatch as exc:
+            self._reject(step, exc.why or str(exc))
             return None
+        except Exception as exc:                                     # noqa: BLE001
+            self._reject(step, "%s: %s" % (type(exc).__name__, exc))
+            return None
+        if doc is None:
+            self._reject(step, "the pair is not a usable checkpoint (its manifest,"
+                               " its array names or its inner %s did not check"
+                               " out)" % _FP_KEY)
+        return doc
+
+    def _reset_rejections(self) -> None:
+        """Forget the previous sweep; called at the top of every public reader."""
+        self._rejections = []
+
+    def _reject(self, step: int, reason: str) -> None:
+        """Remember why candidate ``step`` was refused (newest candidate first)."""
+        self._rejections.append((int(step), str(reason)))
+
+    def why(self) -> str:
+        """Why the NEWEST candidate pair was refused; ``''`` if none was refused.
+
+        Empty means no candidate was refused at all (nothing on disk, or the
+        newest pair is valid), so a caller may append it unconditionally.
+        """
+        return self._rejections[0][1] if self._rejections else ""
+
+    def rejections(self) -> list[dict]:
+        """Every refusal of the last probe as ``{'step': n, 'reason': str}``.
+
+        Newest candidate step first, so ``rejections()[0]['reason'] == why()``.
+        """
+        return [{"step": step, "reason": reason} for step, reason in self._rejections]
 
     # ------------------------------------------------------------------- read
     def step_done(self) -> int | None:
         """Highest step with a VALID checkpoint, or ``None``."""
         if not self.enabled:
             return None
+        self._reset_rejections()
         for step in self._steps_on_disk():
             if self._probe(step) is not None:
                 return step
@@ -263,6 +405,7 @@ class Checkpoint:
         """
         if not self.enabled:
             return None
+        self._reset_rejections()
         for step in self._steps_on_disk():
             try:
                 doc = self._probe_strict(step)
@@ -319,6 +462,9 @@ class Checkpoint:
             "tag": self.tag,
             "step": step,
             _FP_KEY: want,
+            # the value itself, verbatim, so a later refusal can name the field
+            # that differs (diagnostics only; the digest above is the gate)
+            _FP_TEXT_KEY: self.fingerprint,
             "keys": sorted(payload),
             "meta": {} if meta is None else meta,
         }
@@ -371,14 +517,23 @@ class Checkpoint:
 
     # ----------------------------------------------------------------- report
     def describe(self) -> str:
-        """One-line summary of the checkpoint state (cheap; never raises)."""
+        """One-line summary of the checkpoint state (cheap; never raises).
+
+        Carries the refusal count and the newest refusal reason when pairs were
+        refused, so the single line boxstudy prints already explains itself
+        ("valid none" plus *why* none).
+        """
         if not self.enabled:
             return "checkpoint: disabled (every=0)"
+        self._reset_rejections()
         steps = self._steps_on_disk()
         valid = [step for step in steps if self._probe(step) is not None]
-        return ("checkpoint %s: every=%d keep=%d tag=%s, %d pair(s) on disk, valid %s"
+        why = self.why()
+        return ("checkpoint %s: every=%d keep=%d tag=%s, %d pair(s) on disk, valid %s%s"
                 % (self.root, self.every, self.keep, self.tag, len(steps),
-                   ("steps " + ",".join(str(step) for step in valid)) if valid else "none"))
+                   ("steps " + ",".join(str(step) for step in valid)) if valid else "none",
+                   "" if not why else "; %d pair(s) rejected, newest: %s"
+                   % (len(self.rejections()), why)))
 
 
 def restore_arrays(arrays: Mapping[str, np.ndarray], state: Mapping[str, np.ndarray],
