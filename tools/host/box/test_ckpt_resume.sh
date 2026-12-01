@@ -125,7 +125,7 @@ STAGE_DESC=(
 )
 
 usage() {
-  sed -n '2,69p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,76p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   printf '\nSTAGES\n'
   printf '  %s\n' "${STAGE_DESC[@]}"
   printf '\nOPTIONS\n'
@@ -146,13 +146,19 @@ EOF
 # die()/say()/warn() come from ckpt_test_lib.sh (sourced above).
 
 # --- arguments ---------------------------------------------------------------
+# --stages/--redo APPEND, so `--stages T0 --stages T1` is the selection
+# `--stages T0,T1`.  The old `${2:?}` assignment OVERWROTE: every stage but the
+# last one silently vanished from the selection, which reads as "the suite
+# passed" when a single stage ran.
 while [ $# -gt 0 ]; do
   case "$1" in
     --work)       WORK=${2:?--work needs a path}; shift 2 ;;
     --reuse)      REUSE=1; shift ;;
     --force)      FORCE=1; shift ;;
-    --stages)     STAGES_SEL=${2:?--stages needs a list}; shift 2 ;;
-    --redo)       REDO_SEL=${2:?--redo needs a list}; shift 2 ;;
+    --stages)     _arg=${2:?--stages needs a list}
+                  STAGES_SEL=${STAGES_SEL:+$STAGES_SEL,}$_arg; shift 2 ;;
+    --redo)       _arg=${2:?--redo needs a list}
+                  REDO_SEL=${REDO_SEL:+$REDO_SEL,}$_arg; shift 2 ;;
     --ckpt-every) EVERY=${2:?--ckpt-every needs N}; shift 2 ;;
     --ckpt-keep)  KEEP=${2:?--ckpt-keep needs K}; shift 2 ;;
     --kill-at)    KILL_AT=${2:?--kill-at needs N}; shift 2 ;;
@@ -497,9 +503,19 @@ stage_T2c() {
 stage_T2d() {
   local src="$WORK/ckpt_t1" dst="$WORK/ckpt_t2d" rc cperr pstep
   local planted="" ptags="" rtag="" pairs="" eps_d=6.0
+  local brew="" eps_clause="" eps_here="" eps_disk="" man="" planted_eps=""
   say "=== T2d: plant under ITS OWN tag, change only --eps-r $eps_d (a MATERIAL)"
+  # This stage's deliverable is the NAMED FIELD, and a manifest written before the
+  # fingerprint VALUE was persisted cannot name one (only the sha256 pair fits in
+  # a historical manifest), so a stale plant would silently reduce the stage to
+  # the old "valid none" assertion.  Brew a fresh plant in that case too.
   if [ -z "$(newest_step "$src")" ]; then
-    say "no checkpoint from T1; brewing a cheap one (--ckpt-every 5, 30 s cap)"
+    brew="no checkpoint from T1"
+  elif ! grep -qF '"fingerprint"' "$src"/*-step"$(newest_step "$src")".json 2>/dev/null; then
+    brew="the newest T1 manifest predates the persisted fingerprint value"
+  fi
+  if [ -n "$brew" ]; then
+    say "$brew; brewing a cheap one (--ckpt-every 5, 30 s cap)"
     src="$WORK/ckpt_t2d_src"
     mkdir -p -- "$src"
     rm -f -- "$src"/*-step[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].npz \
@@ -515,6 +531,12 @@ stage_T2d() {
   fi
   pstep=$(newest_step "$src")
   [ -n "$pstep" ] || { record T2d FAIL "no checkpoint to plant a fingerprint mismatch against"; return 1; }
+  # a freshly brewed plant MUST carry the value, else the named-field assertion
+  # below would be testing a manifest shape this build cannot produce
+  if ! grep -qF '"fingerprint"' "$src"/*-step"$pstep".json 2>/dev/null; then
+    record T2d FAIL "the planted manifest $src/*-step$pstep.json stores no 'fingerprint' value, so no refusal can name the field that differs (emfit/checkpoint.py writes it in maybe_save)"
+    return 1
+  fi
   # copy the PAIR PATTERN itself (the tag is not "box_$VARIANT": it carries the
   # geometry suffix), exactly as newest_step() and stage_T2b() do.
   mkdir -p -- "$dst"
@@ -567,7 +589,32 @@ stage_T2d() {
     return 1
   fi
   if grep -qF 'no usable checkpoint, starting from step 0' "$WORK/t2d_mismatch.log"; then
-    record T2d PASS "fingerprint refused a SAME-TAG checkpoint: tags equal ('$planted'), ${pairs:-?} pair(s) on disk, valid none; logged 'no usable checkpoint, starting from step 0' (rc=$rc)"
+    # ...and it must NAME the field.  Match the exact diff shape, not just the
+    # token: the banner line "eps_r = 6.0 (source: cli)" also contains 'eps_r'.
+    eps_clause=$(grep -oE 'eps_r [^ ]+ here vs [^ ]+ on disk' "$WORK/t2d_mismatch.log" | head -n 1)
+    [ -n "$eps_clause" ] || {
+      record T2d FAIL "refused, but the message does not say WHICH field differed: no 'eps_r <here> here vs <disk> on disk' in t2d_mismatch.log ('no usable checkpoint, starting from step 0' alone is the old, unhelpful refusal)"
+      return 1; }
+    eps_here=$(printf '%s' "$eps_clause" | sed -n 's/^eps_r \([^ ]*\) here vs \([^ ]*\) on disk$/\1/p')
+    eps_disk=$(printf '%s' "$eps_clause" | sed -n 's/^eps_r \([^ ]*\) here vs \([^ ]*\) on disk$/\2/p')
+    case "$eps_here" in
+      6|6.0) ;;
+      *) record T2d FAIL "the refusal names eps_r but reports THIS run's value as '$eps_here', not the $eps_d it was given ('$eps_clause')"
+         return 1 ;;
+    esac
+    [ -n "$eps_disk" ] && [ "$eps_disk" != "$eps_here" ] || {
+      record T2d FAIL "the refusal's on-disk eps_r '$eps_disk' is empty or equal to this run's '$eps_here' ('$eps_clause'): the two values must differ and both be shown"
+      return 1; }
+    # when the planted manifest carries the value, the message must agree with it
+    man=$(ls -1 "$dst"/*-step"$pstep".json 2>/dev/null | head -n 1)
+    if [ -n "$man" ] && grep -qF '"fingerprint"' "$man"; then
+      planted_eps=$(sed -n 's/.*eps_r=\([^|"]*\).*/\1/p' "$man" | head -n 1)
+      if [ -n "$planted_eps" ] && [ "$eps_disk" != "$planted_eps" ]; then
+        record T2d FAIL "the refusal reports on-disk eps_r '$eps_disk' but the planted manifest $man stores eps_r=$planted_eps ('$eps_clause')"
+        return 1
+      fi
+    fi
+    record T2d PASS "fingerprint refused a SAME-TAG checkpoint: tags equal ('$planted'), ${pairs:-?} pair(s) on disk, valid none, and the refusal NAMED the field ('$eps_clause'); logged 'no usable checkpoint, starting from step 0' (rc=$rc)"
     return 0
   fi
   if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then
@@ -599,6 +646,9 @@ for s in "${ALL_STAGES[@]}"; do
     say "--- $s: SKIPPED (PASS already recorded in $RESULTS; use --redo $s to force)"
     continue
   fi
+  # FIX: the detail column of every record() below now carries this stage's
+  # elapsed seconds (see record() in ckpt_test_lib.sh).
+  RECORD_T0=$SECONDS
   if ! "stage_$s"; then
     say "--- $s: FAIL (see $WORK)"
     if [ "$s" = "T0" ]; then
@@ -612,6 +662,7 @@ for s in "${ALL_STAGES[@]}"; do
   else
     say "--- $s: PASS"
   fi
+  unset RECORD_T0
 done
 
 printf '%s\n' "=============================================================================="

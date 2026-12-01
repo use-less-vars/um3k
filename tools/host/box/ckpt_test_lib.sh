@@ -44,10 +44,18 @@ say() { printf '[%s] %s\n' "$CKPT_PREFIX" "$*"; }
 warn() { printf '[%s] %s\n' "$CKPT_PREFIX" "$*" >&2; }
 
 # --- run_solve() knobs: the defaults ARE the pre-split behaviour -------------
-CKPT_KILL_SIG=${CKPT_KILL_SIG:-KILL}
-CKPT_KILL_GRACE=${CKPT_KILL_GRACE:-0}
-CKPT_HEARTBEAT_S=${CKPT_HEARTBEAT_S:-0}
-CKPT_STAGE=${CKPT_STAGE:-solve}
+# Deliberately NOT ${VAR:-default}.  These four are INTERNAL: they are set here
+# or prefixed onto a single run_solve() call (test_ckpt_scale.sh does
+# `CKPT_KILL_SIG=TERM CKPT_KILL_GRACE=30 ... run_solve ...`).  Reading the
+# environment too would let a stray `export CKPT_KILL_SIG=TERM` in the operator's
+# shell silently rewrite what the test simulates: T1 would then send a SIGTERM
+# that boxstudy handles and exits from, and the stage would report a pass for a
+# crash it never reproduced.  A call-site prefix still wins -- a temporary
+# assignment on a function call applies to that call, after this file has run.
+CKPT_KILL_SIG=KILL
+CKPT_KILL_GRACE=0
+CKPT_HEARTBEAT_S=0
+CKPT_STAGE=solve
 
 # --- the interpreter and its import path: EXACTLY the production launcher's ----
 # tools/host/box/dispersion_nsub12.sh runs a plain `python3` from PATH and puts
@@ -145,6 +153,14 @@ say "work dir: $WORK_ABS"
 record() {   # stage result detail
   local s=$1 r=$2 d=$3 tmp="$WORK/results.tsv.tmp"
   d=$(printf '%s' "$d" | tr '\t\n' '  ')
+  # Optional elapsed stamp: a caller that sets RECORD_T0 gets ", <n> s" appended,
+  # so results.tsv itself says which stage was slow, without opening a log.
+  # Unset changes nothing (test_ckpt_scale.sh passes its own duration in $3).
+  # Column 3 is free text: every matcher here and in the two tests reads $1/$2
+  # only -- recorded_pass(), the summary awk, the FAIL scan.
+  if [ -n "${RECORD_T0:-}" ]; then
+    d="$d, $(( SECONDS - RECORD_T0 )) s"
+  fi
   awk -F'\t' -v s="$s" '$1 != s' "$RESULTS" > "$tmp" 2>/dev/null || : > "$tmp"
   printf '%s\t%s\t%s\n' "$s" "$r" "$d" >> "$tmp"
   mv -f -- "$tmp" "$RESULTS"

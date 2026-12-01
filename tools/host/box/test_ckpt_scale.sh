@@ -5,16 +5,20 @@
 # tools/host/box/test_ckpt_resume.sh proves checkpoint/resume is CORRECT on a
 # small box.  This proves it still HOLDS on the box the project actually runs:
 #
-#   R    a reference solve of the production box, NO checkpointing     (~19 min)
+#   R    a reference solve of the production box, NO checkpointing   (19-40 min)
 #   S    the same box WITH --ckpt-dir, SIGTERMed once a checkpoint at
 #        step >= --kill-at exists (grace window, then SIGKILL), then
-#        resumed to the end: the resumed run must reach the last step   (~19 min)
+#        resumed to the end: the resumed run must reach the last step (19-40 min)
 #   CMP  R's dump vs S's dump, per key .tobytes(): BIT-IDENTICAL
 #
 # What only this test can catch, and the small box cannot:
-#   * the checkpoint PAYLOAD at production size (e/h are 871200-element fields;
-#     the pair is ~42 MB) -- a save that fsyncs a gigabyte inside the step loop
-#     is a stall the small box never feels;
+#   * the checkpoint PAYLOAD at production size.  One pair is 122.1 MB, and
+#     that is PREDICTED from the array layout (ckpt_pair_predict below) and
+#     checked to the BYTE against a pair measured at the small box.  e + h are
+#     only 42.9 MB of it: 79.0 MB is per-station plane_* and budget.pEx/pHx
+#     state (406 stations x a 2D slice each).  --ckpt-keep 2 therefore holds
+#     ~244 MB, and a save that fsyncs that inside the step loop is a stall the
+#     small box never feels;
 #   * the resume path restoring a state that big through restore_arrays() with
 #     the shape/dtype checks it does;
 #   * --ckpt-keep pruning a real directory while the run continues;
@@ -30,9 +34,22 @@
 #   * it does not exercise the fingerprint-mismatch refusal (that is T2b/T2d
 #     in test_ckpt_resume.sh, which is cheap and already covers it).
 #
-# COST.  871200 cells * 3750 steps at the measured 3.47e-07 s/(cell*step) is
-# ~0.30 s/step, i.e. ~19 min per solve and ~40 min for R + S.  --plan prints
-# this arithmetic and runs NOTHING.
+# COST.  A RANGE, because the two anchors bracket it and no production-geometry
+# timing has been measured on this host:
+#   lower  3.4681e-07 s/(cell*step)  the large-run anchor
+#   upper  7.396e-07  s/(cell*step)  measured on the small box (805.4 s for
+#                                    1.089e9 cell-steps) -- an UPPER bound,
+#                                    because per-step overhead is amortised
+#                                    over few cells there
+#   871200 cells * 3750 steps -> 0.30-0.64 s/step -> 19-40 min per solve,
+#   38-81 min for R + S plus CMP (seconds).  --plan prints this and runs
+#   NOTHING.
+#
+# SIZE GATE.  S1 holds the measured pair to the predicted one within +/-3 %.
+# That is a CONSISTENCY check on the state's composition -- a truncated or
+# half-written pair, or a state that started checkpointing a new array, shows
+# up there -- not a size ambition.  A miss records VOID, never FAIL, because
+# CMP alone proves the resume.  --min-pair-mb adds an optional floor (default 0).
 #
 # USAGE
 #   bash tools/host/box/test_ckpt_scale.sh --plan        # cost + what it does
@@ -63,9 +80,81 @@ PROD_NX=440
 PROD_NY=60            # variant 'base' under --n-pml 2 --n-clean 4
 PROD_NZ=33
 PROD_CELLS=$(( PROD_NX * PROD_NY * PROD_NZ ))          # 871200
-PROD_NSTEPS=3750                                       # 2400 warm + 1350 acc
-S_PER_CELL_STEP=0.00000034681                          # measured on this host
-PRED_PAIR_BYTES=$(( 6 * PROD_CELLS * 8 ))              # e + h, float64: ~42 MB
+PROD_NSTEPS=3750
+PROD_NWARM=2400                                       # warm-up (boxstudy WARM)
+PROD_NACC=$(( PROD_NSTEPS - PROD_NWARM ))              # 1350 accumulation steps
+PROD_NST=406                                          # n_stations (x cells 18..423)
+S_PER_CELL_STEP_LO=0.00000034681                      # large-run anchor, LOWER
+S_PER_CELL_STEP_HI=0.00000073960                      # small-box measured, UPPER
+
+# --- what one checkpoint pair WEIGHS: PREDICTED from the layout, not guessed --
+# The pair is the npz plus its .json manifest.  np.savez writes ZIP_STORED
+# (compress_type 0 on every member of the real files), so the npz is the SUM of
+# the arrays' nbytes plus a ZIP container overhead that depends only on the key
+# set -- never on the numbers stored.  The size is therefore a geometry
+# calculation, and this model is checked to the BYTE against a pair on disk:
+#   temp/ckpt_test/20261201T130949Z/ckpt_t2a/box_base_pml2_nc4_pec-step00003750
+#   (440x20x33 = 290400 cells, n_stations 406, 3750 steps, 1350 budget rows):
+#   npz 41458705 + manifest 781 = 41459486 B, model -> 41459486 B (delta 0).
+#   The sibling at step 3725 has 25 fewer budget rows and is 25 * 72 = 1800 B
+#   smaller; the model reproduces that too (41457686 B).
+# Per-key shapes, read off that file:
+#   e / h            8 B per element, on the e- and h-staggered grids
+#   plane_ey/hz      complex128 (n_st, ny, nz+1)   plane_ez/hy (n_st, ny+1, nz)
+#   budget.pEx       complex128 (n_st, ny+1, nz+1)  budget.pHx (n_st, ny, nz)
+#   budget.rows      float64 (n_rows, 8) + budget.rows_step int64 (n_rows,),
+#                    one row per ACCUMULATION step (n_rows = steps - warm)
+#   acc / half_acc   complex128 (1, 2*n_st+3) each, + 2 int64 n_samples
+#   modal_*          complex128 (1, ny, nz+1) and (1, ny+1, nz), four of them
+#   fingerprint      256 B (<U64);  other budget names/scalars 1097 B measured
+#   ZIP overhead     7936 B (measured; the same key set every time)
+#   manifest         781 B (measured; the key set and the step's digit count)
+# At production this gives 122.1 MB, NOT the e + h only figure of
+# 6 * cells * 8 = 41817600 B (41.8 MB) and nothing like "~42 MB": two thirds of
+# a pair is per-station plane and flux-budget state.
+PAIR_ZIP_OVERHEAD=7936
+PAIR_MANIFEST_BYTES=781
+PAIR_MISC_BYTES=1097          # budget.buck*/cum*/scalars/flags/n, measured
+PAIR_FINGERPRINT_BYTES=256
+BUDGET_TERMS=8                # columns of budget.rows (trackA_energy._TERMS)
+
+# the one measured pair this model is validated against (see above)
+MEAS_PAIR_NX=440
+MEAS_PAIR_NY=20
+MEAS_PAIR_NZ=33
+MEAS_PAIR_NST=406
+MEAS_PAIR_ROWS=1350
+MEAS_PAIR_BYTES=41459486      # npz 41458705 + manifest 781, step 3750
+# one production dump (r.npz / s.npz), MEASURED at this geometry -- the dump's
+# own layout is not modelled here, so this is quoted, not derived
+MEAS_DUMP_BYTES=79011051
+
+# ckpt_pair_predict NX NY NZ N_STATIONS N_ROWS -> sets the PRED_* globals.
+#   N_ROWS is the number of published budget rows, i.e. steps - warm-up.
+ckpt_pair_predict() {
+  local nx=$1 ny=$2 nz=$3 nst=$4 nrow=$5
+  local n_ex n_ey n_ez h_x h_y h_z
+  n_ex=$(( nx * (ny + 1) * (nz + 1) ))         # e staggering:  nx, ny+1, nz+1
+  n_ey=$(( (nx + 1) * ny * (nz + 1) ))
+  n_ez=$(( (nx + 1) * (ny + 1) * nz ))
+  h_x=$(( (nx + 1) * ny * nz ))                # h is staggered the other way
+  h_y=$(( nx * (ny + 1) * nz ))
+  h_z=$(( nx * ny * (nz + 1) ))
+  PRED_EH_BYTES=$(( 8 * (n_ex + n_ey + n_ez + h_x + h_y + h_z) ))
+  PRED_PLANE_BYTES=$(( 16 * nst * ( 2 * ny * (nz + 1) + 2 * (ny + 1) * nz ) ))
+  PRED_FLUX_BYTES=$(( 16 * nst * ( (ny + 1) * (nz + 1) + ny * nz ) ))
+  PRED_ROWS_BYTES=$(( nrow * (BUDGET_TERMS * 8 + 8) ))
+  # 4 x modal_* (32 B each element) + acc/half_acc (32 B per element, 2*nst+3
+  # elements each, plus 2 int64) + fingerprint + the measured budget scalars
+  PRED_OTHER_BYTES=$(( 32 * ( ny * (nz + 1) + (ny + 1) * nz ) \
+                     + 32 * (2 * nst + 3) + 16 \
+                     + PAIR_FINGERPRINT_BYTES + PAIR_MISC_BYTES ))
+  PRED_NPZ_BYTES=$(( PRED_EH_BYTES + PRED_PLANE_BYTES + PRED_FLUX_BYTES \
+                     + PRED_ROWS_BYTES + PRED_OTHER_BYTES + PAIR_ZIP_OVERHEAD ))
+  PRED_PAIR_BYTES=$(( PRED_NPZ_BYTES + PAIR_MANIFEST_BYTES ))
+}
+ckpt_pair_predict "$PROD_NX" "$PROD_NY" "$PROD_NZ" "$PROD_NST" "$PROD_NACC"
+PAIR_TOL_PCT=3                # S1: the measured pair must sit within this % of it
 
 VARIANT=${CKPT_VARIANT:-base}
 PY=${PYTHON:-python3}
@@ -84,7 +173,7 @@ REDO_SEL=""
 EVERY=250             # boxstudy's own default interval
 KEEP=2
 KILL_AT=0             # 0 = 3 * EVERY, resolved below
-MIN_PAIR_MB=100       # the operator's gate on one checkpoint pair
+MIN_PAIR_MB=0         # optional floor on one pair; 0 = off (see PAIR_TOL_PCT)
 SOLVE_RC=0
 SOLVE_PID=0
 KILLED=0
@@ -95,13 +184,17 @@ SOLVE_MAX=${CKPT_MAX_SECONDS:-7200}    # two production solves fit inside this
 
 ALL_STAGES=(R S CMP)
 STAGE_DESC=(
-  "R    reference: production box, NO checkpointing -> r.npz (~19 min)"
-  "S    same box with --ckpt-dir, SIGTERM at step >= --kill-at, then --resume -> s.npz (~19 min)"
+  "R    reference: production box, NO checkpointing -> r.npz (19-40 min)"
+  "S    same box with --ckpt-dir, SIGTERM at step >= --kill-at, then --resume -> s.npz (19-40 min)"
   "CMP  cmp_npz r.npz s.npz: every key bit-identical (seconds)"
 )
 
 usage() {
-  sed -n '2,50p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  # print the header comment ONLY, up to the first executable line: a hard
+  # line range used to leak `set -euo pipefail` into the banner whenever the
+  # header grew past it.
+  awk 'NR == 1 { next } /^set -euo pipefail/ { exit } { print }' \
+    "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   printf '\nSTAGES\n'
   printf '  %s\n' "${STAGE_DESC[@]}"
   printf '\nOPTIONS\n'
@@ -114,7 +207,8 @@ usage() {
   --every N          checkpoint interval, default 250 steps
   --keep K           checkpoints kept, default 2
   --kill-at N        SIGTERM once a pair at step >= N exists (default 3*every)
-  --min-pair-mb N    the pair-size gate, default 100 (0 disables it)
+  --min-pair-mb N    optional floor on one pair, default 0 = off (the real
+                     gate is the +/-3 % check against the predicted size)
   --plan             print the cost arithmetic and exit; runs NOTHING
   --smoke            do not require the production geometry (small-box dry run)
   --status           print what this work dir already holds, then exit
@@ -124,6 +218,9 @@ EOF
 }
 
 # --- arguments ---------------------------------------------------------------
+# --stages/--redo APPEND, so `--stages R --stages S` is `--stages R,S`.  The old
+# assignment OVERWROTE: every stage but the last silently vanished from the
+# selection, which reads as "the test passed" when one stage ran.
 while [ $# -gt 0 ]; do
   case "$1" in
     --work)        WORK=${2:?--work needs a path}; shift 2 ;;
@@ -132,8 +229,10 @@ while [ $# -gt 0 ]; do
     --smoke)       SMOKE=1; shift ;;
     --plan)        PLAN=1; shift ;;
     --status)      STATUS=1; shift ;;
-    --stages)      STAGES_SEL=${2:?--stages needs a list}; shift 2 ;;
-    --redo)        REDO_SEL=${2:?--redo needs a list}; shift 2 ;;
+    --stages)      _arg=${2:?--stages needs a list}
+                   STAGES_SEL=${STAGES_SEL:+$STAGES_SEL,}$_arg; shift 2 ;;
+    --redo)        _arg=${2:?--redo needs a list}
+                   REDO_SEL=${REDO_SEL:+$REDO_SEL,}$_arg; shift 2 ;;
     --every)       EVERY=${2:?--every needs N}; shift 2 ;;
     --keep)        KEEP=${2:?--keep needs K}; shift 2 ;;
     --kill-at)     KILL_AT=${2:?--kill-at needs N}; shift 2 ;;
@@ -173,29 +272,101 @@ cd "$REPO"
 command -v "$PY" >/dev/null 2>&1 || die "$PY not found"
 
 # --- the cost arithmetic: printed, never guessed later ----------------------
+mb1()  { awk -v b="$1" 'BEGIN{ printf "%.1f", b / 1000000 }'; }   # bytes -> MB
+min1() { awk -v s="$1" 'BEGIN{ printf "%.1f", s / 60 }'; }       # seconds -> min
+
 plan_text() {
-  local per_step total part1 resume
-  per_step=$(awk -v c="$PROD_CELLS" -v s="$S_PER_CELL_STEP" 'BEGIN{printf "%.4f", c*s}')
-  total=$(awk -v n="$PROD_NSTEPS" -v p="$per_step" 'BEGIN{printf "%.0f", n*p}')
-  part1=$(awk -v k="$KILL_AT" -v p="$per_step" 'BEGIN{printf "%.0f", k*p}')
-  resume=$(awk -v n="$PROD_NSTEPS" -v k="$KILL_AT" -v p="$per_step" \
-           'BEGIN{printf "%.0f", (n-k)*p}')
+  local ps_lo ps_hi t_lo t_hi rs_lo rs_hi part1_lo resume_lo
+  local disk sc_pred sc_delta rung pair_mb
+
+  # The size model checks ITSELF first: run the same ckpt_pair_predict the S1
+  # gate runs, at the geometry of the pair measured on disk, and report how far
+  # the arithmetic lands from the real bytes.  A wrong constant then shows up
+  # here, in a second, instead of as a puzzling VOID 40 minutes into a solve.
+  ckpt_pair_predict "$MEAS_PAIR_NX" "$MEAS_PAIR_NY" "$MEAS_PAIR_NZ" \
+                    "$MEAS_PAIR_NST" "$MEAS_PAIR_ROWS"
+  sc_pred=$PRED_PAIR_BYTES
+  sc_delta=$(( sc_pred - MEAS_PAIR_BYTES ))
+  ckpt_pair_predict "$PROD_NX" "$PROD_NY" "$PROD_NZ" "$PROD_NST" "$PROD_NACC"
+  pair_mb=$(mb1 "$PRED_PAIR_BYTES")
+
+  ps_lo=$(awk -v c="$PROD_CELLS" -v s="$S_PER_CELL_STEP_LO" 'BEGIN{printf "%.4f", c*s}')
+  ps_hi=$(awk -v c="$PROD_CELLS" -v s="$S_PER_CELL_STEP_HI" 'BEGIN{printf "%.4f", c*s}')
+  t_lo=$(awk -v n="$PROD_NSTEPS" -v p="$ps_lo" 'BEGIN{printf "%.0f", n*p}')
+  t_hi=$(awk -v n="$PROD_NSTEPS" -v p="$ps_hi" 'BEGIN{printf "%.0f", n*p}')
+  rs_lo=$(( 2 * t_lo ))      # R and S are each a full solve
+  rs_hi=$(( 2 * t_hi ))
+  part1_lo=$(awk -v k="$KILL_AT" -v p="$ps_lo" 'BEGIN{printf "%.0f", k*p}')
+  resume_lo=$(awk -v n="$PROD_NSTEPS" -v k="$KILL_AT" -v p="$ps_lo" \
+              'BEGIN{printf "%.0f", (n-k)*p}')
+
   say "PLAN -- production box $PROD_NX x $PROD_NY x $PROD_NZ = $PROD_CELLS cells," \
-      "$PROD_NSTEPS steps (warm 2400 + acc 1350), variant '$VARIANT'"
-  say "       measured $S_PER_CELL_STEP s/(cell*step) -> $per_step s/step," \
-      "$total s ($(( total / 60 )) min) per solve"
-  say "       R: $total s | S part 1: $part1 s (kill at step $KILL_AT of $PROD_NSTEPS)" \
-      "| S part 2 (resume): $resume s"
-  say "       TOTAL wall clock ~$(( (total + total) / 60 )) min + CMP (seconds)." \
-      "Nothing below this line runs anything."
-  say "       one pair (e + h, float64) = 6 * $PROD_CELLS * 8 = $PRED_PAIR_BYTES bytes" \
-      "= $(( PRED_PAIR_BYTES / 1000000 )) MB (PREDICTED: e and h only)"
+      "$PROD_NSTEPS steps (warm $PROD_NWARM + acc $PROD_NACC), variant '$VARIANT'"
+
+  say "COST -- a RANGE, not one number.  The per-cell-step rate is not a constant:"
+  say "        it contains the Krylov iteration count, which grows with the box."
+  say "        Both ends are named assumptions, not a fitted middle:"
+  say "          lower  $S_PER_CELL_STEP_LO s/(cell*step)   large-run anchor"
+  say "          upper  $S_PER_CELL_STEP_HI s/(cell*step)   measured small box"
+  say "                                             (805.4 s over 1.089e9 cell-steps)"
+  say "        -> $ps_lo-$ps_hi s per step;  one solve = $t_lo-$t_hi s" \
+      "= $(min1 "$t_lo")-$(min1 "$t_hi") min"
+  say "        R (no checkpointing) + S (with one, then resumed) = TWO solves:"
+  say "          $rs_lo-$rs_hi s = $(min1 "$rs_lo")-$(min1 "$rs_hi") min, + CMP (seconds)."
+  say "        S alone, cut at step $KILL_AT of $PROD_NSTEPS (lower rate):"
+  say "          part 1 ~$part1_lo s, resume ~$resume_lo s."
+  say "        Nothing below this line runs anything."
+
+  say "SIZE -- one checkpoint pair (npz + .json manifest), predicted from the array"
+  say "        layout, ZIP overhead included.  np.savez writes ZIP_STORED here, so"
+  say "        the npz is the SUM of the arrays' nbytes: pure arithmetic, no"
+  say "        compression estimate involved.  Per key group at this geometry:"
+  say "          e + h                $(mb1 "$PRED_EH_BYTES") MB  ($PRED_EH_BYTES B)"
+  say "          plane_ey/hz/ez/hy    $(mb1 "$PRED_PLANE_BYTES") MB  ($PRED_PLANE_BYTES B)"
+  say "          budget.pEx/pHx       $(mb1 "$PRED_FLUX_BYTES") MB  ($PRED_FLUX_BYTES B)"
+  say "          budget.rows(+_step)  $(mb1 "$PRED_ROWS_BYTES") MB  ($PRED_ROWS_BYTES B)"
+  say "          acc/modal/misc/zip   $(mb1 "$PRED_OTHER_BYTES") MB  ($PRED_OTHER_BYTES B)"
+  say "          TOTAL                $pair_mb MB  ($PRED_PAIR_BYTES B)"
+  say "        e + h alone is only $(mb1 "$PRED_EH_BYTES") MB of that; the rest is"
+  say "        per-station plane and flux-budget state at n_stations $PROD_NST."
+
+  disk=$(( KEEP * PRED_PAIR_BYTES + 2 * MEAS_DUMP_BYTES ))
+  say "DISK -- one dump (r.npz or s.npz) is $MEAS_DUMP_BYTES B ($(mb1 "$MEAS_DUMP_BYTES") MB):"
+  say "        quoted from a measured dump, not derived -- the dump's layout is not"
+  say "        modelled here.  Footprint with --keep $KEEP plus both dumps for CMP:"
+  say "        $KEEP x $pair_mb + 2 x $(mb1 "$MEAS_DUMP_BYTES") = ~$(mb1 "$disk") MB in the work dir."
+
+  # the --n-sub 12 what-if, from the same function: every count scales by 12/6
+  ckpt_pair_predict 880 120 66 811 2700
+  rung=$PRED_PAIR_BYTES
+  ckpt_pair_predict "$PROD_NX" "$PROD_NY" "$PROD_NZ" "$PROD_NST" "$PROD_NACC"
+  say "LADDER -- the same function, three geometries (MB per pair):"
+  say "          440 x  20 x 33  n_st 406  1350 rows   $(mb1 "$MEAS_PAIR_BYTES") MB  <- the box this is measured on"
+  say "          $PROD_NX x  $PROD_NY x $PROD_NZ  n_st $PROD_NST  $PROD_NACC rows   $pair_mb MB  <- production, what S1 checks"
+  say "          880 x 120 x 66  n_st 811  2700 rows   $(mb1 "$rung") MB  <- --n-sub 12, see below"
+  say "        --n-sub 12 doubles every count (n_stations 811, 2700 accumulation"
+  say "        steps) at variant '$VARIANT' --n-pml $NPML --n-clean $NCLEAN, so a pair"
+  say "        there is ~$(mb1 "$rung") MB -- $(awk -v a="$rung" -v b="$PRED_PAIR_BYTES" \
+      'BEGIN{ printf "%.1f", a / b }')x this one -- and"
+  say "        the RATE above was measured at $PROD_CELLS cells, not at that size.  A"
+  say "        pass on THIS box is evidence about THAT box, not about --n-sub 12."
+
+  say "CHECK -- the size model against the pair on disk: predicted $sc_pred B," \
+      "measured $MEAS_PAIR_BYTES B, delta $sc_delta B."
+
+  say "GATE -- S1 measures the newest pair and holds it to +/-$PAIR_TOL_PCT % of the"
+  say "        $PRED_PAIR_BYTES B above.  That is a CONSISTENCY check on the payload's"
+  say "        composition (a truncated or half-written pair, or an array set that"
+  say "        changed under the model), not a size ambition.  Outside the window is"
+  say "        VOID, never FAIL: CMP still proves the resume.  --min-pair-mb is an"
+  say "        optional floor on top, default 0 = off."
   if [ "$MIN_PAIR_MB" -gt 0 ] && [ "$PRED_PAIR_BYTES" -lt $(( MIN_PAIR_MB * 1000000 )) ]; then
-    warn "the predicted pair ($(( PRED_PAIR_BYTES / 1000000 )) MB) is UNDER the" \
-         "$MIN_PAIR_MB MB gate you asked for, so S will record VOID on that" \
-         "assertion unless the real pair is bigger than predicted.  Re-run with" \
-         "--min-pair-mb $(( PRED_PAIR_BYTES / 1000000 )) to gate on the real size."
+    warn "the floor you asked for ($MIN_PAIR_MB MB) is ABOVE the predicted pair" \
+         "($pair_mb MB), so S will record VOID on that assertion unless the real" \
+         "pair comes out bigger than predicted.  Re-run with --min-pair-mb" \
+         "$(( PRED_PAIR_BYTES / 1000000 )) to floor it at the prediction instead."
   fi
+
   say "STAGES"
   for _d in "${STAGE_DESC[@]}"; do say "  $_d"; done
 }
@@ -306,7 +477,7 @@ stage_R() {
 
 # =========================== stage S ========================================
 stage_S() {
-  local pairs n torn st0 sizes bytes mb death resumed killed
+  local pairs n torn st0 sizes bytes mb delta dpct death resumed killed lo hi
   say "S part 1: same box WITH --ckpt-dir, SIGTERM once a pair >= step $KILL_AT exists"
   rm -rf -- "$CKPTDIR"
   WATCH_DIR="$CKPTDIR"
@@ -358,13 +529,35 @@ stage_S() {
 
   sizes=$(ckpt_pair_sizes "$CKPTDIR" | tail -n 1)
   bytes=$(printf '%s' "$sizes" | awk '{print $2 + $3}')
-  mb=$(awk -v b="${bytes:-0}" 'BEGIN{printf "%.1f", b / 1000000}')
-  say "  S1: newest pair = ${bytes:-0} B ($mb MB: npz + manifest), PREDICTED $(( PRED_PAIR_BYTES / 1000000 )) MB"
+  mb=$(mb1 "${bytes:-0}")
+  lo=$(( PRED_PAIR_BYTES * (100 - PAIR_TOL_PCT) / 100 ))
+  hi=$(( PRED_PAIR_BYTES * (100 + PAIR_TOL_PCT) / 100 ))
+  delta=$(( ${bytes:-0} - PRED_PAIR_BYTES ))
+  dpct=$(awk -v d="$delta" -v p="$PRED_PAIR_BYTES" 'BEGIN{ printf "%+.2f", 100 * d / p }')
+  say "  S1: newest pair ${bytes:-0} B ($mb MB: npz + manifest); predicted from the" \
+      "geometry $PRED_PAIR_BYTES B ($(mb1 "$PRED_PAIR_BYTES") MB) -> delta $delta B" \
+      "($dpct %), window $lo-$hi B (+/-$PAIR_TOL_PCT %)"
   if [ "$MIN_PAIR_MB" -gt 0 ] && [ "${bytes:-0}" -ge $(( MIN_PAIR_MB * 1000000 )) ]; then
-    ok "S1: pair size $mb MB clears the $MIN_PAIR_MB MB gate"
+    ok "S1: pair size $mb MB clears the $MIN_PAIR_MB MB floor you asked for"
   elif [ "$MIN_PAIR_MB" -gt 0 ]; then
-    void "S1: pair size $mb MB is UNDER the $MIN_PAIR_MB MB gate;" \
+    void "S1: pair size $mb MB is UNDER the $MIN_PAIR_MB MB floor you asked for;" \
          "the boxes are still compared below, but the size assertion did not run"
+  fi
+  # A CONSISTENCY check on the payload's composition, not a size ambition.  The
+  # prediction is exact arithmetic over the array set (ZIP_STORED, so no
+  # compression guess is buried in it), which leaves few ways to miss it: a pair
+  # that is truncated or half-written, or a payload whose array set changed under
+  # the model.  Both are worth knowing before the resume, and neither makes the
+  # checkpoint test a failure: a stale model forfeits the SIZE assertion, not the
+  # resume, and CMP proves the resume on its own.  Hence VOID, never FAIL.
+  if [ "${bytes:-0}" -ge "$lo" ] && [ "${bytes:-0}" -le "$hi" ]; then
+    ok "S1: pair $bytes B is within +/-$PAIR_TOL_PCT % of the predicted" \
+       "$PRED_PAIR_BYTES B ($delta B, $dpct %): the payload has the composition the model expects"
+  else
+    void "S1: pair $bytes B is OUTSIDE +/-$PAIR_TOL_PCT % of the predicted" \
+         "$PRED_PAIR_BYTES B ($delta B, $dpct %; window $lo-$hi B): the payload does not" \
+         "have the composition the model expects -- truncated, half-written, or a" \
+         "different array set; the boxes are still compared below"
   fi
 
   say "S part 2: --resume from that pair, to the last step"
