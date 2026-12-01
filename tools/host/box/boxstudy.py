@@ -112,6 +112,7 @@ for _p in (_HERE, _ROOT):
         sys.path.insert(0, _p)
 
 import emfit.studies as S          # noqa: E402
+import emfit.checkpoint as CK      # noqa: E402
 import trackA_energy as T          # noqa: E402
 from emfit.evolve import cfl_dt    # noqa: E402
 
@@ -212,6 +213,280 @@ _SIG_MM = inspect.signature(_orig_material_matrices)
 #: Permittivity of the homogeneous cross-section fill, or None for no fill.
 #: _set_fill() is the only writer.
 _FILL_EPS = None
+
+#: One-line description of the checkpointing mode in force, or None when
+#: --ckpt-dir was not given.  None is the inert case: _banner() then prints no
+#: checkpointing line at all, so an unflagged run's log is byte-identical to
+#: the pre-checkpoint one.  main() is the only writer.
+_CKPT_LINE = None
+
+# ---------------------------------------------------------------------------
+# energy-budget state: the part of trackA_energy.Budget a resume must carry
+# ---------------------------------------------------------------------------
+#: trackA_energy.Budget is built INSIDE T.run() (trackA_energy.py:948), so the
+#: driver never holds a handle to it; it is discovered from the frame callback
+#: that same run installs -- ``frame_callback=budget.frame`` (:988) -- whose
+#: ``__self__`` IS the Budget.  The two functions below are what studies takes
+#: as ckpt_state_fn / ckpt_restore_fn (studies.py:2830-2831, called at :4060 and
+#: :4003), and the closures that carry them stay None unless --ckpt-dir was
+#: given, so an unflagged run forwards None and stays on the pre-checkpoint path.
+#:
+#: What is saved, and why (line numbers into tools/host/box/trackA_energy.py):
+#:   n            counter: gates rows (:569-572) and the phasor phase (:721)
+#:   cum          the running sums -- rel_residual (:722-726) and the BUDGET
+#:                line (boxstudy.py:1398-1404) read cum and nothing else
+#:   rows         the per-step table behind Budget.table(): one row per
+#:                post-warm step (:569-572), NOT rebuildable from cum, and with
+#:                reset_every=0 (the run() path never sets it) it grows with n
+#:   buck*        the accumulated slabs plus three running MAXIMA (:645-654),
+#:                which no later step can recover
+#:   u0           written once, at the first closed step (:557-558)
+#:   dmax_e/h     running maxima of the chain re-build error (:566-567)
+#:   pEx/pHx      accumulated station phasors (:719-721), read by
+#:                install_dump_hook at the END of the run (:909-910), so a
+#:                resumed run without them dumps planes for its own window only
+#: NOT saved, because saving them would be wrong rather than merely idle:
+#:   spy_e0/spy_h0/spy_j/spy_m/spy_valid -- snapshots of the LIVE stepper taken
+#:     before every step (:842-848) and cleared by frame() (:692).  The save
+#:     happens after frame_callback (studies.py:4049 then :4060), so a
+#:     checkpoint always sees spy_valid False, and the next step's spy wrapper
+#:     overwrites all four before frame() can read them.
+#:   stepper, grid, cc, dt, C, C_tilde, m_*, pec, pml, buckets, bucket_info --
+#:     references and geometry, all rebuilt by setup_from_stepper() from the
+#:     same grid the fingerprint pins.
+_BUDGET_NUM = ("u0", "dmax_e", "dmax_h")   # numeric, None until the run sets it
+_BUDGET_ARR = ("pEx", "pHx")               # arrays, None until a frame closes
+_BUDGET_OPT = _BUDGET_NUM + _BUDGET_ARR
+
+
+def _budget_state(b):
+    """A live trackA_energy.Budget as checkpoint arrays keyed ``budget.<name>``.
+
+    Three encoding rules, so that nothing object-typed ever reaches np.savez
+    (Checkpoint.maybe_save runs ``np.asarray`` on every value and ``load`` reads
+    with ``allow_pickle=False``):
+
+    * a dict travels as its names (a ``<U`` unicode array, readable without
+      pickle) plus its values in the same order, never as a Python dict whose
+      order a round trip would have to preserve;
+    * a ``None`` travels as a 0 in ``budget.flags``, with 0.0 in the numeric
+      slot it guards -- a flag, not an object array;
+    * ``rows`` travels as a matrix beside its own integer step column.
+
+    Every attribute that grows with n is written WHOLE, never sliced: a slice
+    would be a resume that silently keeps only the tail of the table.
+    """
+    terms = tuple(T._TERMS)
+    rows = b.rows
+    if rows:
+        if tuple(rows[0]) != ("step",) + terms:
+            raise RuntimeError(
+                "budget rows carry the columns %r; this checkpoint writer knows"
+                " 'step' + %r, so trackA_energy's row layout has moved"
+                % (tuple(rows[0]), terms))
+        n_rows = len(rows)
+        steps = np.empty(n_rows, dtype=np.int64)
+        table = np.empty((n_rows, len(terms)), dtype=np.float64)
+        for i, row in enumerate(rows):
+            steps[i] = int(row["step"])
+            table[i] = [float(row[k]) for k in terms]
+    else:
+        steps = np.empty(0, dtype=np.int64)
+        table = np.empty((0, len(terms)), dtype=np.float64)
+
+    cum_keys = list(b.cum)
+    buck_keys = list(b.buck)
+    bcols = list(b.buck[buck_keys[0]]) if buck_keys else []
+    out = {
+        "budget.n": np.array([int(b.n)], dtype=np.int64),
+        "budget.buck_steps": np.array([int(b.buck_steps)], dtype=np.int64),
+        "budget.scalars": np.array(
+            [0.0 if getattr(b, k, None) is None else float(getattr(b, k))
+             for k in _BUDGET_NUM], dtype=np.float64),
+        "budget.flags": np.array(
+            [0 if getattr(b, k, None) is None else 1 for k in _BUDGET_OPT],
+            dtype=np.int8),
+        "budget.cum_names": np.array([str(k) for k in cum_keys], dtype=str),
+        "budget.cum_vals": np.array([float(b.cum[k]) for k in cum_keys],
+                                    dtype=np.float64),
+        "budget.rows_step": steps,
+        "budget.rows": table,
+        "budget.buck_names": np.array([str(k) for k in buck_keys], dtype=str),
+        "budget.buck_cols": np.array([str(c) for c in bcols], dtype=str),
+        "budget.buck_vals": np.array(
+            [[float(b.buck[k][c]) for c in bcols] for k in buck_keys],
+            dtype=np.float64).reshape(len(buck_keys), len(bcols)),
+    }
+    for k in ("buck_dev", "buck_abs", "buck_scale"):
+        d = getattr(b, k)
+        if [str(c) for c in d] != [str(c) for c in bcols]:
+            raise RuntimeError(
+                "budget.%s carries the terms %r and budget.buck carries %r:"
+                " both are built from one tuple, so this Budget was not built"
+                " by trackA_energy"
+                % (k, [str(c) for c in d], [str(c) for c in bcols]))
+        out["budget." + k] = np.array([float(d[c]) for c in bcols],
+                                      dtype=np.float64)
+    for k in _BUDGET_ARR:
+        v = getattr(b, k, None)
+        if v is not None:
+            out["budget." + k] = np.asarray(v)
+    return out
+
+
+def _budget_restore(b, state):
+    """Put a saved Budget back into the LIVE one, in place.
+
+    ``state`` is what studies hands ckpt_restore_fn -- ``ckpt.load()``'s
+    ``{'arrays': ..., 'meta': ...}`` (studies.py:4003) -- but a bare mapping of
+    the same arrays is accepted too, so a driver calling it directly works.
+
+    Arrays are copied INTO the live object with ``[...] =``, never rebound:
+    Budget.table(), cum_res() and the BUDGET line all read the object the run
+    created.  A shape or dtype that disagrees raises, naming the key and both
+    shapes: a name skipped in silence would come back not as an error but as a
+    number that looks right.
+    """
+    arrays = state.get("arrays") if hasattr(state, "get") else None
+    if arrays is None:
+        arrays = state
+    if not hasattr(arrays, "keys"):
+        raise RuntimeError(
+            "the resume state handed to the budget restorer is %r, not a"
+            " mapping of checkpoint arrays" % (type(arrays).__name__,))
+
+    def get(key):
+        if key not in arrays:
+            raise KeyError(
+                "the checkpoint has no %r array, so it was not written by a"
+                " driver that saves the energy budget (budget.* members it does"
+                " have: %s); refusing to resume into an empty Budget"
+                % (key, ", ".join(sorted(str(k) for k in arrays
+                                         if str(k).startswith("budget.")))
+                   or "none"))
+        return np.asarray(arrays[key])
+
+    def one(key):
+        v = get(key).reshape(-1)
+        if v.size != 1:
+            raise ValueError("checkpoint array %r is %s, not one number"
+                             % (key, tuple(v.shape)))
+        return v[0]
+
+    def same(key, live, saved):
+        if (tuple(live.shape) != tuple(saved.shape)
+                or np.dtype(live.dtype) != np.dtype(saved.dtype)):
+            raise ValueError(
+                "checkpoint array %r is %s/%s and the live array here is"
+                " %s/%s: this checkpoint was not written by a run shaped like"
+                " this one" % (key, tuple(saved.shape), saved.dtype,
+                               tuple(live.shape), live.dtype))
+
+    # -- counters, flags, running scalars ----------------------------------
+    b.n = int(one("budget.n"))
+    if b.n < 0:
+        raise ValueError("checkpoint says %d steps were taken" % (b.n,))
+    b.buck_steps = int(one("budget.buck_steps"))
+
+    vals = get("budget.scalars").reshape(-1)
+    flags = get("budget.flags").reshape(-1)
+    if vals.size != len(_BUDGET_NUM) or flags.size != len(_BUDGET_OPT):
+        raise ValueError(
+            "the checkpoint's budget scalars/flags hold %d/%d values, not"
+            " %d/%d: this driver and that checkpoint disagree on the slots"
+            % (vals.size, flags.size, len(_BUDGET_NUM), len(_BUDGET_OPT)))
+    for i, key in enumerate(_BUDGET_NUM):
+        if flags[i]:
+            setattr(b, key, float(vals[i]))
+        elif key == "u0":
+            b.u0 = None                  # __init__'s own value
+        elif hasattr(b, key):
+            # absent on a fresh Budget, and a 0.0 left behind would be a lie
+            # about a running maximum
+            delattr(b, key)
+
+    for i, key in enumerate(_BUDGET_ARR):
+        live = getattr(b, key, None)
+        if not flags[len(_BUDGET_NUM) + i]:
+            if live is not None:
+                raise ValueError(
+                    "the checkpoint holds no %r and the live Budget already has"
+                    " one of shape %s: the run it was written from is not this"
+                    " one" % ("budget." + key, tuple(live.shape)))
+            continue
+        saved = get("budget." + key)
+        if live is None:
+            # There is nothing to copy into: Budget.pEx/pHx are read as
+            # attributes (trackA_energy.py:903-910), so handing the Budget the
+            # loaded array IS the restore.
+            setattr(b, key, np.array(saved, copy=True))
+        else:
+            same("budget." + key, live, saved)
+            live[...] = saved
+
+    # -- dicts: copied in place, key by key --------------------------------
+    names = [str(k) for k in get("budget.cum_names").reshape(-1).tolist()]
+    cvals = get("budget.cum_vals").reshape(-1)
+    if cvals.size != len(names):
+        raise ValueError(
+            "checkpoint arrays 'budget.cum_names' and 'budget.cum_vals' hold"
+            " %d/%d entries" % (len(names), cvals.size))
+    missing = [k for k in T._TERMS if k not in names]
+    if missing:
+        raise ValueError(
+            "the checkpoint's budget cum has no %r: it was written for another"
+            " term set (it carries %r)" % (missing, names))
+    b.cum.update(dict(zip(names, [float(v) for v in cvals])))
+
+    terms = tuple(T._TERMS)
+    step = get("budget.rows_step").reshape(-1)
+    table = get("budget.rows")
+    if table.ndim != 2 or tuple(table.shape) != (int(step.size), len(terms)):
+        raise ValueError(
+            "checkpoint array 'budget.rows' is %s and 'budget.rows_step' is %d"
+            " long: expected (%d, %d), one row of %r per post-warm step"
+            % (tuple(table.shape), step.size, step.size, len(terms), terms))
+    b.rows[:] = [dict([("step", int(step[i]))]
+                      + [(k, float(table[i, j])) for j, k in enumerate(terms)])
+                 for i in range(int(step.size))]
+
+    buck_keys = list(b.buck)
+    bnames = [str(k) for k in get("budget.buck_names").reshape(-1).tolist()]
+    bcols = [str(k) for k in get("budget.buck_cols").reshape(-1).tolist()]
+    if bnames != [str(k) for k in buck_keys]:
+        raise ValueError(
+            "the checkpoint's PML buckets are %r and this run's are %r: the"
+            " attribution would land in the wrong slabs"
+            % (bnames, [str(k) for k in buck_keys]))
+    bvals = get("budget.buck_vals")
+    if tuple(bvals.shape) != (len(bnames), len(bcols)):
+        raise ValueError(
+            "checkpoint array 'budget.buck_vals' is %s, not (%d, %d) as"
+            " 'budget.buck_names' x 'budget.buck_cols' says"
+            % (tuple(bvals.shape), len(bnames), len(bcols)))
+    for i, key in enumerate(buck_keys):
+        live = b.buck[key]
+        if [str(c) for c in live] != bcols:
+            raise ValueError(
+                "bucket %r carries the terms %r and the checkpoint's are %r"
+                % (key, [str(c) for c in live], bcols))
+        for j, c in enumerate(live):
+            live[c] = float(bvals[i, j])
+    for key in ("buck_dev", "buck_abs", "buck_scale"):
+        arr = get("budget." + key).reshape(-1)
+        if arr.size != len(bcols):
+            raise ValueError(
+                "checkpoint array 'budget.%s' holds %d values and the bucket"
+                " terms are %d" % (key, arr.size, len(bcols)))
+        live = getattr(b, key)
+        if [str(c) for c in live] != bcols:
+            raise ValueError(
+                "%s carries the terms %r and the checkpoint's are %r"
+                % (key, [str(c) for c in live], bcols))
+        for c, v in zip(list(live), arr):
+            live[c] = float(v)
+
+
 
 #: --strip-cells: width of the PEC sheet in y cells.  12 is the production strip
 #: every variant in _GEOM pre-registers, so the default resolves EXACTLY as it
@@ -345,6 +620,63 @@ def _station_cells(n_stations=None, x_first=None, x_last=None):
     return np.rint(np.linspace(xf, xl, ns)).astype(int)
 
 
+def _ckpt_fingerprint(res: dict, nsteps: int, n_guard: int) -> str:
+    """Stable identity of EVERYTHING that would make a restored state wrong.
+
+    Handed to ``Checkpoint(fingerprint=...)``: a checkpoint written by a run
+    whose string differs is refused on load (CheckpointMismatch) instead of
+    being silently stepped onward from a state that belongs to a different
+    problem.  Determinism is the whole point, so:
+
+      * no timestamp, no PID, no hostname; and --ckpt-dir is deliberately NOT
+        in here -- the same box checkpointed in two directories is the same
+        state, so the directory must not invalidate it;
+      * every float goes through ``%.12g``, a fixed round-trip-safe form, so
+        the string cannot wobble with repr() or a platform change;
+      * the items are an ORDERED tuple of (name, value) pairs, so dict
+        iteration order never enters;
+      * only arguments of the problem go in, never anything the run derives
+        from them (j_strip, station cells, total_cells are all functions of
+        the quantities below).
+
+    What is in it: the variant selector and every grid count the stepper sees
+    (nx, ny, nz, n_pml, n_ref, n_line, n_strip, n_clean, n_clean_y, n_sub,
+    n_air, n_top), the step itself (cell, dt, h), the material on the path
+    (eps_r, eps_src, eps_top, --fill-eps), the driver and its parameters
+    (source=lumped, f0, the station span x_first/x_last/n_stations,
+    dump_planes), the record's shape (warm, guard, acc, nsteps) and the
+    geometry selector (pec_walls).
+    """
+    def _f(x) -> str:
+        return "%.12g" % float(x)
+
+    def _e(x) -> str:
+        return "None" if x is None else _f(x)
+
+    items = (
+        ("variant", res["variant"]),
+        ("nx", res["nx"]), ("ny", res["ny"]), ("nz", res["nz"]),
+        ("n_pml", res["n_pml"]), ("n_ref", res["n_ref"]),
+        ("n_line", res["n_line"]),
+        ("n_strip", res["n_strip"]), ("n_clean", res["n_clean"]),
+        ("n_clean_y", res["n_clean_y"]),
+        ("n_sub", res["n_sub"]), ("n_air", res["n_air"]),
+        ("n_top", res["n_top"]),
+        ("cell", _f(res["cell"])), ("dt", _f(res["dt"])),
+        ("h", _f(T.H)),
+        ("eps_r", _f(res["eps_r"])), ("eps_src", res["eps_src"]),
+        ("eps_top", _e(res["eps_top"])), ("fill_eps", _e(FILL_EPS_CLI)),
+        ("source", "lumped"), ("f0", _f(res["f0"])),
+        ("x_first", res["x_first"]), ("x_last", res["x_last"]),
+        ("n_stations", res["n_stations"]), ("dump_planes", True),
+        ("warm", res["warm"]), ("guard", n_guard), ("acc", res["acc"]),
+        ("nsteps", nsteps),
+        ("pec_walls", bool(res["pec_walls"])),
+    )
+    return "boxstudy/ckpt-1 " + "|".join("%s=%s" % (k, v)
+                                         for k, v in items)
+
+
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__)
     # default None, NOT "base": main() resolves an absent --variant to base
@@ -444,6 +776,29 @@ def _parser() -> argparse.ArgumentParser:
                         " geometry")
     p.add_argument("--npz-out", type=str, default=None,
                    help="npz path (default: <here>/dump_box_<variant>.npz)")
+    p.add_argument("--ckpt-dir", type=str, default=None, metavar="PATH",
+                   help="directory for resumable checkpoints (default: None ="
+                        " checkpointing OFF -- no directory is created, no"
+                        " array is copied and no branch inside the step is"
+                        " taken, so the run is the pre-checkpoint one).  With"
+                        " it, the full stepper state is written there every"
+                        " --ckpt-every steps and the --ckpt-keep newest are"
+                        " kept")
+    p.add_argument("--ckpt-every", type=int, default=250, metavar="N",
+                   help="write a checkpoint every N steps (default: 250)."
+                        " Only read when --ckpt-dir is given")
+    p.add_argument("--ckpt-keep", type=int, default=2, metavar="K",
+                   help="keep the K newest checkpoints in --ckpt-dir, deleting"
+                        " older ones (default: 2).  Only read when"
+                        " --ckpt-dir is given")
+    p.add_argument("--resume", action="store_true",
+                   help="continue from the newest valid checkpoint in"
+                        " --ckpt-dir instead of starting from step 0.  A run"
+                        " with --ckpt-dir but WITHOUT this flag is FRESH: it"
+                        " discards the stale checkpoints there first, so it"
+                        " can never silently adopt an old state.  --resume"
+                        " without --ckpt-dir is refused (there is nothing to"
+                        " resume from)")
     return p
 
 
@@ -799,6 +1154,10 @@ def _banner(res: dict, npz_out: str, n_guard: int = 0,
           % (res["warm"] + n_guard,
              res["warm"] + n_guard + res["acc"] - 1,
              res["acc"], res["warm"] + n_guard + res["acc"]), flush=True)
+    if _CKPT_LINE is not None:
+        # printed only when --ckpt-dir was given, so the banner of an unflagged
+        # run is unchanged line for line
+        print("checkpointing   = %s" % _CKPT_LINE, flush=True)
     print("npz_out         = %s" % npz_out, flush=True)
     print("=" * 72, flush=True)
 
@@ -1016,6 +1375,7 @@ def _smoke(only=None) -> int:
 def main(argv=None) -> int:
     global EPS_R_CLI, FILL_EPS_CLI, _STRIP_CLI, _PML_CLI, _NCLEAN_CLI, _NSUB_CLI
     global _PEC_CLI
+    global _CKPT_LINE
     args = _parser().parse_args(argv)
     # --variant's argparse default is None so "--variant was NOT given" stays
     # visible here: the non-smoke path has always run 'base' in that case, and
@@ -1043,6 +1403,23 @@ def main(argv=None) -> int:
         raise SystemExit("--n-guard %r is negative: the guard band is a step"
                          " count between the warm-up and the accumulation"
                          " window, so 0 is the floor" % args.n_guard)
+    # --- checkpointing flags: validated HERE, before anything is resolved ----
+    # --resume on its own is refused rather than quietly downgraded to a fresh
+    # run: a resume that silently started from step 0 would produce a dump that
+    # looks resumed and is not.
+    if args.resume and args.ckpt_dir is None:
+        raise SystemExit("--resume needs --ckpt-dir PATH: there is no directory"
+                         " to resume from, and a run that silently started"
+                         " from step 0 would not be the resumed run")
+    if args.ckpt_dir is not None:
+        if int(args.ckpt_every) < 1:
+            raise SystemExit("--ckpt-every %r is not a step count: an interval"
+                             " of 0 would never write a checkpoint, so the"
+                             " --ckpt-dir run would silently keep nothing"
+                             % args.ckpt_every)
+        if int(args.ckpt_keep) < 1:
+            raise SystemExit("--ckpt-keep %r keeps no checkpoint at all"
+                             % args.ckpt_keep)
     if args.eps_r is not None:
         if not args.eps_r > 0.0:
             raise SystemExit("--eps-r %r is not a positive permittivity"
@@ -1080,6 +1457,60 @@ def main(argv=None) -> int:
         # unguarded control dump (dump_box_<variant>.npz) it is read against
         _tag += "_g%d" % _guard
     npz_out = args.npz_out or os.path.join(_HERE, "dump_box_%s.npz" % _tag)
+    # --- checkpointing: constructed HERE, where nsteps and the resolved box --
+    # are both known and BEFORE microstrip_wave is called, because the object
+    # is closed over by the kwarg filter inside _mw() below.
+    #
+    # ck stays None unless --ckpt-dir was given, and None is exactly what
+    # reaches studies.microstrip_wave as ckpt=: that is the pre-checkpoint code
+    # path (no directory created, no per-step array copy, no extra branch in
+    # the loop), so an unflagged invocation of this driver is unchanged.
+    _CKPT_LINE = None             # reset: an unflagged run prints no ckpt line
+    _nsteps = res["warm"] + _guard + res["acc"]
+    ck = None
+    if args.ckpt_dir is not None:
+        ck = CK.Checkpoint(args.ckpt_dir, every=int(args.ckpt_every),
+                           keep=int(args.ckpt_keep), tag="box_%s" % _tag,
+                           fingerprint=_ckpt_fingerprint(res, _nsteps, _guard))
+        if args.resume:
+            # never clear here: adopting what is already on disk IS the flag
+            _at = ck.should_start(_nsteps)
+            if _at >= _nsteps:
+                # should_start() clamps to nsteps, so _at == nsteps here means
+                # the checkpoint already holds the LAST step this invocation
+                # asks for: a resume would run the loop zero times and then
+                # re-dump a state no step of its own advanced (and every
+                # checkpointer would report that dump as a completed run).
+                print("[ckpt] RESUME refused: %s already holds a valid"
+                      " checkpoint of tag box_%s at step %d and this"
+                      " invocation asks for only %d step(s), so it would take"
+                      " ZERO steps and re-dump an unadvanced state.  Ask for"
+                      " more steps (--acc / --warm / --guard) or use a fresh"
+                      " --ckpt-dir."
+                      % (args.ckpt_dir, _tag, _at, _nsteps),
+                      file=sys.stderr, flush=True)
+                return 3
+            if _at:
+                print("[ckpt] RESUME from %s: the newest valid checkpoint"
+                      " completed step %d of %d, so the solve continues at"
+                      " step %d" % (args.ckpt_dir, _at, _nsteps, _at),
+                      flush=True)
+            else:
+                print("[ckpt] RESUME asked for, but %s holds no usable"
+                      " checkpoint: no usable checkpoint, starting from step 0"
+                      % (args.ckpt_dir,), flush=True)
+        else:
+            # a FRESH run must never silently adopt an older state
+            ck.clear()
+            print("[ckpt] FRESH run: DISCARDED every stale checkpoint of tag"
+                  " box_%s in %s.  Pass --resume to continue one instead"
+                  % (_tag, args.ckpt_dir), flush=True)
+        print(ck.describe(), flush=True)
+        _CKPT_LINE = ("%s every %d steps keep %d %s"
+                      " (tag box_%s, %d steps)"
+                      % (args.ckpt_dir, int(args.ckpt_every),
+                         int(args.ckpt_keep),
+                         "RESUME" if args.resume else "FRESH", _tag, _nsteps))
     _banner(res, npz_out, n_guard=_guard)
     _set_fill(res["eps_top"])         # loud banner when the box is filled
 
@@ -1136,6 +1567,46 @@ def main(argv=None) -> int:
         ("n_clean_hi", n_clean_y),
         ("w", res["n_strip"] * res["cell"]),
     )
+    # The checkpoint kwargs go through the SAME inspect.signature filter as the
+    # overrides above: a builder that does not take them is never handed a
+    # stray keyword, and a builder that does is.  ck is None when --ckpt-dir
+    # was not given, so ckpt=None is forwarded there and nothing else changes.
+    # The two state callables carry the energy budget, the one thing studies.py
+    # does not own (trackA_energy.Budget lives inside run()).  The handle on it
+    # is _budget_cell: filled in by _mw() below from the frame callback the run
+    # installs, empty until that callback arrives.
+    _budget_cell = {"b": None}
+
+    def _budget_state_fn(step):
+        # Called at SAVE time, after studies has also closed this step's
+        # frame_callback (studies.py:4049 then :4060), so the Budget already
+        # holds every number of step ``step``.  {} is the legal answer while the
+        # handle is unknown: a run whose frame callback never arrived has no
+        # budget state to add, and returning {} never raises.
+        b = _budget_cell["b"]
+        if b is None:
+            return {}
+        return _budget_state(b)
+
+    def _budget_restore_fn(state):
+        # Called at RESUME time, BEFORE the step loop (studies.py:4003), i.e.
+        # before the first frame_callback has set this Budget up.
+        b = _budget_cell["b"]
+        if b is None:
+            raise RuntimeError(
+                "resuming with an energy budget needs the run's own Budget"
+                " object, but the frame callback that carries it has not"
+                " arrived: ckpt_restore_fn ran before microstrip_wave installed"
+                " it.  Refusing rather than continuing with an empty Budget,"
+                " whose residual would then be summed over a window it never"
+                " measured.")
+        _budget_restore(b, state)
+
+    _CKPT_KW = (
+        ("ckpt", ck),
+        ("ckpt_state_fn", _budget_state_fn if ck is not None else None),
+        ("ckpt_restore_fn", _budget_restore_fn if ck is not None else None),
+    )
     _NSTEPS_TOTAL = res["warm"] + _guard + res["acc"]   # as handed to T.run below
     _clock = {"n": 0, "t0": 0.0}
 
@@ -1145,7 +1616,23 @@ def main(argv=None) -> int:
             if _name in _SIG.parameters:
                 kw[_name] = _val
                 applied.append("%s=%r" % (_name, _val))
+        for _name, _val in _CKPT_KW:
+            if _name in _SIG.parameters:
+                kw[_name] = _val
+                if ck is not None:
+                    # only logged when checkpointing is ON: an unflagged run's
+                    # "overrides applied" line stays byte-identical
+                    applied.append("%s=%s"
+                                   % (_name, "None" if _val is None
+                                      else type(_val).__name__))
+        # The Budget studies is about to build is unreachable from here except
+        # through the callback it passes (trackA_energy.py:988
+        # ``frame_callback=budget.frame``): a bound method's __self__ IS the
+        # Budget, and None when the callback is a plain function.  Nothing
+        # reads the cell unless a state callable was forwarded, so filling it
+        # on an unflagged run changes no behaviour.
         _orig_cb = kw.get("frame_callback")
+        _budget_cell["b"] = getattr(_orig_cb, "__self__", None)
         _clock["n"] = 0
         _clock["t0"] = time.time()
 

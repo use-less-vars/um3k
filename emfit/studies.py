@@ -2815,6 +2815,20 @@ def microstrip_wave(
     # caller can stream field frames out of the time loop.  Allocated only
     # when given, so a run without it pays nothing.
     frame_callback=None,
+    # Restart points (default off, purely additive).  ``ckpt`` is duck-typed on
+    # four names -- ``enabled``, ``should_start(nsteps)``, ``load()`` and
+    # ``maybe_save(step, arrays, meta)`` -- and nothing in this module imports a
+    # checkpoint implementation, so the solver carries no dependency on one.
+    # :class:`emfit.checkpoint.Checkpoint` is such an object.  ``None`` (the
+    # default) leaves the time loop exactly as it was: no call, no array, no
+    # printed line, so a run without it returns the bits it always returned.
+    ckpt=None,
+    # ``ckpt_state_fn(step) -> mapping`` adds the caller's own arrays to a save;
+    # ``ckpt_restore_fn(state)`` is handed the loaded ``state`` dict once the
+    # arrays below are back in place.  Both are only ever called when ``ckpt``
+    # is not ``None``.
+    ckpt_state_fn=None,
+    ckpt_restore_fn=None,
 ) -> MicrostripWave:
     """Drive a microstrip line and read its phasors, beta, Z0 and ground current.
 
@@ -3420,6 +3434,14 @@ def microstrip_wave(
     port_edges = np.unique(np.concatenate(
         [column_path(cc, ix_port, int(j), 0, k_strip) for j in range(j0, j1 + 1)]))
 
+    # --- where the time loop starts ----------------------------------------
+    # Resolved ONCE, here, before anything is allocated: a resumed run gets the
+    # same arrays a fresh run would (every allocation below is sized from
+    # ``nsteps``, which a resume does not move) and only the loop's first index
+    # changes.  ``0`` is every run that did not ask for a checkpoint, and it is
+    # the whole of this feature switched off.
+    _start = ckpt.should_start(nsteps) if ckpt is not None else 0
+
     # --- the mid-plane map, when one was asked for -------------------------
     # ``E_z`` does not live on a node layer: the edge of a cell stops one
     # ``z`` cell short of the next one, so the field at the node layer between
@@ -3823,7 +3845,165 @@ def microstrip_wave(
                            capacitive_port(np.asarray(m_eps, dtype=float),
                                            load_edges_used))
 
-    for n in range(nsteps):
+    # --- what a checkpoint carries, and where each name lives --------------
+    # Named, never positional: a name this run did not allocate (a flag that is
+    # off) is absent from both sides, and a name the checkpoint does not carry
+    # is reported as skipped rather than defaulted to zero.
+    # ``ramp`` is deliberately NOT in the contract: it is not state.  The loop
+    # recomputes ``min(1, (n + 1) / n_warm)`` from the step index every step, so
+    # a resumed run rebuilds it exactly and saving it would be a second copy of
+    # ``n``; the same holds for ``drive_now``, ``n_open``, ``n_split`` and every
+    # other quantity derived from the parameters.
+    _ckpt_accs = {"acc": acc, "half_acc": half_acc}
+    for _name, _obj in (("cut_acc", cut_acc), ("z_acc", z_acc),
+                        ("load_edge_acc", load_edge_acc),
+                        ("slice_acc", slice_acc)):
+        if _obj is not None:
+            _ckpt_accs[_name] = _obj
+
+    def _ckpt_arrays():
+        """The live arrays named in the checkpoint contract, as of right now."""
+        out = {"e": stepper.e, "h": stepper.h,
+               "modal_ey": modal_ey, "modal_ez": modal_ez,
+               "modal_hy": modal_hy, "modal_hz": modal_hz}
+        if plane_ey is not None:
+            out["plane_ey"] = plane_ey
+            out["plane_ez"] = plane_ez
+            out["plane_hy"] = plane_hy
+            out["plane_hz"] = plane_hz
+        for name, acc_obj in _ckpt_accs.items():
+            # A ``DftAccumulator`` keeps its whole sum in ONE bare array,
+            # created on its first ``add``, beside the count of samples it took:
+            # those two are everything a step moves inside it, and the object
+            # names neither, so they travel as ``<acc>._acc`` and
+            # ``<acc>.n_samples`` rather than under invented names.
+            if acc_obj._acc is not None:
+                out[name + "._acc"] = acc_obj._acc
+            out[name + ".n_samples"] = acc_obj.n_samples
+        return out
+
+    # --- resume: put a saved state back, before the first step -------------
+    # Every line of this block is inside ``if _start > 0``: with no checkpoint
+    # (the default) nothing is loaded, printed or written.
+    if _start > 0:
+        # Four states are indexed by -- or normalised by -- the step number and
+        # are NOT in the contract above, so a resume cannot rebuild them.  Each
+        # is refused rather than re-derived, because every one of them comes
+        # back not as an error but as a number that looks right: a trace with a
+        # hole where the earlier samples were, an MNA circuit restarted from its
+        # initial condition mid-record, a spectrum transformed from zeros, a
+        # flux mean divided by the full settled count while summing only the
+        # resumed steps.
+        if history is not None:
+            raise ValueError(
+                "a checkpointed run cannot be resumed with excite='pulse': "
+                "``history`` keeps the whole record by step index and a "
+                "resumed run holds no samples for the steps it did not take, "
+                "so the broadband sweep would transform zeros where the "
+                "record has a hole.  Run without ckpt=, or on a single tone.")
+        if load_trace_v is not None:
+            raise ValueError(
+                "a checkpointed run cannot be resumed with load_trace=True: "
+                "``load_trace_v``/``load_trace_i`` are written by step index "
+                "and the steps before the resume point are not in the "
+                f"checkpoint, so the trace would carry zeros for its first "
+                f"{_start} sample(s).  Run without ckpt= or without "
+                "load_trace.")
+        if spice_port is not None:
+            raise ValueError(
+                "a checkpointed run cannot be resumed with load_netlist=: the "
+                "circuit's MNA state (``spice_state``) is carried from step to "
+                "step and is not in the array contract, so a resumed run would "
+                "restart the network from its initial condition mid-record.  "
+                "Run without ckpt= or without load_netlist.")
+        if poynting:
+            raise ValueError(
+                "a checkpointed run cannot be resumed with poynting=True: the "
+                "flux sums are divided by the FULL settled step count "
+                "``n_acc`` at the end, so a run that accumulated only the "
+                "resumed steps would report a mean over a window it never "
+                "measured.  Run without ckpt= or without poynting.")
+        _state = ckpt.load()
+        if _state is None:
+            # ``should_start`` promised a step and ``load`` cannot deliver one:
+            # run the whole record, and say so rather than starting at zero
+            # with a checkpoint that believes otherwise.
+            print(f"[ckpt] resume point {_start} was reported but load() "
+                  "returned no usable checkpoint: running the whole record "
+                  "from step 0.", file=sys.stderr)
+            _start = 0
+        else:
+            _saved = dict((_state or {}).get("arrays") or {})
+            _live = _ckpt_arrays()
+            _restored, _skipped = [], []
+            for _key in sorted(_saved):
+                _base, _, _attr = _key.partition(".")
+                _acc = _ckpt_accs.get(_base)
+                if _attr == "" and _key in _live:
+                    # In place, never a rebind: the closures over ``current``,
+                    # the load and the sheet hold these very objects.
+                    _target = _live[_key]
+                    _value = np.asarray(_saved[_key])
+                    if (_value.shape != _target.shape or
+                            _value.dtype != _target.dtype):
+                        raise ValueError(
+                            f"checkpoint array {_key!r} is "
+                            f"{_value.shape}/{_value.dtype} and the live array "
+                            f"is {_target.shape}/{_target.dtype}: this "
+                            "checkpoint was not written by a run shaped like "
+                            "this one.")
+                    np.copyto(_target, _value)
+                    _restored.append(_key)
+                elif _acc is not None and _attr == "_acc":
+                    _value = np.asarray(_saved[_key])
+                    if _acc._acc is None:
+                        # No step taken yet, so there is no array to copy into:
+                        # hand the accumulator the resumed sum and every later
+                        # ``add`` lands on top of it.
+                        if (_value.ndim != 2 or
+                                _value.shape[0] != _acc.freqs.size or
+                                _value.dtype != np.complex128):
+                            raise ValueError(
+                                f"checkpoint array {_key!r} is "
+                                f"{_value.shape}/{_value.dtype} and this "
+                                f"accumulator wants ({_acc.freqs.size}, "
+                                "n_signals)/complex128: this checkpoint was "
+                                "not written by a run shaped like this one.")
+                        _acc._acc = np.array(_value, dtype=np.complex128,
+                                             copy=True)
+                    else:
+                        if (_value.shape != _acc._acc.shape or
+                                _value.dtype != _acc._acc.dtype):
+                            raise ValueError(
+                                f"checkpoint array {_key!r} is "
+                                f"{_value.shape}/{_value.dtype} and the live "
+                                f"accumulator is {_acc._acc.shape}/"
+                                f"{_acc._acc.dtype}: this checkpoint was not "
+                                "written by a run shaped like this one.")
+                        np.copyto(_acc._acc, _value)
+                    _restored.append(_key)
+                elif _acc is not None and _attr == "n_samples":
+                    _acc.n_samples = int(np.asarray(_saved[_key]))
+                    _restored.append(_key)
+                else:
+                    _skipped.append(_key)
+            # One line, never a silent partial restore: what came back and what
+            # did not is the only record there is.
+            print(f"[ckpt] resuming at step {_start}: restored "
+                  f"{len(_restored)} name(s) [{', '.join(_restored)}], "
+                  f"skipped {len(_skipped)} [{', '.join(_skipped) or 'none'}]",
+                  file=sys.stderr)
+            # ``stepper.time`` is the sheet source's clock and ``stepper.n`` is
+            # the stepper's own count: both are exact functions of the step
+            # index, exactly as ``ramp`` is, so they are rebuilt rather than
+            # refused -- and rebuilt, not restored, so a resume cannot put the
+            # sheet's waveform on a phase the record was not taken at.
+            stepper.time = float(_start) * dt
+            stepper.n = int(_start)
+            if ckpt_restore_fn is not None:
+                ckpt_restore_fn(_state)
+
+    for n in range(_start, nsteps):
         if absorbed is not None and n == n_open:
             # Warm-up work is not part of the settled record: bin only the
             # steps the DFT also sees.
@@ -3868,6 +4048,21 @@ def microstrip_wave(
                                     load_resistance_used))
         if frame_callback is not None:
             frame_callback(stepper)
+        if ckpt is not None and ckpt.enabled:
+            # Saved HERE -- after every write this step makes to the field, and
+            # before the ``n < n_open`` skip, so a warm-up step is a step a
+            # resumed run can also start from.  The index is ``n + 1``: one
+            # more step has been taken, so a resume loads this state and steps
+            # from ``n + 1``.  ``maybe_save`` decides whether this step is due;
+            # a provider that raises is allowed to raise -- a checkpoint that
+            # fails to write in silence is worse than a run that stops.
+            _arrays = _ckpt_arrays()
+            if ckpt_state_fn is not None:
+                _arrays.update(dict(ckpt_state_fn(n + 1) or {}))
+            ckpt.maybe_save(
+                n + 1, _arrays,
+                {"n": n + 1, "nsteps": nsteps,
+                 **({"caller": True} if ckpt_state_fn is not None else {})})
         if n < n_open:
             continue
         for i, col in enumerate(columns):
