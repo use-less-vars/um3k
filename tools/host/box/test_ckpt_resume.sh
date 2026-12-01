@@ -41,6 +41,15 @@
 #       re-dump a state none of its own steps advanced.  Uses T2a's directory,
 #       whose newest checkpoint is the last step the run asked for.
 #
+#   T2d the same directory, the same TAG, one MATERIAL changed (--eps-r 6.0):
+#       eps_r is not in the tag but IS in _ckpt_fingerprint, so the file name
+#       still matches and only the sha256 can refuse it.  T2b could not show
+#       this -- its plant carried nc4 while the run's tag was nc5, so the
+#       FILENAME filter excluded the pair first ("0 pair(s) on disk") and the
+#       fingerprint was never consulted.  This stage reads the tag the
+#       mismatching run actually printed and FAILS ITSELF when it differs from
+#       the planted one, so it can never quietly become a second copy of T2b.
+#
 # COST (why it is small, and the honest floor).  The box cannot be made smaller
 # than the builder allows: --n-sub 6 is the lowest multiple of 6 that 'base'
 # pre-registers, which pins nsteps >= warm 2400 + acc 1350 = 3750, pins
@@ -94,17 +103,18 @@ WATCH_DIR=""
 SOLVE_TIMEOUT=0               # >0: wrap the solve in `timeout`
 SOLVE_MAX=${CKPT_MAX_SECONDS:-3600}   # hard per-run cap, so nothing hangs
 
-ALL_STAGES=(T0 T1 T2a T2b T2c)
+ALL_STAGES=(T0 T1 T2a T2b T2c T2d)
 STAGE_DESC=(
   "T0   determinism baseline: two unchecked runs, bit-identical dumps"
   "T1   SIGKILL mid-flight, resume must equal the uninterrupted dump"
   "T2a  --resume on an empty ckpt dir: no crash, starts from step 0"
   "T2b  a foreign fingerprint must not be restored"
   "T2c  --resume of an already-finished run: exit 3, no stale dump"
+  "T2d  same tag, different --eps-r: only the fingerprint can refuse it"
 )
 
 usage() {
-  sed -n '2,60p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,69p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   printf '\nSTAGES\n'
   printf '  %s\n' "${STAGE_DESC[@]}"
   printf '\nOPTIONS\n'
@@ -112,7 +122,7 @@ usage() {
   --work PATH      state dir (default temp/ckpt_test/<UTC stamp>)
   --reuse          use --work as a stable path and reuse recorded PASSes
   --force          start even if a solve looks live (default: refuse)
-  --stages LIST    comma list of stages, default all (T0,T1,T2a,T2b,T2c)
+  --stages LIST    comma list of stages, default all (T0,T1,T2a,T2b,T2c,T2d)
   --redo LIST      force these stages to run again even if PASS is recorded
   --ckpt-every N   checkpoint interval, default 25 steps
   --ckpt-keep K     checkpoints kept, default 2
@@ -615,6 +625,111 @@ stage_T2c() {
     return 1; }
   record T2c PASS "exit 3, 'RESUME refused' (step $last of $total), no stale dump"
   return 0
+}
+
+# =============================================================================
+# STAGE T2d -- the FINGERPRINT must be what refuses, not the tag
+# =============================================================================
+# T2b's plant was excluded by the TAG before any state was read: the tag carries
+# the geometry overrides (boxstudy.py:1441-1459 -> box_base_pml2_nc4_pec) but NOT
+# the material, so its run counted "0 pair(s) on disk" and the FILENAME filter --
+# not the sha256 -- did the refusing.  Here the plant is made under ITS OWN tag
+# and the mismatching run changes ONE MATERIAL parameter (--eps-r 6.0): eps_r is
+# absent from the tag but present in _ckpt_fingerprint (boxstudy.py:667), so the
+# file name still matches and only CheckpointMismatch can exclude it.  Two things
+# this stage enforces on itself:
+#   * it reads the tag the mismatching run printed (ck.describe(), line
+#     "checkpoint <dir>: every=N keep=K tag=<tag>, P pair(s) on disk, valid ..")
+#     and FAILS if that tag differs from the planted one -- a tag exclusion here
+#     would be T2b over again, claiming a fingerprint result it never earned;
+#   * "RESUME refused" is a FAILURE, because that branch is only reachable when
+#     step_done() found a VALID pair (then should_start() clamps to nsteps), i.e.
+#     when the fingerprint did NOT exclude it.
+# The planted pair was self-verified at write time (Checkpoint.maybe_save probes
+# each pair before pruning), so "pairs on disk, valid none" is a fingerprint
+# verdict, not a corrupt file.
+stage_T2d() {
+  local src="$WORK/ckpt_t1" dst="$WORK/ckpt_t2d" rc cperr pstep
+  local planted="" ptags="" rtag="" pairs="" eps_d=6.0
+  say "=== T2d: plant under ITS OWN tag, change only --eps-r $eps_d (a MATERIAL)"
+  if [ -z "$(newest_step "$src")" ]; then
+    say "no checkpoint from T1; brewing a cheap one (--ckpt-every 5, 30 s cap)"
+    src="$WORK/ckpt_t2d_src"
+    mkdir -p -- "$src"
+    rm -f -- "$src"/*-step[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].npz \
+             "$src"/*-step[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].json
+    WATCH_DIR=""
+    SOLVE_TIMEOUT=30
+    KILL_AT=0
+    run_solve "$WORK/t2d_brew.log" --variant "$VARIANT" --n-sub "$NSUB" \
+      --strip-cells "$STRIP_CELLS" --n-pml "$NPML" --n-clean "$NCLEAN" \
+      --pec-walls --n-guard "$NGUARD" --ckpt-dir "$src" --ckpt-every 5 \
+      --ckpt-keep "$KEEP" --npz-out "$WORK/dump_t2d_src.npz"
+    SOLVE_TIMEOUT=0
+  fi
+  pstep=$(newest_step "$src")
+  [ -n "$pstep" ] || { record T2d FAIL "no checkpoint to plant a fingerprint mismatch against"; return 1; }
+  # copy the PAIR PATTERN itself (the tag is not "box_$VARIANT": it carries the
+  # geometry suffix), exactly as newest_step() and stage_T2b() do.
+  mkdir -p -- "$dst"
+  rm -f -- "$dst"/*-step[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].npz \
+           "$dst"/*-step[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].json \
+           "$WORK/dump_t2d.npz"
+  cperr=$( cp -- "$src"/*-step[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].npz \
+                 "$src"/*-step[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].json \
+                 "$dst"/ 2>&1 ) || {
+    record T2d FAIL "could not copy the checkpoint into $dst: $(printf '%s' "$cperr" | head -n 1)"
+    return 1; }
+  [ -n "$(newest_step "$dst")" ] || {
+    record T2d FAIL "the copy into $dst left no checkpoint manifest behind"; return 1; }
+  # the tag the PLANTED pairs carry is their file-name prefix, nothing else
+  ptags=$(ls -1 "$dst" | sed -n 's/^\(.*\)-step[0-9]\{8\}\.json$/\1/p' | sort -u)
+  [ -n "$ptags" ] || { record T2d FAIL "the planted manifests in $dst carry no readable tag"; return 1; }
+  [ "$(printf '%s\n' "$ptags" | wc -l | tr -d ' ')" -eq 1 ] || {
+    record T2d FAIL "the plant is ambiguous: several tags in $dst ($(printf '%s' "$ptags" | tr '\n' ' '))"
+    return 1; }
+  planted=$ptags
+  say "planted step $(( 10#$pstep )) under tag '$planted'; the run below keeps EVERY"
+  say "geometry flag and changes only --eps-r $eps_d, so its tag must still match"
+  SOLVE_TIMEOUT=20
+  run_solve "$WORK/t2d_mismatch.log" --variant "$VARIANT" --n-sub "$NSUB" \
+    --strip-cells "$STRIP_CELLS" --n-pml "$NPML" --n-clean "$NCLEAN" \
+    --pec-walls --n-guard "$NGUARD" --eps-r "$eps_d" --ckpt-dir "$dst" \
+    --ckpt-every "$EVERY" --ckpt-keep "$KEEP" --resume \
+    --npz-out "$WORK/dump_t2d.npz"
+  rc=$SOLVE_RC
+  SOLVE_TIMEOUT=0
+  if grep -q 'so the solve continues at step' "$WORK/t2d_mismatch.log"; then
+    record T2d FAIL "RESTORED a checkpoint written with a different --eps-r: $(sed -n 's/.*so the solve continues at step \([0-9]*\).*/step \1/p' "$WORK/t2d_mismatch.log" | head -n 1) -- the fingerprint did not hold"
+    return 1
+  fi
+  if grep -qF 'RESUME refused' "$WORK/t2d_mismatch.log"; then
+    record T2d FAIL "the planted pair probed as VALID under --eps-r $eps_d ('RESUME refused' means step_done() found it): the fingerprint did NOT exclude it (rc=$rc)"
+    return 1
+  fi
+  rtag=$(sed -n 's/.*tag=\([^,]*\),.*/\1/p' "$WORK/t2d_mismatch.log" | head -n 1)
+  pairs=$(sed -n 's/.*, \([0-9]\{1,\}\) pair(s) on disk.*/\1/p' "$WORK/t2d_mismatch.log" | head -n 1)
+  [ -n "$rtag" ] || {
+    record T2d FAIL "VOID: the mismatching run never printed its checkpoint tag (rc=$rc), so this proves nothing about the fingerprint; see t2d_mismatch.log"
+    return 1; }
+  if [ "$rtag" != "$planted" ]; then
+    record T2d FAIL "VOID: the TAG alone excluded the checkpoint (planted '$planted' vs this run '$rtag'), i.e. the filename filter did the work, not the fingerprint -- no fingerprint result claimed"
+    return 1
+  fi
+  if [ -n "$pairs" ] && [ "$pairs" -eq 0 ]; then
+    record T2d FAIL "VOID: tags match ('$planted') but the run counted $pairs pair(s) on disk, so the planted pair was never enumerated; see t2d_mismatch.log"
+    return 1
+  fi
+  if grep -qF 'no usable checkpoint, starting from step 0' "$WORK/t2d_mismatch.log"; then
+    record T2d PASS "fingerprint refused a SAME-TAG checkpoint: tags equal ('$planted'), ${pairs:-?} pair(s) on disk, valid none; logged 'no usable checkpoint, starting from step 0' (rc=$rc)"
+    return 0
+  fi
+  if [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ]; then
+    record T2d PASS "refused loudly under tags equal ('$planted'): exit $rc ($(grep -m1 -i 'mismatch\|different run' "$WORK/t2d_mismatch.log" | cut -c1-120 || true))"
+    return 0
+  fi
+  record T2d FAIL "neither restored nor refused in a way this test can see (rc=$rc, tags equal '$planted'), see t2d_mismatch.log"
+  return 1
 }
 
 # =============================================================================
