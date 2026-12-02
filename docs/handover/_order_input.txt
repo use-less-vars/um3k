@@ -1,0 +1,9 @@
+P1 Freeze and review the measurement protocol.
+P2 Approve the measurement estimator.
+P3 Validate its performance on synthetic records.
+P4 Establish reliable local forward/backward wave extraction.
+P5 Establish modal impedance and uncertainty.
+P6 Implement and validate the opt-in terminated port.
+P7 Directly measure source reflection.
+P8 Pass the new PEC control.
+P9 Only then validate PML.
