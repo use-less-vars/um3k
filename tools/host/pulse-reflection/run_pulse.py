@@ -813,12 +813,19 @@ def main(argv=None):
         ok_d = bool(rows_d) and all(ok for _n, ok in rows_d)
         rows_e = selftest_analysis()
         ok_e = bool(rows_e) and all(ok for _n, ok in rows_e)
-        ok = ok_a and ok_b and ok_c and ok_d and ok_e
+        rows_f = selftest_refusal()
+        ok_f = bool(rows_f) and all(ok for _n, ok in rows_f)
+        # The banner's count is DERIVED from this list, never typed: a group
+        # added above must not leave "n/n" claiming a number it does not have.
+        groups = [ok_a, ok_b, ok_c, ok_d, ok_e, ok_f]
+        ok = all(groups)
         print("%s  (chunk 4: s6 recomputed from the constants + the s8"
               " estimator on synthetic records + the two arms' plumbing + the"
               " raw recorder and its npz payload + the analysis of a capture"
-              " pair and the R1/R2/R3 verdict)"
-              % ("SELFTEST 5/5 PASS" if ok else "SELFTEST FAILED"))
+              " pair and the R1/R2/R3 verdict + call_study's tolerance of"
+              " studies' own station-fit refusal)"
+              % ("SELFTEST %d/%d PASS" % (sum(groups), len(groups))
+                 if ok else "SELFTEST FAILED"))
         return 0 if ok else 1
 
     # --analyse READS a capture pair; --arm/--all WRITE one.  `is not None`
@@ -1647,6 +1654,48 @@ class RawRecorder(object):
         sys.stdout.flush()
 
 
+# ---------------------------------------------------------------------------
+# studies' ONE post-solve refusal: the station-impedance fit it forms AFTER the
+# last step, which its own record can refuse (sigma_beta > beta).  That costs
+# the DIAGNOSTIC, not the trace, so the capture is still written.
+# ---------------------------------------------------------------------------
+
+#: studies.py:4560's own words, and the ONLY ValueError this driver tolerates: a
+#: refusal carrying this mark, on a run whose hook saw every step, means all the
+#: steps are there and only the station fit is missing.  Matched as a SUBSTRING
+#: because the message goes on to quote the fit's own complaint.
+STUDY_REFUSAL_MARK = "no station-impedance fit was formed"
+
+
+def call_study(fn, recorder, nsteps):
+    """Run *fn* -- ONE arm's solve -- and tolerate exactly ONE refusal from it.
+
+    emfit.studies builds its station-impedance diagnostic AFTER the last step,
+    and that fit can refuse the record it was just handed.  A refusal there
+    costs the DIAGNOSTIC, never a step: ``recorder`` already holds the whole
+    trace.  So it is tolerated -- but only when BOTH conditions hold, checked
+    independently, because either one alone would be a lie:
+
+      * ``recorder.frames == nsteps``: the per-step hook saw every step, so what
+        is in hand IS the run and not a truncated one;
+      * the ValueError carries ``STUDY_REFUSAL_MARK``: it is THAT refusal, not
+        some other ValueError out of the same call.
+
+    Everything else propagates untouched -- a ValueError with a different
+    message, and any non-ValueError at all.  Returns the tolerated exception, or
+    None when the call ran through.
+    """
+    try:
+        fn()
+    except ValueError as exc:
+        if recorder.frames != nsteps:
+            raise
+        if STUDY_REFUSAL_MARK not in str(exc):
+            raise
+        return exc
+    return None
+
+
 def capture_path(arm, args):
     """s14's artefact: <out>/<capture_name(arm)> -- ONE spelling, defined once;
     a smoke one SAYS so in its name."""
@@ -1749,7 +1798,8 @@ def run_arm(arm, args):
 
     records, started = [], time.time()
     with arm_layer(arm, studies=studies, records=records):
-        studies.microstrip_wave(**kwargs)
+        refusal = call_study(lambda: studies.microstrip_wave(**kwargs),
+                             recorder, nsteps)
     elapsed = time.time() - started
 
     # What studies ACTUALLY built, not what this driver remembers asking for,
@@ -1766,6 +1816,22 @@ def run_arm(arm, args):
             "the recorder saw %d frames of %d steps: the per-step hook did not"
             " run every step, so the trace is not the run and it is NOT saved"
             % (recorder.frames, nsteps))
+
+    # A refusal is NOT silent: the capture is complete, so it is written, and
+    # this says in one breath what is in it and what is not.
+    if refusal is not None:
+        print("NOTE   studies refused its station-impedance diagnostic on this"
+              " arm:\n"
+              "       %s: %s\n"
+              "       the %d-step trace is COMPLETE (%d frames seen, |V| peak"
+              " %.6e), so the\n"
+              "       capture IS written -- what is MISSING is the station fit,"
+              " not a step of\n"
+              "       the run.  Anything that needs that fit is refused, not"
+              " guessed."
+              % (type(refusal).__name__, refusal, nsteps, recorder.frames,
+                 recorder.peak))
+        sys.stdout.flush()
 
     payload = capture_payload(arm, recorder.rec, cfg, args.f_pulse)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
@@ -2103,6 +2169,93 @@ def selftest_analysis():
 
     failed = sum(1 for _n, ok in rows if not ok)
     print("selftest (e): %d check(s), %d failed" % (len(rows), failed))
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# selftest (f): the REFUSAL -- call_study()'s tolerance, and the three ways it
+# must stay shut.  Stand-ins only: no solver, no emfit, no recorder.
+# ---------------------------------------------------------------------------
+
+def selftest_refusal():
+    """(f) -- is studies' station-fit refusal the ONLY thing call_study tolerates?
+
+    Four checks (f1)-(f4), all on stand-ins.  The stand-in study raises what the
+    host smoke run raised AFTER its last step, and the stand-in recorder carries
+    only the one attribute the guard reads -- ``frames``, the number of steps the
+    per-step hook actually saw.  A tolerance that is too WIDE is worse than none
+    (it would swamp a run the capture must not be filed against), so (f2)-(f4)
+    are the three ways it must stay shut, and each of them passes only when the
+    SAME exception OBJECT comes back out.
+    """
+    rows = []
+
+    def report(name, ok, detail):
+        print("%s %-46s %s" % ("PASS" if ok else "FAIL", name, detail))
+        rows.append((name, bool(ok)))
+
+    # The refusal AS THE HOST RUN CARRIED IT, mark and all.  (f2) is then that
+    # same text behind a short record and (f3) a DIFFERENT ValueError -- told
+    # apart by the message alone, which is what the mark is for.
+    refusal = ValueError(
+        "no station-impedance fit was formed on this record (ValueError:"
+        " sigma_beta (117.13) must be smaller than beta (5.75)) -- the record"
+        " is labelled, not reported")
+    other = ValueError("the record carries no j_centre column, so there is no"
+                       " station to fit")
+    crash = RuntimeError("the per-step hook did not run every step")
+    nsteps = 7
+
+    class StandIn(object):
+        """The two attributes the guard and the detail strings use."""
+
+        def __init__(self, frames):
+            self.frames = int(frames)
+            self.peak = 2.305101e-05
+
+    def attempt(exc, frames):
+        """ONE call_study() over a stand-in study that raises *exc*.
+
+        -> (steps the stand-in took, what call_study returned, what came out).
+        The stand-in ``fn`` counts itself, so no check can pass on a call that
+        never happened.
+        """
+        seen = []
+
+        def fn():
+            seen.append(1)
+            raise exc
+
+        try:
+            returned = call_study(fn, StandIn(frames), nsteps)
+        except Exception as raised:
+            return len(seen), None, raised
+        return len(seen), returned, None
+
+    calls, returned, raised = attempt(refusal, nsteps)
+    report("(f1) station refusal, hook saw all %d steps" % nsteps,
+           calls == 1 and raised is None and returned is refusal
+           and str(returned) == str(refusal),
+           "tolerated: the SAME ValueError came back, nothing propagated")
+
+    calls, returned, raised = attempt(refusal, nsteps - 1)
+    report("(f2) same refusal, hook missed a step",
+           calls == 1 and returned is None and raised is refusal,
+           "re-raised the SAME ValueError -- %d frames of %d is not the run"
+           % (nsteps - 1, nsteps))
+
+    calls, returned, raised = attempt(other, nsteps)
+    report("(f3) other ValueError, hook saw every step",
+           calls == 1 and returned is None and raised is other,
+           "re-raised the SAME ValueError -- the MARK licenses, not the type")
+
+    calls, returned, raised = attempt(crash, nsteps)
+    report("(f4) RuntimeError, hook saw every step",
+           calls == 1 and returned is None and raised is crash,
+           "re-raised the SAME RuntimeError -- only ValueError is tolerated")
+
+    failed = sum(1 for _n, ok in rows if not ok)
+    print("selftest (f): %d check(s), %d failed" % (len(rows), failed))
     return rows
 
 
