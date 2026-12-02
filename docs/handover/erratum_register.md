@@ -1,0 +1,279 @@
+# Erratum register — `docs/prereg/prereg_pulse_reflection_v6.md`
+
+**Artefact under register:** `docs/prereg/prereg_pulse_reflection_v6.md`, 1082 lines, 74 800 B,
+sha256 `9852a6a4d3642fe10bc56ae9227d800e751070baa4e8572c0966c2695b15b1b2`.
+Measured at read time and re-measured after this file was written; unchanged both times.
+
+**Standing of this file.** This is a register of defects in a FILED AND FROZEN document. **Nothing here is
+fixed.** The frozen text is read-only and was not modified, not by one byte, in the course of producing this
+register. Every correction lands in a future v7.
+
+**Method.** Every entry below was verified against the artefact itself (`grep -n` / `awk NR` / `sha256sum` /
+`wc -c` / `test -e` / `find`), not against any summary — including any summary that may be wrong. Where a claim
+supplied to the author of this register was found to be mis-stated, the correction is recorded in that entry and
+flagged **[CORRECTED]**. Where verification failed, the item is marked **UNVERIFIED**. Line numbers are those of
+the frozen prereg unless another file is named. `/workspace` only; no simulations, no host runs, no code changes.
+
+---
+
+## E1 — BROKEN CITATION (§1.3)
+
+**The defect.** §1.3 runs from line 58 to line 71. Its frozen-predecessor table row for the v1 result record is
+line 64, verbatim:
+
+```
+64:| `docs/report/offline_referral_result_v1.md` (+ `.json`) | the executed v1 analysis and its criterion outcomes | **Frozen. Not re-scored, not re-interpreted.** Cited in §2 only for numbers it already states. |
+```
+
+The parenthetical `(+ `.json`)` asserts a sibling JSON of the same stem in the same directory.
+
+**[CORRECTED — wording of the incoming claim].** The literal string `docs/report/offline_referral_result_v1.json`
+does **not** occur in the prereg: `grep -c -F 'docs/report/offline_referral_result_v1.json'` → `0`. What §1.3
+actually does is cite the `.md` and imply a sibling `.json` by the `(+ `.json`)` parenthetical. The defect is
+real; the description "§1.3 cites `docs/report/offline_referral_result_v1.json`" over-states it, and the
+distinction matters for what v7 must change (see the second half of this entry).
+
+**Verification — paths and sizes.**
+
+| Path | Exists? | Bytes | sha256 |
+|---|---|---|---|
+| `docs/report/offline_referral_result_v1.md` | **YES** | **13 056** | `f7910c3845ac2305ec5e51a1bb4ff73cf2c0bd04fd25caae0e51a0f74d80af8f` |
+| `docs/report/offline_referral_result_v1.json` | **ABSENT** | — | — |
+| `evidence/referral_diagnostic/offline_referral_result_v1.json` | **YES** | **35 499** | `e306052a7df93d54f54a1181e20317c1db37b122208655d6f70aa5f35240d2aa` |
+| `evidence/referral_diagnostic/SUMMARY.md` | YES | 2 461 | — |
+| `tools/host/pulse-reflection/out/offline_referral_result.json` | YES | 35 499 | `e306052a…40d2aa` (**byte-identical** to the evidence copy) |
+
+`test -e docs/report/offline_referral_result_v1.json` → false. `find . -name '*offline_referral_result*'` over
+the whole workspace returns exactly three paths: the two JSONs above and the `.md`. There is no JSON in
+`docs/report/` at all.
+
+**Which JSON the `.md` itself names.** `docs/report/offline_referral_result_v1.md:7`, verbatim:
+"**Machine-readable record:** `tools/host/pulse-reflection/out/offline_referral_result.json`". So the result
+record and its machine-readable companion are **not** directory siblings; they are related by content. The
+`evidence/referral_diagnostic/` copy is a byte-identical archiving of that same file. v7 therefore has three
+defensible options — name `tools/host/pulse-reflection/out/offline_referral_result.json` (the path the record
+itself names), name `evidence/referral_diagnostic/offline_referral_result_v1.json` (the path the rest of the
+evidence tree uses), or drop the `(+ `.json`)` — and only one of them should be chosen.
+
+**Second citation of the same stem — NOT defective.** §2.1 Provenance, lines 143–144, verbatim:
+
+```
+143:Provenance: commit `94753f2`; `evidence/referral_diagnostic/SUMMARY.md` and
+144:`.../offline_referral_result_v1.json`; criterion rules from protocol v1.
+```
+
+Line 144 uses an elision, not a wrong path, and the `.../` resolves to `evidence/referral_diagnostic/` carried
+from the previous line — which is exactly where the JSON lives. **This line resolves correctly and is outside
+the erratum.** Only line 64 is cited for correction. Recorded so that v7 does not "fix" a line that is right.
+
+**Ruling already on record (verified).** `docs/handover/v6_review_packet.md:95` (entry D1) states: "§1.3 lists
+`docs/report/offline_referral_result_v1.md` "(+ `.json`)". The `.md` exists (13,056 B); **`docs/report/offline_referral_result_v1.json`
+is ABSENT**. A JSON of that name lives at `evidence/referral_diagnostic/offline_referral_result_v1.json`. Cite
+the evidence path or drop the ".json"." The same finding is registered as erratum E1 in
+`docs/handover/te_review_v6_request.md:55` (item M2). This register's own byte count (13 056 B) agrees with D1.
+
+**UNVERIFIED.** The brief states that "a theory reviewer has already ruled that v7 must name the actual paths and
+must not continue to cite a non-existent one." A *request* for that ruling (`te_review_v6_request.md:55`) and a
+review packet's finding in the same sense (`v6_review_packet.md:95`) are on record and were found. **No document
+recording a returned theory ruling was found** in `docs/handover/`, and no authorship line in either file
+establishes who ruled. The substance of the ruling is consistent with the artefact; its provenance is
+**UNVERIFIED**.
+
+---
+
+## E2 — UNIT DEFECT: STATION INDEX LABELLED AS FREQUENCY
+
+This is the substantive entry. The claim under test is that the prereg attaches the unit GHz to four numerals
+that are station indices in the frozen data. Verified clause by clause.
+
+### E2(a) — The prereg declares exactly one pulse frequency
+
+Line 470, with its continuation at 471, verbatim:
+
+```
+470:Conversions, stated once, from the frozen configuration (f_pulse = 5.83 GHz, DT_FROZEN =
+471:5.084199652082656e-13 s = 0.508420 ps):
+```
+
+Echoes of the same single value: `464` "trusted to a degree needs a time reference good to 0.48 ps at f = 5.83 GHz,
+about one time step (dt ="; `884` "1.067072 deg at dt 5.084199652082656e-13 s and f_pulse 5.83e9 (Part 1 §6.2)";
+`990` "number — one step is 1.067072 deg at dt 5.084199652082656e-13 s and f_pulse 5.83e9". Used symbolically at
+`473`/`474` and named without a value at `865`.
+
+Exhaustive checks: `grep -c 'GHz'` → 13 occurrences on 12 lines (listed in full under E2(b) below), of which
+exactly **three** attach to the pulse frequency (`464`, `470`, `646`), one is a table header (`477`) and the
+remaining **nine lines** attach the unit to 18/60/120/200. `grep -n -e '5[.]82'` → **0** matches: the CW tone
+(5.827786408e9 Hz in `evidence/phase_budget/SUMMARY.md:22`) is never numbered in the prereg; the only mention of
+it is unnumbered, `766` "move to the CW". So: **one** declared pulse frequency, **5.83 GHz**. Verified against the
+frozen configuration in `tools/host/pulse-reflection/run_pulse.py:53`: "F_PULSE = 5.83e9  # s4: MS_F_PULSE_GHZ, NOT
+the CW tone 5.827786408e9".
+
+### E2(b) — Every line where GHz is attached to 18/60/120/200 rather than to the pulse frequency
+
+Ten occurrences on nine lines: **477, 572, 573 (two), 574, 576, 648, 649, 756, 877**. Quoted verbatim:
+
+- `477` — "| Pair (GHz) | Nominal relative phase (deg) | T_beta,ij (deg) | deg per step | T_beta (ps) | T_beta (steps) | v1 status |"
+  (table header; its data rows at `479`–`481` are `| 60–120 | …`, `| 120–200 | …`, `| 18–60 | …`)
+- `572` — "  (SUMMARY.md §4): 60 GHz, gain 0.5127, 6.89 round trips, 10 525 steps, allowed residual tan(T_beta) 2.97%;"
+- `573` — "  120 GHz, 0.6839, 12.12 round trips, 18 506 steps, 3.97%; 200 GHz, 0.6902, 12.42 round trips, 18 964"
+- `574` — "  steps, 2.08%; 18 GHz, gain 1.2104, **no decay**. Against the 3200-step record in use these are **3.3x to"
+- `576` — "  and cannot serve 18 GHz under this account at all."
+- `648` — "- **18–60 has never been evaluated.** SUMMARY.md §4's settle analysis covers the 60, 120 and 200 GHz"
+- `649` — "  operating points and records at 18 GHz only gain 1.2104 with no decay. The 18–60 row is carried solely"
+- `756` — "18506 / 18964 steps at the 60 / 120 / 200 GHz operating points), the window actually available converted to"
+- `877` — "18964 steps at 60 / 120 / 200 GHz). A record shorter than that has no settled window at that point, and no"
+
+The three occurrences NOT in this list are the pulse frequency (`464`, `470`, `646`); `646` reads "tabulated
+1.067072. The tabulated value is the internally consistent one (360 x 5.83 GHz x 0.508420 ps)".
+
+### E2(c) — What the prereg's own cited source calls those same numbers
+
+The prereg attributes the four bullets at `571`–`576` to "SUMMARY.md §4" (`572`). In
+`evidence/phase_budget/SUMMARY.md` §4 (heading start line 99), the table header is line 118, verbatim:
+
+```
+118:| station | gain per round trip | round trips to 1 % | steps needed (1 % settled) | allowed residual `tan(T_beta)` |
+```
+
+and the row for 18 is line 123, verbatim:
+
+```
+123:| 18 | 1.2104 | — | (grows; no decay) | — |
+```
+
+(preceded by `120:| 60 | 0.5127 | 6.89 | **10 525** | 2.97 % |`, `121:| 120 | 0.6839 | 12.12 | **18 506** | 3.97 % |`,
+`122:| 200 | 0.6902 | 12.42 | **18 964** | 2.08 % |`).
+
+**What the source calls them: stations, and cells.** The column header is "station". The document title
+(`SUMMARY.md:1`) is "Phase budget — derived timing/phase requirements per **station pair**". And the sentence
+about cell 18, `SUMMARY.md:126` (continuing from `125`), verbatim:
+
+```
+125:The stored record is **3200 steps**, i.e. a 1 %-settled window needs **3.3x to 5.9x the record
+126:length**. Cell 18 does not decay at all in the stored record, which is independent corroboration of
+127:its A5 exclusion.
+```
+
+So the source uses **both** words for the same object: "station 18" in the table, "Cell 18" in the prose, and
+`SUMMARY.md:38` "the **conditional** pair 18-60, which was **not evaluated** after the **cell-18 exclusion**".
+The prereg writes "18 GHz" where the source it cites writes "station 18" / "Cell 18".
+
+### E2(d) — The fact: those four numbers are station indices / cell indices. The unit label is wrong. No number is wrong.
+
+Stated plainly, as fact, with independent verification from three frozen artefacts:
+
+1. `tools/host/pulse-reflection/run_pulse.py:56`, verbatim:
+   "STATIONS = (18, 60, 120, 200)        # s6: x cells; 200 is the last admissible one".
+   The frozen configuration defines 18/60/120/200 as a tuple of **x cells**. This is the decisive line.
+2. `docs/prereg/offline_referral_protocol_v1.md` (frozen) §3.4, line 249 header and rows 251–254, verbatim:
+   "| cell | `d` (m) | nominal referred phase | beta tolerance (`0.007548 x nominal`) |" followed by
+   "| 18 | 0.11253333 | 1586.947 deg | 11.978 deg |", "| 60 | 0.10133333 | 1429.004 deg | 10.786 deg |",
+   "| 120 | 0.08533333 | 1203.372 deg | 9.083 deg |", "| 200 | 0.064 | 902.529 deg | 6.812 deg |".
+   The column header is "cell"; each row carries a distinct physical distance and a distinct referred phase.
+   Same file, line 165: "d(x) = (PEC_FACE_CELL - x) * CELL          cells: 422, 380, 320, 240" — i.e.
+   440−18=422, 440−60=380, 440−120=320, 440−200=240 cells. A frequency does not have a distance to a reflector.
+3. `docs/report/offline_referral_result_v1.md` (the frozen v1 record): line 15 states the stored capture has
+   "cells 18/60/120/200", and line 17 states the frozen constants include "STATIONS 18/60/120/200".
+
+**Conclusion of fact:** the same four numbers — 18, 60, 120, 200 — are station indices / cell indices in the
+frozen data, and the prereg's "GHz" label on them is a **unit error**. **The numbers are unchanged and no number
+is wrong.** Only the unit label is wrong. A v7 correction replaces "N GHz" with "station N" (or "cell N") and
+changes no numeral, no gain, no round-trip count, no step count, no tolerance and no gate.
+
+**Corroborating internal inconsistency in the prereg itself.** The prereg already uses the correct word
+elsewhere for the same object: `135` "cell 18: abs(ratio)(O1) = 1.3102184 vs (O2) = 1.1206251, difference
+0.189593 vs 0.002017 | **FAIL**, 94.0x; **cell 18 excluded from the fit**"; `139` "A5 station exclusion"; `133`
+"dof = 1 (two fitted parameters, **four stations**)"; and `219` "Positions are recorded in **cell index (primary
+key)** and metres (CELL = 2.6666666666666667e-4 m)". The GHz usage is confined to §6 and to the Part 2 gates
+that quote §6 — the prereg is not uniformly wrong, it is wrong only where §6 attaches a unit.
+
+### E2(e) — INFERENCE (not a document statement; for the reviewer to ratify)
+
+**This subsection is an implementer inference. It is not a quote and it is not a statement of the document. It
+is recorded here for a reviewer to ratify or reject.**
+
+- **Verified premise.** The settle lengths the prereg cites for the same labels rise monotonically with the
+  label. `572`–`573`, verbatim: "10 525 steps" (60), "18 506 steps" (120), "18 964 steps" (200). Strictly
+  increasing in the label: 10 525 < 18 506 < 18 964. The fourth label, 18, has no finite value: "18 GHz, gain
+  1.2104, **no decay**" (`574`), which the source states as "(grows; no decay)" (`SUMMARY.md:123`).
+- **The inference.** Read the four labels as **distances from the source**, a monotone settle requirement is the
+  expected ordering. Read them as **frequencies at fixed geometry**, no such ordering is explained: nothing in
+  the geometry, and nothing in the source's own stated basis, makes a fixed station need monotonically longer to
+  settle at a higher frequency. The inference therefore **favours the station reading**.
+- **What verification supports.** The label order does coincide with distance-from-source order. With the source
+  at `IX_PORT 7` (`run_pulse.py:49`) and stations at cells 18/60/120/200 (`run_pulse.py:56`), the path lengths
+  are 11, 53, 113 and 193 cells — increasing in the label, as the inference requires (`protocol_v1:170` gives the
+  driver's own `t_inc = t0 + (cell-7)*spc`).
+- **What verification does NOT support, recorded so the reviewer is not misled.** (i) The source's stated driver
+  of the settle cost is the **gain per round trip** against a round trip of fixed length — `SUMMARY.md:116` "one
+  source round trip = `2*(440-7)*spc = 1526.58` steps" — not distance. (ii) Distance **to the reflector** runs the
+  other way: `protocol_v1:166` gives 0.11253333, 0.10133333, 0.08533333, 0.064 m for 18, 60, 120, 200, i.e.
+  decreasing in the label. The ordering argument is therefore **supporting, not decisive**; it is not offered as
+  proof. (iii) A cleaner, non-ordering observation is available from the same table: the gain per round trip
+  takes four **different** values at one geometry (0.5127 / 0.6839 / 0.6902 / 1.2104 at `SUMMARY.md:120`–`123`,
+  reproduced at `572`–`574`). Four different gains is natural for four different **positions**; at one fixed
+  geometry it is unexplained for four **frequencies**. The reviewer may prefer this as the corroboration.
+- **Standing.** Neither the ordering nor the gain-spread observation is stated anywhere in the frozen prereg. The
+  document does not argue for either. It is offered only as an inference consistent with E2(d)'s verified fact,
+  and it is **not a document statement**.
+
+### E2(f) — Consequence for the record
+
+The exclusion of the 18–60 pair rests on a settle/decay argument about a **station**, not about a frequency.
+Chain, verbatim:
+
+- `SUMMARY.md:126` — "Cell 18 does not decay at all in the stored record, which is independent corroboration of
+  its A5 exclusion."
+- `SUMMARY.md:38` — "…the **conditional** pair 18-60, which was **not evaluated** after the **cell-18 exclusion**
+  — not to a primary pair."
+- `protocol_v1:295`–`298` — "`60-120` and `120-200` are primary because both stations' first returns are extracted
+  without the near-field overlap recorded for cell 18. **`18-60` is evaluated only if A5 passes**; if A5 fails,
+  cell 18 is **excluded with its reason on record**…"
+- `prereg:648`–`651` — "- **18–60 has never been evaluated.** SUMMARY.md §4's settle analysis covers the 60, 120
+  and 200 GHz / operating points and records at 18 GHz only gain 1.2104 with no decay. The 18–60 row is carried
+  solely / because protocol v1 listed the pair; its 1.1171 steps is not a measured requirement and the pair
+  cannot / be treated like the others."
+
+**No quantitative result changes.** Every number in the chain — 1.2104, 94.0x, dof 1, 1.1171 steps, 1.192 deg —
+stands exactly as filed. The defect is a mislabel on the *subject* of the argument: the argument is about
+**station 18** not decaying, and reading "18 GHz" as a frequency would make the argument about a tone that the
+frozen data never produced. **Every "N GHz" phrase listed in E2(b) is dimensionally wrong and must be corrected
+in v7**; the correction is a wording correction, not a numerical one.
+
+### E2(g) — Internal textual tension found during verification (recorded, not adjudicated)
+
+Two passages characterise the "strictest" pair differently. Both verbatim:
+
+```
+556:difference. *Requirement:* Δt = **1.5960 steps peak-to-peak** for 60–120, the strictest applicable pair
+557:(120–200 needs 2.1283; 18–60's 1.1171 is not evaluated). *Status:* the picker does not exist — protocol
+```
+
+(from §6.6, ROUTE A; the phrase "the strictest applicable pair" is at line 556)
+
+```
+1079:   evaluated it (Part 1 §6.9), so its 1.192 deg — 1.1171 steps peak-to-peak — is carried but unused. It is
+1080:   the strictest T_beta of the three pairs, and re-admitting it tightens the phase gate materially for a
+```
+
+(from "Open items requiring theory review", item 2; the phrase "the strictest T_beta of the three pairs" is at
+line 1080).
+
+Both statements are true of what each names: 18–60 carries the smallest T_beta of the three pairs (1.192 deg
+against 1.703 and 2.271 deg — `protocol_v1:291`–`293`, `prereg:479`–`481`), while 60–120 is the strictest pair
+that is actually *applicable*, 18–60 being conditional and never evaluated. **Read with "applicable" as
+excluding the conditional pair, the two sentences are not contradictory.** But the wording invites the
+misreading: §6.6 asserts "the strictest" of a set in one breath and names a stricter member of that set in the
+next (`557` "18–60's 1.1171 is not evaluated"), and the open item's "of the three pairs" is a different set from
+§6.6's "applicable". **This register does not adjudicate whether v7 should reword; it records the tension and
+the reading under which it dissolves.** Note also that `557` states 18–60's timing term as "1.1171" where
+`479`–`481` gives T_beta in steps as 1.1171 and the tolerance in degrees as 1.192 — the two are the same
+requirement in different units (`479`–`481` table columns), not a second discrepancy.
+
+---
+
+## Closing statement
+
+This register records defects **only**: the frozen text `docs/prereg/prereg_pulse_reflection_v6.md` was not
+modified in any way, and its sha256 `9852a6a4d3642fe10bc56ae9227d800e751070baa4e8572c0966c2695b15b1b2`
+(1 082 lines, 74 800 B) was re-verified after this file was written, unchanged.
