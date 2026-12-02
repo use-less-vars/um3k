@@ -1,0 +1,200 @@
+{
+ "provenance": {
+  "dt_s": "pulse_pec_capture.npz key 'dt' = 5.084199652082656e-13; identical to run_pulse.py:47 DT_FROZEN (asserted below)",
+  "f_hz": "pulse_pec_capture.npz key 'f_pulse' = 5.83e9; identical to run_pulse.py:52 F_PULSE (asserted below). NOT the CW tone 5.827786408e9 (run_pulse.py:52 comment)",
+  "cells": "pulse_pec_capture.npz key 'cells' = [18, 60, 120, 200]",
+  "T_beta_deg": "docs/prereg/offline_referral_protocol_v1.md:289-292 (section 3.6 pair table), per pair, defined there as nominal * 0.007548 (line 353-354)",
+  "dt_pair_steps": "docs/prereg/offline_referral_protocol_v1.md:341-348: dt_pair is the PEAK-TO-PEAK timing uncertainty, = 8 steps from the design note's +/-4-step main-lobe agreement",
+  "omega_dt_deg": "derived: degrees(2*pi*f*dt); equals 1.06707 deg printed at protocol:176-177 and protocol:347",
+  "spc_steps_per_cell": "protocol:166-168 (t_ref_pec - t_inc = 2*(440-x)*spc: 1487.8/844 = 1.76280, 846.1/480 = 1.76271)",
+  "settle_decay": "measured here from pulse_pec_capture.npz 'rec' (second-arrival peak / first-arrival peak, one source round trip apart)",
+  "image_leak": "computed here in closed form + numerically verified (real-tone negative-frequency image inside a single DFT bin)",
+  "self_test_psi": "evidence/referral_diagnostic/offline_referral_result_v1.json self_test_NOT_a_protocol_result.no_attenuation_alpha_true_0.max_abs_psi_deg"
+ },
+ "scale": {
+  "f_hz": 5830000000.0,
+  "dt_s": 5.084199652082656e-13,
+  "omega_rad_s": 36630970340.85699,
+  "phase_per_step_deg": 1.0670718229791079,
+  "ps_per_deg": 0.476462740613684,
+  "steps_per_ps": 1.9668779128104596,
+  "deg_per_ps": 2.0988,
+  "cell_m": 0.0002666666666666667,
+  "deg_per_cell_round_trip": 3.760537441574562
+ },
+ "pairs": [
+  {
+   "pair": [
+    60,
+    120
+   ],
+   "status": "primary",
+   "T_beta_deg": 1.703,
+   "T_beta_check_0p007548_nominal": 1.7030703360000001,
+   "T_beta_rel_residual": -4.1301233118062055e-05,
+   "phase_per_step_deg": 1.0670718229791079,
+   "dT_max_ps": 0.8114160472651039,
+   "dT_max_steps": 1.5959563014657008,
+   "required_pk_pk_steps": 1.5959563014657008,
+   "conv_max_permitted_uncertainty_steps": 1.5959563014657008,
+   "conv_standard_uncertainty_steps_2sigma": 0.7979781507328504,
+   "conv_peak_to_peak_steps": 3.1919126029314016,
+   "steps_at_8_step_pk_pk": 8.0,
+   "over_budget_factor_at_8_steps": 5.012668575356937
+  },
+  {
+   "pair": [
+    120,
+    200
+   ],
+   "status": "primary",
+   "T_beta_deg": 2.271,
+   "T_beta_check_0p007548_nominal": 2.270762964,
+   "T_beta_rel_residual": 0.00010437516512535919,
+   "phase_per_step_deg": 1.0670718229791079,
+   "dT_max_ps": 1.0820468839336763,
+   "dT_max_steps": 2.128254116634531,
+   "required_pk_pk_steps": 2.128254116634531,
+   "conv_max_permitted_uncertainty_steps": 2.128254116634531,
+   "conv_standard_uncertainty_steps_2sigma": 1.0641270583172655,
+   "conv_peak_to_peak_steps": 4.256508233269062,
+   "steps_at_8_step_pk_pk": 8.0,
+   "over_budget_factor_at_8_steps": 3.7589496185965934
+  },
+  {
+   "pair": [
+    18,
+    60
+   ],
+   "status": "conditional on A5 (NOT evaluated: A5 FAILED)",
+   "T_beta_deg": 1.192,
+   "T_beta_check_0p007548_nominal": 1.1921537640000002,
+   "T_beta_rel_residual": -0.00012899664429548888,
+   "phase_per_step_deg": 1.0670718229791079,
+   "dT_max_ps": 0.5679435868115112,
+   "dT_max_steps": 1.1170756966219113,
+   "required_pk_pk_steps": 1.1170756966219113,
+   "conv_max_permitted_uncertainty_steps": 1.1170756966219113,
+   "conv_standard_uncertainty_steps_2sigma": 0.5585378483109557,
+   "conv_peak_to_peak_steps": 2.2341513932438226,
+   "steps_at_8_step_pk_pk": 8.0,
+   "over_budget_factor_at_8_steps": 7.161555858920188
+  }
+ ],
+ "settle": [
+  {
+   "cell": 18,
+   "first_arrival_peak": 981.2735047003251,
+   "second_arrival_peak": 1187.6900095723354,
+   "round_trip_steps": 1526.5815165876777,
+   "gain_per_round_trip": 1.2103557304699148,
+   "round_trips_for_1pct": NaN,
+   "steps_for_1pct": NaN,
+   "record_length_steps": 3200
+  },
+  {
+   "cell": 60,
+   "first_arrival_peak": 957.7907090470935,
+   "second_arrival_peak": 491.1036657118635,
+   "round_trip_steps": 1526.5815165876777,
+   "gain_per_round_trip": 0.5127463245080576,
+   "round_trips_for_1pct": 6.894235164169605,
+   "steps_for_1pct": 10524.611972630133,
+   "record_length_steps": 3200
+  },
+  {
+   "cell": 120,
+   "first_arrival_peak": 935.9073716945228,
+   "second_arrival_peak": 640.1025089237161,
+   "round_trip_steps": 1526.5815165876777,
+   "gain_per_round_trip": 0.6839378856101622,
+   "round_trips_for_1pct": 12.122436224637648,
+   "steps_for_1pct": 18505.887076544743,
+   "record_length_steps": 3200
+  },
+  {
+   "cell": 200,
+   "first_arrival_peak": 917.3135388245653,
+   "second_arrival_peak": 633.1672402893271,
+   "round_trip_steps": 1526.5815165876777,
+   "gain_per_round_trip": 0.6902408102475628,
+   "round_trips_for_1pct": 12.422409106677659,
+   "steps_for_1pct": 18963.820133744557,
+   "record_length_steps": 3200
+  }
+ ],
+ "leak": {
+  "N_samples": 547,
+  "cycles_in_window": 1.621356353248811,
+  "image_ratio_closed_form": 0.06780753747009079,
+  "worst_case_phase_bias_deg": 3.8879153362748142,
+  "mean_phase_bias_deg": 2.4746598882666193,
+  "cycles_separating_tone_and_image": 3.242712706497622,
+  "note": "deterministic, computable from the window alone -> correctable, not a noise floor"
+ },
+ "noise": [
+  {
+   "pair": [
+    60,
+    120
+   ],
+   "T_beta_rad": 0.029722957161463434,
+   "SNR_needed_linear": 33.634119663670575,
+   "SNR_needed_dB": 30.5356012996816
+  },
+  {
+   "pair": [
+    120,
+    200
+   ],
+   "T_beta_rad": 0.039636427312791225,
+   "SNR_needed_linear": 25.21610374044181,
+   "SNR_needed_dB": 28.033559650491853
+  },
+  {
+   "pair": [
+    18,
+    60
+   ],
+   "T_beta_rad": 0.020804324683772406,
+   "SNR_needed_linear": 48.05999414670994,
+   "SNR_needed_dB": 33.63567427149174
+  }
+ ],
+ "truncation": [
+  {
+   "pair": [
+    60,
+    120
+   ],
+   "residual_amplitude_fraction_allowed": 0.029731713212643885
+  },
+  {
+   "pair": [
+    120,
+    200
+   ],
+   "residual_amplitude_fraction_allowed": 0.039657197253523
+  },
+  {
+   "pair": [
+    18,
+    60
+   ],
+   "residual_amplitude_fraction_allowed": 0.020807326712262143
+  }
+ ],
+ "verdict": {
+  "worst_primary_pair": [
+   60,
+   120
+  ],
+  "worst_primary_T_beta_deg": 1.703,
+  "worst_primary_required_pk_pk_steps": 1.5959563014657008,
+  "proposed_1p6_steps_pk_pk": 1.6,
+  "ratio_proposed_over_required_worst_primary": 1.0025337150713873,
+  "ratio_proposed_over_required_conditional_18_60": 1.4323111717840378,
+  "ratio_proposed_over_required_120_200": 0.7517899237193187
+ },
+ "self_test_psi_deg": 0.6454189998721631
+}
