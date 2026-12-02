@@ -12,10 +12,12 @@ and no alpha anywhere in this driver: that separation IS the experiment.
 READ THE DOC BEFORE TOUCHING THIS FILE: every constant, window, estimator step
 and decision rule is fixed by the prereg (sections 3, 4, 6 and 8); the numbers
 below are TRANSCRIBED from it, and a disagreement is REPORTED, never repaired
-by editing either side.  CHUNK 2 OF 4: the constants, section 6, self-test
-(a), and section 8's estimator with self-test (b) -- solves nothing, imports no
-solver at module level, writes no file, and every other flag refuses non-zero
-so a premature run cannot look like a solve.
+by editing either side.  CHUNK 3b OF 4: the constants, section 6, self-test
+(a), section 8's estimator with self-test (b), the two arms' plumbing with
+self-test (c), and now the SOLVE -- one arm per invocation, the RAW per-step
+station trace, s14's capture npz, and self-test (d) on the recorder itself.
+Nothing is ANALYSED here: the npz is data for chunk 4, which is what reads
+|Gamma| out of it -- and --analyse still refuses.
 Chunk map at the end of the file.
 
 AMENDED, STILL PRE-DATA: prereg_pulse_reflection_v3.md (A1-A5) supersedes
@@ -27,7 +29,9 @@ binding on every clause v3 does not list.
 """
 
 import argparse
+import contextlib
 import math
+import os
 import sys
 
 import numpy as np   # arithmetic only: no solver is imported at module level
@@ -758,21 +762,30 @@ def selftest_estimator():
 
 
 # ---------------------------------------------------------------------------
-# cli -- only --selftest (and --help) do anything in chunk 2
+# cli -- --selftest checks; --arm VERIFIES ITS SETUP and stops (chunk 3b solves)
 # ---------------------------------------------------------------------------
 
 def main(argv=None):
     p = argparse.ArgumentParser(
         description="Pulse-reflection measurement of the xmax PML boundary"
-                    " (prereg_pulse_reflection_v2.md).  Chunk 2 of 4: frozen"
-                    " constants, section 6 predictions, self-test (a), the"
-                    " section 8 estimator and self-test (b).")
-    p.add_argument("--arm", choices=("pml", "pecref", "all"), default="all",
-                   help="arm(s) to run (s7); 'all' runs both, sequentially")
+                    " (prereg_pulse_reflection_v2.md).  Chunk 3b of 4: the"
+                    " frozen constants, section 6 predictions, self-test (a),"
+                    " the section 8 estimator with self-test (b), the two arms'"
+                    " plumbing with self-test (c), and the SOLVE with self-test"
+                    " (d) on the recorder -- --arm writes one arm's capture"
+                    " npz; --analyse is chunk 4 and still refuses.")
+    p.add_argument("--arm", choices=ARMS, default=None,
+                   help="solve ONE arm (s7) and write its capture npz")
+    p.add_argument("--all", action="store_true",
+                   help="solve BOTH arms, sequentially, one npz each")
+    p.add_argument("--setup", action="store_true",
+                   help="chunk 3a's check only: both cfgs, the guards and the"
+                        " arm diff; no grid, no layer, no step; exits 3")
     p.add_argument("--tag", metavar="TAG", default=None, help="artefact tag")
     p.add_argument("--out", metavar="DIR", default=OUT_DIR,
                    help="artefact directory (default %s)" % OUT_DIR)
-    p.add_argument("--smoke", action="store_true", help="wiring only")
+    p.add_argument("--smoke", action="store_true",
+                   help="wiring only: %d steps, npz named _smoke" % SMOKE_NSTEPS)
     p.add_argument("--nsteps", type=int, default=NSTEPS,
                    help="record length in steps (frozen %d)" % NSTEPS)
     p.add_argument("--f-pulse", dest="f_pulse", type=float, metavar="HZ",
@@ -790,36 +803,1174 @@ def main(argv=None):
         ok_a = selftest_predictions() == 0
         rows_b = selftest_estimator()
         ok_b = bool(rows_b) and all(ok for _n, ok in rows_b)
-        print("%s  (chunk 2: s6 recomputed from the constants + s8 estimator"
-              " on synthetic records)"
-              % ("SELFTEST 2/2 PASS" if (ok_a and ok_b) else "SELFTEST FAILED"))
-        return 0 if (ok_a and ok_b) else 1
+        rows_c = selftest_arms()
+        ok_c = bool(rows_c) and all(ok for _n, ok in rows_c)
+        rows_d = selftest_recorder()
+        ok_d = bool(rows_d) and all(ok for _n, ok in rows_d)
+        ok = ok_a and ok_b and ok_c and ok_d
+        print("%s  (chunk 3b: s6 recomputed from the constants + the s8"
+              " estimator on synthetic records + the two arms' plumbing + the"
+              " raw recorder and its npz payload)"
+              % ("SELFTEST 4/4 PASS" if ok else "SELFTEST FAILED"))
+        return 0 if ok else 1
 
-    # NOTHING ELSE EXISTS YET, and a premature run must not look like a solve:
-    # every remaining flag refuses here, with a distinct non-zero status.
-    print("run_pulse.py: %s is NOT implemented in chunk 2 of 4.  This build"
-          " holds the frozen constants, section 6's predictions, the section 8"
-          " estimator and self-tests (a) and (b) only -- it solves nothing and"
-          " writes no file.  Use --selftest."
-          % ("--analyse" if args.analyse else "--arm %s" % args.arm),
-          file=sys.stderr)
-    return 2
+    # --analyse is chunk 4's job and it REFUSES here: a re-derivation flag that
+    # quietly did nothing would be indistinguishable from one that agreed.
+    if args.analyse:
+        print("run_pulse.py: --analyse %s is NOT implemented in chunk 3b of 4."
+              "  Chunk 4 re-derives every number FROM that npz with no new"
+              " solve; the flags below WRITE one, they do not read it."
+              % args.analyse, file=sys.stderr)
+        return 2
 
+    # --setup is chunk 3a's body, unchanged: it builds both cfgs, holds them to
+    # s3 and says so -- and then STOPS with 3, because a setup run must not exit
+    # like a solve.
+    if args.setup:
+        args.arm = args.arm or "all"
+        return press_setup(args)
 
-if __name__ == "__main__":
-    sys.exit(main())
+    # --arm and --all are the SOLVE, and exactly one of them names the run.
+    if args.all and args.arm is not None:
+        print("run_pulse.py: --arm %s and --all ask for different runs -- pick"
+              " one." % args.arm, file=sys.stderr)
+        return 2
+    arms = list(ARMS) if args.all else ([args.arm] if args.arm else [])
+    if not arms:
+        print("run_pulse.py: nothing to do -- --arm {pml,pecref} or --all solves"
+              " and writes the capture npz, --setup only verifies the cfgs,"
+              " --selftest checks, --analyse re-derives (chunk 4: refuses).",
+              file=sys.stderr)
+        return 2
+    status = 0
+    for arm in arms:
+        status = run_arm(arm, args) or status
+    return status
+
 
 # ---------------------------------------------------------------------------
-# CHUNK MAP -- chunk 2 of 4.  This file is EXTENDED below this line, never
+# s7's two arms -- ONE attribute apart, and NOTHING below solves: the layer
+# factory records what studies ASKED for and builds what s7 says the arm gets,
+# so the two runs are one swap apart instead of one edit apart.
+# ---------------------------------------------------------------------------
+
+#: s7: the two arms differ in ONE place -- whether the production xmax layer is
+#: built.  studies.py:3330 asks for ("xmin", "xmax", "ymin", "ymax") +
+#: (("zmax",) if n_top else ()), and studies.py:3339 hands that tuple to PML(),
+#: so ARM_WALLS[ARM_PML] is what studies asks for UNAIDED (this box has n_top 0,
+#: hence no zmax entry).  The control is that tuple with xmax TAKEN AWAY and
+#: NOTHING else moved -- not the thickness, not the order, not the target.
+ARM_WALLS = {
+    ARM_PML: ("xmin", "xmax", "ymin", "ymax"),
+    ARM_PEC: ("xmin", "ymin", "ymax"),
+}
+PML_TARGET = 1e-4      # studies.py:3339: the target prod1's layer was built at
+PML_ORDER = 2          # studies.py:3339: the grading order it was built at
+
+#: Every layer the installed factory built, in call order -- one record per
+#: call.  Module-level, so chunk 3b can print what studies ACTUALLY asked for
+#: rather than what this driver remembers asking for.
+PML_RECORDS = []
+
+
+def arm_walls(arm):
+    """s7's wall tuple for *arm* -- the ONLY difference between the two runs.
+
+    Raises rather than defaulting: an arm this file does not know is not
+    "probably the control", it is a typo that would run the same arm twice and
+    then report the difference between a run and itself.
+    """
+    if arm not in ARM_WALLS:
+        raise ValueError("arm must be one of %r, got %r"
+                         % (sorted(ARM_WALLS), arm))
+    return ARM_WALLS[arm]
+
+
+def _real_pml():
+    """``emfit.pml.PML``, imported at CALL time -- never at module level.
+
+    studies.py:56 does ``from emfit.pml import PML``; this is the class the
+    factory falls back to when no caller injects one.  Lazy, because emfit needs
+    the compiled kernel and self-test (c) and --arm must run without it.
+    """
+    from emfit.pml import PML
+    return PML
+
+
+def pml_factory(walls, target=PML_TARGET, *, real=None, records=None):
+    """A stand-in for ``emfit.pml.PML`` that FORCES *walls* and *target*.
+
+    Signature-identical to ``PML`` (grid, thickness_cells=20, order=2,
+    target=1e-4, axes=("x","y"), cc=None, walls=None, audit=None), because
+    studies.py:56 imports the NAME and studies.py:3339 calls it: a factory that
+    does not accept every argument the caller passes is an immediate TypeError,
+    not a subtle error.  Same hook as run_s1_pml.install_layer (which
+    substitutes ``target``) and run_s0_pecbox.neutralise_emfit_layer (which
+    substitutes ``walls=()``); this one substitutes BOTH, because s7's control is
+    "the xmax layer is simply not built" and not "the layer is flattened" -- the
+    walls that remain are REAL absorbing layers.
+
+    thickness_cells, order, axes, cc and audit are forwarded UNTOUCHED: a driver
+    that quietly moved a second argument would be measuring its own edit.  The
+    request is RECORDED (into *records*, default PML_RECORDS) before the real
+    factory is called, so the record survives a build that raises.
+
+    The real factory is resolved LAZILY, at call time, so importing this module
+    stays free of emfit; a caller that already holds it (arm_layer does) injects
+    it as *real*, and self-test (c) injects a stand-in.
+    """
+    forced = tuple(walls)
+    forced_target = abs(float(target))
+    if records is None:
+        records = PML_RECORDS
+
+    def factory(grid, thickness_cells=20, order=2, target=1e-4,
+                axes=("x", "y"), cc=None, walls=None, audit=None):
+        asked = dict(thickness_cells=int(thickness_cells), order=int(order),
+                     target=float(target), axes=tuple(axes),
+                     walls=None if walls is None else tuple(walls),
+                     cc_is_None=cc is None, audit=audit)
+        real_pml = real if real is not None else _real_pml()
+        layer = real_pml(grid, thickness_cells=asked["thickness_cells"],
+                         order=asked["order"], target=forced_target,
+                         axes=asked["axes"], cc=cc, audit=audit, walls=forced)
+        # What the layer came back with, getattr-guarded: a stand-in in a
+        # self-test carries none of it, and nothing below depends on it.
+        sigma = getattr(layer, "sigma_max", None)
+        record = dict(asked=asked, forced_walls=forced,
+                      forced_target=forced_target,
+                      realised_walls=tuple(getattr(layer, "walls", ()) or ()),
+                      sigma_max=(dict((k, float(v)) for k, v in sigma.items())
+                                 if hasattr(sigma, "items") else None))
+        records.append(record)
+        print("layer  forced walls %r (studies asked %r), target %r (asked %r),"
+              " thickness_cells %d, order %d, axes %r"
+              % (forced, asked["walls"], forced_target, asked["target"],
+                 asked["thickness_cells"], asked["order"], asked["axes"]))
+        sys.stdout.flush()
+        return layer
+
+    return factory
+
+
+@contextlib.contextmanager
+def arm_layer(arm, target=PML_TARGET, *, studies=None, records=None):
+    """Install *arm*'s layer factory on ``studies.PML`` for the duration.
+
+    studies.py:56 binds ``PML`` as a module-global and studies.py:3339 calls that
+    name, so the swap is exactly one attribute -- and it is restored in a
+    ``finally``, because a solve that raises must not leave the module wearing
+    this run's arm (run_s1_pml.py restores the original from a finally, for the
+    same reason).  The ORIGINAL callable is handed to the factory as its real
+    builder: the layer is the REAL one with one wall tuple taken away, never a
+    stand-in and never a flattened layer.
+
+    *studies* defaults to ``emfit.studies``, imported HERE and not at module
+    level: that import needs the compiled kernel, and self-test (c) must run
+    without it -- which is why the module is a parameter at all (the fake it
+    passes in is the whole point of the hook).  Yields the installed factory.
+    """
+    if studies is None:
+        import emfit.studies as studies
+    original = studies.PML
+    factory = pml_factory(arm_walls(arm), target, real=original,
+                          records=records)
+    studies.PML = factory
+    try:
+        yield factory
+    finally:
+        studies.PML = original
+
+
+# ---------------------------------------------------------------------------
+# the cfgs: prod1's RESOLVED box + s4's pulse + this arm's layer, and the
+# guards that hold them to s3
+# ---------------------------------------------------------------------------
+
+#: tools/host/pml-validation holds the ONE source of truth for the box:
+#: run_s0_pecbox.resolved_box() calls boxstudy._resolve("base"), which is the
+#: call prod1's own launcher made.  Nothing is transcribed here when that call
+#: works; S0_DIR is only where the module lives.
+_HERE = os.path.dirname(os.path.abspath(__file__))
+S0_DIR = os.path.join(os.path.dirname(_HERE), "pml-validation")
+
+#: prod1's box as a FROZEN COPY, for the paths that must run WITHOUT the
+#: compiled kernel (--selftest, and --arm's setup on a bare python3).
+#: Transcribed from boxstudy._resolve("base") -- _GEOM["base"], NX 440,
+#: X_FIRST 18 -- and NOT read by the solve: build_cfg() resolves the box by
+#: CALLING that function, and check_mesh()/check_dt() hold this copy to
+#: NX/NY/NZ/IX_PORT/CELL/DT_FROZEN exactly as they hold the resolved one.
+#: Same device, for the same reason, as run_s0_pecbox.PRODUCTION_MESH.
+RESOLVED_BOX_FROZEN = dict(
+    variant="base",
+    cell=CELL, dt=DT_FROZEN, eps_r=1.0,
+    n_sub=N_SUB, n_strip=N_STRIP, n_clean=18,
+    n_pml=N_PML, n_ref=1, n_line=433, n_air=27, n_top=0,
+    nx=NX, ny=NY, nz=NZ, ix_port=IX_PORT,
+    x_first=18, x_last=423, n_stations=406,
+    warm=2400, acc=1350,
+)
+
+#: The two cfg sections that are NOT ``microstrip_wave`` kwargs: the layer this
+#: arm declares, and the resolved numbers it never sees (nx/ny/nz/ix_port/cell/
+#: dt).  Both are stripped before the solve -- see solve_kwargs().
+CFG_SECTIONS = ("pml", "resolved")
+
+#: The notes build_cfg() has printed about the box source: five cfgs in one
+#: self-test must not print the same NOTE five times.
+BOX_SOURCE = []
+
+
+def _s0():
+    """run_s0_pecbox -- resolved_box(), cfg_from_resolved(), expected_shape()."""
+    if S0_DIR not in sys.path:
+        sys.path.insert(0, S0_DIR)
+    import run_s0_pecbox
+    return run_s0_pecbox
+
+
+def _resolve_box(resolved=None, frozen=None):
+    """(box, source) -- boxstudy's resolved box when it can be called, else the copy.
+
+    resolved_box() needs the compiled kernel (it imports boxstudy, which imports
+    emfit.studies), so on a plain python3 the FROZEN copy is used -- and the
+    fallback is PRINTED rather than hidden: a guard run against a copy is still
+    a guard, but it must not be mistakable for a run against the resolver.
+    """
+    if frozen is not None:
+        return dict(frozen), "caller-supplied copy"
+    if resolved is not None:
+        return dict(resolved), "caller-supplied box"
+    try:
+        return dict(_s0().resolved_box()), "boxstudy._resolve('base')"
+    except (ImportError, RuntimeError, OSError) as exc:
+        note = ("NOTE   build_cfg: resolved_box() is not callable here (%s: %s)."
+                "  The box comes from RESOLVED_BOX_FROZEN -- the same copy"
+                " run_s0_pecbox.PRODUCTION_MESH keeps for the same reason --"
+                " and check_mesh()/check_dt() hold it to NX/NY/NZ/IX_PORT/CELL/"
+                "DT_FROZEN exactly as they would hold the resolved one."
+                % (type(exc).__name__, exc))
+        if note not in BOX_SOURCE:
+            BOX_SOURCE.append(note)
+            print(note)
+        return dict(RESOLVED_BOX_FROZEN), "frozen copy"
+
+
+def _frozen_note(name, exc):
+    """Say ONCE that a run_s0_pecbox function was replaced by this file's copy."""
+    note = ("NOTE   build_cfg: run_s0_pecbox.%s() is not callable here (%s: %s)."
+            "  THIS FILE's TRANSCRIBED copy is used -- the module imports"
+            " plane_voltage, which imports emfit.ports at module level, so"
+            " without the kernel it cannot be imported at all -- and"
+            " check_mesh() holds the copy to NX/NY/NZ/IX_PORT/CELL/DT_FROZEN"
+            " exactly as it holds the module's."
+            % (name, type(exc).__name__, exc))
+    if note not in BOX_SOURCE:
+        BOX_SOURCE.append(note)
+        print(note)
+
+
+def _cfg_from_box(box):
+    """run_s0_pecbox.cfg_from_resolved(box), with a TRANSCRIBED fallback."""
+    try:
+        return _s0().cfg_from_resolved(box)
+    except ImportError as exc:
+        _frozen_note("cfg_from_resolved", exc)
+    cell = float(box["cell"])
+    return dict(
+        h=cell * int(box["n_sub"]),            # = T.H, derived not typed
+        w=cell * int(box["n_strip"]),
+        eps_r=float(box["eps_r"]),
+        n_sub=int(box["n_sub"]), n_strip=int(box["n_strip"]),
+        n_clean=int(box["n_clean"]), n_pml=int(box["n_pml"]),
+        n_ref=int(box["n_ref"]), n_line=int(box["n_line"]),
+        n_air=int(box["n_air"]), n_top=int(box["n_top"]),
+        x_first=float(box["x_first"]) * cell,
+        x_last=float(box["x_last"]) * cell,
+        n_stations=int(box["n_stations"]),
+        nsteps=int(box["warm"]) + int(box["acc"]),
+        n_warm=int(box["warm"]),
+        plane_capture=True,
+    )
+
+
+def _expected_shape(cfg):
+    """run_s0_pecbox.expected_shape(cfg), with a TRANSCRIBED fallback."""
+    try:
+        return tuple(_s0().expected_shape(cfg))
+    except ImportError as exc:
+        _frozen_note("expected_shape", exc)
+    return (cfg["n_pml"] + cfg["n_ref"] + cfg["n_line"],
+            2 * cfg["n_pml"] + cfg["n_strip"] + 2 * cfg["n_clean"],
+            cfg["n_sub"] + cfg["n_air"] + cfg["n_top"])
+
+
+def build_cfg(arm, resolved=None, *, frozen=None, verbose=False):
+    """One arm's cfg: prod1's box + s4's pulse + the layer THIS arm declares.
+
+    Everything physical comes from ``run_s0_pecbox.cfg_from_resolved()``, so the
+    mesh has ONE source of truth and this file carries no second copy of it.
+    Added to that dict, and nothing else:
+
+      excite "pulse" (studies.py:2759), f_pulse F_PULSE (studies.py:2763 -- s4's
+        5.83e9, the MS_F_PULSE_GHZ number and NOT the 5.827786408e9 CW tone),
+        nsteps NSTEPS (s5: 3200).  n_warm stays prod1's 2400 here and is forced
+        to 0 by studies.py:3362 on the pulse path: the wavelet IS the record, so
+        there is no ramp to discard.
+      "pml" -- the layer this arm DECLARES (walls, thickness_cells, order,
+        target).  NOT a microstrip_wave kwarg: it is what arm_layer() installs
+        and what the factory's records are held to.
+      "resolved" -- the numbers the box resolved to that microstrip_wave never
+        sees (nx, ny, nz, ix_port, cell, dt), so the guards and arm_diff can hold
+        this cfg to s3 without re-deriving anything.
+
+    There is deliberately NO "arm" key: the two cfgs must differ in exactly ONE
+    place (see arm_diff), and a second spelling of the same fact would make that
+    two.  Raises ValueError for an unknown arm -- never a silent default.
+    """
+    if arm not in ARMS:
+        raise ValueError("arm must be one of %r, got %r" % (list(ARMS), arm))
+    box, source = _resolve_box(resolved, frozen)
+    cfg = _cfg_from_box(box)
+    cfg["excite"] = "pulse"
+    cfg["f_pulse"] = float(F_PULSE)
+    cfg["nsteps"] = int(NSTEPS)
+    cfg["pml"] = dict(walls=arm_walls(arm), thickness_cells=N_PML,
+                      order=PML_ORDER, target=PML_TARGET)
+    cfg["resolved"] = dict(nx=int(box["nx"]), ny=int(box["ny"]),
+                           nz=int(box["nz"]), ix_port=int(box["ix_port"]),
+                           cell=float(box["cell"]), dt=float(box["dt"]))
+    if verbose:
+        res = cfg["resolved"]
+        print("cfg    %-6s from the %s: %d x %d x %d = %d cells, ix_port %d,"
+              " cell %.6e m, dt %.6e s, nsteps %d, n_warm %d (-> 0 on the"
+              " pulse path), f_pulse %.4e Hz, layer walls %r"
+              % (arm, source, res["nx"], res["ny"], res["nz"],
+                 res["nx"] * res["ny"] * res["nz"], res["ix_port"],
+                 res["cell"], res["dt"], cfg["nsteps"], cfg["n_warm"],
+                 cfg["f_pulse"], cfg["pml"]["walls"]))
+    return cfg
+
+
+def solve_kwargs(cfg):
+    """cfg WITHOUT its two driver-only sections: the microstrip_wave kwargs."""
+    return dict((k, v) for k, v in cfg.items() if k not in CFG_SECTIONS)
+
+
+def check_kwargs(cfg, studies=None):
+    """Every key of solve_kwargs(cfg) is a REAL ``microstrip_wave`` parameter.
+
+    A key the signature does not accept is a TypeError twenty minutes into a
+    solve, so it is worth the millisecond here.  Needs emfit.studies and
+    therefore the compiled kernel: it is NOT part of self-test (c), and a caller
+    that cannot import it reports the check as UNEXERCISED, never as passed.
+    Returns the number of kwargs it checked.
+    """
+    import inspect
+    if studies is None:
+        import emfit.studies as studies
+    params = inspect.signature(studies.microstrip_wave).parameters
+    kwargs = solve_kwargs(cfg)
+    unknown = sorted(k for k in kwargs if k not in params)
+    if unknown:
+        raise ValueError(
+            "cfg carries %r, which microstrip_wave() does not accept (its"
+            " parameters are %r): a solve would die on a TypeError"
+            % (unknown, sorted(params)))
+    return len(kwargs)
+
+
+#: Relative tolerance on dt.  DT_FROZEN is boxstudy's own cfl number and the
+#: other way of getting it (0.99*cell/(c0*sqrt(3))) lands on the same float for
+#: this box, so this tolerance is rounding, not physics.
+DT_RTOL = 1e-12
+
+
+def check_mesh(cfg):
+    """Assert cfg IS the frozen s3 mesh -- named values, never a bare assert.
+
+    TWO statements, both required: the RESOLVED numbers must be s3's, and the
+    BUILDER's own rules must give the same shape from the cfg the solve will
+    actually be called with (run_s0_pecbox.expected_shape, i.e. studies.py:3148-
+    3150: nx = n_pml+n_ref+n_line, ny = 2*n_pml+n_strip+2*n_clean, nz = n_sub+
+    n_air+n_top).  A cfg whose counts disagreed with its own resolved block would
+    pass one of these and fail the other.  Returns the shape it asserted.
+    """
+    res = cfg["resolved"]
+    got = (res["nx"], res["ny"], res["nz"])
+    if got != (NX, NY, NZ):
+        raise ValueError(
+            "resolved mesh (nx, ny, nz) = %r is not s3's %r: %d x %d x %d = %d"
+            " cells, the prereg froze %d cells"
+            % (got, (NX, NY, NZ), got[0], got[1], got[2],
+               got[0] * got[1] * got[2], NX * NY * NZ))
+    shape = _expected_shape(cfg)
+    if shape != (NX, NY, NZ):
+        raise ValueError(
+            "the builder's own rules give %r for this cfg, not s3's %r"
+            " [n_pml %r + n_ref %r + n_line %r -> nx; 2*n_pml %r + n_strip %r +"
+            " 2*n_clean %r -> ny; n_sub %r + n_air %r + n_top %r -> nz]"
+            % (shape, (NX, NY, NZ), cfg["n_pml"], cfg["n_ref"], cfg["n_line"],
+               cfg["n_pml"], cfg["n_strip"], cfg["n_clean"], cfg["n_sub"],
+               cfg["n_air"], cfg["n_top"]))
+    for name, have, want in (("ix_port", res["ix_port"], IX_PORT),
+                             ("n_sub", cfg["n_sub"], N_SUB),
+                             ("n_pml", cfg["n_pml"], N_PML),
+                             ("n_strip", cfg["n_strip"], N_STRIP)):
+        if have != want:
+            raise ValueError("%s is %r, s3 froze %r -- REPORT it, do not"
+                             " re-freeze the constant" % (name, have, want))
+    return got
+
+
+def check_dt(cfg, dt_frozen=DT_FROZEN, rtol=DT_RTOL):
+    """dt is the resolved CFL number, HELD to DT_FROZEN (s3) -- never recomputed."""
+    dt = float(cfg["resolved"]["dt"])
+    rel = abs(dt - float(dt_frozen)) / abs(float(dt_frozen))
+    if rel > rtol:
+        raise ValueError(
+            "dt %.17e is not the frozen DT_FROZEN %.17e (rel %.3e > %g): the"
+            " cell, the CFL factor or the box has moved since the prereg was"
+            " frozen -- REPORT it, never re-freeze the constant"
+            % (dt, float(dt_frozen), rel, rtol))
+    return dt
+
+
+#: Sentinel for "this cfg has no such key at all" -- distinct from a key whose
+#: value is None, which would otherwise read as "removed".
+_ABSENT = object()
+
+
+def _diff(a, b, path, out):
+    """(dotted-key, a, b) for every LEAF that differs -- nested dicts recursed,
+    a key present on only one side reported against _ABSENT."""
+    for key in sorted(set(a) | set(b)):
+        left = a.get(key, _ABSENT)
+        right = b.get(key, _ABSENT)
+        name = path + str(key)
+        if isinstance(left, dict) and isinstance(right, dict):
+            _diff(left, right, name + ".", out)
+        elif left != right:
+            out.append((name, left, right))
+    return out
+
+
+def _diff_text(diff):
+    """The diff as one printable line -- tuples verbatim, not repr'd."""
+    if not diff:
+        return "no difference at all: the two arms are the SAME cfg"
+    return "; ".join("%s: %r -> %r" % entry for entry in diff)
+
+
+def arm_diff(cfg_a, cfg_b):
+    """Every place two cfgs differ, as (dotted-key, a, b) -- leaves only.
+
+    Sorted by key at every level, so the list is stable and the two arms may be
+    diffed in either order (a and b swap, the key does not).
+    """
+    return _diff(cfg_a, cfg_b, "", [])
+
+
+def check_arm_diff(cfg_a, cfg_b):
+    """The arms must differ in EXACTLY ONE place, and it must be the walls.
+
+    Raises ValueError otherwise: two changes make the runs' difference
+    unattributable, and s7's whole claim is that the xmax layer is the one thing
+    they do not share.  The resolved mesh, the grid spacing and dt are asserted
+    EQUAL field by field as well -- the arms are two runs on ONE mesh, so a
+    difference there is not a second knob, it is two different experiments.
+    Returns the one-entry diff so the caller can print it.
+    """
+    diff = arm_diff(cfg_a, cfg_b)
+    if len(diff) != 1:
+        raise ValueError(
+            "the two arms differ in %d place(s), not exactly 1 -- %s"
+            % (len(diff), _diff_text(diff)))
+    key, left, right = diff[0]
+    want = (arm_walls(ARM_PML), arm_walls(ARM_PEC))
+    have = (None if left is _ABSENT else tuple(left),
+            None if right is _ABSENT else tuple(right))
+    if not str(key).endswith("walls") or have != want:
+        raise ValueError(
+            "the arms' one difference is %s: %r -> %r, not the walls tuple"
+            " %r -> %r" % (key, left, right, want[0], want[1]))
+    for field in ("nx", "ny", "nz", "ix_port", "cell", "dt"):
+        if cfg_a["resolved"][field] != cfg_b["resolved"][field]:
+            raise ValueError(
+                "the two arms resolved %s differently (%r vs %r): they must be"
+                " the same mesh, the same spacing and the same dt"
+                % (field, cfg_a["resolved"][field], cfg_b["resolved"][field]))
+    return diff
+
+
+# ---------------------------------------------------------------------------
+# selftest (c): the two arms' PLUMBING -- the wall tuples, the swap, the
+# one-place diff and the two guards, all WITHOUT emfit and without a step
+# ---------------------------------------------------------------------------
+
+def selftest_arms():
+    """(c) -- does chunk 3a's plumbing hold s7 without the compiled kernel?
+
+    Six things and nothing else: the wall tuples against studies.py:3330, the
+    swap of ``studies.PML`` (installed, ONE record per call, restored on both
+    the normal and the raising path), the one-place arm diff with a two-place
+    NEGATIVE CONTROL, and the two guards that hold a cfg to s3 (mesh, dt).
+
+    Everything that would need emfit gets a STAND-IN.  ``fake_pml`` is
+    signature-identical to ``PML`` and records what it was handed, so these are
+    checks of THIS file's forcing and not of a solver's agreement -- which is
+    what "plumbing only" means: a check that needed the kernel could not run
+    here at all, and would then be an UNEXERCISED that looks like a pass.
+    """
+    rows = []
+
+    def report(name, ok, detail):
+        print("%s %-46s %s" % ("PASS" if ok else "FAIL", name, detail))
+        rows.append((name, bool(ok)))
+
+    class FakeLayer(object):
+        """What a stand-in PML returns: the arguments it was actually given."""
+
+        def __init__(self, walls, target, thickness_cells, order):
+            self.walls = walls
+            self.target = target
+            self.thickness_cells = thickness_cells
+            self.order = order
+            #: One entry per wall, shaped like the real layer's dict: the
+            #: factory copies it as floats, and nothing here reads the values.
+            self.sigma_max = dict((w, 1.0) for w in walls)
+
+    def fake_pml(grid, thickness_cells=20, order=2, target=1e-4,
+                 axes=("x", "y"), cc=None, walls=None, audit=None):
+        """PML's signature verbatim: a factory that does not match it is a
+        TypeError at studies.py:3339, not something anyone would notice."""
+        return FakeLayer(walls, target, thickness_cells, order)
+
+    class FakeStudies(object):
+        """The ONE attribute arm_layer touches -- and, later, the original.
+
+        staticmethod, because ``studies.PML`` is called as a plain function
+        (studies.py:3339): a bare function on the class would be bound, and the
+        captured "original" would then be a bound method of the fake.
+        """
+
+        PML = staticmethod(fake_pml)
+
+    # (c1) s7's ONE knob: studies.py:3330's tuple, and that tuple minus xmax.
+    pml_walls, pec_walls = ARM_WALLS[ARM_PML], ARM_WALLS[ARM_PEC]
+    want = ("xmin", "xmax", "ymin", "ymax")     # studies.py:3330 at n_top 0
+    report("(c1) ARM_WALLS vs studies.py:3330",
+           pml_walls == want
+           and "xmax" not in pec_walls
+           and [w for w in pml_walls if w in pec_walls] == list(pec_walls)
+           and len(pec_walls) == len(pml_walls) - 1,
+           "pml %r is studies' tuple; pecref %r drops xmax and moves nothing"
+           % (pml_walls, pec_walls))
+
+    # (c2) the swap itself, per arm -- installed, ONE record per call, the
+    # forced walls REALISED, and studies.PML restored on the way out.  The call
+    # below asks for a bogus walls tuple on purpose: what the caller asks for
+    # must be recorded and must LOSE, or "forced" is not forced.
+    for arm in ARMS:
+        fake, records = FakeStudies(), []
+        original = fake.PML
+        with arm_layer(arm, records=records, studies=fake) as factory:
+            installed = fake.PML is factory
+            factory(None, thickness_cells=N_PML, order=PML_ORDER,
+                    target=PML_TARGET, walls=("bogus",))
+        rec = records[0] if len(records) == 1 else {}
+        asked = rec.get("asked", {})
+        report("(c2) %s: swap, one record, restore" % arm,
+               installed and fake.PML is original and len(records) == 1
+               and asked.get("thickness_cells") == N_PML
+               and asked.get("order") == PML_ORDER
+               and asked.get("walls") == ("bogus",),
+               "installed %r, %d record(s), restored %r, asked"
+               " thickness_cells %r order %r walls %r"
+               % (installed, len(records), fake.PML is original,
+                  asked.get("thickness_cells"), asked.get("order"),
+                  asked.get("walls")))
+        realised = tuple(rec.get("realised_walls") or ())
+        report("(c2) %s: forced walls win" % arm,
+               tuple(rec.get("forced_walls") or ()) == arm_walls(arm)
+               and realised == arm_walls(arm)
+               and ("xmax" in realised) == (arm == ARM_PML)
+               and rec.get("forced_target") == PML_TARGET
+               and sorted(rec.get("sigma_max") or ()) == sorted(realised),
+               "forced %r (asked %r), realised %r, forced_target %r,"
+               " sigma_max keys %r"
+               % (rec.get("forced_walls"), asked.get("walls"), realised,
+                  rec.get("forced_target"),
+                  sorted(rec.get("sigma_max") or ())))
+
+    # (c3) a solve that RAISES must not leave studies wearing this run's arm:
+    # the restore is a finally, and a finally nobody has seen fire is a guess.
+    fake = FakeStudies()
+    original = fake.PML
+    try:
+        with arm_layer(ARM_PEC, records=[], studies=fake):
+            raise RuntimeError("deliberate: arm_layer's raising path")
+    except RuntimeError as exc:
+        raised = exc
+    else:
+        raised = None
+    report("(c3) restore on raise",
+           raised is not None and fake.PML is original,
+           "RuntimeError propagated %r, studies.PML back to the original %r"
+           % (raised is not None, fake.PML is original))
+
+    # (c4) the diff: EXACTLY one place, and it is the walls -- plus a two-place
+    # negative control, because a checker that accepts everything would pass
+    # (c4) vacuously and say nothing about the pair of cfgs.
+    cfg_pml, cfg_pec = build_cfg(ARM_PML), build_cfg(ARM_PEC)
+    diff = check_arm_diff(cfg_pml, cfg_pec)
+    report("(c4) arm diff is the walls, once",
+           len(diff) == 1 and diff[0][0].endswith("walls")
+           and (tuple(diff[0][1]), tuple(diff[0][2]))
+           == (pml_walls, pec_walls),
+           "%d place -- %s" % (len(diff), _diff_text(diff)))
+    bad = dict(cfg_pec, nsteps=cfg_pec["nsteps"] + 1)
+    try:
+        check_arm_diff(cfg_pml, bad)
+    except ValueError as exc:
+        refused = str(exc)
+    else:
+        refused = ""
+    report("(c4) negative control: 2 places refused",
+           len(arm_diff(cfg_pml, bad)) == 2 and "2 place" in refused,
+           "arm_diff found %d place(s); check_arm_diff %s -- %s"
+           % (len(arm_diff(cfg_pml, bad)),
+              "refused" if refused else "ACCEPTED THEM",
+              _diff_text(arm_diff(cfg_pml, bad))))
+
+    # (c5) dt is HELD to DT_FROZEN, and a 0.1%% drift is REFUSED.  A guard
+    # nobody has seen fail is not known to be a guard.
+    shifted = dict(cfg_pml)
+    shifted["resolved"] = dict(cfg_pml["resolved"], dt=DT_FROZEN * 1.001)
+    try:
+        check_dt(shifted)
+    except ValueError as exc:
+        refused_dt = str(exc)
+    else:
+        refused_dt = ""
+    report("(c5) bad dt refused, DT_FROZEN returned",
+           "DT_FROZEN" in refused_dt and check_dt(cfg_pml) == DT_FROZEN,
+           "dt*1.001 %s; cfg dt %.17e == DT_FROZEN"
+           % ("refused" if refused_dt else "ACCEPTED", check_dt(cfg_pml)))
+
+    # (c6) the mesh: the resolved numbers AND the builder's own rules, both
+    # refused when the box is one cell too wide.
+    wide = build_cfg(ARM_PML, frozen=dict(RESOLVED_BOX_FROZEN, nx=NX + 1))
+    try:
+        check_mesh(wide)
+    except ValueError as exc:
+        refused_mesh = str(exc)
+    else:
+        refused_mesh = ""
+    report("(c6) bad mesh refused, shape returned",
+           "441" in refused_mesh and check_mesh(cfg_pml) == (NX, NY, NZ),
+           "nx %d %s; cfg shape %r"
+           % (NX + 1, "refused" if refused_mesh else "ACCEPTED",
+              check_mesh(cfg_pml)))
+
+    failed = sum(1 for _n, ok in rows if not ok)
+    print("selftest (c): %d check(s), %d failed" % (len(rows), failed))
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# --arm: the SETUP of both arms, and NOTHING else -- no grid, no layer, no
+# step, no file.  Chunk 3b puts the solve where the last exit code is.
+# ---------------------------------------------------------------------------
+
+def press_setup(args):
+    """--arm's chunk 3a body: build both cfgs, hold them to s3, print the plan.
+
+    Both cfgs are built even for ``--arm pecref``: s7's claim is an assertion
+    about the PAIR (one place apart), so a single-arm build could not make it.
+    No grid is allocated, no layer is BUILT, no step is taken and no file is
+    written -- and the return code is 3, so "setup verified" can never be read
+    as "solved".
+    """
+    arms = list(ARMS) if args.arm == "all" else [args.arm]
+    print("=" * 78)
+    print("SETUP  arm(s) %s -- chunk 3a: cfgs, guards and the arm diff."
+          "  No grid, no layer, no step." % ", ".join(arms))
+
+    cfgs = {}
+    for arm in ARMS:
+        cfgs[arm] = cfg = build_cfg(arm, verbose=True)
+        check_mesh(cfg)
+        check_dt(cfg)
+
+    cfg0, res = cfgs[ARM_PML], cfgs[ARM_PML]["resolved"]
+    diff = check_arm_diff(cfgs[ARM_PML], cfgs[ARM_PEC])
+    print("  diff   %d place -- %s" % (len(diff), _diff_text(diff)))
+    print("  guards ok: mesh %d x %d x %d == NX/NY/NZ (%d cells), ix_port %d,"
+          " cell %.6e m, dt == DT_FROZEN (rel %.1e <= %g)"
+          % (res["nx"], res["ny"], res["nz"], res["nx"] * res["ny"] * res["nz"],
+             res["ix_port"], res["cell"],
+             abs(res["dt"] - DT_FROZEN) / DT_FROZEN, DT_RTOL))
+
+    # The kwarg signature and the studies.PML hook both need the compiled
+    # kernel.  If it is here, EXERCISE them; if it is not, say so and do not let
+    # an unrun check read as a passed one.
+    try:
+        n_kw = check_kwargs(cfg0)
+        import emfit.studies as studies
+        print("  kwargs %d/%d accepted by microstrip_wave(); studies.PML is %r"
+              " and arm_layer() swaps exactly that attribute"
+              % (n_kw, len(solve_kwargs(cfg0)), studies.PML))
+    except (ImportError, RuntimeError) as exc:
+        print("  NOTE   emfit is not importable here (%s: %s) -> the kwarg"
+              " signature check and the studies.PML hook are UNEXERCISED (used"
+              " by the solve, deferred to the host): this run verified the box,"
+              " dt, the two wall tuples and the diff, and nothing else."
+              % (type(exc).__name__, exc))
+
+    if args.nsteps != NSTEPS or args.f_pulse != F_PULSE:
+        print("  NOTE   --nsteps %d / --f-pulse %.6e are NOT the frozen %d /"
+              " %.6e: chunk 3b honours them, but such a run is not the"
+              " prereg's run, and the guards above hold the MESH and dt, not"
+              " the record."
+              % (args.nsteps, args.f_pulse, NSTEPS, F_PULSE))
+
+    print("  plan   artefacts -> %s (tag %s, %s); stations %s; %d steps at"
+          " f_pulse %.4e Hz; the solve runs %s"
+          % (args.out, args.tag or "(auto)", "smoke" if args.smoke else "full",
+             tuple(STATIONS), args.nsteps, args.f_pulse, ", ".join(arms)))
+    print("setup verified -- no solve; --arm <pml|pecref> or --all runs it")
+    return 3
+
+
+# ---------------------------------------------------------------------------
+# chunk 3b: the SOLVE -- the RAW per-step station recorder, one arm's run and
+# s14's capture npz.  Nothing here is imported at module level: emfit is opened
+# INSIDE run_arm, and (d) runs on stand-ins exactly as (c) does.
+# ---------------------------------------------------------------------------
+
+#: Steps a --smoke run takes.  What it proves is the WIRING -- the hook fires
+#: every step and the npz has a real shape -- and 200 steps is far too short to
+#: be s5's record, which is why a smoke capture is NAMED as one (capture_path).
+SMOKE_NSTEPS = 200
+
+#: One operator meter line every this many steps: s5's 3200 is 16 lines.
+PROGRESS_EVERY = 200
+
+#: A frame whose summed column voltage passes this has blown up.  prod1's own
+#: amplitudes are O(1e-2) V, so this is not a tolerance on the physics -- it is
+#: the line between a record and a NaN, and a diverged run REFUSES to be saved.
+DIVERGENCE_MAX = 1.0e6
+
+
+class RawRecorder(object):
+    """V(t) at the s6 stations, RAW, inside the hook studies calls every step.
+
+    ``frame_callback(stepper)`` runs immediately after every Yee step
+    (studies.py:2813-2817, called at studies.py:4049-4050), so these frames are
+    the solver's OWN: a recorder, not a second pass over the run.
+
+    The arithmetic is studies.py:4140-4156 transcribed -- the plane slice
+    ``stepper.e[cc.off_ez:cc.off_ez + cc.n_ez].reshape(cc.nxn, cc.nyn, cc.nz)``
+    and the ground->strip column ``y = j_centre`` summed over ``z < n_sub``,
+    which is what ``plane_voltage.plane_voltage()`` integrates out of that dump.
+    The ONE deliberate difference from run_s1_pml.StationCapture: the phasor
+    ``exp(-2j*pi*f0*n*dt)`` is NOT applied.  s6's separation is in TIME, so the
+    trace is kept UNDEMODULATED -- folding a tone in here is irreversible, and a
+    raw series can be re-read at any tone later.
+
+    The row is ``stepper.n - 1`` (studies counts steps from 1, the record from
+    0), and that is CHECKED, not assumed: one step of slip sits inside s8's
+    +/-280 arrival window -- invisible, and wrong -- so a frame outside the
+    record raises instead of wrapping into row 0.
+    """
+
+    def __init__(self, *, js, nsteps, n_sub, j_centre, every=PROGRESS_EVERY,
+                 divergence_max=DIVERGENCE_MAX):
+        import time
+        self.js = np.asarray(js, dtype=int)
+        if self.js.ndim != 1 or self.js.size == 0:
+            raise ValueError("js must be a non-empty 1-d list of station x"
+                             " cells, got %r" % (js,))
+        self.nsteps, self.n_sub = int(nsteps), int(n_sub)
+        self.j_centre = int(j_centre)
+        self.every = max(1, int(every))
+        self.divergence_max = float(divergence_max)
+        self.rec = np.zeros((self.nsteps, self.js.size), dtype=float)
+        self.frames, self.peak = 0, 0.0
+        self._clock, self._t0 = time.time, None
+
+    def __call__(self, stepper):
+        cc = stepper.cc
+        n = int(stepper.n) - 1
+        if not 0 <= n < self.nsteps:
+            raise IndexError(
+                "frame for stepper.n %d -> row %d, but the record holds %d rows"
+                " (0..%d): the hook is 1-based and the record is not, so a"
+                " recorder that wrapped here would overwrite row 0"
+                % (int(stepper.n), n, self.nsteps, self.nsteps - 1))
+        pl_ez = stepper.e[cc.off_ez:cc.off_ez + cc.n_ez].reshape(
+            cc.nxn, cc.nyn, cc.nz)
+        v = pl_ez[self.js, self.j_centre, :self.n_sub].sum(axis=1)
+        peak = float(np.max(np.abs(v))) if v.size else 0.0
+        if not np.all(np.isfinite(v)) or peak > self.divergence_max:
+            raise RuntimeError(
+                "step %d summed to |V| %.6e over the station columns (all"
+                " finite: %s): the run has diverged, so it is NOT recorded as"
+                " data" % (n + 1, peak, bool(np.all(np.isfinite(v)))))
+        self.rec[n] = v
+        self.frames += 1
+        self.peak = max(self.peak, peak)
+        if (n + 1) % self.every == 0:
+            self._meter(n + 1, float(getattr(stepper, "time",
+                                            (n + 1) * float(stepper.dt))))
+
+    def _meter(self, done, t_s):
+        """The operator's line, every ``every`` steps -- progress, nothing else."""
+        if self._t0 is None:
+            self._t0 = self._clock()
+        print("  step %5d/%d  t %.6e s  |V| peak %.6e  [%.0f s elapsed]"
+              % (done, self.nsteps, t_s, self.peak, self._clock() - self._t0))
+        sys.stdout.flush()
+
+
+def capture_path(arm, args):
+    """s14's artefact: <out>/pulse_<arm>.npz -- a smoke one SAYS so in its name."""
+    if arm not in ARM_WALLS:
+        raise ValueError("arm must be one of %r, got %r"
+                         % (sorted(ARM_WALLS), arm))
+    return os.path.join(args.out, "pulse_%s%s.npz"
+                        % (arm, "_smoke" if args.smoke else ""))
+
+
+def capture_payload(arm, rec, cfg, f_pulse):
+    """The capture npz's arrays -- ONE definition, shared by the solve and (d).
+
+    ``rec`` is the WHOLE raw record and nothing is derived from it here: chunk 4
+    reads |Gamma| out of this file, so it carries the trace plus the numbers
+    needed to place it -- never a result.
+    """
+    res = cfg["resolved"]
+    return dict(
+        rec=np.asarray(rec, dtype=float),
+        cells=np.asarray(STATIONS, dtype=int),
+        dt=float(res["dt"]),
+        f_pulse=float(f_pulse),
+        arm=np.array(arm),
+        walls=np.array(arm_walls(arm)),
+        nsteps=np.int64(np.asarray(rec).shape[0]),
+        n_pml=np.int64(N_PML),
+        n_strip=np.int64(N_STRIP),
+        nx=np.int64(res["nx"]), ny=np.int64(res["ny"]), nz=np.int64(res["nz"]),
+    )
+
+
+def run_arm(arm, args):
+    """ONE arm's real solve, then s14's capture npz.  Returns a process status.
+
+    In order: name the artefact and refuse an existing one unless --force; build
+    the cfg and hold it to s3; resolve the box's ``j_centre`` (it exists only in
+    boxstudy's resolved box -- the FROZEN copy has no such key, and this run
+    must not invent the column its voltage is read in); install the arm's layer
+    on ``studies.PML`` for the duration; ride ``frame_callback``.  ONE callback
+    means the record IS the run rather than a second pass over it.
+
+    0 solved or skipped, 2 REFUSED before a single step was taken.  Nothing is
+    analysed here: |Gamma| is chunk 4's, out of a file this writes.
+    """
+    import time
+
+    path = capture_path(arm, args)
+    nsteps = int(SMOKE_NSTEPS if args.smoke else args.nsteps)
+    if os.path.exists(path) and not args.force:
+        print("SKIP   %s exists -- --force overwrites it.  Nothing was run and"
+              " nothing was written." % path)
+        return 0
+
+    box, source = _resolve_box()
+    if "j_centre" not in box:
+        print("run_pulse.py: the %s carries no j_centre, so the station columns"
+              " the voltage is summed in are not known -- it is only in"
+              " boxstudy's resolved box, and this driver will not type it."
+              "  Nothing was run." % source, file=sys.stderr)
+        return 2
+    j_centre = int(box["j_centre"])
+    cfg = build_cfg(arm, resolved=box, verbose=True)
+    check_mesh(cfg)
+    check_dt(cfg)
+    cfg["nsteps"] = int(nsteps)
+    cfg["f_pulse"] = float(args.f_pulse)
+
+    # BEFORE emfit is imported: the thread pools read these once, at load.
+    for var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+        os.environ[var] = str(int(args.threads))
+    try:
+        import emfit.studies as studies
+    except (ImportError, RuntimeError, OSError) as exc:
+        print("run_pulse.py: emfit.studies is not importable here (%s: %s) --"
+              " the solve needs the compiled kernel.  Nothing was run and no"
+              " file was written." % (type(exc).__name__, exc), file=sys.stderr)
+        return 2
+
+    recorder = RawRecorder(js=STATIONS, nsteps=nsteps, n_sub=int(cfg["n_sub"]),
+                           j_centre=j_centre)
+    kwargs = solve_kwargs(cfg)
+    kwargs["frame_callback"] = recorder
+    res = cfg["resolved"]
+    print("=" * 78)
+    print("RUN    arm %s -- %d x %d x %d = %d cells, %d steps, f_pulse %.6e Hz,"
+          " ix_port %d, j_centre %d, walls %r, %d thread(s), layer target %g at"
+          " order %d"
+          % (arm, res["nx"], res["ny"], res["nz"],
+             res["nx"] * res["ny"] * res["nz"], nsteps, args.f_pulse,
+             res["ix_port"], j_centre, arm_walls(arm), int(args.threads),
+             PML_TARGET, PML_ORDER))
+    if args.smoke:
+        print("NOTE   --smoke: %d steps of WIRING, not s5's %d -- the npz is"
+              " named _smoke for that reason." % (nsteps, NSTEPS))
+    if nsteps != NSTEPS or float(args.f_pulse) != F_PULSE:
+        print("NOTE   %d steps at %.6e Hz is NOT the frozen %d / %.6e: this"
+              " record is not the prereg's run."
+              % (nsteps, args.f_pulse, NSTEPS, F_PULSE))
+    sys.stdout.flush()
+
+    records, started = [], time.time()
+    with arm_layer(arm, studies=studies, records=records):
+        studies.microstrip_wave(**kwargs)
+    elapsed = time.time() - started
+
+    # What studies ACTUALLY built, not what this driver remembers asking for,
+    # and the hook's own count: both are checked BEFORE the file is written, so
+    # a run that is not the arm it is filed as cannot become data.
+    forced = tuple(records[-1]["forced_walls"]) if records else ()
+    if forced != tuple(arm_walls(arm)):
+        raise RuntimeError(
+            "the layer studies built carried walls %r, not this arm's %r -- the"
+            " run is not the arm it would be filed as, so it is NOT saved"
+            % (forced, arm_walls(arm)))
+    if recorder.frames != nsteps:
+        raise RuntimeError(
+            "the recorder saw %d frames of %d steps: the per-step hook did not"
+            " run every step, so the trace is not the run and it is NOT saved"
+            % (recorder.frames, nsteps))
+
+    payload = capture_payload(arm, recorder.rec, cfg, args.f_pulse)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    np.savez(path, **payload)
+    print("saved  %s  rec %r, |V| peak %.6e, %d frames, %.1f s"
+          % (path, recorder.rec.shape, recorder.peak, recorder.frames, elapsed))
+    print("       cells %r x, dt %.17e s, walls %r -- the WHOLE raw trace, no"
+          " |Gamma| (chunk 4 reads it)" % (STATIONS, res["dt"], arm_walls(arm)))
+    sys.stdout.flush()
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# selftest (d): the RECORDER -- the hook's arithmetic, its indexing, its
+# refusals and the payload, all on stand-ins, with no solver and no step
+# ---------------------------------------------------------------------------
+
+def selftest_recorder():
+    """(d) -- does the raw recorder read the SAME cells studies does, every step?
+
+    Five checks (d1)-(d5) and no solver: a stand-in stepper carrying what the
+    hook is documented to have (``cc``, ``e``, ``n``, ``dt``) is enough to hold
+    the plane slicing, the row index, the refusals and the npz payload.  As in
+    (c), anything that would need the kernel is a STAND-IN: these are checks of
+    THIS file's arithmetic, not of a solver's agreement.
+    """
+    rows = []
+
+    def report(name, ok, detail):
+        print("%s %-46s %s" % ("PASS" if ok else "FAIL", name, detail))
+        rows.append((name, bool(ok)))
+
+    NXN, NYN, NZ = 8, 5, 4          # a tiny plane: the SLICES are what is tested
+    OFF = 3                         # a NON-ZERO offset: ignoring it must fail
+    N_SUB_, J_C = 2, 2
+    JS = np.asarray([1, 3, 5, 7], dtype=int)
+
+    class FakeCC(object):
+        """The four attributes the plane slice is taken with."""
+        nxn, nyn, nz = NXN, NYN, NZ
+        n_ez = NXN * NYN * NZ
+        off_ez = OFF
+
+    class FakeStepper(object):
+        def __init__(self, e, n):
+            self.cc, self.e, self.n = FakeCC(), e, int(n)
+            self.dt = DT_FROZEN
+            self.time = float(n) * DT_FROZEN
+
+    def plane(fill=0.0):
+        """e with the pad AROUND the plane poisoned: a recorder that ignored
+        off_ez/n_ez would read 1e9 and be caught, not flattered."""
+        e = np.full(OFF + NXN * NYN * NZ + 2, 1.0e9)
+        e[OFF:OFF + NXN * NYN * NZ] = float(fill)
+        return e
+
+    def put(e, ix, iy, iz, value):
+        e[OFF + (ix * NYN + iy) * NZ + iz] = float(value)
+
+    # (d1) the record's SHAPE and dtype at s5's length, and an empty station
+    # list refused: a (3200, 0) record would satisfy every later check.
+    full = RawRecorder(js=STATIONS, nsteps=NSTEPS, n_sub=N_SUB_, j_centre=J_C)
+    try:
+        RawRecorder(js=[], nsteps=4, n_sub=N_SUB_, j_centre=J_C)
+        empty_refused = False
+    except ValueError:
+        empty_refused = True
+    report("(d1) rec is (NSTEPS, len(STATIONS)) float64, empty js refused",
+           full.rec.shape == (NSTEPS, len(STATIONS))
+           and full.rec.shape == (3200, 4)
+           and full.rec.dtype == np.float64
+           and not full.rec.any() and full.frames == 0 and empty_refused,
+           "rec %r %s, zeros before the first frame; js [] -> ValueError"
+           % (full.rec.shape, full.rec.dtype))
+
+    # (d2) RAW, not demodulated: a CONSTANT plane gives a FLAT series.  A phasor
+    # would spin it (run_s1_pml's recorder does exactly that, on purpose); four
+    # rows equal to n_sub*2.0 is what "undemodulated" means here, and the poison
+    # at y != j_centre and z >= n_sub must not reach the sum.
+    rec = RawRecorder(js=JS, nsteps=6, n_sub=N_SUB_, j_centre=J_C)
+    e = plane(2.0)
+    for ix in JS:
+        for iy in range(NYN):
+            for iz in range(NZ):
+                if not (iy == J_C and iz < N_SUB_):
+                    put(e, ix, iy, iz, 1.0e3)
+    for n in (1, 2, 3, 4):
+        rec(FakeStepper(e, n))
+    report("(d2) raw column: no phasor, y == j_centre, z < n_sub only",
+           np.array_equal(rec.rec[:4], np.full((4, 4), 2.0 * N_SUB_))
+           and not rec.rec[4:].any() and rec.frames == 4,
+           "4 constant frames -> 4 identical rows of %.1f; the rest still zero"
+           % (2.0 * N_SUB_))
+
+    # (d3) the CELLS: distinct values per station, plus decoys one cell outside
+    # the column and on a station that is not in js -- an axis or an index error
+    # moves the numbers, it does not merely blur them.
+    rec = RawRecorder(js=JS, nsteps=2, n_sub=N_SUB_, j_centre=J_C)
+    e = plane(0.0)
+    want = []
+    for k, ix in enumerate(JS):
+        put(e, ix, J_C, 0, k + 1.0)
+        put(e, ix, J_C, 1, 10.0 * (k + 1))
+        want.append(11.0 * (k + 1))
+        put(e, ix, J_C, N_SUB_, 500.0)          # z = n_sub: outside the column
+        put(e, ix, (J_C + 1) % NYN, 0, 700.0)   # the wrong y
+    put(e, 2, J_C, 0, 900.0)                    # a station NOT in js
+    rec(FakeStepper(e, 1))
+    report("(d3) station cells: exact per-cell column sums",
+           np.array_equal(rec.rec[0], np.asarray(want, dtype=float)),
+           "%r from distinct per-cell values; decoys at z=n_sub, y+1 and x=2"
+           " contributed nothing" % (rec.rec[0].tolist(),))
+
+    # (d4) the ROW index and the refusals: stepper.n = k writes row k-1, and a
+    # frame outside the record raises (never wraps), as does a diverged one.
+    rec = RawRecorder(js=JS, nsteps=3, n_sub=N_SUB_, j_centre=J_C)
+    e = plane(1.0)
+    rec(FakeStepper(e, 2))
+    ok_row = (rec.rec[1].tolist() == [1.0 * N_SUB_] * 4
+              and not rec.rec[0].any() and not rec.rec[2].any())
+    refused = []
+    for bad in (0, 4, 1000):
+        try:
+            rec(FakeStepper(e, bad))
+        except IndexError:
+            refused.append(bad)
+    big = plane(0.0)
+    put(big, int(JS[0]), J_C, 0, DIVERGENCE_MAX)
+    put(big, int(JS[0]), J_C, 1, DIVERGENCE_MAX)
+    try:
+        rec(FakeStepper(big, 3))
+        diverged_refused = False
+    except RuntimeError:
+        diverged_refused = True
+    report("(d4) row = n-1; out-of-range and diverged frames refused",
+           ok_row and refused == [0, 4, 1000] and diverged_refused
+           and not rec.rec[0].any() and not rec.rec[2].any(),
+           "stepper.n 2 -> row 1 only; n in %r -> IndexError; |V| > %g ->"
+           " RuntimeError; nothing was written by any refusal"
+           % (refused, DIVERGENCE_MAX))
+
+    # (d5) the FILE: the 12 keys s14 needs, their values, and the name rule --
+    # written and read back through np.savez/np.load, so the check holds the
+    # artefact the reader opens and not a copy of the payload in memory.
+    import tempfile
+
+    class FakeArgs(object):
+        out, smoke = OUT_DIR, False
+
+    cfg = dict(resolved=dict(nx=NX, ny=NY, nz=NZ, ix_port=IX_PORT, cell=CELL,
+                             dt=DT_FROZEN))
+    payload = capture_payload(ARM_PML, full.rec, cfg, F_PULSE)
+    keys = set(["rec", "cells", "dt", "f_pulse", "arm", "walls", "nsteps",
+                "n_pml", "n_strip", "nx", "ny", "nz"])
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "pulse_pml.npz")
+        np.savez(path, **payload)
+        with np.load(path) as back:
+            ok_file = (
+                set(back.files) == keys
+                and back["rec"].shape == (NSTEPS, len(STATIONS))
+                and np.array_equal(back["cells"], np.asarray(STATIONS))
+                and float(back["dt"]) == DT_FROZEN
+                and float(back["f_pulse"]) == F_PULSE
+                and str(back["arm"]) == ARM_PML
+                and tuple(str(w) for w in back["walls"]) == ARM_WALLS[ARM_PML]
+                and int(back["nsteps"]) == NSTEPS
+                and (int(back["n_pml"]), int(back["n_strip"]))
+                == (N_PML, N_STRIP)
+                and (int(back["nx"]), int(back["ny"]), int(back["nz"]))
+                == (NX, NY, NZ))
+    smoke_args = FakeArgs()
+    smoke_args.smoke = True
+    ok_name = (capture_path(ARM_PML, FakeArgs())
+               == os.path.join(OUT_DIR, "pulse_pml.npz")
+               and capture_path(ARM_PEC, smoke_args)
+               == os.path.join(OUT_DIR, "pulse_pecref_smoke.npz"))
+    report("(d5) capture npz: 12 keys, values and the file-name rule",
+           ok_file and ok_name,
+           "%d keys round-trip through savez/load; pulse_<arm>.npz and"
+           " pulse_<arm>_smoke.npz" % len(keys))
+
+    failed = sum(1 for _n, ok in rows if not ok)
+    print("selftest (d): %d check(s), %d failed" % (len(rows), failed))
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# CHUNK MAP -- chunk 3a of 4.  This file is EXTENDED below this line, never
 # rewritten above it.  What comes next:
+#   chunk 1  DONE: the frozen constants, section 6's predictions and
+#            self-test (a) -- the table REPRODUCES from the constants.
 #   chunk 2  DONE (above): section 8's estimator on SYNTHETIC records built
 #            with ricker_ref() -- known |Gamma| recovery, the +/-268
 #            peak-to-peak windows, the arm-B sign check, and A2's two DERIVED
 #            PRE/POST floors (s8 step 8's midpoint window is WITHDRAWN) with
 #            A3's analytic cross_leak and the resolution/floor_limited rule.
-#   chunk 3  the two solve arms (s7): mesh via resolved_box() /
-#            cfg_from_resolved(), excite='pulse', the per-step station
-#            recorder, the capture npz of s14.
+#   chunk 3a DONE (above): the two arms' PLUMBING and NOTHING else --
+#            ARM_WALLS (studies.py:3330's tuple, and that tuple minus xmax),
+#            arm_layer()'s one-attribute swap of studies.PML with the
+#            pml_factory that FORCES walls+target, build_cfg() on prod1's
+#            RESOLVED box (run_s0_pecbox.resolved_box(), FROZEN copy when the
+#            kernel is absent), the cfg guards check_mesh()/check_dt()/
+#            check_kwargs(), the ONE-place arm_diff(), and self-test (c).
+#            press_setup() (now behind --setup) prints cfgs, guards, diff and
+#            the plan, and exits 3.  No grid, no layer, no step, no file;
+#            --analyse exits 2.
+#   chunk 3b DONE (below): the SOLVE -- arm_layer() around studies.microstrip_
+#            wave(), RawRecorder on studies' own frame_callback, s14's capture
+#            npz (out/pulse_<arm>.npz) and self-test (d); press_setup()'s exit
+#            3 is kept, behind its own --setup flag.
 #   chunk 4  --analyse: re-derive every number from that npz with NO new solve,
 #            plus section 9's decision rule.
 # ---------------------------------------------------------------------------
+
+
+if __name__ == "__main__":
+    # The guard is the LAST statement: this file is extended in place, so
+    # build_cfg(), selftest_arms() and press_setup() are defined BELOW main().
+    # A guard printed any earlier would run main() before they exist.
+    sys.exit(main())
