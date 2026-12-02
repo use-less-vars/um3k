@@ -532,7 +532,7 @@ STAGE0_PAIR_VALUES = (0.46720, 0.56997, 0.57141, 0.69245, 0.69354, 0.83296,
 STAGE0_PAIR_SPREAD = 0.36634
 
 
-def model_free_pairs(v, x):
+def model_free_pairs(v, x, extrema=None):
     """|G| = (M-m)/(M+m) at each adjacent max/min pair of |V(z)|.
 
     DE-EMBEDDING-FREE and alpha-free.  ``plane_voltage``'s
@@ -545,11 +545,16 @@ def model_free_pairs(v, x):
     pairs is therefore the validity metric for the two-wave picture -- direct
     evidence about whether this record is one forward plus one backward wave
     at all -- not a nuisance number.
+
+    ``extrema`` lets a caller hand in a FILTERED extremum list -- the envelope
+    prominence sweep below does -- so this (M-m)/(M+m) arithmetic exists ONCE;
+    by default the record's own strict-neighbour extrema are used, unchanged.
     """
     from plane_voltage import local_extrema
     v = np.asarray(v, dtype=complex).ravel()
     x = np.asarray(x, dtype=float).ravel()
-    extrema = local_extrema(np.abs(v))
+    if extrema is None:
+        extrema = local_extrema(np.abs(v))
     pairs = []
     for a, b in zip(extrema, extrema[1:]):
         if a["kind"] == b["kind"]:
@@ -574,6 +579,190 @@ def model_free_pairs(v, x):
         stats = dict(n_pairs=0, low=None, high=None, spread=None, std=None,
                      mean=None)
     return dict(pairs=pairs, stats=stats)
+
+
+#: The prominence floors the ENVELOPE sweep steps through, as a fraction of
+#: mean |V|: 0 is the record's own strict-neighbour extremum set, then 0.1%,
+#: 0.3%, 1% and 3%.  A floor is a REPORTING filter, never a gate.
+RIPPLE_FLOORS = (0.0, 1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2)
+
+
+def _prominence(mag, ext):
+    """How far one strict-neighbour extremum clears its neighbours.
+
+    The SMALLER of the two drops to the adjacent STATIONS -- a lower bound on
+    the topographic prominence, so a lobe that only just rises off its
+    neighbours is exactly the one a prominence floor is meant to drop.  Never
+    negative: a plateau neighbour gives 0, which no floor above 0 keeps.
+    """
+    i, n = int(ext["index"]), int(np.asarray(mag).size)
+    if i - 1 < 0 or i + 1 >= n:
+        return 0.0
+    left, right = float(mag[i - 1]), float(mag[i + 1])
+    value = float(ext["value"])
+    if ext["kind"] == "max":
+        return max(0.0, min(value - left, value - right))
+    return max(0.0, min(left - value, right - value))
+
+
+def _pair_lines(pairs, stats, *, indent="    "):
+    """The (M-m)/(M+m) pair list, its trend and its spread, as printed lines.
+
+    ONE printer for the (c)(iii) block and for the envelope sweep's chosen
+    floor, so one number can never be formatted two ways.
+    """
+    out = ["%s  z %10.6f mm   max %.6e @ %10.6f mm   min %.6e @ %10.6f mm"
+           "   |G| %.6e"
+           % (indent, p["z"] * 1e3, p["max_value"], p["z_max"] * 1e3,
+              p["min_value"], p["z_min"] * 1e3, p["abs_gamma"])
+           for p in pairs]
+    if stats["n_pairs"] >= 2:
+        zs = np.asarray([p["z"] for p in pairs], dtype=float)
+        gs = np.asarray([p["abs_gamma"] for p in pairs], dtype=float)
+        slope = float(np.polyfit(zs, gs, 1)[0])
+        out.append("%strend over the span: %.3f -> %.3f mm, |G| %.6e -> %.6e,"
+                   " least-squares slope %+.3e per m (%s with z)"
+                   % (indent, zs[0] * 1e3, zs[-1] * 1e3, gs[0], gs[-1], slope,
+                      "rising" if slope > 0 else "falling"))
+    if stats["n_pairs"]:
+        out.append("%sSPREAD %.6e  (max %.6e - min %.6e; std %.6e, mean"
+                   " %.6e, %d pairs)"
+                   % (indent, stats["spread"], stats["high"], stats["low"],
+                      stats["std"], stats["mean"], stats["n_pairs"]))
+    else:
+        out.append("%sSPREAD: no max/min pairs in this record" % indent)
+    return out
+
+
+def envelope_reading(v, x, *, beta=None):
+    """The record's |V(x)| envelope: its ripple, the extrema it could hold, and
+    the small-reflection bound that ripple implies on |Gamma|.
+
+    WHY THIS EXISTS: the pair detector accepts only STRICT-neighbour extrema
+    that are ADJACENT and of OPPOSITE kind, with no prominence floor at all,
+    so a ripple thinner than the station grid yields ZERO pairs and an empty
+    spread -- which reads as "no answer" when it is in fact a measurement of a
+    SMALL ripple.  This turns that silence into numbers: how many wavelengths
+    the span covers (hence how many extrema COULD exist), the envelope's
+    mean/min/max and peak-to-peak ripple, the extremum count at a sweep of
+    prominence floors, and ``|B|/|A| ~ ripple_pp/2`` -- the small-reflection
+    relation, an APPROXIMATION, printed as a bound and never gated.
+
+    Never raises: a record whose envelope cannot be read comes back with
+    ``reason`` set, every number None, and a printed reason.
+    """
+    from plane_voltage import local_extrema
+    out = dict(n=None, span_m=None, wavelengths=None, mean=None, low=None,
+               high=None, ripple=None, ripple_pct=None, sweep=[], floor=None,
+               pairs=None, implied_gamma=None, reason=None)
+    x = np.asarray(x, dtype=float).ravel()
+    mag = np.abs(np.asarray(v, dtype=complex).ravel())
+    out["n"] = int(mag.size)
+    if mag.size >= 2 and x.size == mag.size:
+        out["span_m"] = float(x[-1] - x[0])
+    if beta is not None and out["span_m"] is not None:
+        out["wavelengths"] = float(beta) * out["span_m"] / (2.0 * np.pi)
+    if mag.size:
+        out["mean"] = float(np.mean(mag))
+        out["low"] = float(np.min(mag))
+        out["high"] = float(np.max(mag))
+        if out["mean"]:
+            out["ripple"] = float((out["high"] - out["low"]) / out["mean"])
+            out["ripple_pct"] = 100.0 * out["ripple"]
+            out["implied_gamma"] = 0.5 * out["ripple"]
+    try:
+        extrema = local_extrema(mag)
+    except (ValueError, ZeroDivisionError, FloatingPointError) as exc:
+        out["reason"] = "the envelope has no extrema to count (%s)" % exc
+        return out
+    prom = [_prominence(mag, e) for e in extrema]
+    mean = out["mean"] or 0.0
+    for floor in RIPPLE_FLOORS:
+        keep = [e for e, p in zip(extrema, prom) if p >= floor * mean]
+        out["sweep"].append(dict(
+            floor=float(floor),
+            n_max=int(sum(1 for e in keep if e["kind"] == "max")),
+            n_min=int(sum(1 for e in keep if e["kind"] == "min")),
+            extrema=keep))
+    for row in out["sweep"]:
+        if row["n_max"] >= 2 and row["n_min"] >= 2:
+            # SMALLEST floor that yields 2 maxima and 2 minima: the SAME
+            # (M-m)/(M+m) maths the (c)(iii) block uses, on this floor's set.
+            mf = model_free_pairs(v, x, extrema=row["extrema"])
+            out["floor"] = row["floor"]
+            out["pairs"] = dict(pairs=mf["pairs"], stats=mf["stats"])
+            break
+    return out
+
+
+def envelope_lines(env):
+    """The printed envelope block: the sweep, the chosen pair list, the bound.
+
+    EVERY branch prints something.  A record with no extremum at any floor
+    says so in words -- "the envelope ripple is below that" -- instead of an
+    ``n/a`` a reader could mistake for a broken detector.
+    """
+    out = ["(c)(iii-b) ENVELOPE of the SAME drive-on record [DIAGNOSTIC, never"
+           " gated] -- what the pair detector above could and could not see:"]
+    if env["n"] and env["mean"]:
+        out.append("      record: %d stations over %s mm; beta*(x[-1]-x[0])/"
+                   "(2*pi) = %s wavelengths -- one maximum and one minimum"
+                   " per wavelength, so about %s extrema COULD exist"
+                   % (env["n"], _fmt(None if env["span_m"] is None
+                                     else env["span_m"] * 1e3, "%.6f"),
+                      _fmt(env["wavelengths"], "%.3f"),
+                      _fmt(None if env["wavelengths"] is None
+                           else 2.0 * env["wavelengths"], "%.0f")))
+        out.append("      envelope |V|: mean %.6e, min %.6e, max %.6e;"
+                   " peak-to-peak ripple (max-min)/mean = %.4f%%"
+                   % (env["mean"], env["low"], env["high"],
+                      env["ripple_pct"] or 0.0))
+    else:
+        out.append("      envelope |V|: n/a -- the record holds no usable"
+                   " station")
+    if env["reason"] is not None:
+        out.append("      NO ENVELOPE: %s" % env["reason"])
+    elif env["sweep"]:
+        out.append("      prominence sweep -- strict-neighbour extrema kept only"
+                   " if they clear the floor (floor as a fraction of mean"
+                   " |V|):")
+        for row in env["sweep"]:
+            out.append("        floor %6.2f%%: %2d maxima, %2d minima"
+                       % (100.0 * row["floor"], row["n_max"], row["n_min"]))
+        total = max(row["n_max"] + row["n_min"] for row in env["sweep"])
+        if env["floor"] is not None:
+            out.append("      the SMALLEST floor reaching 2 maxima and 2 minima"
+                       " is %.2f%%, so the |G| pair list AT THAT FLOOR is:"
+                       % (100.0 * env["floor"]))
+            out.extend(_pair_lines(env["pairs"]["pairs"],
+                                   env["pairs"]["stats"], indent="      "))
+        elif not total:
+            if env["ripple"] is not None and env["ripple"] < RIPPLE_FLOORS[1]:
+                out.append("      no extremum clears a 0.1% prominence floor,"
+                           " so the envelope ripple is below that -- the empty"
+                           " SPREAD above IS that measurement, not a missing"
+                           " number")
+            else:
+                out.append("      no station is a strict-neighbour extremum at"
+                           " ANY floor, yet the ripple is %.4f%% -- the"
+                           " envelope has no interior turning point on this"
+                           " grid, so the pair method has nothing to pair"
+                           % (env["ripple_pct"] or 0.0))
+        else:
+            best = max(env["sweep"], key=lambda r: min(r["n_max"], r["n_min"]))
+            out.append("      no floor reaches 2 maxima AND 2 minima (best %d"
+                       " max / %d min, at %.2f%%), so the pair list stays"
+                       " empty -- the record holds less than one max/min pair,"
+                       " not a failed detector"
+                       % (best["n_max"], best["n_min"], 100.0 * best["floor"]))
+    if env["implied_gamma"] is not None:
+        out.append("      BOUND (small-reflection approximation |B|/|A| ~"
+                   " ripple_pp/2; DIAGNOSTIC, NEVER GATED): implied |Gamma|"
+                   " = %.6e from a peak-to-peak ripple of %.6e"
+                   % (env["implied_gamma"], env["ripple"] or 0.0))
+    else:
+        out.append("      BOUND: n/a -- no envelope to take a ripple from")
+    return out
 
 
 def _meter_logger(handle, total, *, every=100, also=None):
@@ -1435,6 +1624,27 @@ def report_rung(*, tag, target, smoke, audit, nsteps, cutoff, cells, elapsed,
               % (capture.on_window[0], capture.on_window[1],
                  int(capture.n_on), hs["beta"], hs["residual_two_wave"],
                  hs["residual_one_wave"]))
+        # The headline and the fit's OWN unexplained remainder, side by side:
+        # their ratio decides whether |B|/|A| is even separable from the fit
+        # floor.  DIAGNOSTIC only -- it gates nothing, changes no exit code.
+        resid, head = hs["residual_two_wave"], hs["abs_gamma_pml"]
+        if resid is None or head is None or not np.isfinite(head) \
+                or head <= 0.0:
+            print("    DIAGNOSTIC (never gated): residual/headline n/a --"
+                  " this record has no finite, positive |B|/|A| with a"
+                  " two-wave residual to compare it to")
+        else:
+            ratio = float(resid) / float(head)
+            print("    DIAGNOSTIC (never gated): headline |B|/|A| %.6e vs the"
+                  " two-wave relative residual %.6e on the SAME record;"
+                  " residual/headline = %.4f -- %s"
+                  % (head, resid, ratio,
+                     "the fitted backward amplitude is not separable from the"
+                     " fit's own remainder -- read |B|/|A| as an UPPER BOUND"
+                     " on |Gamma|, not as a measurement"
+                     if ratio >= 0.5 else
+                     "the fitted backward amplitude is above the fit"
+                     " remainder -- |B|/|A| is a measurement"))
         print("    alpha %.6f 1/m -- ESTIMATOR QUALITY METER, not a loss"
               " measurement (interior is vacuum, the Yee update is exactly"
               " lossless, true alpha == 0)" % hs["alpha"])
@@ -1443,26 +1653,7 @@ def report_rung(*, tag, target, smoke, audit, nsteps, cutoff, cells, elapsed,
     st = mf["stats"]
     print("(c) MODEL-FREE |G| = (M-m)/(M+m), every adjacent max/min pair --"
           " de-embedding-free and alpha-free:")
-    for p in mf["pairs"]:
-        print("      z %10.6f mm   max %.6e @ %10.6f mm   min %.6e @"
-              " %10.6f mm   |G| %.6e"
-              % (p["z"] * 1e3, p["max_value"], p["z_max"] * 1e3,
-                 p["min_value"], p["z_min"] * 1e3, p["abs_gamma"]))
-    if st["n_pairs"] >= 2:
-        zs = np.asarray([p["z"] for p in mf["pairs"]], dtype=float)
-        gs = np.asarray([p["abs_gamma"] for p in mf["pairs"]], dtype=float)
-        slope = float(np.polyfit(zs, gs, 1)[0])
-        print("    trend over the span: %.3f -> %.3f mm, |G| %.6e -> %.6e,"
-              " least-squares slope %+.3e per m (%s with z)"
-              % (zs[0] * 1e3, zs[-1] * 1e3, gs[0], gs[-1], slope,
-                 "rising" if slope > 0 else "falling"))
-    if st["n_pairs"]:
-        print("    SPREAD %.6e  (max %.6e - min %.6e; std %.6e, mean %.6e,"
-              " %d pairs)"
-              % (st["spread"], st["high"], st["low"], st["std"], st["mean"],
-                 st["n_pairs"]))
-    else:
-        print("    SPREAD: no max/min pairs in this record")
+    print("\n".join(_pair_lines(mf["pairs"], st)))
     print("    the spread is the VALIDITY METRIC for the two-wave picture, not"
           " a nuisance number: |G| CONSTANT across the span is exactly what"
           " one forward plus one backward wave with alpha = 0 means.")
@@ -1475,6 +1666,17 @@ def report_rung(*, tag, target, smoke, audit, nsteps, cutoff, cells, elapsed,
           " spread %.5f"
           % (", ".join("%.5f" % v for v in STAGE0_PAIR_VALUES),
              STAGE0_PAIR_SPREAD))
+    # THE DETECTOR'S ACCEPTANCE RULE, read off plane_voltage.local_extrema and
+    # model_free_pairs: a station is an extremum only if it is STRICTLY above
+    # (below) BOTH neighbours over station index -- adjacent stations equal to
+    # within 1e-12*max|V| first collapse to ONE representative and the two END
+    # stations are never reported -- and a PAIR needs two ADJACENT extrema of
+    # OPPOSITE kind.  There is NO prominence floor anywhere: a ripple thinner
+    # than the station grid gives ZERO extrema, hence zero pairs, hence an
+    # empty SPREAD that says nothing about |Gamma|.
+    envd = envelope_reading(capture.on_v, x_meas, beta=hs["beta"])
+    print("\n".join(envelope_lines(envd)))
+    sys.stdout.flush()
 
     # (c)(iv) SECONDARY, LABELLED: alpha-dependent, not independent evidence -
     if sec["abs_gamma_face"] is None:
@@ -1646,10 +1848,17 @@ def run_ladder(tags, *, smoke=False, force=False, audit=False, out_dir=None):
               " reflection gets WORSE, not better.  The fall from t1e-2 to"
               " t1e-4 is the last real gain the layer can make.")
     elif p1:
-        print("READING: the numbers support \"the ceiling is NOT real at this"
-              " grid\" -- the measured reflection falls all the way to t1e-6,"
-              " so the 1.5 Np/cell limit was a property of pml.py's 20+ cell"
-              " grid and does not bind at 6 cells.")
+        print("READING: what was MEASURED -- |Gamma_PML| keeps falling all"
+              " the way to t1e-6, so no ceiling shows up as a turning point"
+              " on THIS grid.")
+        print("  But the lever is weak and the number sits near its own floor:"
+              " a 100x change of target (t1e-4 -> t1e-6) moves |Gamma_PML| by"
+              " ~1.4% relative and the drive-on energy by only ~5%, and"
+              " |Gamma_PML| itself is at the two-wave fit's own relative"
+              " residual (~9.1e-3).  So this says the target is not a strong"
+              " control in an all-PEC box -- NOT whether ~1.5 Np/cell is a"
+              " real limit: this ladder cannot separate the two readings, and"
+              " neither physical claim is made here.")
     else:
         print("READING: neither reading is supported -- |Gamma_PML| does not"
               " fall from t1e-2 to t1e-4, so the ladder failed its own premise"
@@ -2160,6 +2369,40 @@ def selftest():
                "%s" % (err_rank,))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+    # (h) the ENVELOPE block: a KNOWN reflection must come back from the
+    # ripple (small-reflection |B|/|A| ~ ripple_pp/2), and a record with NO
+    # reflection must SAY why it holds no extremum instead of raising.  Same
+    # maths and same printer the rung uses.
+    v_env = np.exp(-1j * beta0 * xs) + g_two * np.exp(1j * beta0 * xs)
+    env_known = envelope_reading(v_env, xs, beta=beta0)
+    got_bound = env_known["implied_gamma"]
+    v_flat = np.exp(-1j * beta0 * xs)
+    env_flat = envelope_reading(v_flat, xs, beta=beta0)
+    buf = io.StringIO()
+    err_h = None
+    try:
+        with contextlib.redirect_stdout(buf):
+            print("\n".join(envelope_lines(env_flat)))
+    except (TypeError, ValueError) as exc:
+        err_h = str(exc)
+    text_h = buf.getvalue()
+    ok = (got_bound is not None and 0.5 * g_two <= got_bound <= 2.0 * g_two
+          and env_known["floor"] is not None
+          and env_known["pairs"] is not None
+          and env_known["pairs"]["stats"]["n_pairs"] >= 2
+          and err_h is None and env_flat["pairs"] is None
+          and env_flat["implied_gamma"] is not None
+          and "no extremum clears a 0.1% prominence floor, so the envelope"
+              " ripple is below that" in text_h)
+    report("(h) envelope: known |B|/|A| from the ripple + empty->no extremum",
+           ok, "|B|/|A| %.6f -> ripple bound %.6e (want %.6f); |B|/|A| 0 ->"
+               " bound %.6e, %d max/%d min at floor 0, reason %r"
+               % (g_two, -1.0 if got_bound is None else got_bound, g_two,
+                  -1.0 if env_flat["implied_gamma"] is None
+                  else env_flat["implied_gamma"],
+                  env_flat["sweep"][0]["n_max"], env_flat["sweep"][0]["n_min"],
+                  err_h or "printed, not raised"))
 
     print("selftest: %d check(s) failed" % failures[0])
     return 0 if failures[0] == 0 else 1
