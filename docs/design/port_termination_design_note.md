@@ -22,7 +22,7 @@ Five refinements are made, tagged **[A]**..**[E]** at the point of use:
 |---|---|---|
 | A | The measured echo ratio is renamed **q_echo** := \|a_2\|/\|a_1\| and identified as a **lower bound**: `q_echo = \|Gamma_src\| * \|Lambda\|` with `\|Lambda\| <= 1`. So `q_echo <= 0.05` does **not** establish `\|Gamma_src\| <= 0.05`. The reflection itself is measured in a **PML-terminated** run with no far-end reflector, added as test **V2b**. | 1, 6, 9, 10 |
 | B | A new subsection **G1 -- final PEC control acceptance** follows V1..V6. V1..V6 are preconditions only; **G1 is the only thing that licenses a PML claim.** | 9 |
-| C | "The two estimators agree within 5 percent" is replaced by three explicit estimators **E1** (spectral ratio), **E2** (power-current) and **E3** (analytic scale anchor), with the **shared blind spot** that makes E1/E2 agreement necessary but not sufficient. | 5, 9, 10 |
+| C | "The two estimators agree within 5 percent" is replaced by two field-derived estimators **E1** (spectral ratio) and **E2** (power-current), plus **E3**, an independent **analytic upper-bound check** and not a third estimator, with the **shared blind spot** that makes E1/E2 agreement necessary but not sufficient. E3 catches a scale error in one direction only: it does not close that blind spot, and the three together do not establish a two-sided uncertainty interval for Z0. | 5, 9, 10 |
 | D | The legacy 1.3e-4 noise figure stops being a threshold or an expectation. A **background measurement protocol** replaces it, with a derived resolution limit (`u_est/3`) and a 5x-background rule; below that the output is an honest upper bound. | 1, 6, 9, 10 |
 | E | Four statements are corrected, and these are **internal corrections found by audit, not new reviewer requests**. **E3 becomes a one-sided anchor**: the gate is `Z0_measured <= E3 * 1.02`, where the 2 percent is **estimator slack only** -- numerical noise and fit bias -- and a shortfall of `Z0_measured` **below** E3 is **reported as fringing**, never used to reject. E3 is a **parallel-plate** value that omits fringing, fringing adds capacitance per unit length, and fringing therefore **lowers** the measured Z0: an anchor derived by leaving out a known physical effect can bound the answer from **one side only**, so a one-sided gate is the correct form and a two-sided one would reject a correct measurement for a known modelling omission. **E2's peak-vs-RMS convention is pinned** -- `Z0 = 2P/\|I\|^2` with `P = 0.5 Re(V I*)`, `V` and `I` as **peak** phasors -- and a **synthetic self-test** (known real Z0, both estimators, acceptance excluding `2*Z0` and `Z0/2`, run at two scale factors) becomes a **precondition of V1**, because `emfit/ports.py:1792-1793` returns `power / \|I\|^2` and that expression is off by **exactly a factor of 2** under the wrong pairing: a factor-of-two result there is a convention bug, never a physics result. **The claim that the PML arm showed nothing above 1.3e-4 is false and is replaced by the measured record**: the `pml` entries of `tools/host/pulse-reflection/out/pulse_pec_result.json` give 1.2116640459398601e-04, 6.963493068569975e-05, 9.590187789136865e-05 and **4.298473623242897e-04** with signs -1, -1, -1, **+1**; the cell-200 value is **3.31x** the legacy 1.3e-4 figure and about **11x its own reported resolution**, and its cause is **NOT ESTABLISHED**. **The propagation speed is corrected to 1.7628 steps/cell**, the value of `spc()` at `tools/host/pulse-reflection/run_pulse.py:68-70` (`CELL / (V_P * DT_FROZEN)` = 1.7627553); at that v the implied reflector sits at cell **1.45** (cell 200) and cell **1.44** (cell 120) with a constant **5.6-cell** offset, which moves every intermediate number and **none of the conclusions**. | 1, 5, 9, 10 |
 
@@ -70,7 +70,7 @@ records it is fully resolved:
 | pecref, cell 18 | first return | ~39 steps behind (not reproducible from the capture; see the note below) | unresolved, one lobe |
 | PML arm, all stations | (incident only; see 1 for the cell-200 residual that is NOT floor-limited) | no resolved second return; see the floor note below | - |
 
-(the separations are read off the pecref records themselves -- 700 and 418 steps are the two-lobe spacing in `out/pulse_pec_capture.npz` at cells 200 and 120, and ~39 steps is this note's own reading of the unresolved cell-18 pair; the cell-60 matched-filter analysis' 236-step figure appears in the prereg, not here; the cell-18 ~39-step figure is NOT reproducible -- a two-lobe least-squares fit on that station is degenerate (~78 steps, residual 0.245) and no artefact stores 39 -- so it is a soft reading of an unresolved pair, not a measurement)
+(the separations are read off the pecref records themselves -- 700 and 418 steps are the two-lobe spacing in `out/pulse_pec_capture.npz` at cells 200 and 120, and ~39 steps is this note's own reading of the unresolved cell-18 pair; the cell-60 readings are three different measurements of different things and are not to be merged -- about **231 steps** by matched filter, about **224 steps** by envelope peak-pick, and **236 steps** as the older unvalidated figure that appears in the prereg, not here, with no averaging of the three into a definitive number; the cell-18 ~39-step figure is NOT reproducible -- a two-lobe least-squares fit on that station is degenerate (~78 steps, residual 0.245) and no artefact stores 39 -- so it is a soft reading of an unresolved pair, not a measurement)
 
 Both returns are inverted, and the second is inverted in the same sense as the first. The two arms differ
 only in what sits at the far end, so the far end is not the source of the echo. The source end is. Cell 18
@@ -90,12 +90,16 @@ carry the four residuals below, all four with `floor_limited: false` and `suspec
 
 The cell-200 residual is **3.31 times** the legacy 1.3e-4 figure (4.298473623242897e-04 / 1.3e-04 = 3.3065), the
 **largest of the four**, of **positive** sign where the other three are negative, and about **11 times its own
-reported resolution** of 3.761321204382642e-05. **It is therefore not noise by the record's own criterion**, and
-it does not scale with distance the way a fixed far-end reflection should: propagation across these same 182
-cells accounts for at most about 12 percent of spread (section 1's own 0.939 one-way decay, squared for the
+reported resolution** of 3.761321204382642e-05. **It is therefore not noise by the record's own criterion**,
+and its cause is **NOT ESTABLISHED**. The amplitude evidence is worth recording and cannot settle it. It does
+not scale with distance the way a fixed far-end reflection should: propagation across these same 182 cells
+accounts for at most about 12 percent of the spread (section 1's own 0.939 one-way decay, squared for the
 return trip), whereas the four span a factor of 6.2, and one fixed reflector returns one sign at every station,
-not -1/-1/-1/+1. Whether it is a residual return, a near-field artefact of the last admissible station, or
-something else is **NOT ESTABLISHED** in cause.
+not -1/-1/-1/+1. But those are the wrong quantities to decide it with: a residual return and a travel-loss
+artefact are degenerate under one ratio, and the degeneracy is structural rather than a shortage of records
+(section 6). The discriminator that is not degenerate is arrival time -- a return arrives, a loss deforms --
+and it is set out below the geometric test as a preregistered measurement rather than argued here over
+magnitudes.
 
 That record is one more reason **not** to relax V4: the anomaly sits in the very arm a looser threshold would be
 justified from, and any limit loose enough to admit 4.298473623242897e-04 admits everything in the table above.
@@ -127,12 +131,132 @@ correcting v to the code's value moves every one of those numbers and **none of 
 residual, the single fixed plane and the failure of the mode hypothesis all stand. It is offered to show that
 one fixed plane explains both stations, which is where the mode hypothesis fails.
 
+**Discriminating the residual: arrival time, not amplitude.** No amplitude argument can separate the
+candidates, and the reason is structural rather than a shortage of records: a return that decays with distance
+and a loss that grows with distance enter one ratio (section 6), and the four amplitudes of the table above
+span a factor of 6.2 whichever of them is true. Arrival time separates them, because each candidate has its
+own law in the station position and the laws differ in the **sign** of their slope. With `s = spc = 1.7628`
+steps/cell (`run_pulse.py:68-70`), measured from the incident packet's own arrival at the same station:
+
+```
+return from the port plane       t = t0 + 2 * s * (x - 7)              slope  +2s = +3.526 steps/cell
+return from the far plane        t = t0 + 2 * s * (W - x)              slope  -2s = -3.526 steps/cell
+excess delay of a loss artefact  t = t0, no arrival of its own          slope   0
+```
+
+A two-parameter fit -- offset and slope -- therefore decides by the sign of one coefficient, and a loss
+artefact is not a return at all: it has no arrival to time, it deforms the packet that carries it. Nothing in
+that decision uses an amplitude, a pulse shape or a background.
+
+The record already carries the first of those verdicts, and section 1's recurrence rests on it. The first
+return's separation from the incident falls from **1466.6 steps** at cell 18 to **825.0 steps** at cell 200
+(`FROZEN_TABLE`, `run_pulse.py:185-192`), a fall of `2 * s * 182` = **641.6 steps** across the 182-cell span,
+which is 3.5255 steps/cell -- 2s, with a negative sign. Both readings are reproduced by a reflector at cell
+434: `2 * s * (434 - 18)` = 1466.6 and `2 * s * (434 - 200)` = 825.0. So the first return pays the
+station-to-wall round trip -- the `|Gamma_far|` term of `a_1` in section 1's recurrence -- and the sign of its
+slope settles that geometry without any amplitude being used.
+
+The pair that `q_echo` is taken from has the opposite signature, and that is what identifies it. The measured
+spacings, 418 steps at cell 120 and 700 at cell 200, sit 19.6 steps above the port-to-station round trip
+`2 * s * (x - 7)` = 398.4 and 680.4: a **positive** slope of 2s against the first return's negative one, so
+the two returns in the ratio differ by a trip to the port plane and not by another wall bounce.
+
+One candidate shares the near-plane slope and is therefore not removed by it: a spacing that carries both
+trips,
+
+```
+t = t0 + 2 * s * (W - 7) + 2 * s * (x - 7)     slope +2s, offset 2 * s * (W - 7) = 1505.4 steps
+```
+
+which differs from the near-plane law by that constant and by nothing else, so the test against it is the
+**offset** and not the slope. 1505.4 steps is 5.9 times the 253.8-step scale implied by
+`run_pulse.py:288-293`'s own "a twelfth of an amplitude window" remark for its 21.1531-step figure
+(21.1531 * 12 = 253.8), and the measured spacings sit at 39 to 680 steps, not at 1544 to 2186. Preregistered,
+that is the discriminator: fit the offset and the slope of every candidate arrival at all four stations and
+read three numbers -- the sign of the slope (port return, far return, or none), the offset against 1505.4
+steps, and the residual per station.
+
+Three things must be removed or stated before that fit means anything, and none of them is optional. The **arm
+signature** `2 * (440 - 434) * s` = **21.1531 steps** is a constant offset between the PEC and PML arms at
+every station (`run_pulse.py:231-238`, restated at `:292-293`): it has to be removed per arm before any timing
+fit, and because it is constant it cannot mimic a slope. The **reflector plane must be fitted, not assumed**:
+the 19.6-step residual of the geometric test is a 5.6-cell offset between the plane the 680.4/398.4 prediction
+assumed and the plane the delays imply, and a fit that assumes cell 7 or cell 434 carries that offset into
+every number it produces. And the **beta is not established**: `BETA_CW` = 123.0633 rad/m
+(`run_pulse.py:55`) is 0.7548 percent above the vacuum-c beta at the CW tone, `omega / c` = 122.14137
+(123.0633 / 122.14137 = 1.007548), which is `v_phi` = 2.9754656e8 m/s and `V_P` 0.755 percent below c, cause
+**UNATTRIBUTED**. Distances converted with `spc` therefore carry a 0.755 percent systematic: 4.8 steps on the
+641.6-step trend and 11.4 steps on 1505.4, inside the separations this test needs, but a systematic and not a
+noise term.
+
+One structural limit remains, and it is why this is preregistration rather than a result. The fit needs a
+**matched-filter arrival picker with sub-step resolution**, and the driver has none: the recorder sums `E_z`
+over the substrate column at one `y` and writes one value per station per step,
+`pl_ez[js, j_centre, :n_sub].sum(axis=1)` into `rec = np.zeros((nsteps, js.size))` (`run_pulse.py:1619`,
+`:1634`). Every arrival figure in this note is read off such a summed trace, which is why the tool's own remark
+is phrased as a fraction of an amplitude window (`:288-293`) and not as a resolution. The discriminator is
+fixed here, before any picker exists, so that building one cannot later be reported as having confirmed
+anything.
+
 **The echo ratio, and what it is not.**
 
 | Station | first return | second return | q_echo |
 |---|---|---|---|
 | cell 200 | -0.907 | -0.695 | 0.766 |
 | cell 120 | -0.878 | -0.697 | 0.794 |
+
+**The recurrence behind the ratio.** Write `A` for the amplitude the source launches at the port plane and
+`G(n)` for the one-way propagation factor over `n` cells of line measured from that plane: `G` is
+multiplicative, `G(0) = 1` and `|G| <= 1`, because no passive length of line returns more than it
+carries. The port plane is
+cell 7 (`IX_PORT`, `tools/host/pulse-reflection/run_pulse.py:49`) and the far reflector is cell 434 in the PML
+arm and cell 440 in the PEC arm (`PML_FACE_CELL`, `PEC_FACE_CELL`, `:50-51`). With `d` the distance from the
+port plane to a station and `Wd` the distance from the port plane to the reflector, both in cells, the
+arrivals at one station are
+
+```
+a_0 = A * G(d)                                          incident
+a_1 = A * G(Wd) * Gamma_far * G(Wd - d)                 first return: one wall bounce
+a_2 = A * G(Wd) * Gamma_far * G(Wd) * Gamma_src * G(d)  second return: wall bounce, then source bounce
+a_3 = a_2 * Gamma_src * G(Wd) * Gamma_far * G(Wd)       and the bounce pairs repeat
+```
+
+Three ratios follow, and they are not the same ratio:
+
+```
+|a_1 / a_0| = |Gamma_far| * |G(2 * (Wd - d))|           station <-> wall round trip
+|a_2 / a_1| = |Gamma_src| * |G(2 * d)|                  port <-> station round trip
+|a_3 / a_2| = |Gamma_src * Gamma_far| * |G(2 * Wd)|     port <-> wall round trip
+```
+
+The pair the table above reports is `a_1` and `a_2` -- both columns are returns -- and their separation is what
+identifies the segment each one paid. A pair that differed by a wall bounce would be separated by the
+port-to-wall round trip, `2 * Wd * spc` = 1505.4 steps at every station, whereas the recorded separations are
+700 steps at cell 200 and 418 at cell 120; the port-to-station round trip, `2 * (x - 7) * spc`, predicts 680.4
+and 398.4, a constant 19.6-step residual at both. That is the geometric test above read in the other
+direction: the test located the reflector, and it also names the segment the second return paid. So `Lambda`
+is the round trip between the port plane and the *station*, `|G(2d)|`, and the port-to-wall round trip is not
+in `q_echo` at all -- it enters only from `|a_3/a_2|` onward, where the train has become a geometric series.
+
+With `|Gamma_far| = 1` at the PEC end the relation is therefore
+
+```
+q_echo = |a_2| / |a_1| = |Gamma_src| * |Lambda|,     |Lambda| = |G(2 * d)| <= 1
+```
+
+and the lower-bound conclusion below is unchanged. What the derivation adds is that the deficit is not one
+unknown constant: `|G(2d)|` falls as the station moves away from the port, so one fixed reflection reads
+smaller the further out it is measured. The two records above show exactly that -- 0.7938 at cell 120 against
+0.7663 at cell 200, from the table's own amplitudes to four digits -- and it is why measuring the ratio at more
+than one station discriminates at all (section 6, mitigation (b)).
+
+Two limits belong here rather than only in the run list. The recurrence needs a far reflector: the wall bounce
+is what brings the packet back, and with the far end absorbing there is no second return and no ratio to take.
+`q_echo` is therefore a **PEC-arm quantity**, and V2's ratio test cannot be run in the PML arm at all -- that
+arm has one return per station, which is a different estimator (V2b, section 6). And the train yields the
+product `|Gamma_src| * |Lambda|` and nothing finer: no ratio among the arrivals separates the reflection from
+the propagation that multiplies it, so no number of fitted arrivals recovers `|Gamma_src|` from the echo train
+alone.
 
 That ratio is an **INFERRED ECHO AMPLITUDE RATIO**, called **q_echo** from here on and defined per station as
 
@@ -149,9 +273,11 @@ round-trip propagation loss, and that loss multiplies the same ratio the reflect
 q_echo = |Gamma_src| * |Lambda|,        |Lambda| <= 1
 ```
 
-where `Gamma_src` is the source-plane reflection coefficient and `Lambda` collects everything the second pass
-pays that the first did not -- propagation over two more line traversals, and any other amplitude-dependent
-loss on the return path. Because `|Lambda| <= 1`,
+where `Gamma_src` is the source-plane reflection coefficient and `Lambda` collects everything the second return
+pays that the first did not. The recurrence above fixes what that is: the two returns differ by a trip from the
+station back to the port plane and out again, so `Lambda` is the round-trip propagation factor over the
+port-to-station distance -- `|G(2d)|` in the notation above -- together with any other amplitude-dependent loss
+the second pass carries. Because `|Lambda| <= 1`,
 
 ```
 q_echo <= |Gamma_src|
@@ -356,13 +482,13 @@ FITStepper(m_sigma=...)". Validation has to be time-domain.
 propagating mode of this line, over the pulse band**, and it is measured. The numeric value of Z0 for this
 line and band: NOT ESTABLISHED. V1 (section 9) establishes it.
 
-**Three estimators: two measurements and one anchor.**
+**Two estimators and one one-sided check -- not three estimators.**
 
-| # | Estimator | What it is | Source |
+| # | Item | What it is | Source |
 |---|---|---|---|
 | E1 | spectral ratio | V(omega)/I(omega) of the **forward-travelling** part of the incident pulse, per frequency bin | V from `emfit/ports.py:79` `edge_path_voltage` / `emfit/ports.py:114` `probe_voltage`; I from `emfit/ports.py:395` `plate_current` |
 | E2 | power-current | Z0 = 2P/\|I\|^2 from the same station's power and current phasors, under the convention pinned below | `emfit/ports.py:1737` `power_current_check`; `z0_power` documented at `emfit/modal.py:570-571`, field declared at `:581` |
-| E3 | analytic anchor | the quasi-static strip value (d/w) * eta0 / sqrt(eps_eff) -- **not a measurement** | constants below |
+| E3 | analytic upper-bound check | the quasi-static strip value (d/w) * eta0 / sqrt(eps_eff) -- **not a measurement and not an independent estimator**; it constrains Z0 from above only | constants below |
 
 E1 rests on what `h` holds. The `plate_current` docstring at `emfit/ports.py:~398-405` states it: `h` holds
 magnetic *voltages* `H_y * dy` in amperes, so the sum of the `FY` unknowns bridging the `y` point layers at
@@ -399,9 +525,11 @@ The **same factor `xi/eta` multiplies both**, so E1 = E2 for *any* gain pair, in
 agreement test therefore verifies that the decomposition is internally consistent; it cannot see a common
 scale error, and a common scale error is exactly what a mis-counted port cross-section produces. **E1 ~ E2
 within 5 percent is necessary and not sufficient**, and the report must say so rather than presenting the
-agreement as a validation of the absolute value. That is what E3 is for.
+agreement as a validation of the absolute value. E3 is what checks the scale from outside that pair, and,
+as the next paragraph states, it checks it from one side only.
 
-**E3 is a scale anchor.** It is the quasi-static strip value, from the geometry as the driver defines it and
+**E3 is an analytic upper-bound check, not an independent estimator.** It is the quasi-static strip value,
+from the geometry as the driver defines it and
 the effective permittivity already gated for this cross-section:
 
 ```
@@ -428,9 +556,22 @@ capacitance per unit length, so fringing **lowers** the measured Z0: E3 bounds t
 fringing offset to be **reported**, not reconciled silently and not used to reject. E3 is about **101.8 ohm,
 roughly twice** the 50-ohm placeholder of section 2, which is
 consistent with section 2's ruling that the placeholder is not this line's impedance -- it is not evidence
-about the measured value. And E3 is a **scale anchor, not a measurement**: it is not accurate to 5 percent
-and is not used to certify one; it is used to catch a wrong scale, which is the one failure E1 and E2 cannot
-see.
+about the measured value. And E3 is **not a measurement and not an independent estimator**: it is not
+accurate to 5 percent and is not used to certify one; it is an independent analytic upper-bound check, and
+the only errors it can catch are the ones that push `Z0_measured` **up**.
+
+**What E3 does not do.** Because the check is one-sided it does not close the common-mode blind spot above,
+and the three together do **not** establish a two-sided uncertainty interval for Z0. If E1 and E2 both
+**underestimate** Z0 through a shared field-normalisation error -- the same `xi/eta` moving both, which is
+exactly what a mis-counted port cross-section produces -- they agree perfectly with each other and
+`Z0_measured` still sits below E3, so the upper-bound check passes and the blind spot survives untouched.
+Agreement between E1 and E2 together with a passing upper-bound check is a consistency statement, not a
+bounded uncertainty. The tempting repair is to widen E3 into a window by adding a fringing correction to the
+parallel-plate formula, and it must not be done: fringing at this w/h has no defensible error bound in this
+note, so a fringing-corrected figure would be one more estimate carrying an unquantified offset, not a
+mathematical lower bound, and a window built on it would look like an interval while being nothing of the
+kind. The direction below E3 therefore stays a reported shortfall rather than a bound; the honest route to a
+two-sided statement is a direct measurement of the source reflection (V2b), not a wider analytic window.
 
 **Acceptance.** Two conditions, on the PML-arm forward-only record of V1, both reported per frequency. Write
 `Z0_measured` for the mean of E1 and E2 at that frequency.
@@ -444,14 +585,16 @@ see.
    derived by deliberately omitting a known physical effect can only bound the answer from one side, so a
    one-sided gate is the correct form here: nothing physical pushes `Z0_measured` above E3, while a genuine
    measurement can sit far below it and still be right. A `Z0_measured` more than 2 percent **above** E3 stops
-   the run: that is the scale error the E1/E2 agreement cannot detect (the blind spot above). The shortfall of
+   the run: that is the scale error the E1/E2 agreement cannot detect (the blind spot above). Passing this gate
+   says the scale is not too **high** and nothing more: it does not close the blind spot, and it does not
+   turn the E1/E2 agreement into a two-sided interval (the paragraph above). The shortfall of
    `Z0_measured` **below** E3 is part of E3's modelling uncertainty -- reported per frequency, with the fringing
    offset as its inferred cause -- and it never rejects.
 
 The report carries **Z0(f) across the band**, a **single value** for use as R_src (the band-weighted fit at
 the end of this section), the **uncertainty** on that single value, and the **estimator spread** -- the E1-E2
 difference -- as a number of its own. A single value without the spread is not an acceptable report; it would
-hide exactly the disagreement the three estimators exist to expose.
+hide exactly the disagreement the two measurements exist to expose.
 
 **How a forward-only record is obtained.** The PEC arm cannot supply one: it carries a standing wave, and
 standing-wave V divided by standing-wave I is not Z0. The PML arm can: the far end absorbs, so every station
@@ -518,33 +661,115 @@ the report:
   immune to the degeneracy, and the conclusion should rest on it. The absolute ratio is supporting evidence
   -- a lower bound, per section 1 -- reported with its assumptions; the acceptance itself is V2b's.
 
-**Measuring `Gamma_src` directly: V2b.** The degeneracy disappears when the far end stops reflecting, which is
-the PML arm. There the returning packet at a station is the source reflection and nothing else, so the
-estimator is
+**Measuring `Gamma_src` directly: V2b, by reverse illumination.** The degeneracy above exists because in the
+PEC arm a returning wave has bounced off two things, and one ratio cannot apportion the loss between them. V2b
+removes the second thing, and it removes a second ambiguity with it: the line is illuminated **from the far
+side**, so the source is passive -- illuminated, not launching -- while the reflection is formed, and the record
+contains the terminated port's answer rather than something the port was in the middle of saying. In the
+forward geometry the source drives while the wave returns, and the returning packet has already paid the line
+twice before it is measured.
+
+The estimator is a ratio of two waves crossing one plane. Write `b_0` for the packet launched at the far end,
+`A_in = b_0 * G(L)` for its arrival at the port plane, with `L` the launch-to-port separation in cells and `G`
+the one-way factor of the recurrence in section 1, and `A_out = A_in * Gamma_src` for the packet leaving the
+port plane toward the stations. Then
 
 ```
-r_src(station) := ( |a_echo| / |A_inc| ) / P(station)
+Gamma_src = A_out / A_in
 ```
 
-with `A_inc` the incident amplitude at that station, `a_echo` the fitted returning packet, and `P(station)`
-the **measured one-way propagation factor** from the source plane to that station. `P(station)` has to be
-divided out: without it a fixed reflection looks station-dependent, because the return traverses the line
-twice while the incident packet traverses it once, so the bare ratio carries `P` against `P`.
+and both amplitudes are read on the same probes, at the same planes, in the same record, separated in time by
+the round trip to the port. No fitted propagation factor is divided out, because the division is taken at one
+plane: the propagation is the same on either side of it. Compare the forward version in section 9, which
+divides an amplitude measured at a station by an incident amplitude measured 182 cells away and then divides
+again by a `P(station)` fitted from the incident packet's own decay -- a denominator carrying the launch's
+near-field decay as well as its propagation.
 
-`P(station)` is measured from the incident packet's own decay between stations -- the same record that gives
-section 1's 0.939 -- not assumed. Two conditions follow, and the second is what makes the number usable:
+**Probe planes.** Two suffice and three are useful. `A_in` is read at the plane nearer the launch, where the
+inbound packet is largest; `A_out` at the plane nearer the port, where the outbound packet has travelled
+least; both are then referred to the port plane with the one-way factor, which is what makes the ratio a
+reflection coefficient rather than a transmission. A third plane over-determines the pair, and it is the one
+that tests the assumption underneath: if the outbound packet is a single travelling wave, the third plane
+agrees after de-propagation, and if it is not, it does not. No plane "at the port" exists to be used -- the
+port plane is cell 7 (`IX_PORT`, `tools/host/pulse-reflection/run_pulse.py:49`) -- so the reflection is
+referred to it arithmetically, by the plane shift the microstrip path already performs in `deembed_reflection`
+(`emfit/studies.py:4517-4519`), whose magnitude is invariant under that shift (`:4521-4523`).
 
-* **Station-to-station consistency.** A fixed reflection gives the same `r_src` at every station once
-  `P(station)` is divided out. A spread that grows with distance means `P(station)` is not resolved, and the
-  numbers are then not a reflection measurement whatever their size.
-* **Resolution.** `r_src` must clear 5x that run's measured background (the protocol in section 9). Below
+**Near-field caveat.** The port end has structure at the scale of the substrate: the strip's metal starts at
+the port plane (`emfit/studies.py:3184`) and behind it is only the back absorber (`:2839-2840`). A probe closer
+than a few substrate heights reads the fringing field together with the guided wave, and the closest station
+this note uses, cell 18, is 11 cells from the port plane -- 11 * 1.7628 = 19.4 steps of travel -- inside the
+region where section 1 already reports the incident packet decaying mostly by near field. V2b therefore takes
+its amplitudes from the far stations and refers them inward; it makes no claim about a measurement taken
+inside the port's own near field.
+
+**A floor this geometry cannot go below.** The far end is an absorber, not a sink. The docstring that says the
+matched layer returns only its own residual reflection gives that residual as the 0.0075 reported by
+`abs(gamma)` (`emfit/studies.py:2846-2851`), which is 15 percent of the 0.05 acceptance (0.0075 / 0.05) and
+floors both geometries: a port reflection at the acceptance level is only 6.7 times the absorber's own return
+(0.05 / 0.0075), so the two have to be separated in time rather than assumed apart.
+
+**Feasibility: a code change, not a run.** Nothing in the solver prevents illuminating the line from the far
+end; a soft current is a soft current wherever it is written. What prevents it is the shape of the interface:
+`microstrip_wave` (`emfit/studies.py:2709`) takes no argument for where the port is. The port plane is a local,
+`ix_port = n_pml + n_ref` (`:3158`); the strip's metal is built from it (`:3184`, `:3187`), the port object and
+its edges from it (`:3432-3435`), and the stations are clipped above it (`:3386`). A launch at the far end is
+therefore a change to that builder and a change to which column the drive is written on -- work in the shared
+port layer where section 8 puts the termination, not in the time loop. Neither the launch move nor the
+termination exists today: no symbol `R_src` or `port_impl` appears anywhere in `emfit/`, `src/` or `tools/`.
+
+**Freeze rule.** The estimator, the probe planes, the station set, both conditions below and the resolution
+multiplier are fixed by this text before any reverse-geometry run exists, and the note's revision log records
+the text they were fixed in. Any later change to them is a new test under a new name, not a re-analysis of
+this one -- including a change that makes the answer pass.
+
+Two conditions follow, and the second is what makes the number usable:
+
+* **Station-to-station consistency.** Once both amplitudes are referred to the port plane, a fixed reflection
+  gives the same `Gamma_src` at every station pair. A spread that grows with distance means the referral
+  factor is not resolved, and the numbers are then not a reflection measurement whatever their size.
+* **Resolution.** `Gamma_src` must clear 5x that run's measured background (the protocol in section 9). Below
   that the output is the honest upper bound `not resolved: r < X`, never a pass.
+
+**The tolerance the agreement condition needs is NOT ESTABLISHED.** The station-to-station condition above is a
+precondition on reporting any `Gamma_src`, not a diagnostic read afterwards, so the agreement it demands has to
+be a number in writing before the reverse-geometry run: it falls under the **freeze rule** above, which fixes
+both conditions and the probe planes -- and a condition without its tolerance is not fixed. No such number
+exists today, and the one scale available cannot supply one. `BETA_CW` = 123.0633 rad/m is **0.7548 percent**
+above the vacuum-c beta (`omega / c` = 122.14137), cause UNATTRIBUTED (section 1), and that is the only scale on
+the systematic that attaches to every distance converted with `spc()`. It cannot set a **magnitude** tolerance:
+de-propagation is a **pure phase rotation of a travelling wave** -- referring an amplitude by a distance `d`
+multiplies it by `exp(-i * beta * d)`, of modulus **1** -- so a common modulus-1 factor **cancels** in the ratio
+`A_out / A_in` whatever its phase, and under the single-travelling-wave assumption the check itself tests, a
+beta error **cannot** move `|Gamma_src|` at all. It bounds a phase, and the phase is not what the two referrals
+are being compared on. What would break the cancellation is a referred packet that is not a single travelling
+wave -- evanescent content, or a mixture at the cell-18 plane, which the near-field caveat above already
+refuses to vouch for -- and the second-wave amplitude there is **unmeasured**, so the size of that effect is
+set by an unmeasured near field and not by the 0.7548 percent.
+
+Three measurements would establish the tolerance, in the order they would be done: (1) a **known reflection
+referred through both probe pairs** -- reverse-illuminate a **PEC wall at the far end**, a return of `|Gamma|` =
+1 by construction, and refer it through (18, 60) and (60, 120) exactly as V2b will, the tolerance being that
+measured disagreement with a margin stated before the run; the **synthetic-injection test of section 9 does not
+establish it on its own**, because it writes a known return into the record at the station, **downstream of the
+probe planes**, so it tests the estimator and not the referral; (2) a **beta established rather than scaled**
+over the referral distances, from the third probe plane or a dispersion fit, replacing the 0.7548 percent scale
+with a measured number; (3) a **measured near field at cell 18**, or the explicit decision to drop cell 18 from
+the referral comparison, which is what the caveat above already points at.
+
+Until one of those establishes it, **V2b's outcome is capped at an unresolved upper bound at every station**:
+`Gamma_src` is **not quoted as a number**, each station is reported as `not resolved: r < X -- referral-pair
+agreement not established`, and the reflection acceptance is evaluable only as an **upper-bound statement**.
+This is not a caveat attached to a number; it is the outcome the run can produce.
 
 **Target.** |Gamma_src| <= **0.05**: the first return contaminated by less than 5 percent of its own
 amplitude. The scale to compare against is 0.25, the half-spread of the four |Gamma| of section 1 that made
-the control fail. A residual at 0.05 is a fifth of that, and inside the 0.0072 by which the worst station
-missed the window. That is the argument for the number and the only one offered: the target is set by what
-the existing pass criterion needs, not by what the discretisation might achieve.
+the control fail; a residual at 0.05 is a fifth of that. The two margins by which the control actually failed
+are not that scale and are not what the target is argued against: cell 18 sits 0.0072 **above** the upper edge
+and cell 60 0.047 **below** the lower one, opposite directions and different amounts, so 0.05 is neither
+inside either margin nor a tolerance read off them. That is the argument for the number and the only one
+offered: the target is set by what the existing pass criterion needs, not by what the discretisation might
+achieve.
 
 **What this is and is not.** This is the independent measurement the theory engineer asked for: a number for
 the source-plane reflection taken from the field record, not from the source's own book-keeping. It is
@@ -600,15 +825,18 @@ retained. **V1..V6 are preconditions: passing them licenses no claim about the t
 acceptance is V2b's; the gate the outcome hangs from is G1. All raw 3200-step records are retained, and first
 and subsequent arrivals are reported **separately** in the result json, never merged into one number.
 
-**V1 -- Z0 calibration.** Measures the modal characteristic impedance over the pulse band with the three
-estimators of section 5: E1 (spectral ratio) and E2 (power-current) as measurements, E3 (analytic anchor) as
-the scale check, in the PML-arm geometry with the legacy source. Acceptance: **E1 vs E2 within 5 percent
+**V1 -- Z0 calibration.** Measures the modal characteristic impedance over the pulse band with the estimators
+of section 5: E1 (spectral ratio) and E2 (power-current) as the two measurements, and E3 as an independent
+analytic **upper-bound check** rather than a third estimator, in the PML-arm geometry with the legacy source. Acceptance: **E1 vs E2 within 5 percent
 across the band (two-sided)**, and **`Z0_measured <= E3 * 1.02` (one-sided, 2 percent estimator slack)** --
 E3 is a parallel-plate value with fringing omitted, so it bounds from above only and a shortfall below it is
 reported, not rejected. The section 5 E2 convention and its synthetic self-test are preconditions: a
 factor-of-two failure in that self-test is a convention bug, not a V1 result. If E1 and E2 disagree the mode is
 not quasi-TEM in the sense this termination requires; if `Z0_measured` exceeds E3 by more than the 2 percent
-slack the scale is wrong in the one way E1/E2 agreement cannot see (section 5's shared blind spot). Either
+slack the scale is too high, in the one way E1/E2 agreement cannot see (section 5's shared blind spot); and
+passing that check settles nothing in the other direction, because E1 and E2 both underestimating Z0 through a
+shared normalisation would agree with each other and still sit below E3. V1 therefore delivers a one-sided
+statement about scale, not a two-sided uncertainty interval for Z0. Either
 failure stops the run and escalates; it does not proceed on either number. Retained: the extended (3200, 4)
 voltage **and** current series at the four stations, per-frequency Z0 from E1 and from E2, their per-frequency
 difference, and the position of `Z0_measured` relative to E3, above and below reported separately.
@@ -622,29 +850,32 @@ whose third arrival exceeds its second is a failure even if the 2:1 ratio passed
 **The ratio V2 reports is `q_echo`, not `Gamma_src`** (section 6): it is a lower bound on the reflection, so
 V2 passing is **necessary and not sufficient**, and V2b is the test that measures the reflection itself.
 
-**V2b -- Direct source reflection, PML-terminated far end.** Measures the reflection the terminated source
-presents, in the PML arm with **no reflector at the far end**, so the only packet returning to a station is
-the source's own. Estimator, per station (section 6):
+**V2b -- Source reflection by reverse illumination, PML-terminated far end.** The line is illuminated from the
+far end and the terminated source is passive, in the PML arm with **no reflector at the far end**, so the only
+packet leaving the port plane is the port's own reflection and no fitted propagation factor is divided out
+(section 6):
 
 ```
-r_src(station) := ( |a_echo| / |A_inc| ) / P(station)
+Gamma_src = A_out / A_in
 ```
 
-with `P(station)` the measured one-way propagation factor to that station divided out. Without it a fixed
-reflection looks station-dependent, and would be rejected for the wrong reason. Acceptance: `|Gamma_src| <=
-**0.05**` at cells **60, 120 and 200**; cell 18 is reported under V5 rather than folded in here.
+with `A_in` and `A_out` the inbound and outbound packets read at the probe planes and both referred to the port
+plane. Acceptance: `|Gamma_src| <= **0.05**` at cells **60, 120 and 200**; cell 18 is reported under V5 rather
+than folded in here. The geometry is not built: it needs the drive written at the far end, which is port-layer
+work (section 6, feasibility), so V2b is specified here and cannot run until that exists.
 
 Two reporting requirements, either of which can turn the acceptance into an upper bound:
 
-* **Station-to-station spread**, as a number of its own. A spread that grows with station distance means
-  `P(station)` is not resolved, and the three values are then not three measurements of one reflection.
-* **Resolution.** The value is a measurement only if `r_src` is at least **5x that run's measured
+* **Station-to-station spread**, as a number of its own. A spread that grows with station distance means the
+  referral to the port plane is not resolved, and the three values are then not three measurements of one
+  reflection.
+* **Resolution.** The value is a measurement only if `Gamma_src` is at least **5x that run's measured
   background** (protocol below). Otherwise the output is the honest upper bound `not resolved: r < X`, with
   `X` the 5x background, and **no pass or fail is recorded** -- an unresolved upper bound is not a pass.
 
-Retained: the full 3200-step PML-arm records at all four stations, the fitted `a_echo` and `A_inc` per station,
-`P(station)` with its fit, `r_src` with `u_est` per station, the background in absolute units and relative to
-`A_inc`, and the derived resolution limit.
+Retained: the full 3200-step PML-arm records at all four stations, the fitted `A_in` and `A_out` per station
+with the probe planes they were read at, `Gamma_src` with `u_est` per station, the background in absolute units
+and relative to `A_in`, and the derived resolution limit.
 
 **V3 -- The launched pulse is unchanged in shape and spectrum.** Measures, against the legacy incident
 packet: (i) the terminated incident packet up to a single scale factor, fitted by least squares; (ii) the
@@ -715,30 +946,64 @@ the comparison is between two different experiments.
 **false**, the control stays **FAILED**, and no PML-arm number from that run is quoted as a result. No station,
 window, sign or count is renegotiated to make it pass.
 
+**The gate stays conjunctive; the report breaks it down.** Magnitude and sign are not separate gates and
+their counts are never added: the same station must satisfy both, and the 3-of-4 majority is counted on
+stations that do. The report must nevertheless state the two components separately, because a joint count
+alone cannot say why the gate failed. For every G1 evaluation it states, as four separate findings: (i) how
+many stations passed the magnitude window; (ii) how many passed the sign requirement; (iii) how many
+passed both; and (iv) whether a sign failure is consistent across all stations or confined to some of them.
+Item (iv) is not book-keeping. A systematic sign inversion at every station is the signature of a polarity
+or reference-convention defect in the instrument, not of a physical defect in the termination, and the two
+call for different work -- but it still fails the control, because what the control tests is the measurement
+contract, and on a record with an inverted convention that contract has not passed. The sign is **never**
+reversed to repair it: not globally, not per station, and not after the results have been seen. A suspected
+convention defect is reported as a defect and fixed in the instrument, and the gate is then re-run;
+correcting it in the analysis is forbidden, because a sign flipped after the numbers are known is
+indistinguishable from a sign chosen to fit them.
+
 | Test | Metric | Threshold | Stops the run? |
 |---|---|---|---|
 | V1 | E1 vs E2; `Z0_measured` vs E3 | E1 vs E2 within 5 percent in band (two-sided); `Z0_measured <= E3 * 1.02` (one-sided) | yes, escalate |
 | V2 | q_echo = \|a_2\|/\|a_1\|, cells 60/120/200 | <= 0.05, series decays | yes |
-| V2b | r_src, PML-terminated, cells 60/120/200 | \|Gamma_src\| <= 0.05 and >= 5x background | yes; below 5x background, an upper bound and no pass or fail |
+| V2b | Gamma_src by reverse illumination, PML-terminated far end, probes referred to the port plane | \|Gamma_src\| <= 0.05 and >= 5x background | yes; below 5x background, an upper bound and no pass or fail |
 | V3 | incident packet, time and spectrum | 5 percent residual, 2 percent in band | yes |
 | V4 | terminated PML return | above the run's derived resolution limit | yes; below the resolution limit, an upper bound and no pass or fail |
 | V5 | cell 18 a_1 stability, 1-packet vs 2-packet fit | 2 percent | yes |
 | V6 | A_inc, PEC arm vs PML arm | identical | yes |
 | G1 | \|Gamma_first\| at 18/60/120/200 | inside [0.80, 1.25], sign -1, 3 of 4 | accepts or refuses the result |
 
+### Capability prerequisites
+
+The protocol above assumes six capabilities. None of them is an assumption about the physics; each is a thing
+that either exists in the tool today or does not, and a protocol built on a missing one does not fail -- it does
+not run.
+
+| Capability | What the protocol assumes it does | State today |
+|---|---|---|
+| Matched source termination with a defined `R_src` | that the port returns a known fraction of what reaches it | SPECIFIED, NOT BUILT: `v2` is a declared version ("soft current plus explicit matched source termination", section 8), and `R_src` and `port_impl` are npz fields the record must carry (`:599-602`); no symbol `R_src` or `port_impl` exists anywhere in `emfit/`, `src/` or `tools/` |
+| Port-current recorder | that V and I are recorded at the same steps, which E1 and E2 need (section 5, `:479-484`) | NOT BUILT: the recorder stores `rec`, shape (nsteps, n_stations), of a summed `E_z` column (`run_pulse.py:1619`, `:1634`); carried as a work item in section 10 |
+| Time-domain incident/reflected split | that the two packets crossing a probe plane are separated by direction | PARTLY: what exists is a single-tone cavity standing wave de-embedded to the port plane, `gamma_port` (`emfit/studies.py:4517-4519`), whose magnitude the plane shift cannot change (`:4521-4523`); that is not a time-domain split and cannot separate a reflection from a resistive loss |
+| Matched-filter arrival picker with sub-step resolution | that an arrival is timed to better than the 21.1531-step arm signature (section 1) | NOT BUILT: the driver has no picker, only the summed trace above (`run_pulse.py:1619`, `:1634`) |
+| Arrival-time/path-length fit | that the discriminator of section 1 can be evaluated at all | NOT BUILT: nothing in the driver or the study path fits a delay against station position; the geometric test of section 1 is arithmetic on two delays done by hand |
+| A port position that can be moved to the far end | that V2b can illuminate the line from the far side (section 6) | BLOCKED: `microstrip_wave` (`emfit/studies.py:2709`) takes no argument for where the port is, and `ix_port` is a local at `:3158` |
+
+They are listed so that a protocol built on them cannot be mistaken for one that already runs. The first two
+are section 5 and section 8 work items already named; the last four are new, and the third is the one most
+easily mistaken for done, because a number called `gamma_port` already exists and answers a different question.
+
 ## 10. Open items (NOT ESTABLISHED)
 
 | Item | Status | What establishes it |
 |---|---|---|
-| The numeric value of Z0 for this line and band | NOT ESTABLISHED | V1 run after the section 5 synthetic self-test passes: E1 and E2 agreeing within 5 percent across the band (two-sided), and `Z0_measured` no more than 2 percent above E3 (one-sided) |
-| The cause of the PML arm's cell-200 residual, 4.298473623242897e-04 -- 3.31x the legacy 1.3e-4, 11x its own reported resolution, and of opposite sign to the other three stations | NOT ESTABLISHED | a background measurement for that arm in that configuration (section 9's protocol) and V2b's station-to-station consistency |
+| The numeric value of Z0 for this line and band | NOT ESTABLISHED | V1 run after the section 5 synthetic self-test passes: E1 and E2 agreeing within 5 percent across the band (two-sided), and `Z0_measured` no more than 2 percent above E3 (one-sided). The E3 check is one-sided and cannot make the pair's shared blind spot visible, so passing V1 leaves the two-sided uncertainty of Z0 open (section 5) |
+| The cause of the PML arm's cell-200 residual, 4.298473623242897e-04 -- 3.31x the legacy 1.3e-4, 11x its own reported resolution, and of opposite sign to the other three stations | NOT ESTABLISHED | a background measurement for that arm in that configuration (section 9's protocol) and V2b's station-to-station consistency, plus the arrival-time fit of section 1, whose slope sign separates a return that decays with distance from a loss that grows with it |
 | The discrete accuracy of an equally-spread shunt conductance as a modal load | NOT ESTABLISHED | V2 and V2b |
 | The residual source reflection `Gamma_src` after termination (`q_echo` from V2 is a lower bound only) | NOT ESTABLISHED | V2b, PML-terminated, reported per station with its assumptions (section 6) |
 | The travelling-wave loss between stations, currently degenerate with `q_echo` | NOT ESTABLISHED | bound from the incident packet's decay (section 1), plus V2b's station-to-station consistency |
 | The background level of a station record, and the resolution limit `r` on a reflection ratio | NOT ESTABLISHED | the background protocol of section 9: the pre-arrival portion of every station record, the post-incident tail of V2b, and the synthetic-injection test for `u_est` |
 | Whether the CW family's refused station-impedance fit shares this cause | NOT ESTABLISHED | a later test, explicitly out of scope here |
-| The cell-18 second-return spacing, ~39 steps: at that station the first and second returns are unresolved, the figure is a reading rather than a measurement (a two-lobe least-squares fit on the record is degenerate, ~78 steps at residual 0.245, and no artefact stores 39) | NOT ESTABLISHED | a stored two-lobe fit for that record carrying its own residual; no conclusion in this note depends on it |
-| The port current recorder extension | NOT ESTABLISHED, work item | implementing the (3200, 4) current series of section 5 |
+| The cell-18 second-return spacing, ~39 steps: at that station the first and second returns are unresolved, the figure is a reading rather than a measurement (a two-lobe least-squares fit on the record is degenerate, ~78 steps at residual 0.245, and no artefact stores 39) | NOT ESTABLISHED | a stored two-lobe fit for that record carrying its own residual; no conclusion in this note depends on it. Neither historical spacing is a general blocker for the new protocol; it becomes one only if that protocol uses the exact separation to position a measurement window or to seed a fit, and in that case a deterministic offline two-lobe analysis must be run and stored first, recording its template, its fitting interval, its residual and its fit conditioning -- a condition on that future use, not work owed now. |
+| The port current recorder extension | NOT ESTABLISHED, work item | implementing the (3200, 4) current series of section 5 -- scope **V1 only**: E1 and E2 are quotients of V by I at one station, whereas V2b's `Gamma_src = A_out / A_in` is a ratio of two packet amplitudes read off the voltage record the capture already stores, at the probe planes (section 6), so the series is **not** a prerequisite for it |
 | The stale `emfit/ports.py:1-31` docstring | NOT ESTABLISHED, documentation defect | correcting the "no resistive edge" premise; no code change, not a blocker |
 
 The first row comes first because everything in section 5 depends on it: until Z0 is measured, R_src has no
