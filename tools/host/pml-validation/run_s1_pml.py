@@ -37,14 +37,24 @@ driver is a host tool.  ``--smoke`` (nsteps 60, drive cut at 30) runs the
 full real path in seconds to prove the wiring; its record is NOT a result.
 
 Artefacts: ``out/s1_<tag>_energy.csv`` (step,t_s,energy_J; flushed every
-step), ``out/s1_<tag>_result.json``, ``out/s1_ladder.json``.  Stage-1(c)
-keys can be added to those json payloads without touching (a) or (b).
+step), ``out/s1_<tag>_capture.npz`` (BOTH windows of the station record --
+``on_v``, ``tail_v``, the snapped grid ``x``, and the tone),
+``out/s1_<tag>_result.json``, ``out/s1_ladder.json``.  Stage-1(c) keys can be
+added to those json payloads without touching (a) or (b).
+
+``--from-dump PATH`` re-derives ONE rung's whole report from an existing
+``s1_<tag>_planes.npz`` (plus its ``_capture.npz``/``_energy.csv`` siblings)
+and does NOT solve: the report, its prints and its asserts are the SAME code
+as the live rung's, so a 320 s number is reproducible without another run.
 """
 
 import argparse
+import contextlib
+import io
 import json
 import os
 import sys
+import tempfile
 import time
 
 import numpy as np
@@ -73,16 +83,33 @@ TARGETS = (("t1e-2", 1e-2), ("t1e-4", 1e-4), ("t1e-6", 1e-6))
 TARGET_BY_TAG = dict(TARGETS)
 TAG_BY_TARGET = dict((float(t), tag) for tag, t in TARGETS)
 
-#: The drive-on trace reads U over [2100, 2400) in three 100-step windows.
-DRIVE_WINDOW = (2100, 2400)
-#: The drive-on STATION accumulation opens here and closes at the drive cut
-#: (2400 for a full run): late in the ramp, and 1350 steps long -- the same
-#: number of steps the transform window holds, so the two windows are shot
-#: with the same exposure.
+#: The drive-on trace reads U over the DRIVE_WINDOW_STEPS steps ENDING at the
+#: drive cut.  Nothing here is an absolute step number: the window is DERIVED
+#: from the record's own cutoff -- ``[cutoff - min(DRIVE_WINDOW_STEPS,
+#: cutoff), cutoff)`` -- so a short record is only ever asked for the window
+#: it can provide.  300 steps IS the full-record reading: cut 2400 ->
+#: [2100, 2400).
+DRIVE_WINDOW_STEPS = 300
+#: The drive-on STATION accumulation opens here and closes at the drive cut:
+#: late in the ramp, and 1350 steps long -- the same number of steps the
+#: transform window holds, so the two windows are shot with the same exposure.
+#: Clamped by the record itself (``_on_window_start``), never assumed.
 ON_WINDOW_START = 1050
+#: Nominal sub-window width of the three-window classifier.  The EFFECTIVE
+#: width is ``min(DRIVE_WIDTH, (hi-lo)//3)`` so the classifier can always be
+#: attempted and only the sample count decides N/A.
 DRIVE_WIDTH = 100
 #: A window-mean slope counts as GROWING above this many of its own sigma.
 DRIVE_SIGMA = 3.0
+#: Fewest samples the drive-on window must hold for the three-window
+#: classifier to mean anything: below this the rung prints N/A and carries
+#: None -- never a raise.
+MIN_DRIVE_SAMPLES = 200
+#: Fewest (positive) samples a log-linear tail fit needs: below this, N/A.
+TAIL_MIN_SAMPLES = 3
+#: A record whose snapped tone misses its target by more than this fraction is
+#: not a physics record at all (a short record IS a different DFT tone).
+TONE_TOL = 1e-2
 
 #: SMOKE only: a short record is a DIFFERENT DFT tone, so it proves wiring.
 SMOKE_NSTEPS = 60
@@ -115,25 +142,55 @@ def np_per_cell(target, thickness_cells, *, order=PML_ORDER):
 # (a) the drive-on trace: is the driven field still GROWING at the cut?
 # ---------------------------------------------------------------------------
 
-def _drive_windows(window=DRIVE_WINDOW, width=DRIVE_WIDTH):
+def _drive_window(steps, cutoff=None, window=None):
+    """[lo, hi) the drive-on trace reads, DERIVED from the record itself.
+
+    ``hi`` is the drive cut; the width is ``min(DRIVE_WINDOW_STEPS, cutoff)``,
+    so a record cut at 30 asks for [0, 30) and a full record cut at 2400 asks
+    for [2100, 2400) -- the same span the full-record reading always had.
+    With no cutoff at all the record's own last step stands in for the cut.
+    """
+    if window is not None:
+        return int(window[0]), int(window[1])
+    steps = np.asarray(steps, dtype=float).ravel()
+    if cutoff is not None:
+        hi = int(cutoff)
+    else:
+        hi = int(steps[-1]) + 1 if steps.size else 0
+    hi = max(hi, 0)
+    return max(0, hi - min(int(DRIVE_WINDOW_STEPS), hi)), hi
+
+
+def _drive_windows(window, width=DRIVE_WIDTH):
+    """Three ADJACENT sub-windows ENDING exactly at the drive cut.
+
+    The width adapts to the window (``min(width, max(1, (hi-lo)//3))``), so
+    this can never be the thing that raises: on a window too short to hold
+    three 100-step sub-windows the sub-windows shrink instead, and the SAMPLE
+    COUNT (``MIN_DRIVE_SAMPLES``) decides N/A downstream.
+    """
     lo, hi = int(window[0]), int(window[1])
-    bounds = [(lo + k * int(width), lo + (k + 1) * int(width)) for k in range(3)]
-    if bounds[-1][1] != hi:
-        raise ValueError("window %r is not 3 x %d steps" % (window, width))
-    return bounds
+    w = int(min(int(width), max(1, (hi - lo) // 3)))
+    return [(hi - (3 - k) * w, hi - (2 - k) * w) for k in range(3)]
 
 
-def drive_trace(steps, times, energies, *, window=DRIVE_WINDOW,
+def drive_trace(steps, times, energies, *, cutoff=None, window=None,
                 width=DRIVE_WIDTH, sigma=DRIVE_SIGMA):
     """Classify the drive-on record GROWING or PLATEAU.
 
     RULE (stated, because a classifier needs one): take the mean of U over
-    each of the three 100-step windows in [2100, 2400), fit a straight line
-    to those three means against step centre, and call the record GROWING if
-    that slope exceeds ``sigma`` (3) times the fit's own slope standard
-    error, else PLATEAU.  A perfectly flat triple has slope 0 and
+    each of the three sub-windows ENDING at the drive cut, fit a straight
+    line to those three means against step centre, and call the record
+    GROWING if that slope exceeds ``sigma`` (3) times the fit's own slope
+    standard error, else PLATEAU.  A perfectly flat triple has slope 0 and
     ``se = 0``, which is PLATEAU; a clean exponential ramp has a slope many
     sigma above zero, which is GROWING.
+
+    GRACEFUL DEGRADATION: when the record is too short -- fewer than
+    ``MIN_DRIVE_SAMPLES`` samples in the derived window, or an empty
+    sub-window -- the verdict is ``"N/A"``, ``slope_per_step`` and
+    ``slope_se`` are None and ``reason`` says why.  It NEVER raises: a short
+    record is a wiring check, not a reason to break the run.
 
     Physics: a lossless closed box has no steady state at all, so PLATEAU is
     the signature of something actually absorbing -- this trace sets up the
@@ -141,26 +198,44 @@ def drive_trace(steps, times, energies, *, window=DRIVE_WINDOW,
     """
     steps = np.asarray(steps, dtype=float).ravel()
     u = np.asarray(energies, dtype=float).ravel()
-    bounds = _drive_windows(window, width)
+    lo, hi = _drive_window(steps, cutoff, window)
+    bounds = _drive_windows((lo, hi), width)
+    effective = int(bounds[0][1] - bounds[0][0])
+    n_samples = int(np.count_nonzero((steps >= lo) & (steps < hi)))
     means = []
-    for lo, hi in bounds:
-        sel = (steps >= lo) & (steps < hi)
-        if not np.any(sel):
-            raise ValueError("no samples in drive-on window [%d, %d)" % (lo, hi))
-        means.append(float(np.mean(u[sel])))
-    x = np.array([0.5 * (lo + hi) for lo, hi in bounds], dtype=float)
+    for a, b in bounds:
+        pick = (steps >= a) & (steps < b)
+        means.append(float(np.mean(u[pick])) if np.any(pick) else None)
+    rule = ("GROWING iff slope > %g * se(slope) on the three %d-step window"
+            " means of [%d, %d); the window is DERIVED as [cutoff -"
+            " min(%d, cutoff), cutoff)"
+            % (sigma, effective, lo, hi, DRIVE_WINDOW_STEPS))
+    out = dict(window=[lo, hi], width=effective,
+               bounds=[[int(a), int(b)] for a, b in bounds],
+               n_samples=n_samples, min_samples=int(MIN_DRIVE_SAMPLES),
+               window_means=means, sigma_k=float(sigma),
+               slope_per_step=None, slope_se=None, verdict="N/A",
+               reason=None, rule=rule)
+    empty = [b for b, m in zip(bounds, means) if m is None]
+    if empty or n_samples < int(MIN_DRIVE_SAMPLES):
+        out["reason"] = ("record too short: %d samples in [%d, %d), need >="
+                         " %d" % (n_samples, lo, hi, MIN_DRIVE_SAMPLES))
+        if empty:
+            out["reason"] += (" (sub-window [%d, %d) holds no sample)"
+                              % empty[0])
+        return out
+    x = np.array([0.5 * (a + b) for a, b in bounds], dtype=float)
     y = np.array(means, dtype=float)
     slope, intercept = np.polyfit(x, y, 1)
     resid = y - (slope * x + intercept)
     sxx = float(np.sum((x - x.mean()) ** 2))
     dof = max(len(x) - 2, 1)
     se = float(np.sqrt(float(np.sum(resid ** 2)) / dof / sxx)) if sxx else 0.0
-    verdict = "GROWING" if float(slope) > float(sigma) * se else "PLATEAU"
-    return dict(window=list(window), width=int(width), window_means=means,
-                slope_per_step=float(slope), slope_se=float(slope_se_or(se)),
-                sigma_k=float(sigma), verdict=verdict,
-                rule="GROWING iff slope > %g * se(slope) on the three 100-step"
-                     " window means of [%d, %d)" % (sigma, window[0], window[1]))
+    out["slope_per_step"] = float(slope)
+    out["slope_se"] = float(slope_se_or(se))
+    out["verdict"] = ("GROWING" if float(slope) > float(sigma) * se
+                      else "PLATEAU")
+    return out
 
 
 def slope_se_or(se):
@@ -179,32 +254,45 @@ def tail_decay(steps, times, energies, *, cutoff):
     ``dt`` from the record itself, ``rate = -b/dt`` [1/s] and, because
     ``-dU/dt = rate*U`` for an exponential decay, the absorbed power at the
     cut is ``rate * U(cutoff)`` [W].  Both are printed; neither is a gate.
+
+    GRACEFUL DEGRADATION: a tail shorter than ``TAIL_MIN_SAMPLES`` samples (or
+    holding fewer than that many positive energies) yields N/A -- every number
+    None, ``reason`` saying why -- and never raises: a short record is a
+    wiring check, not a reason to break the run.
     """
     steps = np.asarray(steps, dtype=float).ravel()
     times = np.asarray(times, dtype=float).ravel()
     u = np.asarray(energies, dtype=float).ravel()
     sel = steps >= float(cutoff)
     s, t, uu = steps[sel], times[sel], u[sel]
-    if s.size < 3:
-        raise ValueError("only %d samples at or after step %d"
-                         % (int(s.size), int(cutoff)))
     ok = uu > 0.0
-    if int(np.sum(ok)) < 3:
-        raise ValueError("fewer than 3 positive energies after step %d"
-                         % int(cutoff))
+    n_pos = int(np.sum(ok))
+    out = dict(cutoff=int(cutoff), n_samples=int(s.size), n_positive=n_pos,
+               min_samples=int(TAIL_MIN_SAMPLES), dt_s=None,
+               slope_per_step=None, rate_per_s=None, u_cutoff=None,
+               u_end=None, u_ratio=None,
+               absorbed_power_at_cutoff_w=None, reason=None,
+               formula="rate = -slope_per_step/dt_s;"
+                       " P_abs = -dU/dt = rate*U(cutoff)")
+    if s.size < int(TAIL_MIN_SAMPLES):
+        out["reason"] = ("record too short: %d samples at or after step %d,"
+                         " need >= %d"
+                         % (int(s.size), int(cutoff), TAIL_MIN_SAMPLES))
+        return out
+    if n_pos < int(TAIL_MIN_SAMPLES):
+        out["reason"] = ("only %d positive energies at or after step %d, need"
+                         " >= %d" % (n_pos, int(cutoff), TAIL_MIN_SAMPLES))
+        return out
     slope, intercept = np.polyfit(s[ok], np.log(uu[ok]), 1)
     dstep = float(s[-1] - s[0])
     dt_s = float((t[-1] - t[0]) / dstep) if dstep else float("nan")
     rate = -float(slope) / dt_s if dt_s else float("nan")
     u_cutoff, u_end = float(uu[0]), float(uu[-1])
-    return dict(cutoff=int(cutoff), n_samples=int(s.size),
-                n_positive=int(np.sum(ok)), dt_s=dt_s,
-                slope_per_step=float(slope), rate_per_s=float(rate),
-                u_cutoff=u_cutoff, u_end=u_end,
-                u_ratio=float(u_end / u_cutoff) if u_cutoff else float("inf"),
-                absorbed_power_at_cutoff_w=float(rate * u_cutoff),
-                formula="rate = -slope_per_step/dt_s;"
-                        " P_abs = -dU/dt = rate*U(cutoff)")
+    out.update(dt_s=dt_s, slope_per_step=float(slope),
+               rate_per_s=float(rate), u_cutoff=u_cutoff, u_end=u_end,
+               u_ratio=float(u_end / u_cutoff) if u_cutoff else float("inf"),
+               absorbed_power_at_cutoff_w=float(rate * u_cutoff))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -488,6 +576,19 @@ def _meter_logger(handle, total, *, every=100, also=None):
     return frame
 
 
+def _on_window_start(cutoff):
+    """Where the drive-on STATION window opens, clamped by the record.
+
+    The full record's reading is ``ON_WINDOW_START`` (1050 for a cut at 2400,
+    i.e. 1350 drive-on steps).  A SHORT record cannot honour an absolute step
+    number, so the opening never exceeds half of that record's own ramp --
+    ``min(ON_WINDOW_START, cutoff // 2)`` -- which leaves 1050 for the full
+    record and a proportional window for anything shorter.
+    """
+    cutoff = max(int(cutoff), 0)
+    return max(0, min(int(ON_WINDOW_START), cutoff // 2))
+
+
 def solve_rung(cfg, *, target, cutoff, js, j_centre, csv_path, planes_path,
                record, smoke=False):
     """One real solve: drive cut at *cutoff*, energy logged every step.
@@ -505,7 +606,7 @@ def solve_rung(cfg, *, target, cutoff, js, j_centre, csv_path, planes_path,
     # tail window is the dump's own [cutoff, nsteps) = [n_open, nsteps)
     # (studies.py:4089-4090 skips every step below n_open), and that overlap
     # is what makes the tail half of the capture checkable against the dump.
-    on_start = max(0, cutoff // 2) if smoke else int(ON_WINDOW_START)
+    on_start = _on_window_start(cutoff)
     capture = StationCapture(
         module=S, js=js, j_centre=int(j_centre), n_sub=int(cfg["n_sub"]),
         nsteps=nsteps, n_warm=int(cfg["n_warm"]),
@@ -615,6 +716,123 @@ def _headline(planes, *, face_x):
 
 
 # ---------------------------------------------------------------------------
+# the analysis of ONE record, in one place: N/A in, N/A out, never a raise
+# ---------------------------------------------------------------------------
+
+def _na_envelope(reason):
+    """A pair-spread view that carries no numbers."""
+    return dict(n_pairs=0, values=[], low=None, high=None, spread=None)
+
+
+def _na_headline(reason):
+    """The headline/secondary pair for a record that is NOT a physics record.
+
+    Every field exists with the same name the real fit uses, so nothing
+    downstream needs a special case -- but every NUMBER is None: a record off
+    the study's tone is a wiring check, and a wiring check has no result.
+    """
+    return dict(
+        headline=dict(abs_gamma_pml=None, amp_forward=None, amp_backward=None,
+                      db=None, residual_two_wave=None,
+                      residual_one_wave=None, beta=None, alpha=None,
+                      alpha_reported=None, phase_deg_ref=None,
+                      n_stations=None, z_first=None, z_last=None,
+                      definition="N/A -- " + reason),
+        secondary=dict(abs_gamma_face=None, gamma_face_re=None,
+                       gamma_face_im=None, phase_deg_face=None,
+                       deembed_span_m=None, face_x=None,
+                       envelope_pairs_plane_voltage=_na_envelope(reason),
+                       note="N/A -- " + reason))
+
+
+def _na_model_free(reason):
+    """The model-free pair view for a record that is NOT a physics record."""
+    return dict(pairs=[],
+                stats=dict(n_pairs=0, low=None, high=None, spread=None,
+                           std=None, mean=None),
+                definition="N/A -- " + reason)
+
+
+def _fits_or_na(on_v, x, *, face_x):
+    """The headline and model-free fits, turned into N/A instead of a raise.
+
+    Both underlying fits refuse a record they cannot read -- ``plane_voltage``
+    raises ``ValueError("the station voltages are all zero")`` on an all-zero
+    plane and ``local_extrema`` raises on an all-zero / non-finite |V|.  A
+    record like that is a broken wiring run, not a reason to abort the whole
+    report, so the raise is CAUGHT and its message carried as the printed
+    reason: the field exists with every number None, exactly as a caller of
+    ``_na_headline``/``_na_model_free`` expects.
+    """
+    try:
+        head = _headline(_planes_from_v(on_v, x), face_x=face_x)
+    except (ValueError, ZeroDivisionError, FloatingPointError) as exc:
+        head = _na_headline("the two-wave fit produced no number (%s)" % exc)
+    try:
+        mf = model_free_pairs(on_v, x)
+    except (ValueError, ZeroDivisionError, FloatingPointError) as exc:
+        mf = _na_model_free("the max/min pairs produced no number (%s)" % exc)
+    return head, mf
+
+
+def analyse_rung(*, steps, times, energies, cutoff, x, on_v, f0, f_target,
+                 smoke=False, face_x=None, window=None, width=DRIVE_WIDTH):
+    """The WHOLE Stage 1 analysis of ONE record: tone gate, (a), (b), (c).
+
+    Nothing in this signature is an absolute step number and nothing below
+    can raise on a record that is merely SHORT: the drive-on window is derived
+    from *cutoff*, the tail asks only for [cutoff, end), and both degrade to
+    N/A with a printed reason.
+
+    A record that is not on the study's tone (--smoke, or a deviation beyond
+    ``TONE_TOL``) is still ANALYSED: ``wiring_only`` is true and ``caption``
+    says so, but every fit below still runs and still prints its number.  The
+    numbers of such a record prove the CODE runs, they are not physics.  A
+    number is None only when a fit genuinely cannot produce one (an all-zero
+    or non-finite record), and then ``definition``/``reason`` name the fit and
+    its error -- this function never raises.
+
+    Returns ``dict(drive, tail, wiring_only, reason, caption, f0, f0_ghz,
+    f_target, tone_dev, hs, sec, mf)`` -- the same objects the rung prints
+    and the ladder reads, produced by ONE call so the checks cannot diverge.
+    """
+    steps = np.asarray(steps, dtype=float).ravel()
+    times = np.asarray(times, dtype=float).ravel()
+    energies = np.asarray(energies, dtype=float).ravel()
+    drive = drive_trace(steps, times, energies, cutoff=cutoff, window=window,
+                        width=width)
+    tail = tail_decay(steps, times, energies, cutoff=cutoff)
+    f0 = float(f0)
+    f_target = float(f_target)
+    tone_dev = (abs(f0 - f_target) / abs(f_target) if f_target
+                else float("inf"))
+    why = []
+    if smoke:
+        why.append("record is the --smoke record (a short record is a"
+                   " DIFFERENT DFT tone)")
+    if tone_dev > TONE_TOL:
+        why.append("snapped f0 %.6f GHz is %.3f%% off the %.6f GHz target"
+                   " (tolerance %.1f%%)"
+                   % (f0 / 1e9, 100.0 * tone_dev, f_target / 1e9,
+                      100.0 * TONE_TOL))
+    wiring_only = bool(why)
+    reason = "; ".join(why) if why else None
+    caption = (("WIRING ONLY -- tone %.6f GHz, not prod1's 5.8278 GHz; these"
+                " numbers prove the code runs, they are not physics")
+               % (f0 / 1e9)) if wiring_only else None
+    head, mf = _fits_or_na(on_v, x, face_x=face_x)
+    return dict(drive=drive, tail=tail, wiring_only=wiring_only,
+                reason=reason, caption=caption, f0=f0, f0_ghz=f0 / 1e9,
+                f_target=f_target, tone_dev=float(tone_dev),
+                hs=head["headline"], sec=head["secondary"], mf=mf)
+
+
+def _fmt(value, spec="%.6e"):
+    """An N/A (None) number prints as ``n/a`` -- never as a fake number."""
+    return "n/a" if value is None else spec % value
+
+
+# ---------------------------------------------------------------------------
 # one rung, end to end
 # ---------------------------------------------------------------------------
 
@@ -674,33 +892,72 @@ def run_rung(target, *, tag, smoke=False, force=False, audit=False,
     assert record["realised_target"] == abs(float(target)), (
         "the layer did not receive this rung's target")
 
-    # (a) drive-on trace
+    # ---- the TONE GATE, then the analysis of THIS record, in one call ----
+    # x_meas is the SNAPPED station grid studies itself dumps
+    # (``station_x = js * cell``, studies.py:3430) and face_x is the PML face
+    # on the same abscissa; both are derived here, BEFORE the fits, so every
+    # fit below shares one abscissa with the record it is proved against.
     steps_log, times_log, energy_log = _read_energy_log(csv_path)
-    drive = drive_trace(steps_log, times_log, energy_log)
-    print("(a) drive-on [%d, %d): window means %s"
-          % (drive["window"][0], drive["window"][1],
-             " / ".join("%.6e" % v for v in drive["window_means"])))
-    print("    slope %+.6e per step, se %.3e, %g*se %.3e -> %s"
-          % (drive["slope_per_step"], drive["slope_se"], drive["sigma_k"],
-             drive["sigma_k"] * drive["slope_se"], drive["verdict"]))
-    print("    rule: %s" % drive["rule"])
-
-    # (b) tail decay
-    tail = tail_decay(steps_log, times_log, energy_log, cutoff=cutoff)
-    print("(b) tail [%d, %d): U %.6e -> %.6e (ratio %.6e) over %.6e s;"
-          " rate %.6g 1/s, P_abs %.6e W"
-          % (tail["cutoff"], int(steps_log[-1]), tail["u_cutoff"], tail["u_end"],
-             tail["u_ratio"], tail["dt_s"] * (steps_log[-1] - tail["cutoff"]),
-             tail["rate_per_s"], tail["absorbed_power_at_cutoff_w"]))
-    print("    formula: %s" % tail["formula"])
-
-    # ---- Stage 1(c): the DRIVE-ON station record --------------------------
-    # The abscissa is the SNAPPED station grid studies itself dumps --
-    # ``station_x = js * cell`` (studies.py:3430) -- so every fit below sits on
-    # the same grid as the record it is proved against.
     x_meas = _station_x_cells(cfg, js)
     cell = float(cfg["h"]) / float(cfg["n_sub"])
     face_x = (int(geometry["nx"]) - int(cfg["n_pml"])) * cell
+    ana = analyse_rung(steps=steps_log, times=times_log, energies=energy_log,
+                       cutoff=cutoff, x=x_meas, on_v=capture.on_v,
+                       f0=capture.f0, f_target=capture.f_target,
+                       smoke=smoke, face_x=face_x)
+    drive, tail = ana["drive"], ana["tail"]
+    hs, sec, mf = ana["hs"], ana["sec"], ana["mf"]
+    print("TONE  snapped f0 %.9f GHz (target %.9f GHz, deviation %.3e,"
+          " tolerance %.1f%%)"
+          % (ana["f0_ghz"], ana["f_target"] / 1e9, ana["tone_dev"],
+             100.0 * TONE_TOL))
+    if ana["wiring_only"]:
+        print(ana["caption"])
+        print("    why: %s" % ana["reason"])
+    else:
+        print("    tone OK: this record IS the %.4f GHz study"
+              % (ana["f_target"] / 1e9))
+    sys.stdout.flush()
+    if not smoke:
+        assert ana["tone_dev"] <= TONE_TOL, (
+            "A real rung must print f0 5.8278 GHz; this one snapped %.9f GHz"
+            " (deviation %.3e > tolerance %.1e).  A tone-mismatched record"
+            " can only ever prove wiring."
+            % (ana["f0_ghz"], ana["tone_dev"], TONE_TOL))
+
+    # (a) drive-on trace -- the window is DERIVED from this record's cutoff
+    print("(a) drive-on [%d, %d): %d samples in three %d-step sub-windows %s"
+          % (drive["window"][0], drive["window"][1], drive["n_samples"],
+             drive["width"],
+             ", ".join("[%d, %d)" % (b[0], b[1]) for b in drive["bounds"])))
+    if drive["verdict"] == "N/A":
+        print("    N/A -- %s" % drive["reason"])
+    else:
+        print("    window means %s"
+              % " / ".join("%.6e" % v for v in drive["window_means"]))
+        print("    slope %+.6e per step, se %.3e, %g*se %.3e -> %s"
+              % (drive["slope_per_step"], drive["slope_se"],
+                 drive["sigma_k"], drive["sigma_k"] * drive["slope_se"],
+                 drive["verdict"]))
+    print("    rule: %s" % drive["rule"])
+
+    # (b) tail decay
+    if tail["reason"]:
+        print("(b) tail [%d, %d): N/A -- %s"
+              % (tail["cutoff"], int(steps_log[-1]), tail["reason"]))
+    else:
+        print("(b) tail [%d, %d): U %.6e -> %.6e (ratio %.6e) over %.6e s;"
+              " rate %.6g 1/s, P_abs %.6e W"
+              % (tail["cutoff"], int(steps_log[-1]), tail["u_cutoff"],
+                 tail["u_end"], tail["u_ratio"],
+                 tail["dt_s"] * (steps_log[-1] - tail["cutoff"]),
+                 tail["rate_per_s"], tail["absorbed_power_at_cutoff_w"]))
+    print("    formula: %s" % tail["formula"])
+
+    # ---- Stage 1(c): the DRIVE-ON station record --------------------------
+    # x_meas (the snapped station grid) and face_x were derived above, before
+    # the analysis, so the fits and this proof share one abscissa with the
+    # record they are checked against.
     tiny = np.finfo(float).tiny
 
     # (c)(i) PROOF: on the window the two share, the hook IS the dump --------
@@ -745,22 +1002,30 @@ def run_rung(target, *, tag, smoke=False, force=False, audit=False,
         "the capture is not the dump: max|dV|/max|V| = %.3e > 1e-6" % rel_peak)
 
     # (c)(ii) HEADLINE: |B|/|A| from the DRIVE-ON record ONLY ---------------
-    head = _headline(_planes_from_v(capture.on_v, x_meas), face_x=face_x)
-    hs, sec = head["headline"], head["secondary"]
-    print("(c) HEADLINE |Gamma_PML| = |B|/|A| = %.6e  (|A| %.6e, |B| %.6e)"
-          " = %+.2f dB"
-          % (hs["abs_gamma_pml"], hs["amp_forward"], hs["amp_backward"],
-             hs["db"]))
-    print("    two-wave fit of the DRIVE-ON record [%d, %d), %d steps;"
-          " beta %.6f rad/m, residual two-wave %.3e (one-wave %.3e)"
-          % (capture.on_window[0], capture.on_window[1], int(capture.n_on),
-             hs["beta"], hs["residual_two_wave"], hs["residual_one_wave"]))
-    print("    alpha %.6f 1/m -- ESTIMATOR QUALITY METER, not a loss"
-          " measurement (interior is vacuum, the Yee update is exactly"
-          " lossless, true alpha == 0)" % hs["alpha"])
+    # hs/sec come from analyse_rung -- the SAME call that produced (a) and
+    # (b) -- so a wiring-only record is N/A here too: no plausible number can
+    # leak out of a record that is not on the study's tone.
+    if hs["abs_gamma_pml"] is None:
+        print("(c) HEADLINE |Gamma_PML| = |B|/|A| = N/A -- %s"
+              % hs["definition"])
+        print("    no two-wave fit is attempted: a fit to %d drive-on steps of"
+              " a wiring-only record would be a fit to a different tone"
+              % int(capture.n_on))
+    else:
+        print("(c) HEADLINE |Gamma_PML| = |B|/|A| = %.6e  (|A| %.6e, |B|"
+              " %.6e) = %+.2f dB"
+              % (hs["abs_gamma_pml"], hs["amp_forward"], hs["amp_backward"],
+                 hs["db"]))
+        print("    two-wave fit of the DRIVE-ON record [%d, %d), %d steps;"
+              " beta %.6f rad/m, residual two-wave %.3e (one-wave %.3e)"
+              % (capture.on_window[0], capture.on_window[1],
+                 int(capture.n_on), hs["beta"], hs["residual_two_wave"],
+                 hs["residual_one_wave"]))
+        print("    alpha %.6f 1/m -- ESTIMATOR QUALITY METER, not a loss"
+              " measurement (interior is vacuum, the Yee update is exactly"
+              " lossless, true alpha == 0)" % hs["alpha"])
 
     # (c)(iii) MODEL-FREE: (M-m)/(M+m) at every adjacent max/min pair -------
-    mf = model_free_pairs(capture.on_v, x_meas)
     st = mf["stats"]
     print("(c) MODEL-FREE |G| = (M-m)/(M+m), every adjacent max/min pair --"
           " de-embedding-free and alpha-free:")
@@ -798,8 +1063,12 @@ def run_rung(target, *, tag, smoke=False, force=False, audit=False,
              STAGE0_PAIR_SPREAD))
 
     # (c)(iv) SECONDARY, LABELLED: alpha-dependent, not independent evidence -
-    print("    SECONDARY (alpha-dependent, diagnostic only): |Gamma_face|"
-          " %.6e at x = %.9f m" % (sec["abs_gamma_face"], sec["face_x"]))
+    if sec["abs_gamma_face"] is None:
+        print("    SECONDARY (alpha-dependent, diagnostic only): N/A -- %s"
+              % sec["note"])
+    else:
+        print("    SECONDARY (alpha-dependent, diagnostic only): |Gamma_face|"
+              " %.6e at x = %.9f m" % (sec["abs_gamma_face"], sec["face_x"]))
     sys.stdout.flush()
 
     payload = dict(
@@ -850,6 +1119,21 @@ def run_ladder(tags, *, smoke=False, force=False, audit=False, out_dir=None):
         geometries.append(tuple(int(rows[-1]["geometry"][k])
                                 for k in ("nx", "ny", "nz")))
 
+    # A smoke record is a DIFFERENT DFT tone at a drive cut ~80x shorter, so it
+    # is NOT a rung: it must never reach this table and never reach P1/P2.
+    kept = [(r, g) for r, g in zip(rows, geometries)
+            if not r.get("smoke") and r.get("tag") != "smoke"]
+    excluded = len(rows) - len(kept)
+    rows = [r for r, _ in kept]
+    geometries = [g for _, g in kept]
+    if excluded:
+        print("LADDER: %d smoke record(s) EXCLUDED from this table and from"
+              " P1/P2 -- smoke proves wiring only (a short record is a"
+              " DIFFERENT DFT tone), so it is never a ladder row" % excluded)
+    if not rows:
+        print("LADDER: no non-smoke rung in this run -- nothing to grade")
+        return 1
+
     print("=" * 78)
     print("LADDER: the mesh is the SAME in every rung --"
           " %s" % ("yes: %r" % (geometries[0],)
@@ -862,16 +1146,19 @@ def run_ladder(tags, *, smoke=False, force=False, audit=False, out_dir=None):
                        r["drive"])
         cells_pml = int(r["geometry"]["n_pml"])
         mean, peak = np_per_cell(r["target"], cells_pml, order=PML_ORDER)
-        levels.append(float(hp["abs_gamma_pml"]))
-        print("  %-7s target %-7r  %6.4f/%6.4f Np/cell  |Gamma_PML| %.6e"
-              " (%+7.2f dB)  pair-spread %s  drive-on %-9s  tail slope %+.3e"
-              "  alpha %+.6f"
-              % (r["tag"], r["target"], mean, peak, hp["abs_gamma_pml"],
-                 hp["db"],
-                 "n/a" if mfs["spread"] is None else "%.6e" % mfs["spread"],
-                 dr["verdict"], r["tail"]["slope_per_step"], hp["alpha"]))
-    falls = [a > b for a, b in zip(levels, levels[1:])]
-    monotone = bool(len(falls) > 0 and all(falls))
+        levels.append(None if hp["abs_gamma_pml"] is None
+                      else float(hp["abs_gamma_pml"]))
+        print("  %-7s target %-7r  %6.4f/%6.4f Np/cell  |Gamma_PML| %s"
+              " (%s dB)  pair-spread %s  drive-on %-9s  tail slope %s"
+              "  alpha %s"
+              % (r["tag"], r["target"], mean, peak,
+                 _fmt(hp["abs_gamma_pml"]), _fmt(hp["db"], "%+7.2f"),
+                 _fmt(mfs["spread"]), dr["verdict"],
+                 _fmt(r["tail"]["slope_per_step"], "%+.3e"),
+                 _fmt(hp["alpha"], "%+.6f")))
+    complete = bool(levels) and all(v is not None for v in levels)
+    falls = ([a > b for a, b in zip(levels, levels[1:])] if complete else [])
+    monotone = bool(complete and len(falls) > 0 and all(falls))
     identical = all(g == geometries[0] for g in geometries)
     print("GATE monotone_fall: %s  (|Gamma_PML| must FALL as the layer is told"
           " to absorb more)" % ("PASS" if monotone else "FAIL"))
@@ -882,8 +1169,8 @@ def run_ladder(tags, *, smoke=False, force=False, audit=False, out_dir=None):
 
     def _lvl(tag):
         row = by_tag.get(tag)
-        return None if row is None else float(
-            row["headline_pml"]["abs_gamma_pml"])
+        value = None if row is None else row["headline_pml"]["abs_gamma_pml"]
+        return None if value is None else float(value)
 
     lo, mid, hi = _lvl("t1e-2"), _lvl("t1e-4"), _lvl("t1e-6")
     if None in (lo, mid, hi):
@@ -962,10 +1249,13 @@ def selftest():
     n = np.arange(0, 2600)
     dt = 1.44e-11
     times = n * dt
+    # The production drive cut: the drive-on window is DERIVED from it
+    # ([2100, 2400) here), never hard-coded in the classifier.
+    cutoff_of_record = 2400
 
     # (a) growing drive-on: U ramps inside [2100, 2400)
     u_grow = np.exp(0.0025 * n)
-    got = drive_trace(n, times, u_grow)
+    got = drive_trace(n, times, u_grow, cutoff=cutoff_of_record)
     report("(a) growing U -> GROWING", got["verdict"] == "GROWING",
            "means %s, slope %+.3e, se %.2e -> %s"
            % ("/".join("%.4e" % v for v in got["window_means"]),
@@ -973,7 +1263,7 @@ def selftest():
 
     # (a) plateauing drive-on: U flat inside [2100, 2400)
     u_flat = np.full(n.shape, 3.5e-12)
-    got = drive_trace(n, times, u_flat)
+    got = drive_trace(n, times, u_flat, cutoff=cutoff_of_record)
     report("(a) plateauing U -> PLATEAU", got["verdict"] == "PLATEAU",
            "means %s, slope %+.3e, se %.2e -> %s"
            % ("/".join("%.4e" % v for v in got["window_means"]),
@@ -981,7 +1271,7 @@ def selftest():
 
     # (b) decaying tail: gamma = 0.02 per step -> rate 0.02/dt 1/s
     gamma = 0.02
-    cutoff = 2400
+    cutoff = cutoff_of_record
     tail = tail_decay(n, times, np.exp(-gamma * n), cutoff=cutoff)
     want = gamma / dt
     rel = abs(tail["rate_per_s"] - want) / want
@@ -1034,6 +1324,77 @@ def selftest():
               mf_three["stats"]["n_pairs"],
               -1.0 if sp_two is None else sp_two,
               (sp_three / sp_two) if (sp_three and sp_two) else float("nan")))
+
+    # (c)(vii) a SHORT record (60 steps, drive cut at 30 -- the --smoke length):
+    # the WHOLE analysis must come back N/A with a printed reason and must NOT
+    # raise.  No absolute step number is asserted anywhere in it.
+    n_s = np.arange(0, 60)
+    t_s = n_s * dt
+    e_s = np.where(n_s < 30, np.exp(0.02 * n_s),
+                   np.exp(0.6) * np.exp(-0.05 * (n_s - 30)))
+    short = analyse_rung(steps=n_s, times=t_s, energies=e_s, cutoff=30, x=xs,
+                         on_v=v_two, f0=65.6e9, f_target=5.827786e9,
+                         smoke=True, face_x=face)
+    tl_short = tail_decay(n_s, t_s, e_s, cutoff=58)
+    d_sh, hs_sh, sec_sh, mf_sh = (short["drive"], short["hs"], short["sec"],
+                                  short["mf"])
+    # The ANALYSIS still runs on it: (a) is N/A (too few samples), but the
+    # (c) fits DO produce numbers -- and the caption says they are not physics.
+    ok = (d_sh["verdict"] == "N/A"
+          and d_sh["slope_per_step"] is None
+          and d_sh["slope_se"] is None
+          and d_sh["n_samples"] == 30
+          and list(d_sh["window"]) == [0, 30]
+          and d_sh["reason"] is not None
+          and "record too short" in d_sh["reason"]
+          and short["wiring_only"] is True
+          and short["caption"] is not None
+          and "WIRING ONLY" in short["caption"]
+          and "5.8278" in short["caption"]
+          and hs_sh["abs_gamma_pml"] is not None
+          and abs(hs_sh["abs_gamma_pml"] - g_two) <= 1e-6
+          and hs_sh["db"] is not None
+          and sec_sh["abs_gamma_face"] is not None
+          and sec_sh["envelope_pairs_plane_voltage"]["spread"] is not None
+          and mf_sh["stats"]["n_pairs"] >= 2
+          and mf_sh["stats"]["spread"] is not None
+          and tl_short["reason"] is not None
+          and tl_short["rate_per_s"] is None)
+    report("(c)(vii) 60-step record -> NUMBERS + WIRING ONLY caption", ok,
+           "drive %s (%s), |G| %s (want %.6f), %d pairs, caption %r"
+           % (d_sh["verdict"], d_sh["reason"],
+              _fmt(hs_sh["abs_gamma_pml"]), g_two,
+              mf_sh["stats"]["n_pairs"], short["caption"][:38]))
+
+    # (c)(viii) a FULL-length record (3750 steps, cut 2400): the SAME call must
+    # give the real numbers -- a window DERIVED as [2100, 2400), GROWING, a real
+    # tail rate, the known |G| recovered.  Length is the only difference.
+    n_p = np.arange(0, 3750)
+    t_p = n_p * dt
+    e_p = np.where(n_p < 2400, np.exp(0.0015 * n_p),
+                   np.exp(3.6) * np.exp(-0.02 * (n_p - 2400)))
+    full = analyse_rung(steps=n_p, times=t_p, energies=e_p, cutoff=2400, x=xs,
+                        on_v=v_two, f0=5.827786e9, f_target=5.827786e9,
+                        smoke=False, face_x=face)
+    d_fu, tl_fu, mf_fu = full["drive"], full["tail"], full["mf"]
+    g_fu = full["hs"]["abs_gamma_pml"]
+    ok = (not full["wiring_only"]
+          and list(d_fu["window"]) == [2100, 2400]
+          and d_fu["n_samples"] == 300
+          and d_fu["verdict"] == "GROWING"
+          and d_fu["slope_per_step"] is not None
+          and tl_fu["reason"] is None
+          and tl_fu["rate_per_s"] is not None
+          and g_fu is not None
+          and abs(g_fu - g_two) <= 1e-6
+          and mf_fu["stats"]["n_pairs"] >= 2
+          and mf_fu["stats"]["spread"] is not None)
+    report("(c)(viii) 3750-step record -> real numbers", ok,
+           "window %s, %d samples, %s (slope %s), |G| %s (want %.6f),"
+           " tail rate %s, %d pairs"
+           % (list(d_fu["window"]), d_fu["n_samples"], d_fu["verdict"],
+              _fmt(d_fu["slope_per_step"]), _fmt(g_fu), g_two,
+              _fmt(tl_fu["rate_per_s"]), mf_fu["stats"]["n_pairs"]))
 
     print("selftest: %d check(s) failed" % failures[0])
     return 0 if failures[0] == 0 else 1
