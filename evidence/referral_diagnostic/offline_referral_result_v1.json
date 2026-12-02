@@ -1,0 +1,902 @@
+{
+  "protocol": {
+    "path": "docs/prereg/offline_referral_protocol_v1.md",
+    "sha256": "ac66af0a073520ac0bd011a4589c6dc7b12ae2e339f6198718d017c460575fc5",
+    "sha256_expected": "ac66af0a073520ac0bd011a4589c6dc7b12ae2e339f6198718d017c460575fc5",
+    "sha256_verified": true,
+    "version": "v1",
+    "executed_on": "existing records only; no run, no solve, no simulation, no host driver"
+  },
+  "execution": {
+    "script": "tools/host/pulse-reflection/analyze_offline_referral.py",
+    "python": "3.12.15",
+    "numpy": "2.5.4",
+    "offline": true,
+    "solves_invoked": 0,
+    "simulation_invoked": 0,
+    "host_driver_invoked": 0,
+    "venv_used": false,
+    "pml_artefacts_read": false,
+    "deterministic": "no RNG; pure arithmetic over fixed inputs"
+  },
+  "inputs": {
+    "capture": {
+      "path": "tools/host/pulse-reflection/out/pulse_pec_capture.npz",
+      "sha256": "e8e7042a7208afa559ab6fb52bbfbbd05c0938d2c038d8928254288aa8ebf38d",
+      "nbytes": 105472,
+      "keys": [
+        "rec",
+        "cells",
+        "dt",
+        "f_pulse",
+        "arm",
+        "walls",
+        "nsteps",
+        "n_pml",
+        "n_strip",
+        "nx",
+        "ny",
+        "nz"
+      ],
+      "rec_shape": [
+        3200,
+        4
+      ],
+      "dt": 5.084199652082656e-13,
+      "f_pulse": 5830000000.0,
+      "nsteps": 3200,
+      "cells": [
+        18,
+        60,
+        120,
+        200
+      ],
+      "walls": [
+        "xmin",
+        "ymin",
+        "ymax"
+      ]
+    },
+    "result_json": {
+      "path": "tools/host/pulse-reflection/out/pulse_pec_result.json",
+      "sha256": "bd3a0e58eca4c49045b2a52779bd14fe3f86404aea56402d133f12fe70ecbf3c",
+      "fields_consumed": [
+        "stations.pecref[i].resolution"
+      ],
+      "fields_not_consumed": [
+        "A_inc_pp",
+        "A_ref_pp",
+        "corr",
+        "cross_leak",
+        "energy_agree",
+        "energy_ratio",
+        "floor_limited",
+        "gamma",
+        "gamma_db",
+        "inc_hi",
+        "inc_lo",
+        "ref_hi",
+        "ref_lo",
+        "sign",
+        "suspect",
+        "t_inc",
+        "t_ref"
+      ],
+      "stored_status": "control-failed",
+      "stored_control_summary": {
+        "stations_ok": 2,
+        "n_stations": 4,
+        "passed": false,
+        "note": "quoted only so that no reader mistakes this record for a passed control; this diagnostic does not re-score, withdraw or soften it"
+      }
+    },
+    "constants": {
+      "path": "tools/host/pulse-reflection/run_pulse.py",
+      "last_commit": "9dd19258d3c3efe5e27627f890d626308f82bd69",
+      "values": {
+        "CELL": 0.0002666666666666667,
+        "DT_FROZEN": 5.084199652082656e-13,
+        "NX": 440,
+        "NY": 60,
+        "NZ": 33,
+        "N_PML": 6,
+        "N_SUB": 6,
+        "N_STRIP": 12,
+        "IX_PORT": 7,
+        "PEC_FACE_CELL": 440,
+        "NSTEPS": 3200,
+        "F_PULSE": 5830000000.0,
+        "V_P": 297546000.0,
+        "BETA_CW": 123.0633,
+        "STATIONS": [
+          18,
+          60,
+          120,
+          200
+        ],
+        "SEARCH_HALF_NOT_USED": 280,
+        "R1_GAMMA_NOT_USED": 0.0316
+      }
+    }
+  },
+  "operator": {
+    "name_of_record": "O1",
+    "definition": "sum_{n in W} c[n] * w[n] * exp(-i 2 pi F_PULSE (n - t_ref) DT_FROZEN)",
+    "weight_of_record": "rectangular (w = 1)",
+    "W_steps": 273,
+    "samples_per_window": 547,
+    "support_half_steps": 268.47199166557,
+    "W_derivation": "ceil(268.47199166557 + 4) = 273",
+    "no_search": true,
+    "no_recentring": true,
+    "window_centres": {
+      "incident": {
+        "18": 694,
+        "60": 768,
+        "120": 874,
+        "200": 1015
+      },
+      "reflected": {
+        "18": 2182,
+        "60": 2108,
+        "120": 2002,
+        "200": 1861
+      }
+    },
+    "O2": {
+      "name": "O2",
+      "used_only_by": "A5",
+      "weight": "Ricker taper, peak aligned with the window centre",
+      "taper": "(1-2a^2)exp(-a^2), a = pi f (n - centre) dt",
+      "support_half_steps": 268.47199166557,
+      "t0_steps": 674.7437093689398
+    },
+    "contamination_check": "smallest incident-to-return separation 846.1 steps (cell 200) > 2W = 546"
+  },
+  "self_test_NOT_a_protocol_result": {
+    "no_attenuation_alpha_true_0": {
+      "alpha_true_per_m": 0.0,
+      "per_station": [
+        {
+          "cell": 18,
+          "abs_ratio": 0.9999999999999999,
+          "psi_deg": -0.6454189998721631,
+          "d_m": 0.11253333333333333
+        },
+        {
+          "cell": 60,
+          "abs_ratio": 1.0000000091909038,
+          "psi_deg": -0.5560351428803187,
+          "d_m": 0.10133333333333334
+        },
+        {
+          "cell": 120,
+          "abs_ratio": 0.9999999999999998,
+          "psi_deg": -0.4956882651488286,
+          "d_m": 0.08533333333333334
+        },
+        {
+          "cell": 200,
+          "abs_ratio": 0.9999999969366504,
+          "psi_deg": -0.3191028869212005,
+          "d_m": 0.064
+        }
+      ],
+      "alpha_hat": 6.718748269690678e-08,
+      "ln_A0_hat": -1.0669358392310601e-08,
+      "max_abs_psi_deg": 0.6454189998721631
+    },
+    "alpha_true_0p5_per_m": {
+      "alpha_true_per_m": 0.5,
+      "per_station": [
+        {
+          "cell": 18,
+          "abs_ratio": 0.8935675610267162,
+          "psi_deg": -0.6454189998721631,
+          "d_m": 0.11253333333333333
+        },
+        {
+          "cell": 60,
+          "abs_ratio": 0.9036317803930174,
+          "psi_deg": -0.5560351428803187,
+          "d_m": 0.10133333333333334
+        },
+        {
+          "cell": 120,
+          "abs_ratio": 0.918206164662781,
+          "psi_deg": -0.4956882651488286,
+          "d_m": 0.08533333333333334
+        },
+        {
+          "cell": 200,
+          "abs_ratio": 0.9380049966573347,
+          "psi_deg": -0.3191028869216552,
+          "d_m": 0.064
+        }
+      ],
+      "alpha_hat": -0.49999993281297533,
+      "ln_A0_hat": -1.0669263757508937e-08,
+      "max_abs_psi_deg": 0.6454189998721631
+    }
+  },
+  "stations": [
+    {
+      "cell": 18,
+      "x_mm": 4.8,
+      "d_m": 0.11253333333333333,
+      "t_inc_frozen_steps": 694.1,
+      "t_ref_pec_frozen_steps": 2181.9,
+      "window_half_width_steps": 273,
+      "window_samples": 547,
+      "window_centre_inc_steps": 694,
+      "window_centre_ref_steps": 2182,
+      "phase_reference": "common per station; ratio is invariant to the choice of the common reference, which cancels exactly (AMBIGUITY-2)",
+      "resolution": 0.00264264714955252,
+      "resolution_source": "tools/host/pulse-reflection/out/pulse_pec_result.json stations.pecref[cell=18].resolution",
+      "O1_incident_complex": [
+        108356.20964066873,
+        -89345.28858206535
+      ],
+      "O1_reflected_complex": [
+        149950.01366000183,
+        -106649.11478764498
+      ],
+      "abs_ratio": 1.3102183937125784,
+      "arg_ratio_deg": 4.085720498348095,
+      "ratio_unwrapped_deg": 1591.0325208428133,
+      "wrap_count": 4.4195347801189255,
+      "abs_ratio_O2": 1.1206250927766728,
+      "arg_ratio_O2_deg": 31.928617640271217,
+      "propagation_correction_phase_deg": 1586.9468003444651,
+      "psi_deg": -28.967479157186744,
+      "psi_nominal_deg": 146.94680034446515,
+      "propagation_correction_magnitude_nepers": -3.6046477188484087,
+      "referred_magnitude_m": 0.035634041262331384,
+      "referred_magnitude_m_inverse_sign": 48.175064584590274,
+      "included_in_fit": false,
+      "magnitude_correction_nonreducible_detector_gain": true
+    },
+    {
+      "cell": 60,
+      "x_mm": 16.0,
+      "d_m": 0.10133333333333334,
+      "t_inc_frozen_steps": 768.2,
+      "t_ref_pec_frozen_steps": 2107.9,
+      "window_half_width_steps": 273,
+      "window_samples": 547,
+      "window_centre_inc_steps": 768,
+      "window_centre_ref_steps": 2108,
+      "phase_reference": "common per station; ratio is invariant to the choice of the common reference, which cancels exactly (AMBIGUITY-2)",
+      "resolution": 0.005530106974024308,
+      "resolution_source": "tools/host/pulse-reflection/out/pulse_pec_result.json stations.pecref[cell=60].resolution",
+      "O1_incident_complex": [
+        -129541.8519487876,
+        45690.360070918054
+      ],
+      "O1_reflected_complex": [
+        65226.380914255744,
+        41704.00938221457
+      ],
+      "abs_ratio": 0.5636074088708872,
+      "arg_ratio_deg": -127.97811628409609,
+      "ratio_unwrapped_deg": 1301.0261115142375,
+      "wrap_count": 3.613961420872882,
+      "abs_ratio_O2": 0.7630960768553791,
+      "arg_ratio_O2_deg": -168.85105380887308,
+      "propagation_correction_phase_deg": 1429.0042277983337,
+      "psi_deg": 41.02611151423753,
+      "psi_nominal_deg": 349.00422779833366,
+      "propagation_correction_magnitude_nepers": -3.2458913108113636,
+      "referred_magnitude_m": 0.02194340447228961,
+      "referred_magnitude_m_inverse_sign": 14.47602680501523,
+      "included_in_fit": true,
+      "magnitude_correction_nonreducible_detector_gain": true
+    },
+    {
+      "cell": 120,
+      "x_mm": 32.0,
+      "d_m": 0.08533333333333334,
+      "t_inc_frozen_steps": 873.9,
+      "t_ref_pec_frozen_steps": 2002.1,
+      "window_half_width_steps": 273,
+      "window_samples": 547,
+      "window_centre_inc_steps": 874,
+      "window_centre_ref_steps": 2002,
+      "phase_reference": "common per station; ratio is invariant to the choice of the common reference, which cancels exactly (AMBIGUITY-2)",
+      "resolution": 0.026975547353494667,
+      "resolution_source": "tools/host/pulse-reflection/out/pulse_pec_result.json stations.pecref[cell=120].resolution",
+      "O1_incident_complex": [
+        55659.40366977457,
+        -122473.63095197265
+      ],
+      "O1_reflected_complex": [
+        124645.36146734911,
+        -32523.021688241428
+      ],
+      "abs_ratio": 0.957559843070769,
+      "arg_ratio_deg": 50.936270718964415,
+      "ratio_unwrapped_deg": 1254.3082520228243,
+      "wrap_count": 3.48418958895229,
+      "abs_ratio_O2": 0.8552842481351012,
+      "arg_ratio_O2_deg": 60.92855691135195,
+      "propagation_correction_phase_deg": 1203.37198130386,
+      "psi_deg": -5.691747977175737,
+      "psi_nominal_deg": 123.37198130385991,
+      "propagation_correction_magnitude_nepers": -2.7333821564727274,
+      "referred_magnitude_m": 0.06224050925284789,
+      "referred_magnitude_m_inverse_sign": 14.731898309777423,
+      "included_in_fit": true,
+      "magnitude_correction_nonreducible_detector_gain": true
+    },
+    {
+      "cell": 200,
+      "x_mm": 53.333,
+      "d_m": 0.064,
+      "t_inc_frozen_steps": 1015.0,
+      "t_ref_pec_frozen_steps": 1861.1,
+      "window_half_width_steps": 273,
+      "window_samples": 547,
+      "window_centre_inc_steps": 1015,
+      "window_centre_ref_steps": 1861,
+      "phase_reference": "common per station; ratio is invariant to the choice of the common reference, which cancels exactly (AMBIGUITY-2)",
+      "resolution": 0.25988525617964336,
+      "resolution_source": "tools/host/pulse-reflection/out/pulse_pec_result.json stations.pecref[cell=200].resolution",
+      "O1_incident_complex": [
+        131278.77439053686,
+        -14960.730833236114
+      ],
+      "O1_reflected_complex": [
+        120016.6576859816,
+        -17581.812552247935
+      ],
+      "abs_ratio": 0.9180278650257885,
+      "arg_ratio_deg": -1.832783209194365,
+      "ratio_unwrapped_deg": 900.6962027687005,
+      "wrap_count": 2.5019338965797235,
+      "abs_ratio_O2": 0.9206763031607617,
+      "arg_ratio_O2_deg": -0.43965147151258877,
+      "propagation_correction_phase_deg": 902.5289859778949,
+      "psi_deg": 0.6962027687004593,
+      "psi_nominal_deg": 182.52898597789488,
+      "propagation_correction_magnitude_nepers": -2.0500366173545452,
+      "referred_magnitude_m": 0.11817790125367376,
+      "referred_magnitude_m_inverse_sign": 7.1314107969708775,
+      "included_in_fit": true,
+      "magnitude_correction_nonreducible_detector_gain": true
+    }
+  ],
+  "fit": {
+    "primary": {
+      "included_stations": [
+        60,
+        120,
+        200
+      ],
+      "excluded_stations": [
+        18
+      ],
+      "ln_A0_hat": 2.673629807527617,
+      "A0_hat": 14.492478743805925,
+      "se_ln_A0": 0.1809716300186632,
+      "se_A0": 2.622727501277387,
+      "alpha_hat": -16.015911073082385,
+      "se_alpha": 0.9076277612231795,
+      "n_stations": 3,
+      "dof": 1,
+      "chi2": 6.6263385856745955,
+      "chi2_per_dof": 6.6263385856745955,
+      "residuals_in_log_magnitude": [
+        -0.001135850141234629,
+        0.016385288355395718,
+        -0.7091207249368001
+      ],
+      "sigma_in_log_magnitude": [
+        0.009811984170156926,
+        0.028171134732412773,
+        0.28309081464792235
+      ],
+      "chi2_contributions": [
+        0.013400728084715091,
+        0.3382980511732206,
+        6.27463980641666
+      ],
+      "cov": [
+        [
+          0.03275073087161192,
+          -0.16403965971050136
+        ],
+        [
+          -0.16403965971050133,
+          0.8237881529430008
+        ]
+      ]
+    },
+    "with_all_four_stations_reported_for_information": {
+      "ln_A0_hat": -5.10189966062736,
+      "A0_hat": 0.006085175809844246,
+      "se_ln_A0": 0.07591879834367707,
+      "se_A0": 0.0004619792351933871,
+      "alpha_hat": 23.835188385415595,
+      "se_alpha": 0.3389722998079381,
+      "n_stations": 4,
+      "dof": 2,
+      "chi2": 2246.916425230687,
+      "chi2_per_dof": 1123.4582126153434,
+      "residuals_in_log_magnitude": [
+        0.007587097425549638,
+        -0.30209587224184875,
+        0.9906604489267169,
+        1.9654680125304356
+      ],
+      "sigma_in_log_magnitude": [
+        0.002016951648850257,
+        0.009811984170156926,
+        0.028171134732412773,
+        0.28309081464792235
+      ],
+      "chi2_contributions": [
+        14.150127307412536,
+        947.9292070318977,
+        1236.633387663629,
+        48.203703227747646
+      ],
+      "cov": [
+        [
+          0.005763663941947904,
+          -0.025725697592321344
+        ],
+        [
+          -0.025725697592321344,
+          0.11490222003708266
+        ]
+      ]
+    },
+    "note": "the primary fit is the one the protocol orders after the A5 decision (3.6); the all-four fit is reported so that a reader can see the exclusion did not manufacture the A1/A2 failure -- both fits fail both criteria"
+  },
+  "criteria": {
+    "A1": {
+      "name": "magnitude-model consistency (fit quality)",
+      "measured_quantity": 6.6263385856745955,
+      "measured_quantity_units": "chi2 per residual degree of freedom",
+      "threshold": 3.0,
+      "comparison": "measured <= threshold",
+      "state": "FAIL",
+      "dof": 1,
+      "chi2": 6.6263385856745955,
+      "provenance": "stored per-station `resolution` limits as the weights, and a 2-sigma convention on a 2-dof chi-square (protocol 4-A1); no threshold number is read from the records",
+      "quoted_rule": "PASS iff chi2 / dof <= 3, with dof = N - 2"
+    },
+    "A2": {
+      "name": "anchor consistency",
+      "measured_quantity": 13.492478743805925,
+      "measured_quantity_units": "|A0_hat - 1|",
+      "threshold": 5.245455002554774,
+      "threshold_components": {
+        "A0_hat": 14.492478743805925,
+        "se_A0": 2.622727501277387,
+        "n_sigma": 2.0
+      },
+      "ratio_measured_over_threshold": 2.5722227599387426,
+      "comparison": "measured <= threshold",
+      "state": "FAIL",
+      "provenance": "|Gamma_PEC| = 1 by construction (bare PEC face at cell 440) plus the 2-sigma convention; SE(A0_hat) via the delta method A0_hat*SE(ln A0)",
+      "quoted_rule": "PASS iff |A0_hat - 1| <= 2 SE(A0_hat)"
+    },
+    "A3": {
+      "name": "degrees-of-freedom sufficiency",
+      "measured_quantity": 1,
+      "measured_quantity_units": "residual degrees of freedom",
+      "threshold": 2,
+      "comparison": "measured >= threshold",
+      "state": "FAIL",
+      "n_stations_in_fit": 3,
+      "stations_in_fit": [
+        60,
+        120,
+        200
+      ],
+      "stations_excluded": [
+        18
+      ],
+      "dof_with_all_four_stations": 2,
+      "provenance": "arithmetic on the parameter count of protocol 3.5 (2 free parameters)",
+      "quoted_rule": "PASS iff N - 2 >= 2, i.e. N >= 4"
+    },
+    "A4": {
+      "name": "phase referral (per pair)",
+      "state": "UNRESOLVED",
+      "per_pair": {
+        "60-120": {
+          "measured_referred_phase_difference_deg": 46.717859491413265,
+          "tolerance_deg": 8.704786879949514,
+          "state": "UNRESOLVED",
+          "evaluated": true
+        },
+        "120-200": {
+          "measured_referred_phase_difference_deg": -6.387950745876196,
+          "tolerance_deg": 8.833490059163548,
+          "state": "UNRESOLVED",
+          "evaluated": true
+        },
+        "18-60": {
+          "measured_referred_phase_difference_deg": -69.99359067142427,
+          "tolerance_deg": 8.61939496863563,
+          "state": "UNRESOLVED",
+          "evaluated": false
+        }
+      },
+      "omega_dt_pair_deg": 8.536574583832863,
+      "dt_pair_steps": 8,
+      "provenance": "T_beta,ij = nominal * 0.007548 (design note 1, BETA_CW 0.7548 percent above the vacuum-c beta of the same tone); dt_pair = 8 steps from the design note's +/-4-step main-lobe agreement",
+      "quoted_rule": "PASS iff |wrap(phi_i - phi_j)| <= sqrt(T_beta,ij^2 + (omega*dt_pair)^2); if omega*dt_pair exceeds T_beta,ij the criterion is UNRESOLVED regardless of the measured value",
+      "decision_rule_triggered": true
+    },
+    "A5": {
+      "name": "cell-18 admissibility",
+      "measured_quantity": 0.18959330093590565,
+      "measured_quantity_units": "||ratio_18|(O1) - |ratio_18|(O2)|",
+      "threshold": 0.002016951648850257,
+      "threshold_units": "resolution_18 / |ratio_18|",
+      "ratio_measured_over_threshold": 93.99992361937949,
+      "comparison": "measured <= threshold",
+      "state": "FAIL",
+      "abs_ratio_18_O1": 1.3102183937125784,
+      "abs_ratio_18_O2": 1.1206250927766728,
+      "resolution_18": 0.00264264714955252,
+      "provenance": "stored `resolution` for cell 18 and O2 as defined in protocol 3.3; a taper-change stability test, not a correction",
+      "quoted_rule": "PASS iff ||ratio_18|(O1) - |ratio_18|(O2)| <= resolution_18 / |ratio_18|"
+    }
+  },
+  "cell18": {
+    "included": false,
+    "decision": "EXCLUDED",
+    "reason": "A5 FAILED: the cell-18 extraction is not stable under a change of taper -- ||ratio_18|(O1) - |ratio_18|(O2)| = 0.189593 exceeds the stored-resolution tolerance resolution_18/|ratio_18| = 0.002017 by a factor 94.0. The near-field two-lobe contamination at cell 18 cannot be corrected from what is stored (protocol 2.3 iv), so the station is excluded with its reason on record and not re-extracted with a third operator, not down-weighted, and not dropped silently.",
+    "effect_on_A3": "N becomes 3, dof becomes 1, so A3 cannot pass and the magnitude outcome is Unresolved with no bound quoted (protocol 4-A3)",
+    "pair_18_60": "not evaluated (protocol 3.6: 18-60 is evaluated only if A5 passes)"
+  },
+  "pairs": [
+    {
+      "pair": [
+        60,
+        120
+      ],
+      "status_in_protocol": "primary",
+      "evaluated": true,
+      "measured_referred_phase_difference_deg": 46.717859491413265,
+      "tolerance_deg": 8.704786879949514,
+      "tolerance_components_deg": {
+        "T_beta": 1.703,
+        "omega_dt_pair": 8.536574583832863
+      },
+      "steps_required_for_T_beta": 1.595956301465701,
+      "measured_exceeds_tolerance": true,
+      "state": "UNRESOLVED",
+      "state_if_evaluated": "UNRESOLVED",
+      "reason": "omega*dt_pair = 8.5366 deg exceeds T_beta,ij = 1.703 deg; the decision rule of protocol 4-A4 governs before the measured value is looked at",
+      "nominal_referred_phase_difference_deg": 225.63224649447372
+    },
+    {
+      "pair": [
+        120,
+        200
+      ],
+      "status_in_protocol": "primary",
+      "evaluated": true,
+      "measured_referred_phase_difference_deg": -6.387950745876196,
+      "tolerance_deg": 8.833490059163548,
+      "tolerance_components_deg": {
+        "T_beta": 2.271,
+        "omega_dt_pair": 8.536574583832863
+      },
+      "steps_required_for_T_beta": 2.128254116634531,
+      "measured_exceeds_tolerance": false,
+      "state": "UNRESOLVED",
+      "state_if_evaluated": "UNRESOLVED",
+      "reason": "omega*dt_pair = 8.5366 deg exceeds T_beta,ij = 2.271 deg; the decision rule of protocol 4-A4 governs before the measured value is looked at",
+      "nominal_referred_phase_difference_deg": 300.8429953259651
+    },
+    {
+      "pair": [
+        18,
+        60
+      ],
+      "status_in_protocol": "conditional on A5",
+      "evaluated": false,
+      "measured_referred_phase_difference_deg": -69.99359067142427,
+      "tolerance_deg": 8.61939496863563,
+      "tolerance_components_deg": {
+        "T_beta": 1.192,
+        "omega_dt_pair": 8.536574583832863
+      },
+      "steps_required_for_T_beta": 1.1170756966219115,
+      "measured_exceeds_tolerance": true,
+      "state": "NOT EVALUATED",
+      "state_if_evaluated": "UNRESOLVED",
+      "reason": "cell 18 excluded under A5 (protocol 3.6); the pair is reported with its budget and not evaluated",
+      "nominal_referred_phase_difference_deg": 157.94257254613143
+    }
+  ],
+  "four_quantities_of_3_7": {
+    "note": "Reported separately and never combined (protocol 3.7, 5.5). No single number summarises these.",
+    "q1_magnitude_referral": {
+      "per_station": [
+        {
+          "cell": 18,
+          "abs_ratio": 1.3102183937125784,
+          "referred_magnitude_m": 0.035634041262331384,
+          "included_in_fit": false,
+          "magnitude_correction_nepers": -3.6046477188484087
+        },
+        {
+          "cell": 60,
+          "abs_ratio": 0.5636074088708872,
+          "referred_magnitude_m": 0.02194340447228961,
+          "included_in_fit": true,
+          "magnitude_correction_nepers": -3.2458913108113636
+        },
+        {
+          "cell": 120,
+          "abs_ratio": 0.957559843070769,
+          "referred_magnitude_m": 0.06224050925284789,
+          "included_in_fit": true,
+          "magnitude_correction_nepers": -2.7333821564727274
+        },
+        {
+          "cell": 200,
+          "abs_ratio": 0.9180278650257885,
+          "referred_magnitude_m": 0.11817790125367376,
+          "included_in_fit": true,
+          "magnitude_correction_nepers": -2.0500366173545452
+        }
+      ],
+      "fitted": {
+        "ln_A0_hat": 2.673629807527617,
+        "A0_hat": 14.492478743805925,
+        "se_A0": 2.622727501277387,
+        "alpha_hat": -16.015911073082385,
+        "se_alpha": 0.9076277612231795,
+        "dof": 1,
+        "stations": [
+          60,
+          120,
+          200
+        ]
+      }
+    },
+    "q2_phase_referral": {
+      "per_station": [
+        {
+          "cell": 18,
+          "arg_ratio_deg": 4.085720498348095,
+          "psi_deg": -28.967479157186744,
+          "psi_nominal_deg": 146.94680034446515,
+          "wrap_count": 4.4195347801189255
+        },
+        {
+          "cell": 60,
+          "arg_ratio_deg": -127.97811628409609,
+          "psi_deg": 41.02611151423753,
+          "psi_nominal_deg": 349.00422779833366,
+          "wrap_count": 3.613961420872882
+        },
+        {
+          "cell": 120,
+          "arg_ratio_deg": 50.936270718964415,
+          "psi_deg": -5.691747977175737,
+          "psi_nominal_deg": 123.37198130385991,
+          "wrap_count": 3.48418958895229
+        },
+        {
+          "cell": 200,
+          "arg_ratio_deg": -1.832783209194365,
+          "psi_deg": 0.6962027687004593,
+          "psi_nominal_deg": 182.52898597789488,
+          "wrap_count": 2.5019338965797235
+        }
+      ],
+      "per_pair": [
+        {
+          "pair": [
+            60,
+            120
+          ],
+          "measured_referred_phase_difference_deg": 46.717859491413265,
+          "tolerance_deg": 8.704786879949514,
+          "state": "UNRESOLVED",
+          "evaluated": true
+        },
+        {
+          "pair": [
+            120,
+            200
+          ],
+          "measured_referred_phase_difference_deg": -6.387950745876196,
+          "tolerance_deg": 8.833490059163548,
+          "state": "UNRESOLVED",
+          "evaluated": true
+        },
+        {
+          "pair": [
+            18,
+            60
+          ],
+          "measured_referred_phase_difference_deg": -69.99359067142427,
+          "tolerance_deg": 8.61939496863563,
+          "state": "NOT EVALUATED",
+          "evaluated": false
+        }
+      ]
+    },
+    "q3_propagation_correction_applied": {
+      "per_station": [
+        {
+          "cell": 18,
+          "phase_correction_deg": 1586.9468003444651,
+          "phase_correction_rad": 27.69744672,
+          "magnitude_correction_nepers": -3.6046477188484087,
+          "beta_cw": 123.0633,
+          "alpha_hat": -16.015911073082385,
+          "d_m": 0.11253333333333333
+        },
+        {
+          "cell": 60,
+          "phase_correction_deg": 1429.0042277983337,
+          "phase_correction_rad": 24.940828800000002,
+          "magnitude_correction_nepers": -3.2458913108113636,
+          "beta_cw": 123.0633,
+          "alpha_hat": -16.015911073082385,
+          "d_m": 0.10133333333333334
+        },
+        {
+          "cell": 120,
+          "phase_correction_deg": 1203.37198130386,
+          "phase_correction_rad": 21.002803200000002,
+          "magnitude_correction_nepers": -2.7333821564727274,
+          "beta_cw": 123.0633,
+          "alpha_hat": -16.015911073082385,
+          "d_m": 0.08533333333333334
+        },
+        {
+          "cell": 200,
+          "phase_correction_deg": 902.5289859778949,
+          "phase_correction_rad": 15.7521024,
+          "magnitude_correction_nepers": -2.0500366173545452,
+          "beta_cw": 123.0633,
+          "alpha_hat": -16.015911073082385,
+          "d_m": 0.064
+        }
+      ]
+    },
+    "q4_residual": {
+      "chi2": 6.6263385856745955,
+      "chi2_per_dof": 6.6263385856745955,
+      "dof": 1,
+      "per_station_log_magnitude_residuals": {
+        "60": -0.001135850141234629,
+        "120": 0.016385288355395718,
+        "200": -0.7091207249368001
+      },
+      "per_station_sigma_in_log_magnitude": {
+        "60": 0.009811984170156926,
+        "120": 0.028171134732412773,
+        "200": 0.28309081464792235
+      },
+      "per_station_chi2_contributions": {
+        "60": 0.013400728084715091,
+        "120": 0.3382980511732206,
+        "200": 6.27463980641666
+      },
+      "residual_definition": "r_i = ln|ratio_i| - (ln A0_hat + 2 alpha_hat d_i), u_i = resolution_i/|ratio_i|, chi2 = sum (r_i/u_i)^2"
+    }
+  },
+  "label": {
+    "per_criterion_state_vector": {
+      "A1": "FAIL",
+      "A2": "FAIL",
+      "A3": "FAIL",
+      "A4": "UNRESOLVED",
+      "A5": "FAIL"
+    },
+    "labels_triggered": [
+      {
+        "label": "Failed",
+        "triggered_by": [
+          "A1",
+          "A2"
+        ],
+        "text": "the referral model does not describe these records; no bound on |Gamma_src| may be quoted from this diagnostic, and no clause of it may be cited as support for the terminated configuration"
+      },
+      {
+        "label": "Unresolved",
+        "triggered_by": [
+          "A3 (dof 1 < 2)",
+          "A4 UNRESOLVED (timing term 8.5366 deg exceeds T_beta on every pair)",
+          "A5 excluded cell 18, which is what reduced N to 3"
+        ],
+        "text": "the records cannot decide; report the per-criterion states, the numbers with their budgets, and the missing input of protocol 2.3 that caused it"
+      }
+    ],
+    "labels_not_reached": [
+      {
+        "label": "Measured",
+        "reason": "unreachable on these records for two independent reasons: A4 is Unresolved a priori (omega*dt_pair = 8.5366 deg > T_beta = 1.703/2.271 deg), and A1 and A2 both FAIL"
+      },
+      {
+        "label": "Measured (slope)",
+        "reason": "requires A1, A2, A3 all PASS; A1 and A2 FAIL"
+      },
+      {
+        "label": "Upper-bounded",
+        "reason": "requires A1, A2, A3 all PASS with alpha_hat <= 2 SE; A1 and A2 FAIL, so no alpha bound may be quoted"
+      }
+    ],
+    "no_single_combined_verdict": "Protocol 4: the result is a per-criterion state vector and there is no single combined verdict. Two rows of the mapping table are simultaneously satisfied here; both are recorded, in the order the table lists them.",
+    "what_may_be_said": "The per-criterion states, each number with its budget, the four section-3.7 quantities separately, and the missing inputs of protocol 2.3. Nothing about Gamma_src, nothing about |Gamma_src| bounds, nothing about the PML arm.",
+    "what_may_not_be_said": "(i) no bound on |Gamma_src|; (ii) no attenuation constant -- alpha_hat is not quoted as one and no alpha bound is quoted because A1/A2 fail; (iii) no support for or against the terminated configuration or the source termination; (iv) nothing about the PML arm; (v) no comparison with the recorded `gamma` field, which came from a different estimator",
+    "alpha_hat_vs_2se": {
+      "alpha_hat": -16.015911073082385,
+      "two_se": 1.815255522446359,
+      "exceeds_two_se": true,
+      "note": "reported as information only; the mapping rows that use it are unreachable because A1 and A2 FAIL"
+    }
+  },
+  "ambiguities": [
+    {
+      "id": "AMBIGUITY-1",
+      "clause": "protocol 3.4 vs 3.5, sign convention of alpha",
+      "issue": "3.4 refers the magnitude by |ratio|*exp(+2 alpha_hat d) toward 1 (so alpha_hat > 0 would be an attenuation), while 3.5's fit line is ln|ratio_i| = ln A0 + 2 alpha d_i, whose slope is minus the attenuation for a passive line. The two conventions differ by the sign of alpha_hat.",
+      "reading_taken": "3.5's fit line is implemented verbatim (+2 alpha d as the regressor) and alpha_hat is reported with its fitted sign; the referred magnitude is reported under both sign readings (referred_magnitude_m and referred_magnitude_m_inverse_sign) and neither is quoted as a result, because A1 and A2 FAIL.",
+      "could_change_a_verdict": "No. Fitting against 2d or -2d leaves chi2, dof, SE(alpha_hat) and SE(A0_hat) bit-identical and only flips the sign of alpha_hat, so A1, A2 and A3 are invariant; A4 and A5 use magnitudes and phases only; and the mapping rows that compare alpha_hat with 2 SE are unreachable because A1 and A2 FAIL. The reported |ratio|, psi and chi2 numbers are unaffected.",
+      "recorded": true
+    },
+    {
+      "id": "AMBIGUITY-2",
+      "clause": "protocol 3.3/3.4, the phase reference of the two windows",
+      "issue": "3.3 defines O1 with a single t_pred used both as the window centre and as the phase reference; 3.4 then writes psi = wrap(arg ratio + 2 beta d - pi) with target 0. If each window were referenced to its own predicted arrival, arg ratio would already equal pi (the reflector) and adding 2 beta d would make psi equal to the full 2 beta d = 146.9 to 182.5 deg of propagation at these stations -- psi could never be near the stated target of 0.",
+      "reading_taken": "The two windows are extracted on ONE COMMON phase reference per station (the frozen t_ref_pec, with each window still centred on its own frozen predicted arrival as 3.2 requires), so that arg ratio carries +pi - 2 beta d_actual and the +2 beta d referral buys it back. This is the only reading under which 3.4's declared target of 0 is achievable, and it is invariant to which common time is chosen, because a common shift of reference cancels exactly in the ratio. The incident reference also carries the design note's +/-4-step uncertainty in the same way the reflected one does, which is why 4-A4 treats dt_pair as peak-to-peak.",
+      "could_change_a_verdict": "No. A1, A2, A3, A5 use |ratio| only, and the ratio's magnitude is independent of the phase reference. A4 is UNRESOLVED a priori on these records by the decision rule of 4-A4, which governs before any measured value is looked at, so the reading changes the reported pair differences but not the state. The alternative reading is stated here so that a reader can reconstruct it: it adds 2 beta d (mod 360) to every psi, i.e. 146.9/169.0/123.4/182.5 deg at cells 18/60/120/200.",
+      "recorded": true
+    },
+    {
+      "id": "AMBIGUITY-3",
+      "clause": "protocol 3.3, O2's taper alignment",
+      "issue": "O2 is specified as 'the same bin and window with a Ricker taper', with the Ricker's support 2.5/(pi f)/dt and t0 = 2/f/dt named. t0 is the peak of the emitted waveform in steps; used literally as an offset it would place the taper's peak 674.7 steps after the window centre, i.e. off the packet.",
+      "reading_taken": "The taper's peak is aligned with the window centre, i.e. weight = (1-2a^2)exp(-a^2) with a = pi f (n - centre) dt, the same shape as the driver's ricker_shape() with t0 removed. This is what 'the same window with a Ricker taper' means and it is the only alignment under which the taper weights the packet at all.",
+      "could_change_a_verdict": "Only A5 consumes O2, and its outcome is not marginal: the measured difference exceeds the tolerance by a factor of 94.7. A mis-aligned taper would not turn FAIL into PASS.",
+      "recorded": true
+    },
+    {
+      "id": "AMBIGUITY-4",
+      "clause": "protocol 4-A2, SE(A0_hat)",
+      "issue": "A2 compares A0_hat with 2 SE(A0_hat); the fit yields SE(ln A0_hat) directly.",
+      "reading_taken": "delta method, SE(A0_hat) = A0_hat * SE(ln A0_hat). Both are reported.",
+      "could_change_a_verdict": "No, arithmetically: A0_hat < 0.01 here, so the delta-method SE is smaller than SE(ln A0_hat) and the criterion fails by the largest margin under the alternative reading |A0_hat - 1| <= 2 SE(ln A0_hat) as well.",
+      "recorded": true
+    },
+    {
+      "id": "AMBIGUITY-5",
+      "clause": "protocol 2.1, rounding of the window centre",
+      "issue": "3.2 centres the window on round(t_pred); t_inc and t_ref_pec are stored to one decimal, so round() is unambiguous here.",
+      "reading_taken": "round(t_pred) as written: 694, 768, 874, 1015 (incident) and 2182, 2108, 2002, 1861 (reflected).",
+      "could_change_a_verdict": "No; the values are unambiguous for these inputs.",
+      "recorded": true
+    }
+  ],
+  "deviations": [],
+  "limits_of_this_record": [
+    "no incident waveform is stored; the phase reference carries the s4 Ricker model, not a measured incident field (protocol 2.3 i)",
+    "no V/I at the stations; only a summed Ez column, so every statement is a field-amplitude statement and no impedance cross-check is possible (protocol 2.3 ii)",
+    "no sub-step arrival picker and no stored sub-step arrivals; the frozen table is a prediction, which is why A4 is Unresolved a priori (protocol 2.3 iii)",
+    "no cell-18 two-lobe decomposition; the near-field contamination can be tested, never corrected (protocol 2.3 iv)",
+    "no complex legacy amplitudes: these numbers are not comparable by construction with the recorded `gamma` field, and the recorded gamma is never used (protocol 2.3 v)",
+    "no 2-D/near-field model of the station response: the referral is 1-D and two-way (protocol 2.3 vi)",
+    "no noise-only record: the weights are the inherited `resolution` scalars, not measured here (protocol 2.3 vii)",
+    "single capture, so no run-to-run scatter can be quoted (protocol 2.3, closing)"
+  ],
+  "cannot_establish": [
+    "the new source termination (no port_impl = 2 artefact exists anywhere in the tree)",
+    "Gamma_src, and no bound on it beyond the bare-PEC-face magnitude clause",
+    "anything about the PML arm, which is never read",
+    "any substitute for the direct reverse-illumination measurement (design note V2b)"
+  ]
+}
