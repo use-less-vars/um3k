@@ -17,6 +17,13 @@ by editing either side.  CHUNK 2 OF 4: the constants, section 6, self-test
 solver at module level, writes no file, and every other flag refuses non-zero
 so a premature run cannot look like a solve.
 Chunk map at the end of the file.
+
+AMENDED, STILL PRE-DATA: prereg_pulse_reflection_v3.md (A1-A5) supersedes
+s8 steps 2-3 and s8 step 8 and clarifies s8 step 7 -- the +/-280 peak SEARCH
+is GONE (fixed windows on the frozen s6 predictions), the midpoint floor is
+WITHDRAWN in favour of two DERIVED floors placed outside every packet
+support, and every |Gamma| now carries a resolution limit.  v2 remains
+binding on every clause v3 does not list.
 """
 
 import argparse
@@ -42,6 +49,7 @@ V_P = 2.97546e8                      # s3: cross-reference only (check (iv))
 BETA_CW = 123.0633                   # s3: cross-reference only (check (iv))
 STATIONS = (18, 60, 120, 200)        # s6: x cells; 200 is the last admissible one
 SEARCH_HALF = 280                    # s8 steps 2-3: +/- search window half-width
+R1_GAMMA = 0.0316                    # s9: R1's -30 dB ratio; A3's resolution rule
 ARM_PML, ARM_PEC = "pml", "pecref"   # s7: arms differ ONLY in the xmax layer
 ARMS = (ARM_PML, ARM_PEC)            # s7
 OUT_DIR = "tools/host/pulse-reflection/out"   # s14: repo-root relative
@@ -86,6 +94,67 @@ def amp_half():
     The +/-268 windows ARE the |a| <= 2.5 support: no window is hand-tuned.
     """
     return int(round(ricker_shape()["support_half_steps"]))
+
+
+def ricker_pp():
+    """The Ricker's own peak-to-peak: 1 - (-0.4463) = 1.4463 -- s4, in peak units.
+
+    This is the NORMALISER of A3's analytic cross_leak bound, and it is the
+    number the s8 step-4 window reads whenever the window holds both side
+    lobes (A1 (c)): a displacement |d| <= 268 - 131.5 = 136.5 steps leaves the
+    window's peak-to-peak EXACTLY here, which is what makes the ratio
+    invariant to a small arrival error.
+    """
+    return 1.0 - ricker_shape()["side_lobe_amp"]
+
+
+def quiet_windows(preds=None, nsteps=NSTEPS):
+    """A2's two DERIVED quiet floors -- outside EVERY packet support, both arms.
+
+    PRE  = [0, floor(t_inc_min - support_half - SEARCH_HALF)]
+    POST = [ceil(t_ref_max + support_half + SEARCH_HALF), nsteps - 1]
+
+    t_inc_min is taken over the STATIONS (t_inc carries no arm dependence) and
+    t_ref_max over BOTH ARMS, so ONE pair of windows serves both records: the
+    PEC arm is the later one by 21.153 steps (s7), and a per-arm POST edge
+    would put the pml record's window 21 steps inside its own margin.
+    Rounding is AWAY from the packets (floor for PRE, ceil for POST) so the
+    guard can only grow.  support_half (268.47) is the |a| <= 2.5 edge and
+    SEARCH_HALF (280) is s8's declared arrival tolerance, so the margin per
+    side is 548.47 steps -- NOT one amplitude window: the WITHDRAWN s8-step-8
+    midpoint window needed 4 * amp_half() = 1072 steps of separation and cell
+    200 has 824.9 (A2 (i)), which is why it is gone rather than retuned.
+
+    preds is an OPTIONAL override used only by self-test (8) to prove the
+    construction; a default call always scans both arms.  Raises ValueError --
+    never returns a zero-length floor -- if either window would be empty, so a
+    change to NSTEPS or to section 6's table cannot silently produce a floor
+    over no samples at all.
+    """
+    rows = list(preds) if preds is not None else predictions()
+    t_inc_min = min(float(r["t_inc"]) for r in rows)
+    t_ref_max = max(float(r["t_ref"]) if "t_ref" in r
+                    else max(float(r["t_ref_pml"]), float(r["t_ref_pec"]))
+                    for r in rows)
+    half = ricker_shape()["support_half_steps"]
+    pre_hi = int(math.floor(t_inc_min - half - SEARCH_HALF))
+    post_lo = int(math.ceil(t_ref_max + half + SEARCH_HALF))
+    if pre_hi < 0:
+        raise ValueError(
+            "A2 PRE window is empty: t_inc_min %.3f - support_half %.4f -"
+            " SEARCH_HALF %d puts its last step at %d < 0"
+            % (t_inc_min, half, SEARCH_HALF, pre_hi))
+    if post_lo > nsteps - 1:
+        raise ValueError(
+            "A2 POST window is empty: t_ref_max %.3f + support_half %.4f +"
+            " SEARCH_HALF %d puts its first step at %d, past the last step"
+            " %d of a %d-step record (need nsteps >= %d)"
+            % (t_ref_max, half, SEARCH_HALF, post_lo, nsteps - 1, nsteps,
+               post_lo + 1))
+    return dict(pre_lo=0, pre_hi=pre_hi, pre_n=pre_hi + 1,
+                post_lo=post_lo, post_hi=nsteps - 1, post_n=nsteps - post_lo,
+                t_inc_min=t_inc_min, t_ref_max=t_ref_max,
+                support_half=half, guard=SEARCH_HALF)
 
 
 def predictions():
@@ -228,11 +297,15 @@ def arrival_window(t_pred, nsteps):
     JOB.  amp_half() = 268 is DERIVED from the wavelet (s4: |a| = 2.5 is first
     reached 268.47 steps out, capping the support), so it is the AMPLITUDE
     window and its peak-to-peak IS the wavelet's peak-to-peak.  SEARCH_HALF =
-    280 is a DECLARED ARRIVAL TOLERANCE -- s8 steps 2-3 search that box for the
-    true peak -- and must not be used as a window width: a 280 window is no
-    longer the support, and a 268 search box would exclude a declared-legal
-    arrival.  So the windows below are 268 wide, and 280 appears only where an
-    arrival is displaced by the full declared tolerance.
+    280 is a DECLARED ARRIVAL TOLERANCE -- under v2 it sized the s8-step-2/3
+    peak SEARCH, which A1 REMOVES: the window is centred on the PREDICTED
+    arrival and no search happens at all, because the prediction is good to
+    0.0695 steps (chunk-1 self-test) and a search in a quiet window would only
+    maximise noise.  SEARCH_HALF now survives ONLY as the guard that pushes
+    A2's quiet floors clear of every support, and it still must never be used
+    as a window width: a 280 window is no longer the support, and a 268 search
+    box would exclude a declared-legal arrival.  So the windows below are 268
+    wide.
     """
     n = int(round(float(t_pred)))
     lo, hi = n - amp_half(), n + amp_half()
@@ -242,6 +315,31 @@ def arrival_window(t_pred, nsteps):
             " inside a %d-step record (need nsteps >= %d)"
             % (float(t_pred), lo, hi, amp_half(), nsteps, hi + 1))
     return n, lo, hi
+
+
+def cross_leak_analytic(p, nsteps=NSTEPS, a_inc_pp=None):
+    """A3's cross_leak -- ANALYTIC BOUND, from ricker_ref() and s6 only, no data.
+
+    The reflected window opens (t_ref - amp_half()) - t_inc steps after the
+    incident PEAK, so the incident packet's own tail is still inside it and
+    sets a floor under the reflected peak-to-peak whether the field is quiet or
+    not.  That floor is computed in closed form from the frozen s6 times and
+    s4's wavelet, normalised by the station's measured A_inc_pp when it is
+    known (so it is directly comparable with floor_pre / floor_post), else by
+    the wavelet's own ricker_pp().
+
+    A row WITHOUT a resolved 't_ref' (a raw s6 row, both arms present) takes the
+    EARLIER of the two reflections, so the bound covers both arms at once.
+    """
+    t_inc = float(p["t_inc"])
+    t_ref = (float(p["t_ref"]) if "t_ref" in p
+             else min(float(p["t_ref_pml"]), float(p["t_ref_pec"])))
+    _n, lo, hi = arrival_window(t_ref, nsteps)
+    seg = np.array([ricker_ref(n * DT_FROZEN, t_inc * DT_FROZEN, F_PULSE)
+                    for n in range(lo, hi + 1)])
+    pp = float(seg.max() - seg.min())
+    norm = ricker_pp() if a_inc_pp is None else float(a_inc_pp)
+    return (pp / norm) if norm > 0.0 else None
 
 
 def estimate_record(rec, preds=None, arm=ARM_PML):
@@ -255,10 +353,15 @@ def estimate_record(rec, preds=None, arm=ARM_PML):
     windows (s8 step 4), |Gamma| = A_ref/A_inc and its 20*log10 as an AMPLITUDE
     ratio (step 5), the sign of the mean-removed inner product plus that
     product's normalised correlation (step 6), the energy ratio and its square
-    root beside |Gamma| with the "suspect" flag step 7 declares, and the quiet
-    floors: s8 step 8's own gap window, plus the PRE and POST windows asked for
-    in this build.  Floors are peak-to-peak RELATIVE to A_inc_pp, and an empty
-    window reports None with a zero sample count -- never a fabricated zero.
+    root beside |Gamma| with the "suspect" flag step 7 declares, and A2's two
+    DERIVED quiet floors, PRE and POST, placed outside every packet support of
+    BOTH arms.  s8 step 8's midpoint window is WITHDRAWN: it needs 1072 steps
+    of separation and cell 200 has 824.9, so it would measure that station's
+    own side lobe.  Each station also carries A3's analytic cross_leak, its
+    resolution limit = max(floor_pre, floor_post, cross_leak) and the
+    floor_limited flag that rule sets.  Floors are peak-to-peak RELATIVE to
+    A_inc_pp, and an empty window reports None with a zero sample count --
+    never a fabricated zero.
 
     Refuses (ValueError, with the numbers in the message) when a window leaves
     the record, when a station's two windows overlap, or when the incident
@@ -278,9 +381,11 @@ def estimate_record(rec, preds=None, arm=ARM_PML):
         raise ValueError("need %d station predictions, got %d"
                          % (len(STATIONS), len(preds)))
 
-    # The POST floor starts after the LAST predicted arrival of this record
-    # (s5's declared quiet tail), so it is placed once, not per station.
-    post_lo = int(math.ceil(max(float(p["t_ref"]) for p in preds) + amp_half()))
+    # A2's two quiet floors are DERIVED ONCE for the whole record: PRE ends
+    # before the FIRST incident support, POST starts after the LAST reflected
+    # support of EITHER arm, and quiet_windows() REFUSES to return an empty
+    # one.  Both arms therefore share one pair of floors.
+    qw = quiet_windows(nsteps=nsteps)
 
     out = []
     for k, p in enumerate(preds):
@@ -324,22 +429,26 @@ def estimate_record(rec, preds=None, arm=ARM_PML):
             energy_agree = amp_from_energy / gamma
             suspect = not (1.0 / ENERGY_AGREE <= energy_agree <= ENERGY_AGREE)
 
-        # Quiet floors -- all peak-to-peak, all relative to A_inc_pp.
-        pre = x[0:inc_lo]              # ends at round(t_inc) - amp_half()
-        post = x[post_lo:]             # after the last arrival + amp_half()
-        mid_c = (n_inc + n_ref) // 2   # s8 step 8: midway between the arrivals
-        mid_lo, mid_hi = mid_c - amp_half(), mid_c + amp_half()
-        mid = (x[mid_lo:mid_hi + 1]
-               if mid_lo >= 0 and mid_hi <= nsteps - 1 else x[0:0])
-        # A gap floor is only a floor if its window really sits in the gap: with
-        # S = t_ref - t_inc, the midpoint window needs S >= 4 * amp_half() =
-        # 1072 steps.  Cell 200's S is 824.9 (s6), so its gap window OVERLAPS
-        # both amplitude windows and measures the wavelet's own -0.446 side
-        # lobe (-19.5 dB), not quiet.  Flagged, never silently reported as one.
-        mid_clear = bool(mid.size) and ((ref_lo > inc_hi and mid_lo > inc_hi
-                                         and mid_hi < ref_lo)
-                                        or (inc_lo > ref_hi and mid_lo > ref_hi
-                                            and mid_hi < inc_lo))
+        # A2's quiet floors -- all peak-to-peak, all relative to A_inc_pp, both
+        # placed OUTSIDE every packet support of BOTH arms.
+        pre = x[qw["pre_lo"]:qw["pre_hi"] + 1]
+        post = x[qw["post_lo"]:qw["post_hi"] + 1]
+        floor_pre = (float(pre.max() - pre.min()) / a_inc) if pre.size else None
+        floor_post = ((float(post.max() - post.min()) / a_inc)
+                      if post.size else None)
+
+        # A3: the incident packet's ANALYTIC leakage into THIS station's
+        # reflected window, and the resolution limit the two floors plus that
+        # leak set.  None of the three is a measured quantity.
+        cleak = cross_leak_analytic(p, nsteps, a_inc)
+        parts = [q for q in (floor_pre, floor_post, cleak) if q is not None]
+        resolution = max(parts) if parts else None
+        # A3 RULE: R1 (|Gamma| < 0.0316) may be claimed ONLY if the measurement
+        # PLUS its resolution still sits under R1's own threshold; otherwise
+        # the station is FLOOR-LIMITED and its |Gamma| is an UPPER BOUND, never
+        # a measurement.  Derived from s9's threshold, no new constant.
+        floor_limited = (resolution is None
+                         or not (gamma + resolution < R1_GAMMA))
 
         out.append(dict(
             cell=cell, x_mm=float(p.get("x_mm", cell * CELL * 1e3)),
@@ -350,16 +459,12 @@ def estimate_record(rec, preds=None, arm=ARM_PML):
             sign=sign, corr=corr,
             energy_ratio=energy_ratio, amp_from_energy=amp_from_energy,
             energy_agree=energy_agree, suspect=suspect,
-            floor_mid=(float(mid.max() - mid.min()) / a_inc)
-                      if mid.size else None,
-            floor_mid_n=int(mid.size), floor_mid_lo=mid_lo, floor_mid_hi=mid_hi,
-            floor_mid_clear=mid_clear,
-            floor_pre=(float(pre.max() - pre.min()) / a_inc)
-                      if pre.size else None,
-            floor_pre_n=int(pre.size),
-            floor_post=(float(post.max() - post.min()) / a_inc)
-                       if post.size else None,
-            floor_post_n=int(post.size)))
+            floor_pre=floor_pre, floor_pre_n=int(pre.size),
+            floor_post=floor_post, floor_post_n=int(post.size),
+            floor_pre_window=(qw["pre_lo"], qw["pre_hi"]),
+            floor_post_window=(qw["post_lo"], qw["post_hi"]),
+            cross_leak=cleak, cross_leak_basis="ANALYTIC BOUND, ricker_ref()",
+            resolution=resolution, floor_limited=floor_limited))
 
     # Aggregate: reported BESIDE the per-station numbers, never instead of them
     # (s8 step 9).  gamma >= 0 by construction (a ratio of peak-to-peaks), so
@@ -378,10 +483,20 @@ def estimate_record(rec, preds=None, arm=ARM_PML):
         sign_negative=neg, sign_positive=pos,
         sign_majority=majority,
         sign_agree=(neg if majority < 0 else (pos if majority > 0 else 0)),
-        suspect=sum(1 for s in out if s["suspect"]))
+        suspect=sum(1 for s in out if s["suspect"]),
+        # A3: the record's resolution limit is its WORST station's, and s9's
+        # "3 or more stations" rule means an R1 claim is floor-limited unless
+        # at least three stations are individually resolvable.
+        cross_leak=max((s["cross_leak"] for s in out
+                        if s["cross_leak"] is not None), default=None),
+        resolution=max((s["resolution"] for s in out
+                        if s["resolution"] is not None), default=None),
+        r1_stations_clean=sum(1 for s in out if not s["floor_limited"]),
+        floor_limited=(sum(1 for s in out if not s["floor_limited"]) < 3))
 
     return dict(arm=preds[0].get("arm", arm), nsteps=nsteps,
                 amp_half=amp_half(), search_half=SEARCH_HALF,
+                quiet_windows=qw, r1_gamma=R1_GAMMA,
                 stations=out, aggregate=agg)
 
 
@@ -472,75 +587,55 @@ def selftest_estimator():
     report("(4) no reflection: |Gamma| < 1e-3", worst_g < 1e-3,
            "worst |Gamma| over 4 stations %.2e, %s below R1 3.16e-2"
            % (worst_g, _db_below_r1(worst_g)))
-    # s8 step 8's gap window is a FLOOR only where it really sits in the gap:
-    # its midpoint centre needs S = t_ref - t_inc >= 4*amp_half() = 1072 steps,
-    # and cell 200's S is 825 (s6), so ITS window straddles both amplitude
-    # windows and reads the wavelet's own side lobe.  That station is PRINTED
-    # and EXCLUDED, never counted as quiet; the gate is the clear stations'.
-    clear = [s for s in out["stations"] if s["floor_mid_clear"]]
-    dirty = [s for s in out["stations"] if not s["floor_mid_clear"]]
-    for s in dirty:
-        print("NOTE  (4) cell %d is NOT a gap floor and is EXCLUDED above: its"
-              " s8-step-8 window [%d, %d] (+/-%d) overruns the incident"
-              " [%d, %d] and the reflected [%d, %d] windows -- separation"
-              " %.1f < 4*%d = %d steps -- so it reads %.4f (%.1f dB of"
-              " A_inc_pp), the wavelet's own side lobe, not quiet."
-              % (s["cell"], s["floor_mid_lo"], s["floor_mid_hi"], amp_half(),
-                 s["inc_lo"], s["inc_hi"], s["ref_lo"], s["ref_hi"],
-                 s["t_ref"] - s["t_inc"], amp_half(), 4 * amp_half(),
-                 s["floor_mid"] or 0.0,
-                 20.0 * math.log10(s["floor_mid"])
-                 if (s["floor_mid"] or 0.0) > 0.0 else float("-inf")))
+    # A2 WITHDRAWS s8 step 8's midpoint window: it needed S >= 4*amp_half() =
+    # 1072 steps of separation, cell 200 has 824.9 (s6), and there it instead
+    # reads that station's own -0.446 side lobe (0.297 of A_inc_pp).  The two
+    # floors that replace it sit OUTSIDE every support of BOTH arms, so nothing
+    # is excluded here and nothing is retuned -- every station is gated.
+    qw = out["quiet_windows"]
+    for s in out["stations"]:
+        print("INFO  (4) cell %3d PRE [%d, %d] %.3e | POST [%d, %d] %.3e |"
+              " cross_leak %.3e of A_inc_pp"
+              % (s["cell"], s["floor_pre_window"][0], s["floor_pre_window"][1],
+                 s["floor_pre"] or 0.0, s["floor_post_window"][0],
+                 s["floor_post_window"][1], s["floor_post"] or 0.0,
+                 s["cross_leak"] or 0.0))
 
-    # A 1e-3 gap floor is NOT REACHABLE, and the reason is arithmetic: the
-    # +/-amp_half() window is placed edge-to-edge against the supports, so its
-    # nearest edge sits S/2 - amp_half() steps from an arrival -- 16.5 steps
-    # PAST the |a| = 2.5 support edge at cell 120 -- where this analytic Ricker
-    # (emfit.evolve.ricker, truncated nowhere) is still 1.14% of its peak.  The
-    # clear stations are therefore held to the CLOSED FORM of the very window
-    # they measure (an identity to 1e-9, not a tolerance), and the 1e-3 target
-    # is PRINTED with the number that misses it.
-    worst_rel, f_mid = 0.0, 0.0
-    for s in clear:
-        p = [q for q in preds if q["cell"] == s["cell"]][0]
-        seg = np.array([ricker_ref(n * DT_FROZEN, p["t_inc"] * DT_FROZEN,
-                                   F_PULSE)
-                        for n in range(s["floor_mid_lo"],
-                                       s["floor_mid_hi"] + 1)])
-        want = float(seg.max() - seg.min()) / s["A_inc_pp"]
-        got = s["floor_mid"] or 0.0
-        f_mid = max(f_mid, got)
-        worst_rel = max(worst_rel, abs(got - want) / want if want > 0.0
-                        else abs(got - want))
-    report("(4) gap floors == closed form of the window",
-           bool(clear) and worst_rel <= 1e-9,
-           "cells %s recover the source tail to %.1e (tol 1e-9); worst floor"
-           " %.2e (%s of A_inc_pp), MISSES the 1e-3 target by %.1fx"
-           % ([s["cell"] for s in clear], worst_rel, f_mid,
-              _db_below_r1(f_mid), f_mid / 1e-3))
+    # The 1e-3 target was UNREACHABLE for the withdrawn window and is routine
+    # for the derived ones, and both halves of that are arithmetic: a window
+    # placed edge-to-edge with a packet reads the source's own shoulder (2.2%
+    # of peak at the |a| = 2.5 edge, still 1.1% sixteen steps beyond it,
+    # because ricker_ref() is truncated nowhere), while a window 548.47 steps
+    # clear of the support reads ricker_ref() at a = 5.11, i.e. of order 1e-11
+    # of peak.  Nothing here is a tuned tolerance: the gate below is the
+    # <1e-3 criterion the withdrawn window could not meet at ANY station.
 
-    f_post = max(s["floor_post"] or 0.0 for s in out["stations"])
-    report("(4) POST floor < 1e-3", f_post < 1e-3,
-           "POST floor %.2e (%s of A_inc_pp) over the %d-step tail starting"
-           " %d steps after the LAST arrival"
-           % (f_post, _db_below_r1(f_post),
-              out["stations"][0]["floor_post_n"], amp_half()))
     f_pre = max(s["floor_pre"] or 0.0 for s in out["stations"])
-    print("NOTE  (4) the PRE window floor is %.4f (%.1f dB of A_inc_pp), NOT the"
-          " <1e-3 target: it ends at round(t_inc) - %d steps, exactly the s4"
-          " |a| = 2.5 support edge, where the Ricker is still at %.4f of peak --"
-          " that shoulder, not estimator noise, is what a PRE window measures."
-          % (f_pre, 20.0 * math.log10(f_pre) if f_pre > 0 else float("-inf"),
-             amp_half(), abs((1.0 - 2.0 * 2.5 ** 2) * math.exp(-2.5 ** 2))))
-    t_last = max(float(p["t_ref"]) for p in preds)
-    edge = abs(ricker_ref((int(math.ceil(t_last + amp_half()))) * DT_FROZEN,
-                          t_last * DT_FROZEN, F_PULSE))
-    print("NOTE  (4) the POST floor passes only because this record has NO"
-          " reflection at all: a real record's POST window starts %d steps"
-          " after the last REFLECTED arrival, where the same analytic tail"
-          " stands at %.4f of A_inc_pp -- the PRE shoulder again, and the same"
-          " 1e-3 target missed."
-          % (amp_half(), edge / float(out["stations"][0]["A_inc_pp"])))
+    f_post = max(s["floor_post"] or 0.0 for s in out["stations"])
+    have = all(s["floor_pre"] is not None and s["floor_post"] is not None
+               for s in out["stations"])
+    report("(4) PRE & POST floors < 1e-3",
+           have and f_pre < 1e-3 and f_post < 1e-3,
+           "PRE [%d, %d] worst %.2e, POST [%d, %d] worst %.2e of A_inc_pp"
+           " (%s / %s below R1 3.16e-2)"
+           % (qw["pre_lo"], qw["pre_hi"], f_pre, qw["post_lo"], qw["post_hi"],
+              f_post, _db_below_r1(f_pre), _db_below_r1(f_post)))
+    unit = 1.0 / (math.pi * F_PULSE * DT_FROZEN)
+    print("INFO  (4) the floors are DERIVED, not chosen: PRE ends at"
+          " floor(%.3f - %.4f - %d) = %d and POST starts at ceil(%.3f + %.4f"
+          " + %d) = %d of %d.  At step 0 the source is %.2e of peak"
+          " (a = %.4f/%.4f = %.4f), so both floors are numerically zero -- but"
+          " NOT bitwise 0.0: cell %d's PRE ends %d steps before its own"
+          " arrival, where ricker_ref() is still %.1e."
+          % (qw["t_inc_min"], qw["support_half"], qw["guard"], qw["pre_hi"],
+             qw["t_ref_max"], qw["support_half"], qw["guard"], qw["post_lo"],
+             NSTEPS,
+             ricker_ref(0.0, ricker_shape()["t0_steps"] * DT_FROZEN, F_PULSE),
+             ricker_shape()["t0_steps"], unit,
+             ricker_shape()["t0_steps"] / unit,
+             preds[0]["cell"], int(round(preds[0]["t_inc"])) - qw["pre_hi"],
+             abs(ricker_ref(qw["pre_hi"] * DT_FROZEN,
+                            preds[0]["t_inc"] * DT_FROZEN, F_PULSE))))
 
     # (5) a DC offset of 1e3 x the incident peak: max-min and mean-removed dots
     # must both survive it.
@@ -626,6 +721,37 @@ def selftest_estimator():
         report("(7) overlapping windows refuse", False,
                "returned a number for windows that overlap")
 
+    # (8) A2 and A3 as NUMBERS, on BOTH arms: the derived PRE/POST windows must
+    # clear every support (that is what makes them quiet by construction rather
+    # than by tuning), and the analytic cross_leak must clear R1 at every
+    # station (it is the incident packet's own tail inside the reflection
+    # window, so it floors every |Gamma| that station could ever measure).
+    qw8 = quiet_windows()
+    half8 = qw8["support_half"]
+    inc8 = [float(p["t_inc"]) for a in ARMS for p in arm_predictions(a)]
+    ref8 = [float(p["t_ref"]) for a in ARMS for p in arm_predictions(a)]
+    pre_slack = min(inc8) - half8 - qw8["pre_hi"]
+    post_slack = qw8["post_lo"] - (max(ref8) + half8)
+    report("(8a) PRE & POST clear every support, both arms",
+           pre_slack >= 0.0 and post_slack >= 0.0,
+           "PRE hi %d is %.3f steps before the earliest support start %.3f;"
+           " POST lo %d is %.3f steps after the latest support end %.3f"
+           " (support = t +/- %.3f, 8 packets over 2 arms)"
+           % (qw8["pre_hi"], pre_slack, min(inc8) - half8, qw8["post_lo"],
+              post_slack, max(ref8) + half8, half8))
+    leak = {}
+    for a in ARMS:
+        for p in arm_predictions(a):
+            leak[(a, int(p["cell"]))] = cross_leak_analytic(p)
+        print("INFO  (8b) %-6s cross_leak: %s of A_inc_pp"
+              % (a, " ".join("%d %.2e" % (c, leak[(a, c)]) for c in sorted(
+                  cell for arm, cell in leak if arm == a))))
+    worst8 = max(leak.values())
+    report("(8b) cross_leak < R1 at every station, both arms",
+           worst8 < R1_GAMMA,
+           "worst %.2e (%.1f dB of A_inc_pp), %s below R1 3.16e-2"
+           % (worst8, 20.0 * math.log10(worst8), _db_below_r1(worst8)))
+
     failed = sum(1 for _n, ok in rows if not ok)
     print("selftest (b): %d check(s), %d failed" % (len(rows), failed))
     return rows
@@ -688,8 +814,9 @@ if __name__ == "__main__":
 # rewritten above it.  What comes next:
 #   chunk 2  DONE (above): section 8's estimator on SYNTHETIC records built
 #            with ricker_ref() -- known |Gamma| recovery, the +/-268
-#            peak-to-peak windows, the arm-B sign check, the quiet-gap floor,
-#            plus the PRE/POST floors and the clear/contaminated gap flag.
+#            peak-to-peak windows, the arm-B sign check, and A2's two DERIVED
+#            PRE/POST floors (s8 step 8's midpoint window is WITHDRAWN) with
+#            A3's analytic cross_leak and the resolution/floor_limited rule.
 #   chunk 3  the two solve arms (s7): mesh via resolved_box() /
 #            cfg_from_resolved(), excite='pulse', the per-step station
 #            recorder, the capture npz of s14.
