@@ -107,9 +107,19 @@ DRIVE_SIGMA = 3.0
 MIN_DRIVE_SAMPLES = 200
 #: Fewest (positive) samples a log-linear tail fit needs: below this, N/A.
 TAIL_MIN_SAMPLES = 3
-#: A record whose snapped tone misses its target by more than this fraction is
-#: not a physics record at all (a short record IS a different DFT tone).
-TONE_TOL = 1e-2
+#: THERE IS NO TONE TOLERANCE, and the reason is worth keeping.
+#: The tone a record is ANALYSED at is the tone the SOLVE was DRIVEN at, and
+#: both are ONE ``studies.snapped_tone`` call (studies.py:3377) whose result
+#: also builds the source waveform ``sin(2*pi*f0*n*dt)`` (studies.py:4021).  So
+#: there is no drive-vs-analysis offset for a tolerance to guard: the phasors
+#: close by construction, ``f0 * n_acc * dt`` being an integer.
+#: ``MS_F_TARGET`` (studies.py:1186, 6.0e9) is only the REQUEST handed to that
+#: snapper, which deliberately moves it onto a whole number of cycles: at 1350
+#: steps of this grid the accumulator window is a 1.456947 GHz-wide bin, so a
+#: 6 GHz request cannot land inside 1% of its own bin (half a bin is 12.1%,
+#: and 1% would take ~32782 steps -- nine times this record).  A few percent of
+#: request-vs-drive offset is therefore the DESIGN, not a defect: it is printed
+#: and independently MEASURED (``tone_report``), never asserted.
 
 #: SMOKE only: a short record is a DIFFERENT DFT tone, so it proves wiring.
 SMOKE_NSTEPS = 60
@@ -471,6 +481,10 @@ class StationCapture(object):
         self.n_acc = None
         self.on_v = np.zeros(self.js.size, dtype=complex)
         self.tail_v = np.zeros(self.js.size, dtype=complex)
+        #: The UNDEMODULATED drive-on series (summed over stations), kept so the
+        #: tone can be measured WITHOUT the phasor that removed it -- see
+        #: ``tone_report``.  It is ``n_on`` floats, nothing more.
+        self.on_real = []
         self.n_on = 0
         self.n_tail = 0
 
@@ -491,10 +505,12 @@ class StationCapture(object):
             return
         pl_ez = stepper.e[cc.off_ez:cc.off_ez + cc.n_ez].reshape(
             cc.nxn, cc.nyn, cc.nz)
+        blk = pl_ez[self.js, self.j_centre, :self.n_sub]
         phase = np.exp(-2.0j * np.pi * self.f0 * n * self.dt)
-        v = phase * pl_ez[self.js, self.j_centre, :self.n_sub].sum(axis=1)
+        v = phase * blk.sum(axis=1)
         if in_on:
             self.on_v = self.on_v + v
+            self.on_real.append(float(blk.sum()))
             self.n_on += 1
         else:
             self.tail_v = self.tail_v + v
@@ -786,26 +802,134 @@ def _fits_or_na(on_v, x, *, face_x):
     return head, mf
 
 
+def tone_fft(trace, dt, pad=64):
+    """Dominant frequency of the RAW drive-on series.  PRINTED, never gated.
+
+    The station capture removes the tone with ``exp(-2j*pi*f0*n*dt)``, so that
+    phasor can only ever confirm itself.  This measures the tone a SECOND way,
+    from the undemodulated series: mean removed (the DC bin is not a tone),
+    Hann window, zero-padded to at least ``pad`` times the record, and the peak
+    picked with a parabolic fit on log|X|.  It is an ESTIMATOR on purpose: the
+    padded bin is ``1/(nfft*dt)`` wide and the Hann peak locates it to a few
+    percent of a bin, which is enough to separate a percent-level mistuning
+    from the estimator's own drift (the selftest proves both directions).
+
+    Returns ``(dict, None)`` or ``(None, reason)`` -- it never raises.
+    """
+    y = np.asarray([] if trace is None else trace, dtype=float).ravel()
+    n = int(y.size)
+    if n < 8:
+        return None, "needs >= 8 drive-on samples, got %d" % n
+    if dt is None or not float(dt) > 0.0:
+        return None, "needs the record's dt"
+    if not np.all(np.isfinite(y)):
+        return None, "the drive-on trace is not finite"
+    y = y - float(np.mean(y))
+    if not np.any(y):
+        return None, "the drive-on trace is all zero"
+    nfft = 1 << int(np.ceil(np.log2(max(8, n * int(pad)))))
+    spec = np.abs(np.fft.rfft(y * np.hanning(n), n=nfft))
+    k = int(np.argmax(spec[1:])) + 1
+    if k + 1 >= spec.size:
+        return None, "the peak sits on the last FFT bin"
+    tiny = np.finfo(float).tiny
+    a, b, c = (float(np.log(spec[k + i] + tiny)) for i in (-1, 0, 1))
+    den = a - 2.0 * b + c
+    frac = (0.5 * (a - c) / den) if den else 0.0
+    return dict(f_hz=(k + frac) / (nfft * float(dt)), n=n, nfft=nfft,
+                pad=int(pad), win="hann", peak_bin=k), None
+
+
+def tone_report(f0, f_target, trace=None, dt=None):
+    """Everything the TONE block prints: drive, request, exactness, FFT.
+
+    NONE of these numbers is a gate.  ``cycles`` is the identity that makes the
+    phasors exact -- ``f_drive * n * dt`` must be a whole number of cycles over
+    the accumulation window, which is exactly what ``snapped_tone`` arranges --
+    and ``request_offset`` is the signed distance from the REQUEST
+    (``MS_F_TARGET``), which the snapper is supposed to move away from.
+    """
+    f0, f_target = float(f0), float(f_target)
+    dt = None if dt is None else float(dt)
+    n = 0 if trace is None else int(np.asarray(trace).size)
+    fft, why = tone_fft(trace, dt)
+    if fft is not None:
+        fft["f_ghz"] = fft["f_hz"] / 1e9
+        fft["dev"] = (fft["f_hz"] - f0) / f0 if f0 else None
+    return dict(
+        f_drive=f0, f_drive_ghz=f0 / 1e9,
+        f_request=f_target, f_request_ghz=f_target / 1e9,
+        request_offset=((f0 - f_target) / abs(f_target) if f_target else None),
+        n=n, dt=dt,
+        cycles=(f0 * n * dt) if (n and dt) else None,
+        bin_hz=(1.0 / (n * dt)) if (n and dt) else None,
+        fft=fft, fft_reason=why)
+
+
+def tone_lines(tn):
+    """The TONE block of the rung print, as a list of lines.
+
+    PRINTED, never gated.  Split out of ``run_rung`` so the selftest can prove
+    the block FORMATS even when every optional field of the report is None (a
+    bare ``%.6f`` on a None would abort a rung in the middle of its output).
+    """
+    out = ["TONE  f_drive %.9f GHz -- the tone the SOLVE was driven at"
+           " (studies.py:4021) and the tone these phasors use (studies.py:3377):"
+           " ONE snapped_tone call, so no drive-vs-analysis offset exists"
+           % tn["f_drive_ghz"]]
+    if tn["cycles"] is None:
+        out.append("      exactness: n/a (no drive-on trace and/or no dt)")
+    else:
+        out.append("      exactness: f_drive * %d steps * %.6e s = %.6f cycles"
+                   " -- an INTEGER, which is what snapping is FOR"
+                   % (tn["n"], tn["dt"], tn["cycles"]))
+    if tn["request_offset"] is None:
+        out.append("      REQUEST: n/a (no target)")
+    elif tn["bin_hz"] is None:
+        out.append("      REQUEST %.9f GHz is %+.3f%% away; EXPECTED and not"
+                   " gated (bin width n/a: no drive-on trace)"
+                   % (tn["f_request_ghz"], 100.0 * tn["request_offset"]))
+    else:
+        out.append("      REQUEST %.9f GHz (S.MS_F_TARGET) is %+.3f%% away;"
+                   " EXPECTED and not gated -- %.6f GHz is the bin a %.6f GHz"
+                   " request snaps to at %d steps"
+                   % (tn["f_request_ghz"], 100.0 * tn["request_offset"],
+                      tn["bin_hz"] / 1e9, tn["f_request_ghz"], tn["n"]))
+    if tn["fft"] is None:
+        out.append("      FFT of the RAW drive-on trace: n/a -- %s"
+                   % tn["fft_reason"])
+    else:
+        out.append("      FFT of the RAW drive-on trace (%d samples, %s,"
+                   " zero-padded to %d): %.6f GHz, %+.4f%% from the drive"
+                   "  [estimator, never gated]"
+                   % (tn["fft"]["n"], tn["fft"]["win"], tn["fft"]["nfft"],
+                      tn["fft"]["f_ghz"], 100.0 * tn["fft"]["dev"]))
+    return out
+
+
 def analyse_rung(*, steps, times, energies, cutoff, x, on_v, f0, f_target,
-                 smoke=False, face_x=None, window=None, width=DRIVE_WIDTH):
-    """The WHOLE Stage 1 analysis of ONE record: tone gate, (a), (b), (c).
+                 smoke=False, face_x=None, window=None, width=DRIVE_WIDTH,
+                 trace=None, dt=None):
+    """The WHOLE Stage 1 analysis of ONE record: tone report, (a), (b), (c).
 
     Nothing in this signature is an absolute step number and nothing below
     can raise on a record that is merely SHORT: the drive-on window is derived
     from *cutoff*, the tail asks only for [cutoff, end), and both degrade to
     N/A with a printed reason.
 
-    A record that is not on the study's tone (--smoke, or a deviation beyond
-    ``TONE_TOL``) is still ANALYSED: ``wiring_only`` is true and ``caption``
-    says so, but every fit below still runs and still prints its number.  The
-    numbers of such a record prove the CODE runs, they are not physics.  A
+    A record that is not on the study's tone (today only --smoke) is still
+    ANALYSED: ``wiring_only`` is true and ``caption`` says so, but every fit
+    below still runs and still prints its number.  The numbers of such a record
+    prove the CODE runs, they are not physics.  A
     number is None only when a fit genuinely cannot produce one (an all-zero
     or non-finite record), and then ``definition``/``reason`` name the fit and
     its error -- this function never raises.
 
     Returns ``dict(drive, tail, wiring_only, reason, caption, f0, f0_ghz,
-    f_target, tone_dev, hs, sec, mf)`` -- the same objects the rung prints
-    and the ladder reads, produced by ONE call so the checks cannot diverge.
+    f_target, tone, hs, sec, mf)`` -- the same objects the rung prints and the
+    ladder reads, produced by ONE call so the checks cannot diverge.  ``tone``
+    carries the drive/request/cycles/FFT numbers; *trace* (the raw drive-on
+    series, optional) and *dt* are what let ``tone`` measure the tone at all.
     """
     steps = np.asarray(steps, dtype=float).ravel()
     times = np.asarray(times, dtype=float).ravel()
@@ -815,17 +939,14 @@ def analyse_rung(*, steps, times, energies, cutoff, x, on_v, f0, f_target,
     tail = tail_decay(steps, times, energies, cutoff=cutoff)
     f0 = float(f0)
     f_target = float(f_target)
-    tone_dev = (abs(f0 - f_target) / abs(f_target) if f_target
-                else float("inf"))
+    tone = tone_report(f0, f_target, trace=trace, dt=dt)
     why = []
     if smoke:
         why.append("record is the --smoke record (a short record is a"
                    " DIFFERENT DFT tone)")
-    if tone_dev > TONE_TOL:
-        why.append("snapped f0 %.6f GHz is %.3f%% off the %.6f GHz target"
-                   " (tolerance %.1f%%)"
-                   % (f0 / 1e9, 100.0 * tone_dev, f_target / 1e9,
-                      100.0 * TONE_TOL))
+    # No tone branch: the analysed tone IS the driven tone (see the note at the
+    # top of this file on why there is no tone tolerance), so a gate here could
+    # only restate itself or fire on the REQUEST the snapper moves away from.
     wiring_only = bool(why)
     reason = "; ".join(why) if why else None
     caption = (("WIRING ONLY -- tone %.6f GHz, not prod1's 5.8278 GHz; these"
@@ -834,7 +955,7 @@ def analyse_rung(*, steps, times, energies, cutoff, x, on_v, f0, f_target,
     head, mf = _fits_or_na(on_v, x, face_x=face_x)
     return dict(drive=drive, tail=tail, wiring_only=wiring_only,
                 reason=reason, caption=caption, f0=f0, f0_ghz=f0 / 1e9,
-                f_target=f_target, tone_dev=float(tone_dev),
+                f_target=f_target, tone=tone,
                 hs=head["headline"], sec=head["secondary"], mf=mf)
 
 
@@ -947,26 +1068,19 @@ def run_rung(target, *, tag, smoke=False, force=False, audit=False,
     ana = analyse_rung(steps=steps_log, times=times_log, energies=energy_log,
                        cutoff=cutoff, x=x_meas, on_v=capture.on_v,
                        f0=capture.f0, f_target=capture.f_target,
-                       smoke=smoke, face_x=face_x)
+                       smoke=smoke, face_x=face_x,
+                       trace=capture.on_real, dt=capture.dt)
     drive, tail = ana["drive"], ana["tail"]
     hs, sec, mf = ana["hs"], ana["sec"], ana["mf"]
-    print("TONE  snapped f0 %.9f GHz (target %.9f GHz, deviation %.3e,"
-          " tolerance %.1f%%)"
-          % (ana["f0_ghz"], ana["f_target"] / 1e9, ana["tone_dev"],
-             100.0 * TONE_TOL))
+    # ---- the TONE: what the solve was DRIVEN at, and what the raw trace says
+    # NOTHING in this block is a gate.  The drive and the phasors are one tone
+    # by construction (see the note at the top of this file), so the only thing
+    # an assertion here could do is restate it -- or fire on the REQUEST.
+    print("\n".join(tone_lines(ana["tone"])))
     if ana["wiring_only"]:
         print(ana["caption"])
         print("    why: %s" % ana["reason"])
-    else:
-        print("    tone OK: this record IS the %.4f GHz study"
-              % (ana["f_target"] / 1e9))
     sys.stdout.flush()
-    if not smoke:
-        assert ana["tone_dev"] <= TONE_TOL, (
-            "A real rung must print f0 5.8278 GHz; this one snapped %.9f GHz"
-            " (deviation %.3e > tolerance %.1e).  A tone-mismatched record"
-            " can only ever prove wiring."
-            % (ana["f0_ghz"], ana["tone_dev"], TONE_TOL))
 
     # (a) drive-on trace -- the window is DERIVED from this record's cutoff
     print("(a) drive-on [%d, %d): %d samples in three %d-step sub-windows %s"
@@ -1566,6 +1680,78 @@ def selftest():
           and san["nested"][0]["v"] == 0.5)
     report("(e) sanitiser: complex keeps im, unknown -> marker", ok,
            "z %r, n %r, cc %r" % (san["z"], san["n"], san["cc"]))
+
+    # (f) the TONE report: NONE of it is a gate, but both of its printed claims
+    # must still be TRUE -- ``f_drive * n_acc * dt`` is a whole number of cycles
+    # (that is what snapping buys), and the raw-trace FFT must FIND the drive
+    # tone while REJECTING one that is 10% away.  The 10% direction is the one
+    # that matters: an estimator that always answered "f_drive" would pass the
+    # first check and fail this one.
+    dt_t = 5.0841998e-13                       # this record's time step
+    n_t = 1350                                 # its accumulation window
+    f_drv = 4.0 / (n_t * dt_t)                 # 4 cycles: the snapped tone
+    idx_t = np.arange(0, n_t)
+    tn = tone_report(f_drv, 6.0e9, dt=dt_t,
+                     trace=np.sin(2.0 * np.pi * f_drv * idx_t * dt_t) + 0.35)
+    tb = tone_report(f_drv, 6.0e9, dt=dt_t,
+                     trace=(np.sin(2.0 * np.pi * (f_drv * 1.10) * idx_t * dt_t)
+                            + 0.35))
+    cyc = tn["cycles"]
+    report("(f) tone: FFT finds the drive tone on the record's window",
+           tn["fft"] is not None and abs(tn["fft"]["dev"]) < 1e-2
+           and abs(cyc - round(cyc)) < 1e-9,
+           "f_drive %.9f GHz, f_drive*n*dt %.9f cycles, bin %.6f GHz, FFT %s"
+           % (tn["f_drive_ghz"], cyc, tn["bin_hz"] / 1e9,
+              "n/a" if tn["fft"] is None
+              else "%.6f GHz (%+.4f%%)" % (tn["fft"]["f_ghz"],
+                                           100.0 * tn["fft"]["dev"])))
+    report("(f) tone: the same trace 10% mistuned is NOT found",
+           tb["fft"] is not None and abs(tb["fft"]["dev"]) > 5e-2,
+           "FFT of a %.6f GHz sinusoid read as %s"
+           % (1.10 * f_drv / 1e9,
+              "n/a" if tb["fft"] is None
+              else "%.6f GHz (%+.4f%%)" % (tb["fft"]["f_ghz"],
+                                            100.0 * tb["fft"]["dev"])))
+    # No trace / no dt / too few samples / a DC-only trace: the FFT half of the
+    # report must print WHY and must never raise -- the smoke ladder and any
+    # CSV-only analysis take exactly these paths.
+    miss = [tone_report(f_drv, 6.0e9, trace=t, dt=d)
+            for t, d in ((None, dt_t), (np.sin(idx_t) + 0.35, None),
+                         (np.sin(idx_t)[:5] + 0.35, dt_t),
+                         (np.zeros(64), dt_t))]
+    report("(f) tone: no trace/no dt/short/all-zero -> reason, never raises",
+           all(m["fft"] is None and isinstance(m["fft_reason"], str)
+               and m["fft_reason"] for m in miss),
+           "; ".join("%r" % (m["fft_reason"],) for m in miss))
+    # The path the ladder takes when it has no trace: it must still return a
+    # tone report (FFT N/A), and the REQUEST offset -- the number the old gate
+    # aborted on -- must be REPORTED, not raised.
+    sm_tone = analyse_rung(steps=n_s, times=t_s, energies=e_s, cutoff=30, x=xs,
+                           on_v=v_two, f0=f_drv, f_target=6.0e9, smoke=True,
+                           face_x=face)["tone"]
+    # ... and the PRINTED block must format for BOTH ends of the range: a
+    # complete report and one whose every optional field is None (no trace, no
+    # dt, no target).  Formatting is the one place a None can still bite.
+    try:
+        lines_none = tone_lines(tone_report(f_drv, 0.0))
+        lines_full = tone_lines(tn)
+        err = None
+    except (TypeError, ValueError) as exc:
+        lines_none, lines_full, err = [], [], str(exc)
+    report("(f) tone: the printed block formats with every field None",
+           err is None and len(lines_none) == 4 and len(lines_full) == 4
+           and all(isinstance(s, str) for s in lines_none + lines_full)
+           and all("n/a" in s for s in lines_none[1:]),
+           err if err is not None
+           else "%d/%d lines; N/A end: %r"
+                % (len(lines_none), len(lines_full), lines_none[1:]))
+    report("(f) tone: analyse_rung without a trace -> report, FFT N/A",
+           sm_tone["fft"] is None and bool(sm_tone["fft_reason"])
+           and sm_tone["n"] == 0 and sm_tone["cycles"] is None
+           and abs(sm_tone["request_offset"] + 2.870229e-2) < 1.0e-6,
+           "n %d, fft %r, reason %r, REQUEST %+.4f%% (printed, not gated)"
+           % (sm_tone["n"], sm_tone["fft"], sm_tone["fft_reason"],
+              100.0 * sm_tone["request_offset"]))
 
     print("selftest: %d check(s) failed" % failures[0])
     return 0 if failures[0] == 0 else 1
