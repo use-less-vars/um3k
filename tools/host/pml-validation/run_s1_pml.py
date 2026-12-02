@@ -321,10 +321,21 @@ def install_layer(S, new_target, record, *, order=PML_ORDER):
                      target=float(target), axes=tuple(axes),
                      walls=None if walls is None else tuple(walls),
                      cc_is_None=cc is None, audit=audit)
+        # ``cc`` is the solver's CellComplex.  It IS forwarded to the factory
+        # as the object itself (it is an argument, not a result), but what
+        # this record keeps is a summary of it: the object used to be stored
+        # here, leaked into the payload at depth 3 (payload -> layer ->
+        # forwarded -> cc) and killed the rung inside _write_json's
+        # default=float.  ``asked["cc_is_None"]`` beside it is the equality
+        # that matters.
+        cc_summary = ("None" if cc is None else
+                      "%s(n_edges=%s, n_faces=%s)"
+                      % (type(cc).__name__, getattr(cc, "n_edges", "?"),
+                         getattr(cc, "n_faces", "?")))
         forwarded = dict(thickness_cells=int(thickness_cells),
                          order=int(order), axes=tuple(axes),
                          walls=None if walls is None else tuple(walls),
-                         cc=cc, audit=audit)
+                         cc=cc_summary, audit=audit)
         layer = real_pml(grid, thickness_cells=forwarded["thickness_cells"],
                          order=forwarded["order"],
                          target=abs(float(new_target)),
@@ -832,6 +843,38 @@ def _fmt(value, spec="%.6e"):
     return "n/a" if value is None else spec % value
 
 
+def _jsonable(obj):
+    """*obj* as something ``json.dump`` writes with NO ``default`` hook.
+
+    A ``CellComplex`` once reached the payload at ``layer -> forwarded -> cc``
+    and killed a ladder rung inside ``_write_json``'s ``default=float``; this
+    walker is the reason no object can do that again.  ``float()`` is never
+    called on an unknown object: an unrecognised one becomes a
+    ``'<ClassName: repr>'`` MARKER string rather than a guess, and a complex
+    keeps BOTH parts as ``{'re': .., 'im': ..}`` so an imaginary part is never
+    silently dropped.  It cannot raise -- a sanitiser that dies is worse than
+    no sanitiser.
+    """
+    try:
+        if obj is None or isinstance(obj, (bool, int, float, str)):
+            return obj
+        if isinstance(obj, complex):                 # incl. numpy complex
+            return {"re": float(obj.real), "im": float(obj.imag)}
+        if isinstance(obj, np.generic):              # numpy scalar
+            return _jsonable(obj.item())
+        if isinstance(obj, np.ndarray):
+            return _jsonable(obj.tolist())
+        if isinstance(obj, dict):
+            return dict((str(k), _jsonable(v)) for k, v in obj.items())
+        if isinstance(obj, (list, tuple)):
+            return [_jsonable(v) for v in obj]
+        if isinstance(obj, (set, frozenset)):
+            return [_jsonable(v) for v in sorted(obj, key=repr)]
+        return "<%s: %s>" % (type(obj).__name__, repr(obj))
+    except Exception:                                # never raise out of here
+        return "<%s: unrepresentable>" % type(obj).__name__
+
+
 # ---------------------------------------------------------------------------
 # one rung, end to end
 # ---------------------------------------------------------------------------
@@ -1101,6 +1144,7 @@ def run_rung(target, *, tag, smoke=False, force=False, audit=False,
                             " t1e-6 at a fixed mesh",
                   level_db="context, printed, never gated"),
         planes_npz=planes_path, energy_csv=csv_path)
+    payload = _jsonable(payload)          # no object reaches json.dump
     written = _write_json(json_path, payload)
     print("json: %s" % written)
     sys.stdout.flush()
@@ -1395,6 +1439,133 @@ def selftest():
            % (list(d_fu["window"]), d_fu["n_samples"], d_fu["verdict"],
               _fmt(d_fu["slope_per_step"]), _fmt(g_fu), g_two,
               _fmt(tl_fu["rate_per_s"]), mf_fu["stats"]["n_pairs"]))
+
+    # (d) THE PAYLOAD THE RUNG WRITES.  Built through the SAME helpers the
+    # smoke rung uses -- install_layer fills ``record`` exactly as it does in
+    # run_rung, cc and all -- and then it must go through ``json.dumps`` with
+    # NO ``default=`` hook at all.  This is the regression that would have
+    # caught the CellComplex at payload["layer"]["forwarded"]["cc"] without
+    # a 17-minute host run.  The synthetic ``cc`` is a real OBJECT, not a
+    # number: that is the whole point of it.
+    class _SyntheticCellComplex(object):
+        n_edges = 871200
+        n_faces = 900000
+
+    class _SyntheticLayer(object):
+        def __init__(self, target, thickness_cells, order, axes, walls):
+            self.target = target
+            self.thickness_cells = thickness_cells
+            self.order = order
+            self.axes = axes
+            self.walls = walls
+            self.d = dict((ax, 6.0) for ax in axes)
+            self.sigma_max = dict((ax, 1.0e4) for ax in axes)
+            self.sigma_e = np.full(4, 1.0e4)
+
+    class _SyntheticStudies(object):
+        """Only what install_layer touches: the module-global ``PML``."""
+
+        @staticmethod
+        def PML(grid, thickness_cells=20, order=2, target=1e-4,
+                axes=("x", "y"), cc=None, walls=None, audit=None):
+            return _SyntheticLayer(abs(float(target)), int(thickness_cells),
+                                   int(order), tuple(axes),
+                                   tuple(walls or ()))
+
+    record = {}
+    js_syn = np.arange(xs.size, dtype=int)
+    cap = StationCapture(module=None, js=js_syn, j_centre=30, n_sub=1,
+                         nsteps=3750, n_warm=2400, f_target=full["f_target"],
+                         on_window=(2100, 2400), tail_window=(2400, 3750))
+    cap.f0, cap.dt, cap.n_acc = full["f0"], dt, 1350
+    cap.on_v, cap.tail_v = v_two, v_two
+    cap.n_on = cap.n_tail = 1350
+    geometry = dict(nx=440, ny=60, nz=33, cell=5.7e-4, h=1e-3, n_sub=1,
+                    n_pml=12, j_strip=(28, 32), j_centre=30, n_acc=1350,
+                    f=full["f0"], f_target=full["f_target"], keep_slice=True,
+                    load_station_excluded=False,
+                    station_cells=[int(v) for v in js_syn],
+                    station_fit_span_m=0.108, loads=("none",),
+                    n_edges=_SyntheticCellComplex.n_edges)
+    proof = dict(tail_rel_dev=1.67e-16, tail_rel_dev_per_station=0.0,
+                 tail_n_stations=int(xs.size), tail_window=[2400, 3750],
+                 station_cells_match=True, f0=full["f0"],
+                 f_dump=float(geometry["f"]), f_rel=0.0, n_tail=1350,
+                 n_acc_expected=1350, x_first_m=float(xs[0]),
+                 x_last_m=float(xs[-1]))
+    with contextlib.redirect_stdout(io.StringIO()):     # install_layer talks
+        install_layer(_SyntheticStudies, TARGET_BY_TAG["t1e-4"], record)
+        _SyntheticStudies.PML(
+            grid=None, thickness_cells=int(geometry["n_pml"]), order=PML_ORDER,
+            target=TARGET_BY_TAG["t1e-4"], axes=("x", "y"),
+            cc=_SyntheticCellComplex(),
+            walls=("xmin", "xmax", "ymin", "ymax", "zmin", "zmax"),
+            audit=False)
+    payload = dict(
+        stage="1-pml-target-ladder", tag="t1e-4",
+        target=abs(float(TARGET_BY_TAG["t1e-4"])), smoke=True, audit=False,
+        nsteps=3750, drive_cutoff=2400, cells=int(geometry["nx"]),
+        wall_clock_s=1.0, geometry=geometry, layer=record,
+        drive=full["drive"], tail=full["tail"], headline_pml=full["hs"],
+        model_free=dict(pairs=full["mf"]["pairs"],
+                        stats=full["mf"]["stats"], definition="(synthetic)",
+                        stage0_reference=dict(
+                            values=list(STAGE0_PAIR_VALUES),
+                            spread=STAGE0_PAIR_SPREAD, note="(synthetic)")),
+        proof=proof, secondary=full["sec"],
+        capture=dict(n_on=int(cap.n_on), n_tail=int(cap.n_tail),
+                     f0=float(cap.f0), dt=float(cap.dt),
+                     n_acc=int(cap.n_acc),
+                     on_window=list(cap.on_window),
+                     tail_window=list(cap.tail_window),
+                     n_stations=int(np.asarray(js_syn).size),
+                     x_first_m=float(xs[0]), x_last_m=float(xs[-1])),
+        gate=dict(name="monotone_fall", scope="ladder",
+                  statement="(synthetic)", level_db="context, never gated"),
+        planes_npz="s1_t1e-4_planes.npz",
+        energy_csv="s1_t1e-4_energy.csv")
+    payload = _jsonable(payload)
+
+    def _markers(node):
+        """Every NAME MARKER string the sanitiser had to substitute."""
+        if isinstance(node, str):
+            return [node] if node.startswith("<") and node.endswith(">") \
+                and ": " in node else []
+        if isinstance(node, dict):
+            return sum([_markers(v) for v in node.values()], [])
+        if isinstance(node, list):
+            return sum([_markers(v) for v in node], [])
+        return []
+
+    try:
+        text = json.dumps(payload)              # NO default=: that is the test
+        err = None
+    except (TypeError, ValueError) as exc:
+        text, err = "", str(exc)
+    hit = _markers(payload)
+    report("(d) rung payload -> json.dumps, NO default hook",
+           err is None and not hit,
+           "%s, %d chars, %s; cc recorded as %r"
+           % ("OK" if err is None else "FAILED: " + err, len(text),
+              "no object reached the marker net" if not hit
+              else "MARKERS %r" % (hit,), record["forwarded"]["cc"]))
+
+    # (e) the sanitiser's own rules: a complex keeps BOTH parts, a numpy
+    # scalar becomes a python one, a set/tuple becomes a list, a non-string
+    # key is stringified, and an unknown object becomes a MARKER -- never a
+    # float() call, never a raise.
+    san = _jsonable({"z": np.complex128(1.0 - 2.5j), "n": np.int64(7),
+                     "arr": np.array([1.0, 2.0]), "s": {3.5, 4.5},
+                     "cc": _SyntheticCellComplex(), "tup": (1, 2),
+                     3: {4: 5}, "nested": [{"v": np.float32(0.5)}]})
+    ok = (san["z"] == {"re": 1.0, "im": -2.5}
+          and isinstance(san["cc"], str) and san["cc"].startswith("<")
+          and isinstance(san["n"], int) and san["n"] == 7
+          and san["arr"] == [1.0, 2.0] and san["s"] == [3.5, 4.5]
+          and san["tup"] == [1, 2] and san["3"] == {"4": 5}
+          and san["nested"][0]["v"] == 0.5)
+    report("(e) sanitiser: complex keeps im, unknown -> marker", ok,
+           "z %r, n %r, cc %r" % (san["z"], san["n"], san["cc"]))
 
     print("selftest: %d check(s) failed" % failures[0])
     return 0 if failures[0] == 0 else 1
