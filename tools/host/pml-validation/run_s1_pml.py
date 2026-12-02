@@ -586,6 +586,14 @@ def model_free_pairs(v, x, extrema=None):
 #: 0.3%, 1% and 3%.  A floor is a REPORTING filter, never a gate.
 RIPPLE_FLOORS = (0.0, 1.0e-3, 3.0e-3, 1.0e-2, 3.0e-2)
 
+#: The largest ripple-implied |Gamma| the small-reflection relation is QUOTED
+#: at.  ``|B|/|A| ~ ripple_pp/2`` is the FIRST-ORDER term of an expansion in
+#: the ripple, so the printed number is only as good as the term left out:
+#: past ~10% the quadratic is no longer small next to it, and a record with
+#: no interior turning point cannot even tell a ripple from a monotone decay
+#: between its two end stations.  Above this the bound is VOID, never gated.
+SMALL_RIPPLE_GAMMA = 1.0e-1
+
 
 def _prominence(mag, ext):
     """How far one strict-neighbour extremum clears its neighbours.
@@ -755,13 +763,36 @@ def envelope_lines(env):
                        " empty -- the record holds less than one max/min pair,"
                        " not a failed detector"
                        % (best["n_max"], best["n_min"], 100.0 * best["floor"]))
-    if env["implied_gamma"] is not None:
+    if env["implied_gamma"] is None:
+        out.append("      BOUND: n/a -- no envelope to take a ripple from")
+    elif env["implied_gamma"] > SMALL_RIPPLE_GAMMA:
+        # The relation below is FIRST ORDER in the ripple.  Handed a range
+        # this large it returns a number that is not a reflection
+        # coefficient: with no interior turning point the range is the decay
+        # between the two END stations (which the pair detector never
+        # reports), so say what the range IS and quote nothing.
+        kept = (max(row["n_max"] + row["n_min"] for row in env["sweep"])
+                if env["sweep"] else 0)
+        out.append("      BOUND: VOID -- ripple_pp/2 = %.6e, above the %.1e at"
+                   " which |B|/|A| ~ ripple_pp/2 is first order in the"
+                   " ripple; peak-to-peak range %.4f%% over %d"
+                   " strict-neighbour extremum(s):"
+                   % (env["implied_gamma"], SMALL_RIPPLE_GAMMA,
+                      100.0 * (env["ripple"] or 0.0), kept))
+        if kept:
+            out.append("        the range is a ripple OUTSIDE the expansion,"
+                       " so the |Gamma| it would give (%.6e) is an"
+                       " artefact -- none is quoted" % env["implied_gamma"])
+        else:
+            out.append("        no interior turning point, so that range is"
+                       " the DECAY from the first station to the last, not"
+                       " a standing-wave ripple -- no |Gamma| is quoted"
+                       " from it")
+    else:
         out.append("      BOUND (small-reflection approximation |B|/|A| ~"
                    " ripple_pp/2; DIAGNOSTIC, NEVER GATED): implied |Gamma|"
                    " = %.6e from a peak-to-peak ripple of %.6e"
                    % (env["implied_gamma"], env["ripple"] or 0.0))
-    else:
-        out.append("      BOUND: n/a -- no envelope to take a ripple from")
     return out
 
 
@@ -1896,8 +1927,10 @@ def run_ladder(tags, *, smoke=False, force=False, audit=False, out_dir=None):
 
 def selftest():
     failures = [0]
+    checks = [0]
 
     def report(name, ok, detail):
+        checks[0] += 1
         print("%s %-46s %s" % ("PASS" if ok else "FAIL", name, detail))
         if not ok:
             failures[0] += 1
@@ -2404,7 +2437,38 @@ def selftest():
                   env_flat["sweep"][0]["n_max"], env_flat["sweep"][0]["n_min"],
                   err_h or "printed, not raised"))
 
-    print("selftest: %d check(s) failed" % failures[0])
+    # (i) the ENVELOPE's BOUND has a PREMISE: |B|/|A| ~ ripple_pp/2 is first
+    # order in the ripple.  Handed a pure monotone DECAY over the span -- the
+    # shape the t1e-4 drive-on record actually has (alpha ~ 5.773 1/m, no
+    # interior turning point) -- the peak-to-peak range is not a ripple, so
+    # the bound must come back VOID instead of quoting a |Gamma| the record
+    # cannot support.  The FLAT record of (h) stays quoted.
+    alpha_mono = 5.773
+    v_decay = np.exp(-alpha_mono * xs) * np.exp(-1j * beta0 * xs)
+    env_decay = envelope_reading(v_decay, xs, beta=beta0)
+    got_decay = env_decay["implied_gamma"]
+    buf = io.StringIO()
+    err_i = None
+    try:
+        with contextlib.redirect_stdout(buf):
+            print("\n".join(envelope_lines(env_decay)))
+    except (TypeError, ValueError) as exc:
+        err_i = str(exc)
+    text_i = buf.getvalue()
+    report("(i) envelope: monotone decay -> BOUND VOID, no |Gamma| quoted",
+           err_i is None and got_decay is not None
+           and got_decay > SMALL_RIPPLE_GAMMA
+           and env_decay["pairs"] is None
+           and "BOUND: VOID" in text_i
+           and "implied |Gamma| = " not in text_i,
+           "alpha %.3f 1/m -> ripple_pp %.4f%%, ripple_pp/2 %.6e (void above"
+           " %.1e), %d extrema at floor 0; bound %s"
+           % (alpha_mono, 100.0 * (env_decay["ripple"] or 0.0), got_decay,
+              SMALL_RIPPLE_GAMMA, env_decay["sweep"][0]["n_max"]
+              + env_decay["sweep"][0]["n_min"],
+              "VOID" if "BOUND: VOID" in text_i else "QUOTED/other"))
+
+    print("selftest: %d check(s), %d failed" % (checks[0], failures[0]))
     return 0 if failures[0] == 0 else 1
 
 
