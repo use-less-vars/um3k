@@ -693,7 +693,27 @@ that tests the assumption underneath: if the outbound packet is a single travell
 agrees after de-propagation, and if it is not, it does not. No plane "at the port" exists to be used -- the
 port plane is cell 7 (`IX_PORT`, `tools/host/pulse-reflection/run_pulse.py:49`) -- so the reflection is
 referred to it arithmetically, by the plane shift the microstrip path already performs in `deembed_reflection`
-(`emfit/studies.py:4517-4519`), whose magnitude is invariant under that shift (`:4521-4523`).
+(`emfit/studies.py:4517-4519`), whose magnitude is invariant under that shift (`:4521-4523`) -- a phase-only
+shift of unit modulus, which is exactly the operation the tolerance block below separates from a magnitude
+referral.
+
+**Which stations are paired, and what the check is.** The planes above fix where the amplitudes are read; the
+referral check fixes which of them may be compared, and that ordering is recorded here before the check runs.
+The primary pairs are **60-120 and 120-200**. **18-60 is included only if the first-return extraction at cell
+18 can be demonstrated stable** despite the unresolved overlapping-return problem that section 10 records for
+that station -- the degenerate two-lobe fit, and the ~39-step spacing that no artefact stores -- so 18-60 is
+conditional on a demonstration that does not exist, and it is dropped rather than assumed if that
+demonstration is not made. Each pair is reported with its four quantities **separately**: magnitude referral,
+phase referral, propagation correction and residual. No combined figure stands in for the four, and the
+method is **not tuned until the stations agree** -- a referral adjusted after the disagreement has been seen
+is a fit to the answer, which the **freeze rule** below forbids.
+
+**Status of that check: a retrospective diagnostic.** It runs on records that already exist. It is not a
+preregistered validation result and not a PML result. A pass supports the **referral architecture** -- that the
+probe pairs can be referred consistently, which is the tolerance question the block below sets out -- and it
+does not validate the new source termination, does not speak for the absorbing boundary, and does not remove
+the need for the direct V2b measurement. The method itself is frozen in a separate protocol document and is
+not specified here; what is fixed here is the pair ordering, the four reported quantities and this status.
 
 **Near-field caveat.** The port end has structure at the scale of the substrate: the strip's metal starts at
 the port plane (`emfit/studies.py:3184`) and behind it is only the back absorber (`:2839-2840`). A probe closer
@@ -729,7 +749,7 @@ Two conditions follow, and the second is what makes the number usable:
   gives the same `Gamma_src` at every station pair. A spread that grows with distance means the referral
   factor is not resolved, and the numbers are then not a reflection measurement whatever their size.
 * **Resolution.** `Gamma_src` must clear 5x that run's measured background (the protocol in section 9). Below
-  that the output is the honest upper bound `not resolved: r < X`, never a pass.
+  that the outcome is **Upper-bounded** or **Unresolved** in the sense of the four states below, never a pass.
 
 **The tolerance the agreement condition needs is NOT ESTABLISHED.** The station-to-station condition above is a
 precondition on reporting any `Gamma_src`, not a diagnostic read afterwards, so the agreement it demands has to
@@ -737,30 +757,96 @@ be a number in writing before the reverse-geometry run: it falls under the **fre
 both conditions and the probe planes -- and a condition without its tolerance is not fixed. No such number
 exists today, and the one scale available cannot supply one. `BETA_CW` = 123.0633 rad/m is **0.7548 percent**
 above the vacuum-c beta (`omega / c` = 122.14137), cause UNATTRIBUTED (section 1), and that is the only scale on
-the systematic that attaches to every distance converted with `spc()`. It cannot set a **magnitude** tolerance:
-de-propagation is a **pure phase rotation of a travelling wave** -- referring an amplitude by a distance `d`
-multiplies it by `exp(-i * beta * d)`, of modulus **1** -- so a common modulus-1 factor **cancels** in the ratio
-`A_out / A_in` whatever its phase, and under the single-travelling-wave assumption the check itself tests, a
-beta error **cannot** move `|Gamma_src|` at all. It bounds a phase, and the phase is not what the two referrals
-are being compared on. What would break the cancellation is a referred packet that is not a single travelling
-wave -- evanescent content, or a mixture at the cell-18 plane, which the near-field caveat above already
-refuses to vouch for -- and the second-wave amplitude there is **unmeasured**, so the size of that effect is
-set by an unmeasured near field and not by the 0.7548 percent.
+the systematic that attaches to every distance converted with `spc()`. It cannot set a **magnitude** tolerance, and the reason is a separation this paragraph had not made: a
+**phase** referral and a **magnitude** referral are different operations on different quantities, and only
+the first of them is justified here.
+
+For a uniform line with propagation constant `gamma = alpha + j * beta`, a probe a distance `L - x` from a
+reflecting plane measures a reflection magnitude
+
+```
+|Gamma(x)| = |Gamma_ref| * exp(-2 * alpha * (L - x))
+```
+
+because the reflected wave travels probe-to-wall-and-back, so it carries the propagation loss twice, while
+the phase part of `gamma` leaves the modulus alone. Here `L - x` is the probe-to-reflector distance -- this
+section's `d` when the reflector is the port plane -- so the form above and section 1's `|G(2 * d)|` with
+`|G| <= 1` are one statement, not two: section 1 already squares the 0.939 one-way decay "for the return
+trip" on the same grounds. What is new is the consequence drawn from it. The **phase** correction to a
+referral depends on `beta`; the **magnitude** correction depends on `alpha`; and a tolerance argued for one
+says nothing about the other.
+
+The referral this note performs is **phase only, of unit modulus**, `exp(-i * beta * d)`, and a unit-modulus
+operation **cannot establish a magnitude tolerance at all** -- not a loose one, not a conservative one, none.
+That, and not any supposed insensitivity of `|Gamma_src|` to `beta`, is the real reason the earlier attempt to
+read a magnitude tolerance off the 0.7548 percent was invalid: it was reading a magnitude tolerance off a
+phase factor. The `beta` scale bounds a phase, the phase is not what the two referrals are being compared on,
+and a common modulus-1 factor **cancels** in `A_out / A_in` whatever its phase, so under the
+single-travelling-wave assumption the check itself tests a beta error genuinely **cannot** move `|Gamma_src|`.
+That last clause is a property of the unit-modulus referral, not a property of reflection magnitudes, and it
+is not a licence to argue about them.
+
+A **magnitude** referral is the second operation and it needs a different quantity: a propagation model with a
+justified `alpha`, not a justified `beta`. This project does not have one. Section 10 records the
+travelling-wave loss between stations as **NOT ESTABLISHED** and degenerate with `q_echo`, and the only figure
+available for it, section 1's 0.939 between cells 18 and 200, is an upper bound contaminated by near-field
+decay rather than a measured attenuation constant. So the magnitude referral is unjustified for a reason
+**distinct** from the beta argument -- not that its scale is imprecise, but that the quantity it needs does
+not exist here -- and the two are carried as separate findings. A sound phase referral says nothing about
+whether a magnitude may be referred; a magnitude referral that is unavailable does not make the phase
+referral unsound.
+
+The verdict is unchanged, and in one respect it is stronger than this paragraph claimed before. `Gamma_src` is
+a magnitude, so the number V2b would report sits on the wrong side of the split: every referral available
+today is unit-modulus, the magnitude correction it also needs is not available, and a sound phase referral is
+therefore no evidence at all that the magnitude may be referred. The station-to-station condition above is a
+condition on the referred **magnitude**, so the machinery that exists cannot discharge the check it demands.
+The estimator's division at one plane does not close this. Taking `A_out / A_in` at a single plane removes the
+propagation from the ratio as measured there; referring that ratio to the port plane is the separate step that
+needs `alpha`, and it is a round-trip referral, `exp(-2 * alpha * d)`, because the two packets travel the same
+distance in opposite directions. What would break the cancellation with `beta` is a referred packet that is
+not a single travelling wave -- evanescent content, or a mixture at the cell-18 plane, which the near-field
+caveat above already refuses to vouch for -- and the second-wave amplitude there is **unmeasured**, so the
+size of that effect is set by an unmeasured near field and not by the 0.7548 percent.
 
 Three measurements would establish the tolerance, in the order they would be done: (1) a **known reflection
 referred through both probe pairs** -- reverse-illuminate a **PEC wall at the far end**, a return of `|Gamma|` =
-1 by construction, and refer it through (18, 60) and (60, 120) exactly as V2b will, the tolerance being that
-measured disagreement with a margin stated before the run; the **synthetic-injection test of section 9 does not
+1 by construction, and refer it through the pairs V2b will use, (60, 120) and (120, 200), taking (18, 60) only under the cell-18
+condition set out below the probe planes, the tolerance being that measured disagreement with a margin stated
+before the run; the **synthetic-injection test of section 9 does not
 establish it on its own**, because it writes a known return into the record at the station, **downstream of the
 probe planes**, so it tests the estimator and not the referral; (2) a **beta established rather than scaled**
 over the referral distances, from the third probe plane or a dispersion fit, replacing the 0.7548 percent scale
 with a measured number; (3) a **measured near field at cell 18**, or the explicit decision to drop cell 18 from
 the referral comparison, which is what the caveat above already points at.
 
-Until one of those establishes it, **V2b's outcome is capped at an unresolved upper bound at every station**:
-`Gamma_src` is **not quoted as a number**, each station is reported as `not resolved: r < X -- referral-pair
-agreement not established`, and the reflection acceptance is evaluable only as an **upper-bound statement**.
-This is not a caveat attached to a number; it is the outcome the run can produce.
+Until one of those establishes it, **V2b's outcome is capped at every station**, and it has to be reported in
+the right one of four states. A **quantified** upper bound is a legitimate terminal outcome; an unquantified
+one is not a physical result, and reporting the second as the first is how an unresolved run gets read as a
+pass. The four states, with what each means and what may be quoted for it:
+
+| State | What it means | What the report quotes |
+|---|---|---|
+| **Measured** | a reflection value with a justified uncertainty | `Gamma_src = <value> +- <u>`, per station |
+| **Upper-bounded** | a finite upper limit with a justified uncertainty | `\|Gamma_src\| < X`, with `X` and the uncertainty on `X` |
+| **Unresolved** | no defensible value and no finite bound can be established | the reason, in the strings below |
+| **Failed** | a measured value violates the acceptance criterion | `Gamma_src = <value>`, recorded as a failure |
+
+**Upper-bounded is available only when the bound is quantified**, and quantified means it accounts for all
+four things that stand between the record and the physical reflection: that run's measurement resolution, the
+referral uncertainty, the instrument's calibration error, and the relevant noise floor. A bound built on three
+of those is not a bound. **Where the referral uncertainty is unknown, even a below-threshold signal cannot be
+converted into a numerical bound on the physical reflection**, and the honest report is the string `source
+reflection not quantified -- instrument calibration insufficient to establish a defensible upper bound`. That
+is where this note stands today, because the referral uncertainty is what the tolerance block above reports as
+NOT ESTABLISHED. Each station is then reported as `not resolved: r < X -- referral-pair agreement not
+established`, in which `X` is the run's resolution limit and is **not** offered as a bound on `|Gamma_src|`.
+
+**Unresolved does not pass the port-validation gate.** It is a legitimate terminal outcome for one validation
+attempt -- the attempt asked a question, and the answer was that the instrument could not reach it -- and it is
+not a placeholder to be filled in by a later re-reading of the same records. It is nevertheless never reported
+as a successful matching result, never as an upper bound, and never as a `|Gamma_src|` carrying a number. This
+is not a caveat attached to a number; it is the outcome the run can produce.
 
 **Target.** |Gamma_src| <= **0.05**: the first return contaminated by less than 5 percent of its own
 amplitude. The scale to compare against is 0.25, the half-spread of the four |Gamma| of section 1 that made
@@ -825,6 +911,18 @@ retained. **V1..V6 are preconditions: passing them licenses no claim about the t
 acceptance is V2b's; the gate the outcome hangs from is G1. All raw 3200-step records are retained, and first
 and subsequent arrivals are reported **separately** in the result json, never merged into one number.
 
+**What the next milestone is, and what it is not.** The next engineering milestone this note is aimed at is
+**validated port and wave-measurement instrumentation**: a measurement chain that can record, separate and
+refer the packets the tests below need, ready to support a controlled reflection experiment on the present
+uniform line. It is **not** PML validation and must not be reported as one. Passing the instrumentation work
+says the instrument works; it says nothing about the absorbing boundary. A defensible PML claim stays gated
+behind two things, the new measurement chain existing and a new PEC control passing through it, and the
+control that exists today remains **FAILED** -- unchanged by anything in this section, with no re-reading of
+its existing records able to repair it. The smallest chain that works comes first: the operations V1 and V2b
+need, on the uniform-line case this note already has, in the order section 6 fixes them, before any broader
+instrumentation framework is proposed. A framework built ahead of a working chain has nothing to measure and
+no way to be wrong.
+
 **V1 -- Z0 calibration.** Measures the modal characteristic impedance over the pulse band with the estimators
 of section 5: E1 (spectral ratio) and E2 (power-current) as the two measurements, and E3 as an independent
 analytic **upper-bound check** rather than a third estimator, in the PML-arm geometry with the legacy source. Acceptance: **E1 vs E2 within 5 percent
@@ -864,14 +962,17 @@ plane. Acceptance: `|Gamma_src| <= **0.05**` at cells **60, 120 and 200**; cell 
 than folded in here. The geometry is not built: it needs the drive written at the far end, which is port-layer
 work (section 6, feasibility), so V2b is specified here and cannot run until that exists.
 
-Two reporting requirements, either of which can turn the acceptance into an upper bound:
+Two reporting requirements, either of which can turn the acceptance into an upper bound or an unresolved
+outcome:
 
 * **Station-to-station spread**, as a number of its own. A spread that grows with station distance means the
   referral to the port plane is not resolved, and the three values are then not three measurements of one
   reflection.
 * **Resolution.** The value is a measurement only if `Gamma_src` is at least **5x that run's measured
-  background** (protocol below). Otherwise the output is the honest upper bound `not resolved: r < X`, with
-  `X` the 5x background, and **no pass or fail is recorded** -- an unresolved upper bound is not a pass.
+  background** (protocol below). Otherwise the outcome is **Upper-bounded**, `r < X` with `X` the 5x
+  background, and that only where the referral uncertainty is established; while it is not, the outcome is
+  **Unresolved** (the four states of section 6). In neither case is **a pass or fail recorded**, and an
+  unresolved outcome is not a pass.
 
 Retained: the full 3200-step PML-arm records at all four stations, the fitted `A_in` and `A_out` per station
 with the probe planes they were read at, `Gamma_src` with `u_est` per station, the background in absolute units
@@ -916,8 +1017,9 @@ record. Three measurements define that background, and all three are retained:
   recording path and recovered, and `u_est` is the recovered-versus-known discrepancy. The derived resolution
   threshold is **`r <= u_est/3`**.
 
-A ratio is **reportable only at `r >= 5x` that run's measured background.** Below that the output is the honest
-upper bound `not resolved: r < X`, with `X` the 5x background, and no pass or fail is recorded. **The legacy
+A ratio is **reportable only at `r >= 5x` that run's measured background.** Below that the outcome is
+**Upper-bounded**, `r < X` with `X` the 5x background, where the referral uncertainty is established, and
+**Unresolved** where it is not (section 6); no pass or fail is recorded in either case. **The legacy
 `1.3e-4` is a v1 figure: it is neither the threshold nor the expectation here**, and it is not substituted for
 any of the three measurements above.
 
@@ -965,9 +1067,9 @@ indistinguishable from a sign chosen to fit them.
 |---|---|---|---|
 | V1 | E1 vs E2; `Z0_measured` vs E3 | E1 vs E2 within 5 percent in band (two-sided); `Z0_measured <= E3 * 1.02` (one-sided) | yes, escalate |
 | V2 | q_echo = \|a_2\|/\|a_1\|, cells 60/120/200 | <= 0.05, series decays | yes |
-| V2b | Gamma_src by reverse illumination, PML-terminated far end, probes referred to the port plane | \|Gamma_src\| <= 0.05 and >= 5x background | yes; below 5x background, an upper bound and no pass or fail |
+| V2b | Gamma_src by reverse illumination, PML-terminated far end, probes referred to the port plane | \|Gamma_src\| <= 0.05 and >= 5x background | yes; below 5x background, Upper-bounded or Unresolved (section 6), no pass or fail |
 | V3 | incident packet, time and spectrum | 5 percent residual, 2 percent in band | yes |
-| V4 | terminated PML return | above the run's derived resolution limit | yes; below the resolution limit, an upper bound and no pass or fail |
+| V4 | terminated PML return | above the run's derived resolution limit | yes; below the resolution limit, an upper bound (state per section 6) and no pass or fail |
 | V5 | cell 18 a_1 stability, 1-packet vs 2-packet fit | 2 percent | yes |
 | V6 | A_inc, PEC arm vs PML arm | identical | yes |
 | G1 | \|Gamma_first\| at 18/60/120/200 | inside [0.80, 1.25], sign -1, 3 of 4 | accepts or refuses the result |
@@ -990,6 +1092,30 @@ not run.
 They are listed so that a protocol built on them cannot be mistaken for one that already runs. The first two
 are section 5 and section 8 work items already named; the last four are new, and the third is the one most
 easily mistaken for done, because a number called `gamma_port` already exists and answers a different question.
+
+**Each capability needs its own acceptance test, and the test is a test of the physics.** A capability is not
+delivered because the code that implements it exists, builds, and returns a number of the right shape: that is
+a software result, and none of the six is a software result. Each gets its own acceptance test, stated on the
+physical quantity the protocol will actually use, and none of them is the existence of the object that
+implements it.
+
+| Capability | Acceptance test (physical) | Statable today? |
+|---|---|---|
+| Matched source termination with a defined `R_src` | the measured reflection of the terminated port, by V2b, inside the stated bound at 3 stations -- not that `R_src` appears as an npz field | criterion yes, **discharge no** (below) |
+| Port-current recorder | V and I at one station return a known Z0 through both E1 and E2 in the section 5 synthetic self-test, and then agree within 5 percent on the line -- not that the array has shape (3200, 4) | yes |
+| Time-domain incident/reflected split | a known injected packet is recovered on the correct side of the split, with the other direction's residual below that run's resolution limit -- not that a number called `gamma_port` comes back | yes |
+| Matched-filter arrival picker with sub-step resolution | two arrivals a known fraction of a step apart are recovered to better than the 21.1531-step arm signature, and the picked delay reproduces the geometric law of section 1 on measured records -- not that a picker returns a time | yes |
+| Arrival-time/path-length fit | the fitted slope against station position resolves the sign that separates a decaying return from a growing loss, on a record whose answer is known in advance -- not that a fit converges | statable; cannot be passed until records exist |
+| A port position that can be moved to the far end | a launch written at the far end, with the PEC wall retained there (`|Gamma|` = 1 by construction), returns the magnitude and arrival time the geometry predicts at the stations -- not that the port index is an argument | yes |
+
+**One of these cannot be stated to a verdict today, and the reason is not the code.** The matched
+termination's acceptance test is V2b, and V2b's outcome is capped by the tolerance block of section 6: the
+criterion is a number in writing, while the referral uncertainty that would make a pass or a bound mean
+anything is NOT ESTABLISHED. The test is therefore statable and not dischargeable, and that is the
+**Unresolved** state of the four, not the same thing as the capability being unimplemented. The
+arrival-time/path-length fit is statable and cannot be passed until there are measured records to run it on,
+which is a sequencing constraint rather than an unknown; it is flagged so that a convergence of the fit is
+never mistaken for the pass.
 
 ## 10. Open items (NOT ESTABLISHED)
 
