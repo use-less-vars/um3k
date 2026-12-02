@@ -12,12 +12,14 @@ and no alpha anywhere in this driver: that separation IS the experiment.
 READ THE DOC BEFORE TOUCHING THIS FILE: every constant, window, estimator step
 and decision rule is fixed by the prereg (sections 3, 4, 6 and 8); the numbers
 below are TRANSCRIBED from it, and a disagreement is REPORTED, never repaired
-by editing either side.  CHUNK 3b OF 4: the constants, section 6, self-test
+by editing either side.  CHUNK 4 OF 4: the constants, section 6, self-test
 (a), section 8's estimator with self-test (b), the two arms' plumbing with
 self-test (c), and now the SOLVE -- one arm per invocation, the RAW per-step
 station trace, s14's capture npz, and self-test (d) on the recorder itself.
-Nothing is ANALYSED here: the npz is data for chunk 4, which is what reads
-|Gamma| out of it -- and --analyse still refuses.
+This chunk also holds the ANALYSIS: --analyse reads that npz back and
+re-derives every number from it with no new solve -- the capture load and pair
+check, s9 STEP 0's control gate, s9's R1/R2/R3 ladder, s11's A_inc report and
+s14's pulse_summary.json.
 Chunk map at the end of the file.
 
 AMENDED, STILL PRE-DATA: prereg_pulse_reflection_v3.md (A1-A5) supersedes
@@ -762,18 +764,19 @@ def selftest_estimator():
 
 
 # ---------------------------------------------------------------------------
-# cli -- --selftest checks; --arm VERIFIES ITS SETUP and stops (chunk 3b solves)
+# cli -- --selftest checks; --arm VERIFIES ITS SETUP and stops (chunk 4 solves)
 # ---------------------------------------------------------------------------
 
 def main(argv=None):
     p = argparse.ArgumentParser(
         description="Pulse-reflection measurement of the xmax PML boundary"
-                    " (prereg_pulse_reflection_v2.md).  Chunk 3b of 4: the"
+                    " (prereg_pulse_reflection_v2.md).  Chunk 4 of 4: the"
                     " frozen constants, section 6 predictions, self-test (a),"
                     " the section 8 estimator with self-test (b), the two arms'"
                     " plumbing with self-test (c), and the SOLVE with self-test"
                     " (d) on the recorder -- --arm writes one arm's capture"
-                    " npz; --analyse is chunk 4 and still refuses.")
+                    " npz; --analyse re-derives R1/R2/R3 from an existing"
+                    " capture pair, without solving.")
     p.add_argument("--arm", choices=ARMS, default=None,
                    help="solve ONE arm (s7) and write its capture npz")
     p.add_argument("--all", action="store_true",
@@ -791,8 +794,9 @@ def main(argv=None):
     p.add_argument("--f-pulse", dest="f_pulse", type=float, metavar="HZ",
                    default=F_PULSE, help="Ricker f (frozen %.4e Hz)" % F_PULSE)
     p.add_argument("--threads", type=int, default=4, help="OMP/MKL (s3: 4)")
-    p.add_argument("--analyse", metavar="PATH", default=None,
-                   help="re-derive from a capture npz: no solve")
+    p.add_argument("--analyse", nargs="?", const="all", default=None,
+                   metavar="PATH", help="re-derive from the capture pair in PATH"
+                                        " (bare --analyse: the --out dir)")
     p.add_argument("--selftest", action="store_true",
                    help="frozen-table, prediction and section 8 estimator"
                         " checks; no solve, no emfit")
@@ -807,21 +811,30 @@ def main(argv=None):
         ok_c = bool(rows_c) and all(ok for _n, ok in rows_c)
         rows_d = selftest_recorder()
         ok_d = bool(rows_d) and all(ok for _n, ok in rows_d)
-        ok = ok_a and ok_b and ok_c and ok_d
-        print("%s  (chunk 3b: s6 recomputed from the constants + the s8"
+        rows_e = selftest_analysis()
+        ok_e = bool(rows_e) and all(ok for _n, ok in rows_e)
+        ok = ok_a and ok_b and ok_c and ok_d and ok_e
+        print("%s  (chunk 4: s6 recomputed from the constants + the s8"
               " estimator on synthetic records + the two arms' plumbing + the"
-              " raw recorder and its npz payload)"
-              % ("SELFTEST 4/4 PASS" if ok else "SELFTEST FAILED"))
+              " raw recorder and its npz payload + the analysis of a capture"
+              " pair and the R1/R2/R3 verdict)"
+              % ("SELFTEST 5/5 PASS" if ok else "SELFTEST FAILED"))
         return 0 if ok else 1
 
-    # --analyse is chunk 4's job and it REFUSES here: a re-derivation flag that
-    # quietly did nothing would be indistinguishable from one that agreed.
-    if args.analyse:
-        print("run_pulse.py: --analyse %s is NOT implemented in chunk 3b of 4."
-              "  Chunk 4 re-derives every number FROM that npz with no new"
-              " solve; the flags below WRITE one, they do not read it."
-              % args.analyse, file=sys.stderr)
+    # --analyse READS a capture pair; --arm/--all WRITE one.  `is not None`
+    # keeps a bare --arm/--all out of the analysis branch entirely.
+    if args.analyse is not None and (args.arm is not None or args.all):
+        print("run_pulse.py: --analyse re-derives FROM a capture; --arm/--all"
+              " solve and WRITE one -- pick one mode.", file=sys.stderr)
         return 2
+    if args.analyse is not None:
+        if args.analyse == "all":
+            args.analyse = args.out
+        try:
+            return analyse_pair(args)
+        except (CaptureRefused, OSError) as exc:
+            print("run_pulse.py: %s" % exc, file=sys.stderr)
+            return 2
 
     # --setup is chunk 3a's body, unchanged: it builds both cfgs, holds them to
     # s3 and says so -- and then STOPS with 3, because a setup run must not exit
@@ -839,7 +852,7 @@ def main(argv=None):
     if not arms:
         print("run_pulse.py: nothing to do -- --arm {pml,pecref} or --all solves"
               " and writes the capture npz, --setup only verifies the cfgs,"
-              " --selftest checks, --analyse re-derives (chunk 4: refuses).",
+              " --selftest checks, --analyse re-derives from a capture pair.",
               file=sys.stderr)
         return 2
     status = 0
@@ -1635,12 +1648,12 @@ class RawRecorder(object):
 
 
 def capture_path(arm, args):
-    """s14's artefact: <out>/pulse_<arm>.npz -- a smoke one SAYS so in its name."""
+    """s14's artefact: <out>/<capture_name(arm)> -- ONE spelling, defined once;
+    a smoke one SAYS so in its name."""
     if arm not in ARM_WALLS:
         raise ValueError("arm must be one of %r, got %r"
                          % (sorted(ARM_WALLS), arm))
-    return os.path.join(args.out, "pulse_%s%s.npz"
-                        % (arm, "_smoke" if args.smoke else ""))
+    return os.path.join(args.out, capture_name(arm, bool(args.smoke)))
 
 
 def capture_payload(arm, rec, cfg, f_pulse):
@@ -1908,7 +1921,7 @@ def selftest_recorder():
     keys = set(["rec", "cells", "dt", "f_pulse", "arm", "walls", "nsteps",
                 "n_pml", "n_strip", "nx", "ny", "nz"])
     with tempfile.TemporaryDirectory() as tmp:
-        path = os.path.join(tmp, "pulse_pml.npz")
+        path = os.path.join(tmp, "pulse_pml_capture.npz")
         np.savez(path, **payload)
         with np.load(path) as back:
             ok_file = (
@@ -1927,17 +1940,712 @@ def selftest_recorder():
     smoke_args = FakeArgs()
     smoke_args.smoke = True
     ok_name = (capture_path(ARM_PML, FakeArgs())
-               == os.path.join(OUT_DIR, "pulse_pml.npz")
+               == os.path.join(OUT_DIR, "pulse_pml_capture.npz")
                and capture_path(ARM_PEC, smoke_args)
-               == os.path.join(OUT_DIR, "pulse_pecref_smoke.npz"))
+               == os.path.join(OUT_DIR, "pulse_pec_capture_smoke.npz"))
     report("(d5) capture npz: 12 keys, values and the file-name rule",
            ok_file and ok_name,
-           "%d keys round-trip through savez/load; pulse_<arm>.npz and"
-           " pulse_<arm>_smoke.npz" % len(keys))
+           "%d keys round-trip through savez/load; pulse_<token>_capture.npz"
+           " and pulse_<token>_capture_smoke.npz" % len(keys))
 
     failed = sum(1 for _n, ok in rows if not ok)
     print("selftest (d): %d check(s), %d failed" % (len(rows), failed))
     return rows
+
+
+def selftest_analysis():
+    """(e) -- --analyse turns a capture PAIR into R1/R2/R3, and refuses.
+    NO solve: the REAL analyse_pair() on (b)'s synth idiom, in a temp dir."""
+    rows = []
+
+    def report(name, ok, detail):
+        print("%s %-46s %s" % ("PASS" if ok else "FAIL", name, detail))
+        rows.append((name, bool(ok)))
+
+    import io
+    import tempfile
+
+    def synth(arm, g, nsteps=NSTEPS, dt=DT_FROZEN, amp=1.0):
+        """(nsteps, 4): amp-scaled incident packet at t_inc, g-copy at t_ref."""
+        t = np.arange(nsteps) * dt
+        preds = arm_predictions(arm)
+        rec = np.zeros((nsteps, len(preds)), dtype=float)
+        for k, p in enumerate(preds):
+            inc = np.array([ricker_ref(tt, p["t_inc"] * dt, F_PULSE) for tt in t])
+            ref = np.array([ricker_ref(tt, p["t_ref"] * dt, F_PULSE) for tt in t])
+            rec[:, k] = float(amp) * inc + float(g) * ref
+        return rec
+
+    def write(cap, arm, g, nsteps=NSTEPS, dt=DT_FROZEN, amp=1.0):
+        """One capture npz through capture_payload(): the file, not a stand-in."""
+        box = dict(resolved=dict(nx=NX, ny=NY, nz=NZ, ix_port=IX_PORT,
+                                 cell=CELL, dt=dt))
+        np.savez(os.path.join(cap, capture_name(arm)),
+                 **capture_payload(arm, synth(arm, g, nsteps, dt, amp), box,
+                                   F_PULSE))
+
+    def drive(pml_g, pec_g, pml_dt=DT_FROZEN, pec_dt=DT_FROZEN,
+              pml_n=NSTEPS, pec_n=NSTEPS, drop=None, pml_amp=1.0, pec_amp=1.0):
+        """-> (rc, stdout or the refusal text, file names, all json bodies)."""
+        with tempfile.TemporaryDirectory() as root:
+            cap, out = os.path.join(root, "cap"), os.path.join(root, "out")
+            os.makedirs(cap)
+            os.makedirs(out)
+            write(cap, ARM_PML, pml_g, pml_n, pml_dt, pml_amp)
+            if drop != ARM_PEC:
+                write(cap, ARM_PEC, pec_g, pec_n, pec_dt, pec_amp)
+            args = argparse.Namespace(analyse=cap, out=out, smoke=False,
+                                      arm=None, all=False)
+            buf = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(buf):
+                    rc = analyse_pair(args)
+                text = buf.getvalue()
+            except (CaptureRefused, OSError) as exc:
+                rc, text = 2, str(exc)     # main() prints this and returns 2
+            names = sorted(os.listdir(out))
+            chunks = []
+            for name in names:
+                with open(os.path.join(out, name)) as fh:
+                    chunks.append(fh.read())
+            return rc, text, names, "".join(chunks)
+
+    # R7: the withdrawn MEASURED arrivals must appear nowhere, print or json;
+    # what replaces them -- s6's frozen arrivals, their window BOUNDS and corr.
+    GONE = ("meas_inc", "meas_ref", "d_ref", "t_inc^", "t_ref^")
+    BOUNDS = ("t_inc", "t_ref", "inc_lo", "inc_hi", "ref_lo", "ref_hi", "corr")
+
+    def withdrawn_absent(text, bodies):
+        """True when no withdrawn measured-arrival key survives anywhere."""
+        return [t for t in GONE if t in text or t in bodies] == []
+
+    def bounds_carried(bodies):
+        """True when s14's json carries the frozen arrivals and window BOUNDS."""
+        return [k for k in BOUNDS if k not in bodies] == []
+
+    def bounds_present(text, bodies):
+        """... and the per-arm table PRINTS every one of them by name."""
+        return bounds_carried(bodies) and [k for k in BOUNDS if k not in text] == []
+
+    # (e1) a -60 dB reflection is R1: status 0, the verdict, s14's three json.
+    rc, text, names, bodies = drive(1e-3, -1.0)
+    want = sorted([result_name(ARM_PML, False), result_name(ARM_PEC, False),
+                   summary_name(False)])
+    report("(e1) pml -60 dB -> R1, rc 0, json written",
+           rc == 0 and "verdict: R1" in text and names == want
+           and withdrawn_absent(text, bodies) and bounds_present(text, bodies),
+           "gamma 1e-3 at 4/4 stations -> \"verdict: R1\"; %d json: %s; no"
+           " measured peak, bounds+corr printed and carried"
+           % (len(names), ", ".join(names)))
+
+    # (e2) -6.02 dB is above s9 R2's 0.3162 at all four stations: R2, and the
+    # count the gate reads is printed rather than assumed.
+    rc, text, names, bodies = drive(0.5, -1.0)
+    report("(e2) pml -6 dB -> R2 at 4/4",
+           rc == 0 and "verdict: R2" in text and '"r2_gamma": 4' in text
+           and withdrawn_absent(text, bodies) and bounds_present(text, bodies),
+           "gamma 0.5 > 0.3162 at 4 stations -> \"verdict: R2\", counts"
+           " r2_gamma 4; no measured peak, bounds+corr printed and carried")
+
+    # (e3) -20 dB clears neither gate: R3 is s9's own "otherwise", not a guess.
+    rc, text, names, bodies = drive(0.1, -1.0)
+    report("(e3) pml -20 dB -> R3, neither gate",
+           rc == 0 and "verdict: R3" in text and '"r2_gamma": 0' in text
+           and withdrawn_absent(text, bodies) and bounds_present(text, bodies),
+           "gamma 0.1: 0/4 under R1 and 0/4 over R2 -> \"verdict: R3\"; no"
+           " measured peak, bounds+corr printed and carried")
+
+    # (e4) s9 STEP 0: |Gamma| 0.2 with sign -1 fails the control, so status 2
+    # and NO R-number in any of the three json -- the outcome is not claimed.
+    rc, text, names, bodies = drive(1e-3, -0.2)
+    report("(e4) pec 0.2 -> control FAILED, rc 2, no R",
+           rc == 2 and "control: FAILED" in text and len(names) == 3
+           and RULES["s9.step0"] in text and RULES["s9.step0"] in bodies
+           and not any(t in bodies for t in ("R1", "R2", "R3"))
+           and withdrawn_absent(text, bodies) and bounds_carried(bodies),
+           "instrument unproven -> rc 2, s9 STEP 0 QUOTED, %d json, none of"
+           " them carrying R1/R2/R3" % len(names))
+
+    # (e5) TWO RUNS ARE NOT A PAIR: one step more, and a dt that passes each
+    # file's own tolerance but sits 1.8e-12 from its partner's.
+    rc_n, text_n, names_n, _b = drive(1e-3, -1.0, pml_n=NSTEPS, pec_n=NSTEPS + 1)
+    rc_t, text_t, names_t, _b = drive(1e-3, -1.0,
+                                      pml_dt=DT_FROZEN * (1.0 + 0.9e-12),
+                                      pec_dt=DT_FROZEN * (1.0 - 0.9e-12))
+    report("(e5) pair check refuses nsteps and dt",
+           rc_n == 2 and "nsteps %d vs %d" % (NSTEPS, NSTEPS + 1) in text_n
+           and rc_t == 2 and "rel 1.800e-12 > 1e-12" in text_t
+           and not names_n and not names_t,
+           "nsteps 3200 vs 3201, and dt rel 1.800e-12 > 1e-12 -> rc 2, NOT"
+           " a pair, no file written")
+
+    # (e6) one npz missing: no pair, no analysis -- the arm is NAMED, rc 2.
+    rc, text, names, _b = drive(1e-3, -1.0, drop=ARM_PEC)
+    report("(e6) missing npz -> rc 2, nothing written",
+           rc == 2 and "capture missing for arm(s) ['pecref']" in text
+           and not names,
+           "one npz deleted -> \"capture missing for arm(s) ['pecref']\","
+           " rc 2, no file")
+
+    # (e7) s11's remedy ON FILE: a >10% A_inc disagreement suppresses the
+    # cross-arm RATIO only -- the verdict still comes out -- and s14's summary
+    # records BOTH deviations: the energy clause's placement, and provenance.
+    rc, text, names, bodies = drive(0.5, -1.0, pec_amp=1.2)
+    report("(e7) summary: 2 deviations, A_inc ratio suppressed",
+           rc == 0 and "control: PASSED" in text
+           and "verdict: R2" in text and '"verdict": "R2"' in bodies
+           and "NO cross-arm A_inc ratio" in text
+           and "NO cross-arm A_inc ratio" in bodies
+           and '"ratio_quoted": false' in bodies
+           and DEVIATION in bodies and PROVENANCE_DEVIATION in bodies,
+           "A_inc rel 0.18 > 0.10 -> ratio NOT quoted, verdict R2 kept; summary"
+           " carries both deviations")
+
+    failed = sum(1 for _n, ok in rows if not ok)
+    print("selftest (e): %d check(s), %d failed" % (len(rows), failed))
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# chunk 4a: the ANALYSIS and s9's DECISION RULE.  s14's two capture npz go in,
+# the verdict and s14's pulse_summary.json come out, and NO solve happens: this
+# is arithmetic on files, and emfit is never imported here.
+# ---------------------------------------------------------------------------
+
+#: s14's names, and the ONLY spelling in this file.  The FILE token is not the
+#: ARM token ('pecref' is 'pec' on disk), so the map is explicit and ASSERTED at
+#: import (assert_capture_names, below): a name/arm mismatch must be impossible.
+ARM_FILE_TOKEN = {ARM_PML: "pml", ARM_PEC: "pec"}
+CAPTURE_STEM = dict((a, "pulse_%s_capture" % t) for a, t in ARM_FILE_TOKEN.items())
+SUMMARY_STEM = "pulse_summary"     # s14's combined summary; pulse_ladder.json is GONE
+
+
+def capture_name(arm, smoke=False):
+    """s14: pulse_pml_capture.npz / pulse_pec_capture.npz.
+
+    The _smoke suffix on the same stem is a DRIVER EXTENSION -- s14 defines no
+    smoke artefact, and a 200-step wiring run must not be mistakable for s5's.
+    """
+    if arm not in CAPTURE_STEM:
+        raise ValueError("arm must be one of %r, got %r" % (list(ARMS), arm))
+    return "%s%s.npz" % (CAPTURE_STEM[arm], "_smoke" if smoke else "")
+
+
+def summary_name(smoke=False):
+    """s14: pulse_summary.json -- the _smoke suffix is the same DRIVER EXTENSION."""
+    return "%s%s.json" % (SUMMARY_STEM, "_smoke" if smoke else "")
+
+
+def arm_from_capture_name(name):
+    """The (arm, smoke) a FILENAME claims, or (None, None) if it claims none."""
+    base = os.path.basename(str(name))
+    for arm in ARMS:
+        for smoke in (False, True):
+            if base == capture_name(arm, smoke):
+                return arm, smoke
+    return None, None
+
+
+def assert_capture_names():
+    """Hold the name table to s14 -- called ONCE, at import, below."""
+    bad, stems = [], list(CAPTURE_STEM.values())
+    if set(ARM_FILE_TOKEN) != set(ARMS) or set(CAPTURE_STEM) != set(ARMS):
+        bad.append("keys %r are not ARMS" % (sorted(CAPTURE_STEM),))
+    if len(set(stems)) != len(stems) or SUMMARY_STEM != "pulse_summary":
+        bad.append("stems %r / summary %r are not s14's" % (stems, SUMMARY_STEM))
+    for arm in ARMS:
+        if (CAPTURE_STEM[arm] != "pulse_%s_capture" % ARM_FILE_TOKEN[arm]
+                or arm_from_capture_name(capture_name(arm))[0] != arm
+                or arm_from_capture_name(capture_name(arm, True))[0] != arm):
+            bad.append("%s -> %r does not read back as itself"
+                       % (arm, CAPTURE_STEM[arm]))
+    if bad:
+        raise ValueError("the capture-name table violates s14: " + "; ".join(bad))
+    return dict(CAPTURE_STEM)
+
+
+CAPTURE_NAMES = assert_capture_names()
+
+#: chunk 3b's payload, EXACTLY: a missing key is a refusal here, not a KeyError
+#: from inside the estimator.
+CAPTURE_KEYS = ("rec", "cells", "dt", "f_pulse", "arm", "walls", "nsteps",
+                "n_pml", "n_strip", "nx", "ny", "nz")
+
+
+class CaptureRefused(Exception):
+    """An ANALYSIS refusal: printed with the path and the field, status 2."""
+
+
+def sha256_of(path):
+    """s14's provenance: the file's own bytes, 1 MiB at a time."""
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def load_capture(path, arm=None):
+    """Open ONE capture npz: s14's names, chunk 3b's 12-key payload.
+    Absent/foreign/mismatched files raise CaptureRefused: path and field."""
+    if not os.path.isfile(path):
+        raise CaptureRefused(
+            "capture %s does not exist: --analyse reads a solved arm's npz and"
+            " this driver will not invent one.  Nothing was analysed." % path)
+    try:
+        npz = np.load(path, allow_pickle=False)
+    except Exception as exc:                     # noqa: BLE001 -- any read error
+        raise CaptureRefused("capture %s is not a readable npz (%s: %s)"
+                             % (path, type(exc).__name__, exc))
+    with npz:
+        keys = set(npz.files)
+        missing = [k for k in CAPTURE_KEYS if k not in keys]
+        extra = sorted(keys - set(CAPTURE_KEYS))
+        if missing or extra:
+            raise CaptureRefused(
+                "capture %s does not carry the recorder's %d keys: missing %r,"
+                " unexpected %r -- it is not a capture this analysis can read"
+                % (path, len(CAPTURE_KEYS), missing, extra))
+        rec = np.asarray(npz["rec"], dtype=float)
+        cells = tuple(int(c) for c in np.asarray(npz["cells"]).ravel())
+        dt, f_pulse = float(npz["dt"]), float(npz["f_pulse"])
+        file_arm = str(npz["arm"])
+        walls = tuple(str(w) for w in np.asarray(npz["walls"]).ravel())
+        nsteps = int(npz["nsteps"])
+        counts = dict(n_pml=int(npz["n_pml"]), n_strip=int(npz["n_strip"]),
+                      nx=int(npz["nx"]), ny=int(npz["ny"]), nz=int(npz["nz"]))
+    if rec.shape != (nsteps, len(STATIONS)):
+        raise CaptureRefused(
+            "capture %s: rec is %r, but its nsteps is %d and s6 has %d stations,"
+            " so the record must be %r -- the trace and its metadata are not the"
+            " same run" % (path, rec.shape, nsteps, len(STATIONS),
+                           (nsteps, len(STATIONS))))
+    rel = abs(dt - DT_FROZEN) / DT_FROZEN
+    if rel > DT_RTOL:
+        raise CaptureRefused(
+            "capture %s: dt %.17e is not the frozen DT_FROZEN %.17e (rel %.3e >"
+            " %g) -- this record is not the prereg's run"
+            % (path, dt, DT_FROZEN, rel, DT_RTOL))
+    if cells != tuple(STATIONS):
+        raise CaptureRefused(
+            "capture %s: stations are %r, s6 froze %r -- the s8 windows would be"
+            " placed at the wrong stations" % (path, list(cells), list(STATIONS)))
+    claimed, smoke = arm_from_capture_name(path)
+    if claimed is not None and arm is not None and claimed != arm:
+        raise CaptureRefused("capture %s is named for arm %r but asked for as %r"
+                             % (path, claimed, arm))
+    want = claimed if claimed is not None else arm
+    if want is None:
+        if file_arm not in ARMS:
+            raise CaptureRefused(
+                "capture %s: its arm key is %r, not one of %r, and its filename"
+                " claims no arm" % (path, file_arm, list(ARMS)))
+        want = file_arm
+    if file_arm != want:
+        raise CaptureRefused(
+            "capture %s: %s says arm %r but its `arm` key says %r -- a capture"
+            " filed under the wrong arm is not data for it"
+            % (path, "the filename" if claimed is not None else "the caller",
+               want, file_arm))
+    st = os.stat(path)
+    return dict(path=path, name=os.path.basename(path), arm=want,
+                smoke=bool(smoke), name_claimed=claimed is not None, rec=rec,
+                cells=cells, dt=dt, f_pulse=f_pulse, walls=walls, nsteps=nsteps,
+                bytes=int(st.st_size), mtime=float(st.st_mtime),
+                sha256=sha256_of(path), **counts)
+
+
+#: check_pair's fields, in the order it reports them: TWO RUNS ARE NOT A PAIR
+#: JUST BECAUSE BOTH FILES EXIST.
+PAIR_KEYS = ("nsteps", "cells", "n_pml", "n_strip", "nx", "ny", "nz")
+
+
+def check_pair(a, b):
+    """s7: the two arms are ONE experiment on ONE mesh -- or there is no ratio.
+    Every PAIR_KEYS field must be EQUAL; dt must agree within DT_RTOL."""
+    bad = ["%s %r vs %r" % (k, a[k], b[k]) for k in PAIR_KEYS if a[k] != b[k]]
+    rel = abs(a["dt"] - b["dt"]) / DT_FROZEN
+    if rel > DT_RTOL:
+        bad.append("dt %.17e vs %.17e (rel %.3e > %g)"
+                   % (a["dt"], b["dt"], rel, DT_RTOL))
+    if bad:
+        raise CaptureRefused(
+            "the two captures are NOT a pair -- they disagree on %s.  s7's arms"
+            " share the mesh, dt, stations and nsteps by construction, so one of"
+            " these files is not the run it is filed as.  Refused."
+            % "; ".join(bad))
+    return dict(nsteps=a["nsteps"], dt=a["dt"], cells=list(a["cells"]),
+                n_pml=a["n_pml"], n_strip=a["n_strip"], nx=a["nx"], ny=a["ny"],
+                nz=a["nz"])
+
+
+#: VALUES only: every clause quoted beside these numbers is quoted ONCE, in RULES.
+CONTROL_LO, CONTROL_HI, CONTROL_SIGN, CONTROL_NEED = 0.80, 1.25, -1, 3
+R1_NEED, R2_NEED, R2_GAMMA, SPREAD_MAX = 3, 3, 0.3162, 2.0
+A_INC_REL_MAX = 0.10
+
+
+def control_gate(rows_pec):
+    """s9 STEP 0 -- the control gate: |Gamma| in [0.80, 1.25] AND sign -1 at 3+."""
+    ok = [r for r in rows_pec if r["control_ok"]]
+    return dict(passed=len(ok) >= CONTROL_NEED, stations_ok=len(ok),
+                n_stations=len(rows_pec), need=CONTROL_NEED, lo=CONTROL_LO,
+                hi=CONTROL_HI, sign=CONTROL_SIGN, cells_ok=[r["cell"] for r in ok],
+                rule="s9 STEP 0: |Gamma| in [0.80, 1.25] with sign -1 at 3 or"
+                     " more of the 4 stations")
+
+
+def station_rows(est):
+    """Every number s8, s9, A2, A3 and A4 ask to be printed, per station: s6's
+    FROZEN arrivals t_inc/t_ref and s8's window BOUNDS, never a measured peak."""
+    rows = []
+    for s in est["stations"]:
+        g, res, sign = float(s["gamma"]), s["resolution"], int(s["sign"])
+        gpr = (g + res) if res is not None else None
+        r1_ok = bool(gpr is not None and gpr < R1_GAMMA)
+        r2_ok = bool(g > R2_GAMMA)
+        ctl_ok = bool(CONTROL_LO <= g <= CONTROL_HI and sign == CONTROL_SIGN)
+        notes = []
+        if est["arm"] == ARM_PEC:
+            if not ctl_ok:
+                why = []
+                if not CONTROL_LO <= g <= CONTROL_HI:
+                    why.append("|Gamma| %.4f outside s9 STEP 0's [%.2f, %.2f]"
+                               % (g, CONTROL_LO, CONTROL_HI))
+                if sign != CONTROL_SIGN:
+                    why.append("sign %+d where s9 STEP 0 requires -1" % sign)
+                notes.append("; ".join(why))
+        else:
+            if not r1_ok:
+                notes.append("FLOOR-LIMITED (A3/A4): gamma %.3e + resolution %s is"
+                             " not < %.4f, so |Gamma| is an UPPER BOUND"
+                             % (g, _num(res, "%.3e"), R1_GAMMA))
+            if r2_ok:
+                notes.append("|Gamma| %.4f > s9 R2's 0.3162" % g)
+            if s["suspect"]:
+                notes.append("s8 step 7's energy cross-check disagrees by %.3f x"
+                             " -- REPORTED, never gating (v3 A5)"
+                             % (s["energy_agree"] if s["energy_agree"] else 0.0))
+        rows.append(dict(
+            cell=int(s["cell"]), x_mm=float(s["x_mm"]),
+            t_inc=float(s["t_inc"]), t_ref=float(s["t_ref"]),
+            inc_lo=int(s["inc_lo"]), inc_hi=int(s["inc_hi"]),
+            ref_lo=int(s["ref_lo"]), ref_hi=int(s["ref_hi"]),
+            A_inc_pp=s["A_inc_pp"], A_ref_pp=s["A_ref_pp"],
+            gamma=g, gamma_db=s["gamma_db"], sign=sign, corr=s["corr"],
+            floor_pre=s["floor_pre"], floor_post=s["floor_post"],
+            cross_leak=s["cross_leak"], resolution=res, g_plus_res=gpr,
+            energy_ratio=s["energy_ratio"], energy_agree=s["energy_agree"],
+            suspect=s["suspect"], floor_limited=s["floor_limited"],
+            r1_ok=r1_ok, r2_ok=r2_ok, control_ok=ctl_ok,
+            notes=notes or ["clean"]))
+    return rows
+
+
+def _num(x, fmt="%.4e"):
+    """A None is PRINTED as n/a -- never as a fabricated zero."""
+    return "n/a" if x is None else fmt % x
+
+
+def print_arm(est, rows):
+    """The per-arm table: one row per station, every number named in the brief."""
+    qw = est["quiet_windows"]
+    print("ARM %-6s %d stations, %d steps, amp_half %d, quiet floors PRE [%d, %d]"
+          " POST [%d, %d]  (E-ratio column: INFORMATION ONLY, v3 A5)"
+          % (est["arm"], len(rows), est["nsteps"], est["amp_half"], qw["pre_lo"],
+             qw["pre_hi"], qw["post_lo"], qw["post_hi"]))
+    print("  E-ratio is REPORTED, never claimed (A4): raw sum v^2 is not"
+          " DC-immune, |Gamma| and sign are.")
+    print("  cell     t_inc     t_ref    inc_lo    inc_hi    ref_lo    ref_hi"
+          "       A_inc       A_ref     gamma       dB   sign      corr"
+          "  floor_pre floor_post cross_leak       res     g+res   E-ratio  reason")
+    for r in rows:
+        print("  %4d %9.2f %9.2f %9s %9s %9s %9s %11.4e %11.4e %9.3e %+8.2f"
+              " %+6d %9s %10.2e %10.2e %10.1e %9.2e %9.2e %9s  %s"
+              % (r["cell"], r["t_inc"], r["t_ref"], _num(r["inc_lo"], "%d"),
+                 _num(r["inc_hi"], "%d"), _num(r["ref_lo"], "%d"),
+                 _num(r["ref_hi"], "%d"), r["A_inc_pp"], r["A_ref_pp"],
+                 r["gamma"], r["gamma_db"] or 0.0, r["sign"],
+                 _num(r["corr"], "%.4f"), r["floor_pre"] or 0.0,
+                 r["floor_post"] or 0.0, r["cross_leak"] or 0.0,
+                 r["resolution"] or 0.0, r["g_plus_res"] or 0.0,
+                 _num(r["energy_ratio"], "%.4f"), "; ".join(r["notes"])))
+
+
+"""p4b: the deciding half -- clause book, R1/R2/R3 ladder, A_inc gate, s14 json.
+Reads only what p4a published; return 2 = control failed, no PML claim (s9 STEP 0)."""
+import json
+import os
+
+# clause book, verbatim -- the code may not paraphrase a rule it decides under
+RULES = {
+    "s9.step0": "Arm B must return |Gamma| in [0.80, 1.25] with sign -1 at 3 or more "
+                "of the 4 stations. If the control fails, NO outcome about the PML may "
+                "be claimed: the report states that the instrument is unproven and "
+                "stops there.",
+    "s9.R1": "R1: |Gamma| < 0.0316 (-30 dB) at 3 or more stations",
+    "s9.R2": "R2: |Gamma| > 0.3162 (-10 dB) at 3 or more stations",
+    "s9.R3": "R3: otherwise (between -30 and -10 dB, or fewer than 3 stations "
+             "agreeing) -> marginal; report the per-station spread, and the "
+             "experiment is re-scoped, not reinterpreted.",
+    "s9.count": "at 3 or more stations",
+    "s9.spread": "Also: if the four stations disagree by more than a factor 2, the "
+                 "outcome is R3 REGARDLESS of level, and the disagreement itself is "
+                 "the finding.",
+    "A4.r1_floor": "R1 may be claimed only where `gamma + resolution < 0.0316` -- "
+                   "s9's own threshold, used twice, NO new constant.",
+    "A5.energy": "Energy ratio sqrt(sum v^2 over ref window / sum v^2 over inc window) "
+                 "is reported beside |Gamma| and must agree within a factor 1.25, else "
+                 "the station is reported as suspect.",
+    "s11.a_inc": "A_inc disagreeing between the two arms by more than 10 percent: the "
+                 "arms are then not the same experiment. Report the disagreement and "
+                 "do not quote a ratio from them.",
+    "s11.a_inc.status": "the bullet sits in s11's list -- \"NOT used, declared now\" -- "
+                        "which is where it is WRITTEN, not what it is",
+}
+
+# what was held fixed, carried into the summary rather than merely asserted
+FROZEN_USED = {
+    "NSTEPS": NSTEPS, "DT_FROZEN": DT_FROZEN, "DT_RTOL": DT_RTOL, "N_PML": N_PML,
+    "N_STRIP": N_STRIP, "F_PULSE": F_PULSE, "STATIONS": list(STATIONS),
+    "FROZEN_TABLE": [dict(zip(FROZEN_FIELDS, r)) for r in FROZEN_TABLE],
+    "PML_TARGET": PML_TARGET, "PML_ORDER": PML_ORDER, "spread_max": SPREAD_MAX,
+    "control_gate": {"lo": CONTROL_LO, "hi": CONTROL_HI, "sign": CONTROL_SIGN,
+                     "need": CONTROL_NEED},
+    "level_thresholds": {"R1_GAMMA": R1_GAMMA, "R2_GAMMA": R2_GAMMA,
+                         "R1_NEED": R1_NEED, "R2_NEED": R2_NEED},
+}
+
+def spread_override(agg):
+    """s9's factor-2 sentence, applied before any level. -> (fired, reason).
+    An uncomputable spread is not a disagreement: reported, gates still decide."""
+    spread, n = agg.get("spread"), agg.get("n_stations") or 0
+    if spread is None:
+        return False, "spread not computable at %d station(s): no factor-2 test" % n
+    if spread > SPREAD_MAX:
+        return True, "stations disagree by factor %.3f > %.3f (max/min)" % (spread, SPREAD_MAX)
+    return False, "spread %.3f <= %.3f (max/min)" % (spread, SPREAD_MAX)
+
+A_INC_TOL = 0.10
+assert A_INC_TOL == A_INC_REL_MAX, "A_INC_TOL must be p4a's A_INC_REL_MAX"
+
+def a_inc_agreement(stations_a, stations_b, tol=A_INC_TOL):
+    """Report-only cross-arm A_inc check (s11). -> (ok, rows, worst).
+    Nothing is decided here: s11 asks for the disagreement to be reported."""
+    by_cell, rows, worst, ok = dict((s.get("cell"), s) for s in stations_b), [], None, True
+    for sa in stations_a:
+        sb = by_cell.get(sa.get("cell"))
+        if sb is None:
+            rows.append({"cell": sa.get("cell"), "x_mm": sa.get("x_mm"),
+                         "A_inc_a": sa.get("A_inc_pp"), "A_inc_b": None,
+                         "rel_diff": None, "ok": False,
+                         "note": "station missing in second arm"})
+            ok = False
+            continue
+        a, b = sa.get("A_inc_pp"), sb.get("A_inc_pp")
+        mean = 0.5 * (abs(a) + abs(b)) if a is not None and b is not None else 0.0
+        rel = (abs(a - b) / mean) if mean > 0.0 else None
+        good = rel is not None and rel <= tol
+        if rel is not None and (worst is None or rel > worst):
+            worst = rel
+        ok = ok and good
+        rows.append({"cell": sa.get("cell"), "x_mm": sa.get("x_mm"), "A_inc_a": a,
+                     "A_inc_b": b, "rel_diff": rel, "ok": good,
+                     "clause": RULES["s11.a_inc"]})
+    return ok, rows, worst
+
+def a_inc_note(ok, worst):
+    """s11's remedy: a >10% disagreement suppresses the RATIO, not the verdict."""
+    if ok:
+        return ("a_inc: agree at tol %.2f, worst rel diff %s -- one experiment, a"
+                " cross-arm A_inc ratio is quotable"
+                % (A_INC_TOL, _num(worst, "%.4f")))
+    return ("a_inc: DISAGREE at tol %.2f, worst rel diff %s -- NO cross-arm A_inc"
+            " ratio is quoted, and the PML verdict is unchanged.  s11: %s"
+            % (A_INC_TOL, _num(worst, "%.4f"), RULES["s11.a_inc"]))
+
+def decide(est, control_ok):
+    """-> (verdict, reasons, detail). With control_ok False: descriptive only,
+    no R-number, no threshold, no count -- s9 STEP 0 forbids any PML outcome."""
+    agg, stations = est.get("aggregate") or {}, est.get("stations") or []
+    detail = {"threshold": None, "count": None, "count_gate": RULES["s9.count"],
+              "counts": {"r1_gamma_plus_resolution": None, "r2_gamma": None,
+                         "secondary_gamma_only": None},
+              "spread": agg.get("spread")}
+    if not control_ok:
+        detail["rules"] = ["s9.step0"]
+        return "CONTROL-FAILED", [RULES["s9.step0"]], detail
+    # R1 counts only where A4's floor holds: gamma + resolution < s9's threshold
+    r1_n = sum(1 for s in stations if (s.get("gamma") or 0.0) + (s.get("resolution") or 0.0) < R1_GAMMA)
+    r2_n = sum(1 for s in stations if abs(s.get("gamma") or 0.0) > R2_GAMMA)
+    sec_n = sum(1 for s in stations if abs(s.get("gamma") or 0.0) < R1_GAMMA)
+    detail["counts"] = {"r1_gamma_plus_resolution": r1_n, "r2_gamma": r2_n,
+                        "secondary_gamma_only": sec_n,
+                        "secondary_note": "|Gamma| < R1_GAMMA over all stations, "
+                                          "no resolution added: reporting only"}
+    fired, why = spread_override(agg)
+    detail["spread_note"] = why
+    if fired:
+        detail["rules"] = ["s9.spread", "s9.R3"]
+        return "R3", [RULES["s9.spread"], RULES["s9.R3"]], detail
+    if r1_n >= R1_NEED:
+        detail["threshold"], detail["count"] = R1_GAMMA, r1_n
+        detail["rules"] = ["A4.r1_floor", "s9.R1"]
+        return "R1", [RULES["A4.r1_floor"], RULES["s9.R1"]], detail
+    if r2_n >= R2_NEED:
+        detail["threshold"], detail["count"] = R2_GAMMA, r2_n
+        detail["rules"] = ["s9.R2"]
+        return "R2", [RULES["s9.R2"]], detail
+    detail["rules"] = ["s9.R3"]
+    return "R3", [RULES["s9.R3"]], detail
+
+def _jsonable(obj):
+    """numpy scalars, tuples, nested estimates -> plain json types."""
+    if isinstance(obj, dict):
+        return dict((str(k), _jsonable(v)) for k, v in obj.items())
+    if isinstance(obj, (list, tuple)):
+        return [_jsonable(v) for v in obj]
+    if isinstance(obj, (str, bool)) or obj is None:
+        return obj
+    if isinstance(obj, int):
+        return int(obj)
+    try:
+        return float(obj)
+    except (TypeError, ValueError):
+        return str(obj)
+
+def build_ladder(arm, stations, agg, verdict, reasons, capture_meta):
+    """Per-station ladder as data: descriptive rows plus the outcome above them."""
+    return {"arm": arm, "capture": dict(capture_meta), "verdict": verdict,
+            "reasons": list(reasons), "aggregate": _jsonable(agg),
+            "stations": [_jsonable(s) for s in stations]}
+
+DEVIATION = ("The v3 text places the energy-ratio sentence in A5, not A4; A4 carries "
+             "only the gamma + resolution floor. Clauses are cited where v3 puts them.")
+PROVENANCE_DEVIATION = (
+    "s14 has the capture npz carry the targets and predictions; this recorder stores "
+    "the raw record only, so the analyser RECOMPUTES both from the frozen s6 table "
+    "(FROZEN_TABLE) instead of reading a stored copy -- stronger provenance, and a "
+    "deviation from s14's file layout.")
+DEVIATIONS = (DEVIATION, PROVENANCE_DEVIATION)
+
+def build_summary(pair_ok, a_inc_report, control, verdict, reasons, per_arm,
+                  capture_meta, driver_sha):
+    return {"pair_ok": bool(pair_ok), "driver_sha256": driver_sha,
+            "captures": dict((k, dict(v)) for k, v in capture_meta.items()),
+            "control": _jsonable(control), "a_inc": _jsonable(a_inc_report),
+            "verdict": verdict, "reasons": list(reasons),
+            "per_arm": _jsonable(per_arm), "rules": dict(RULES),
+            "frozen": _jsonable(FROZEN_USED), "deviation": DEVIATION,
+            "deviations": list(DEVIATIONS)}
+
+def result_name(arm, smoke):
+    return "pulse_%s_result%s.json" % (ARM_FILE_TOKEN[arm], "_smoke" if smoke else "")
+
+def _prov(path, rec):
+    """Provenance for one capture: which file, what bytes, which arm."""
+    meta = {"path": path, "sha256": sha256_of(path)}
+    for key in ("arm", "nsteps", "dt", "smoke", "stamp", "git_sha"):
+        if isinstance(rec, dict) and key in rec:
+            meta[key] = _jsonable(rec[key])
+    return meta
+
+def _write_json(path, body):
+    with open(path, "w") as fh:
+        json.dump(_jsonable(body), fh, indent=2, sort_keys=True)
+        fh.write("\n")
+    return path
+
+def _resolve_captures(analyse, out_dir, smoke):
+    """Map the two capture files sitting in <analyse>/ onto their arms."""
+    found, stray = {}, []
+    for name in sorted(os.listdir(analyse)):
+        path = os.path.join(analyse, name)
+        if not os.path.isfile(path) or not name.endswith(".npz"):
+            continue
+        arm, was_smoke = arm_from_capture_name(name)
+        if arm is None or was_smoke != bool(smoke):
+            stray.append(name)
+            continue
+        found[arm] = path
+    missing = [a for a in ARMS if a not in found]
+    if missing:
+        raise CaptureRefused("capture missing for arm(s) %s in %s" % (missing, analyse))
+    return found
+
+def _descriptive(rows):
+    """Control-failed / report rows: describe the stations, decide nothing."""
+    keep = ("cell", "x_mm", "t_inc", "t_ref", "inc_lo", "inc_hi", "ref_lo", "ref_hi",
+            "gamma", "gamma_db", "resolution", "floor_limited", "sign", "A_inc_pp",
+            "A_ref_pp", "energy_ratio", "energy_agree", "suspect", "cross_leak", "corr")
+    return [dict((k, _jsonable(r.get(k))) for k in keep) for r in rows]
+
+def analyse_pair(args):
+    """(Re)analyse one capture pair. 0 = analysed, 2 = control failed."""
+    smoke = bool(getattr(args, "smoke", False))
+    captures = _resolve_captures(args.analyse, args.out, smoke)
+    loaded = dict((arm, load_capture(captures[arm], arm)) for arm in ARMS)
+    pair_detail = check_pair(loaded[ARM_PML], loaded[ARM_PEC])
+    pair_ok = True
+    capture_meta = dict((arm, _prov(captures[arm], loaded[arm])) for arm in ARMS)
+    est = dict((a, estimate_record(loaded[a]["rec"], arm_predictions(a), a))
+               for a in ARMS)
+    rows = dict((arm, station_rows(est[arm])) for arm in ARMS)
+
+    # s9 STEP 0 comes first: without the control there is no PML experiment
+    control = control_gate(rows[ARM_PEC])
+    control_ok = bool(control["passed"])
+    control = _jsonable(control)
+    control["clause"] = RULES["s9.step0"]
+    a_inc_ok, a_inc_rows, a_inc_worst = a_inc_agreement(
+        est[ARM_PML]["stations"], est[ARM_PEC]["stations"])
+    a_inc = {"ok": a_inc_ok, "rows": _jsonable(a_inc_rows), "worst_rel_diff": a_inc_worst,
+             "tol": A_INC_TOL, "clause": RULES["s11.a_inc"],
+             "ratio_quoted": bool(a_inc_ok),
+             "report": a_inc_note(a_inc_ok, a_inc_worst)}
+
+    if not control_ok:
+        print("control: FAILED -- instrument unproven in %s" % args.analyse)
+        print("clause: %s" % RULES["s9.step0"])
+        print(a_inc["report"])
+        body = {"status": "control-failed", "instrument": "unproven",
+                "control": control, "clause": RULES["s9.step0"], "a_inc": a_inc,
+                "pml_outcome_claimed": False,
+                "stations": dict((a, _descriptive(est[a]["stations"])) for a in ARMS),
+                "captures": capture_meta,
+                "rules": dict((k, RULES[k]) for k in ("s9.step0", "s11.a_inc")),
+                "deviation": DEVIATION, "deviations": list(DEVIATIONS)}
+        for arm in ARMS:
+            _write_json(os.path.join(args.out, result_name(arm, smoke)), body)
+        _write_json(os.path.join(args.out, summary_name(smoke)), body)
+        return 2
+
+    verdict, reasons, detail = decide(est[ARM_PML], control_ok)
+    print("control: PASSED (%s)" % control.get("why", "3 or more stations"))
+    print(a_inc["report"])
+    print("verdict: %s" % verdict)
+    for clause in reasons:
+        print("  reason: %s" % clause)
+    print("counts: %s" % json.dumps(detail["counts"], sort_keys=True))
+    print("spread: %s" % detail.get("spread_note"))
+
+    per_arm = {}
+    for arm in ARMS:
+        print_arm(est[arm], rows[arm])
+        per_arm[arm] = build_ladder(arm, _descriptive(est[arm]["stations"]),
+                                    est[arm]["aggregate"], verdict, reasons,
+                                    capture_meta[arm])
+        per_arm[arm]["rows"] = [_jsonable(r) for r in rows[arm]]
+        _write_json(os.path.join(args.out, result_name(arm, smoke)), per_arm[arm])
+
+    driver = os.path.join(args.analyse, "run_pulse.py")
+    summary = build_summary(pair_ok, a_inc, control, verdict, reasons, per_arm,
+                            capture_meta, sha256_of(driver) if os.path.exists(driver) else None)
+    summary["pair"] = _jsonable(pair_detail)
+    summary["decide_detail"] = _jsonable(detail)
+    _write_json(os.path.join(args.out, summary_name(smoke)), summary)
+    return 0
 
 
 # ---------------------------------------------------------------------------
@@ -1962,10 +2670,11 @@ def selftest_recorder():
 #            --analyse exits 2.
 #   chunk 3b DONE (below): the SOLVE -- arm_layer() around studies.microstrip_
 #            wave(), RawRecorder on studies' own frame_callback, s14's capture
-#            npz (out/pulse_<arm>.npz) and self-test (d); press_setup()'s exit
+#            npz (out/pulse_<token>_capture.npz) and self-test (d); press_setup()'s exit
 #            3 is kept, behind its own --setup flag.
-#   chunk 4  --analyse: re-derive every number from that npz with NO new solve,
-#            plus section 9's decision rule.
+#   chunk 4  DONE (below): --analyse re-derives every number from that npz with
+#            NO new solve -- capture load + pair check, the control gate, the
+#            R1/R2/R3 ladder, the A_inc report, pulse_summary.json.
 # ---------------------------------------------------------------------------
 
 
