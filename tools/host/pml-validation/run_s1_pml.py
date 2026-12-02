@@ -42,10 +42,11 @@ step), ``out/s1_<tag>_capture.npz`` (BOTH windows of the station record --
 ``out/s1_<tag>_result.json``, ``out/s1_ladder.json``.  Stage-1(c) keys can be
 added to those json payloads without touching (a) or (b).
 
-``--from-dump PATH`` re-derives ONE rung's whole report from an existing
-``s1_<tag>_planes.npz`` (plus its ``_capture.npz``/``_energy.csv`` siblings)
-and does NOT solve: the report, its prints and its asserts are the SAME code
-as the live rung's, so a 320 s number is reproducible without another run.
+``--from-capture PATH`` re-derives ONE rung's whole report from its
+``out/s1_<tag>_capture.npz`` (plus the ``_energy.csv`` sibling, and the
+``_planes.npz`` if it is still there) and does NOT solve: the analysis, its
+prints, its asserts and the json payload are the SAME code the live rung
+runs, so a 320 s number is reproducible without another run.
 """
 
 import argparse
@@ -997,8 +998,275 @@ def _jsonable(obj):
 
 
 # ---------------------------------------------------------------------------
+# the capture: ONE rung's station record, on disk
+# ---------------------------------------------------------------------------
+
+#: Every array/scalar a report is built from -- nothing else travels.
+CAPTURE_KEYS = ("x", "on_v", "on_real", "tail_v", "js", "f0", "dt", "n_on",
+                "n_tail", "n_acc", "on_window", "tail_window", "geometry")
+#: The keys that must be 1-D (the rest are scalars, or a 0-rank JSON string).
+CAPTURE_RANK1 = ("x", "on_v", "on_real", "tail_v", "js", "on_window",
+                 "tail_window")
+#: The geometry keys a report re-derives its abscissa and its cells from.
+CAPTURE_GEOMETRY = ("nx", "ny", "nz", "n_pml", "h", "n_sub", "j_centre",
+                    "f", "f_target", "n_acc", "station_cells")
+
+
+def capture_name(tag):
+    """The file a run of *tag* writes its station record to."""
+    return "s1_%s_capture.npz" % tag
+
+
+def capture_tag(path):
+    """The run tag in ``s1_<tag>_capture.npz``, or None if it is not there."""
+    base = os.path.basename(str(path))
+    if not (base.startswith("s1_") and base.endswith("_capture.npz")):
+        return None
+    return base[3:-len("_capture.npz")] or None
+
+
+def write_capture(path, *, x, js, capture, geometry):
+    """Write ONE rung's station record: arrays and scalars, nothing else.
+
+    ``geometry`` is stored as a JSON STRING, not as an object, so the file
+    reads back with ``allow_pickle=False`` and no ``CellComplex`` can ever be
+    pickled into it -- a capture that needs pickle is a capture that runs
+    code on read.
+    """
+    path = str(path)
+    np.savez(
+        path,
+        x=np.asarray(x, dtype=float).ravel(),
+        on_v=np.asarray(capture.on_v, dtype=complex).ravel(),
+        on_real=np.asarray(capture.on_real, dtype=float).ravel(),
+        tail_v=np.asarray(capture.tail_v, dtype=complex).ravel(),
+        js=np.asarray(js, dtype=int).ravel(),
+        f0=float(capture.f0), dt=float(capture.dt),
+        n_on=int(capture.n_on), n_tail=int(capture.n_tail),
+        n_acc=int(capture.n_acc),
+        on_window=np.asarray(capture.on_window, dtype=int).ravel(),
+        tail_window=np.asarray(capture.tail_window, dtype=int).ravel(),
+        geometry=json.dumps(_jsonable(dict(geometry))))
+    print("capture: %s (%d bytes)" % (path, os.path.getsize(path)))
+    sys.stdout.flush()
+    return path
+
+
+def read_capture(path):
+    """Read ONE rung's station record back: a ValueError on ANY defect.
+
+    Returns ``dict(path=, capture=StationCapture, geometry=dict, x=array)``
+    with the capture rebuilt exactly as the live hook filled it, so the
+    analysis, its prints and its asserts run on the objects a solve produced
+    -- from a file, with no mesh and no stepper.  Every message names the
+    FILE, the KEY, what was expected and what was found: a bare KeyError or
+    an assert here would be a bug hunt on a 7-minute record.
+    """
+    path = str(path)
+    if not os.path.exists(path):
+        raise ValueError("--from-capture: %s does not exist" % path)
+    try:
+        with np.load(path, allow_pickle=False) as handle:
+            raw = dict((key, handle[key]) for key in handle.files)
+    except Exception as exc:                     # any npz read failure
+        raise ValueError("--from-capture: %s is not a readable .npz (%s: %s)"
+                         % (path, type(exc).__name__, exc))
+    missing = [key for key in CAPTURE_KEYS if key not in raw]
+    if missing:
+        raise ValueError(
+            "--from-capture: %s is missing key(s) %r; a capture holds %r"
+            % (path, missing, list(CAPTURE_KEYS)))
+    for key in CAPTURE_RANK1:
+        arr = np.asarray(raw[key])
+        if arr.ndim != 1:
+            raise ValueError(
+                "--from-capture: %s key %r must be a 1-D array, got rank %d"
+                " (shape %r)" % (path, key, int(arr.ndim), tuple(arr.shape)))
+    geom_raw = np.asarray(raw["geometry"])
+    if geom_raw.ndim != 0:
+        raise ValueError(
+            "--from-capture: %s key 'geometry' must be a 0-rank JSON string,"
+            " got rank %d (shape %r)"
+            % (path, int(geom_raw.ndim), tuple(geom_raw.shape)))
+    try:
+        geometry = json.loads(str(geom_raw.item()))
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            "--from-capture: %s key 'geometry' is not JSON (%s: %s)"
+            % (path, type(exc).__name__, exc))
+    if not isinstance(geometry, dict):
+        raise ValueError(
+            "--from-capture: %s key 'geometry' must decode to a JSON object,"
+            " got %s" % (path, type(geometry).__name__))
+    lost = [key for key in CAPTURE_GEOMETRY if key not in geometry]
+    if lost:
+        raise ValueError(
+            "--from-capture: %s key 'geometry' lacks %r; a report needs %r"
+            % (path, lost, list(CAPTURE_GEOMETRY)))
+    x = np.asarray(raw["x"], dtype=float)
+    js = np.asarray(raw["js"], dtype=int)
+    on_v = np.asarray(raw["on_v"], dtype=complex)
+    tail_v = np.asarray(raw["tail_v"], dtype=complex)
+    on_real = np.asarray(raw["on_real"], dtype=float)
+    n_on = int(raw["n_on"])
+    on_window = tuple(int(v) for v in np.asarray(raw["on_window"]).tolist())
+    tail_window = tuple(int(v)
+                        for v in np.asarray(raw["tail_window"]).tolist())
+    for key, n in (("js", js.size), ("on_v", on_v.size),
+                   ("tail_v", tail_v.size)):
+        if int(n) != int(x.size):
+            raise ValueError(
+                "--from-capture: %s has %d stations in 'x' but %d in %r"
+                % (path, int(x.size), int(n), key))
+    if int(on_real.size) != n_on:
+        raise ValueError(
+            "--from-capture: %s says n_on %d but 'on_real' holds %d samples"
+            % (path, n_on, int(on_real.size)))
+    if len(on_window) != 2 or len(tail_window) != 2:
+        raise ValueError(
+            "--from-capture: %s needs a 2-element on_window and tail_window,"
+            " got %r and %r" % (path, on_window, tail_window))
+    capture = StationCapture(
+        module=None, js=js, j_centre=int(geometry["j_centre"]),
+        n_sub=int(geometry["n_sub"]), nsteps=int(tail_window[1]),
+        n_warm=int(tail_window[0]), f_target=float(geometry["f_target"]),
+        on_window=on_window, tail_window=tail_window)
+    capture.f0 = float(raw["f0"])
+    capture.dt = float(raw["dt"])
+    capture.n_acc = int(raw["n_acc"])
+    capture.on_v = on_v
+    capture.tail_v = tail_v
+    capture.on_real = [float(v) for v in on_real.tolist()]
+    capture.n_on = n_on
+    capture.n_tail = int(raw["n_tail"])
+    return dict(path=path, capture=capture, geometry=geometry, x=x)
+
+
+def _proof(capture, js, geometry, x_meas, planes_path):
+    """(c)(i) PROOF: on the window the two share, the hook IS the dump.
+
+    Returns ``(proof, lines)``: the dict the payload carries and the printed
+    lines.  The dict has the SAME keys with or without a dump on disk, so a
+    re-analysis writes the payload a solve writes.  The three assertions that
+    hold for every record are made here; the ``rel_peak`` one needs the dump,
+    so it is made only when there is one -- and a capture whose dump was
+    cleaned away still proves the grid and the tone, and says in one line
+    what it could not re-prove instead of dying on a missing file.
+    """
+    tiny = np.finfo(float).tiny
+    station_cells_match = bool(np.array_equal(
+        np.asarray(js, dtype=int),
+        np.asarray(geometry["station_cells"], dtype=int)))
+    f_rel = abs(float(capture.f0) - float(geometry["f"])) / abs(
+        float(geometry["f"]))
+    have_dump = bool(planes_path) and os.path.exists(str(planes_path))
+    rel_peak = rel_station = None
+    n_stations = int(np.asarray(js).size)
+    reason = None
+    if have_dump:
+        from plane_voltage import plane_voltage
+        v_dump = plane_voltage(_load_planes(planes_path),
+                               j_centre=int(geometry["j_centre"]),
+                               n_sub=int(geometry["n_sub"]))
+        scale = float(np.max(np.abs(v_dump))) if v_dump.size else 0.0
+        dev = np.abs(capture.tail_v - v_dump)
+        rel_peak = float(np.max(dev) / (scale if scale else tiny))
+        rel_station = float(np.max(dev / np.maximum(np.abs(v_dump), tiny)))
+        n_stations = int(v_dump.size)
+    else:
+        reason = ("%s is not on disk" % str(planes_path) if planes_path
+                  else "this record has no plane dump path")
+    proof = dict(tail_rel_dev=rel_peak, tail_rel_dev_per_station=rel_station,
+                 tail_n_stations=n_stations,
+                 tail_window=list(capture.tail_window),
+                 station_cells_match=station_cells_match,
+                 f0=float(capture.f0), f_dump=float(geometry["f"]),
+                 f_rel=float(f_rel), n_tail=int(capture.n_tail),
+                 n_acc_expected=int(geometry["n_acc"]),
+                 x_first_m=float(x_meas[0]), x_last_m=float(x_meas[-1]))
+    if reason is not None:
+        proof["tail_rel_dev_reason"] = reason
+    lines = []
+    if have_dump:
+        lines.append(
+            "(c) PROOF  the hook vs the dumped planes on [%d, %d): %d"
+            " stations, max|dV| / max|V| = %.3e (worst station %.3e)"
+            % (capture.tail_window[0], capture.tail_window[1], n_stations,
+               rel_peak, rel_station))
+    else:
+        lines.append(
+            "(c) PROOF  the hook vs the dumped planes on [%d, %d): %d"
+            " stations, max|dV| / max|V| = n/a -- %s"
+            % (capture.tail_window[0], capture.tail_window[1], n_stations,
+               reason))
+    lines.append(
+        "    station cells == geometry: %s; f0 %.12e vs dumped %.12e"
+        " (rel %.1e); n_tail %d vs n_acc %d"
+        % (station_cells_match, float(capture.f0), float(geometry["f"]),
+           f_rel, int(capture.n_tail), int(geometry["n_acc"])))
+    assert station_cells_match, (
+        "the station cells the driver derived are not the solver's")
+    assert f_rel <= 1e-12, (
+        "the capture's tone %.12e is not the run's %.12e"
+        % (float(capture.f0), float(geometry["f"])))
+    assert int(capture.n_tail) == int(geometry["n_acc"]), (
+        "the tail window holds %d steps, the transform %d"
+        % (int(capture.n_tail), int(geometry["n_acc"])))
+    if have_dump:
+        assert rel_peak <= 1e-6, (
+            "the capture is not the dump: max|dV|/max|V| = %.3e > 1e-6"
+            % rel_peak)
+    return proof, lines
+
+
+# ---------------------------------------------------------------------------
 # one rung, end to end
 # ---------------------------------------------------------------------------
+
+def rung_payload(*, tag, target, smoke, audit, nsteps, drive_cutoff, cells,
+                 wall_clock_s, geometry, layer, drive, tail, hs, mf, sec,
+                 proof, capture, js, x_meas, planes_npz, energy_csv):
+    """The ONE payload a rung writes, returned RAW (the caller sanitises).
+
+    Three callers -- the solve, ``run_capture`` and selftest (d) -- build
+    this dict through this function, so a key added here cannot go missing
+    from one of the three, and a key that cannot reach ``json.dump`` is
+    caught by (d) without a 7-minute run.  ``target`` is None when a
+    re-analysis found no rung tag for its file: an unknown rung prints
+    ``n/a`` rather than inventing the target the layer was built with.
+    """
+    return dict(
+        stage="1-pml-target-ladder", tag=tag,
+        target=None if target is None else abs(float(target)),
+        smoke=bool(smoke), audit=bool(audit), nsteps=int(nsteps),
+        drive_cutoff=int(drive_cutoff), cells=int(cells),
+        wall_clock_s=float(wall_clock_s), geometry=geometry, layer=layer,
+        drive=drive, tail=tail,
+        headline_pml=hs,
+        model_free=dict(pairs=mf["pairs"], stats=mf["stats"],
+                        definition="|G| = (M-m)/(M+m) at each adjacent"
+                                   " max/min pair of |V(z)|; de-embedding"
+                                   " free and alpha free",
+                        stage0_reference=dict(
+                            values=list(STAGE0_PAIR_VALUES),
+                            spread=STAGE0_PAIR_SPREAD,
+                            note="Stage 0 lossless PEC box with the drive"
+                                 " OFF: a free-ringing superposition, which"
+                                 " is why those pairs scatter")),
+        proof=proof, secondary=sec,
+        capture=dict(n_on=int(capture.n_on), n_tail=int(capture.n_tail),
+                     f0=float(capture.f0), dt=float(capture.dt),
+                     n_acc=int(capture.n_acc),
+                     on_window=list(capture.on_window),
+                     tail_window=list(capture.tail_window),
+                     n_stations=int(np.asarray(js).size),
+                     x_first_m=float(x_meas[0]), x_last_m=float(x_meas[-1])),
+        gate=dict(name="monotone_fall", scope="ladder",
+                  statement="|Gamma_PML| must FALL from t1e-2 to t1e-4 to"
+                            " t1e-6 at a fixed mesh",
+                  level_db="context, printed, never gated"),
+        planes_npz=planes_npz, energy_csv=energy_csv)
+
 
 def run_rung(target, *, tag, smoke=False, force=False, audit=False,
              out_dir=None):
@@ -1056,15 +1324,41 @@ def run_rung(target, *, tag, smoke=False, force=False, audit=False,
     assert record["realised_target"] == abs(float(target)), (
         "the layer did not receive this rung's target")
 
-    # ---- the TONE GATE, then the analysis of THIS record, in one call ----
-    # x_meas is the SNAPPED station grid studies itself dumps
-    # (``station_x = js * cell``, studies.py:3430) and face_x is the PML face
-    # on the same abscissa; both are derived here, BEFORE the fits, so every
-    # fit below shares one abscissa with the record it is proved against.
-    steps_log, times_log, energy_log = _read_energy_log(csv_path)
+    # The station record first goes to disk, THEN to the report: a harness
+    # bug in the analysis below must cost a 2-second re-analysis, not this
+    # rung's whole solve.
     x_meas = _station_x_cells(cfg, js)
-    cell = float(cfg["h"]) / float(cfg["n_sub"])
-    face_x = (int(geometry["nx"]) - int(cfg["n_pml"])) * cell
+    write_capture(os.path.join(out_dir, capture_name(tag)), x=x_meas, js=js,
+                  capture=capture, geometry=geometry)
+    return report_rung(tag=tag, target=target, smoke=smoke, audit=audit,
+                       nsteps=int(steps), cutoff=int(cutoff),
+                       cells=int(cells), elapsed=float(elapsed),
+                       geometry=geometry, layer=record, capture=capture,
+                       js=js, x_meas=x_meas, planes_path=planes_path,
+                       csv_path=csv_path, json_path=json_path)
+
+
+def report_rung(*, tag, target, smoke, audit, nsteps, cutoff, cells, elapsed,
+                geometry, layer, capture, js, x_meas, planes_path, csv_path,
+                json_path):
+    """Everything after the record exists: analysis, prints, json payload.
+
+    THE ONE PLACE a rung's numbers are produced.  ``run_rung`` calls it right
+    after the solve (mesh built, layer installed, ``capture`` filled by the
+    hook); ``run_capture`` calls it on an npz that is indistinguishable from
+    that capture.  A re-analysis is therefore not a second implementation:
+    the same fits, the same checks, the same payload, the same file.
+    """
+    # ---- the TONE GATE, then the analysis of THIS record, in one call ----
+    # *x_meas* is the SNAPPED station grid studies itself dumps
+    # (``station_x = js * cell``, studies.py:3430); the solve derives it, the
+    # npz carries it.  face_x is the PML face on that same abscissa, and both
+    # it and the cell are re-derived from ``geometry`` -- no cfg reaches this
+    # function -- so every fit below shares one abscissa with the record it
+    # is proved against.
+    steps_log, times_log, energy_log = _read_energy_log(csv_path)
+    cell = float(geometry["h"]) / float(geometry["n_sub"])
+    face_x = (int(geometry["nx"]) - int(geometry["n_pml"])) * cell
     ana = analyse_rung(steps=steps_log, times=times_log, energies=energy_log,
                        cutoff=cutoff, x=x_meas, on_v=capture.on_v,
                        f0=capture.f0, f_target=capture.f_target,
@@ -1112,51 +1406,12 @@ def run_rung(target, *, tag, smoke=False, force=False, audit=False,
     print("    formula: %s" % tail["formula"])
 
     # ---- Stage 1(c): the DRIVE-ON station record --------------------------
-    # x_meas (the snapped station grid) and face_x were derived above, before
-    # the analysis, so the fits and this proof share one abscissa with the
-    # record they are checked against.
-    tiny = np.finfo(float).tiny
-
     # (c)(i) PROOF: on the window the two share, the hook IS the dump --------
-    from plane_voltage import plane_voltage
-    v_dump = plane_voltage(_load_planes(planes_path),
-                           j_centre=int(geometry["j_centre"]),
-                           n_sub=int(geometry["n_sub"]))
-    scale = float(np.max(np.abs(v_dump))) if v_dump.size else 0.0
-    dev = np.abs(capture.tail_v - v_dump)
-    rel_peak = float(np.max(dev) / (scale if scale else tiny))
-    rel_station = float(np.max(dev / np.maximum(np.abs(v_dump), tiny)))
-    station_cells_match = bool(np.array_equal(
-        np.asarray(js, dtype=int),
-        np.asarray(geometry["station_cells"], dtype=int)))
-    f_rel = abs(float(capture.f0) - float(geometry["f"])) / abs(
-        float(geometry["f"]))
-    proof = dict(tail_rel_dev=rel_peak, tail_rel_dev_per_station=rel_station,
-                 tail_n_stations=int(v_dump.size),
-                 tail_window=list(capture.tail_window),
-                 station_cells_match=station_cells_match,
-                 f0=float(capture.f0), f_dump=float(geometry["f"]),
-                 f_rel=float(f_rel), n_tail=int(capture.n_tail),
-                 n_acc_expected=int(geometry["n_acc"]),
-                 x_first_m=float(x_meas[0]), x_last_m=float(x_meas[-1]))
-    print("(c) PROOF  the hook vs the dumped planes on [%d, %d): %d stations,"
-          " max|dV| / max|V| = %.3e (worst station %.3e)"
-          % (capture.tail_window[0], capture.tail_window[1], v_dump.size,
-             rel_peak, rel_station))
-    print("    station cells == geometry: %s; f0 %.12e vs dumped %.12e"
-          " (rel %.1e); n_tail %d vs n_acc %d"
-          % (station_cells_match, float(capture.f0), float(geometry["f"]),
-             f_rel, int(capture.n_tail), int(geometry["n_acc"])))
-    assert station_cells_match, (
-        "the station cells the driver derived are not the solver's")
-    assert f_rel <= 1e-12, (
-        "the capture's tone %.12e is not the run's %.12e"
-        % (float(capture.f0), float(geometry["f"])))
-    assert int(capture.n_tail) == int(geometry["n_acc"]), (
-        "the tail window holds %d steps, the transform %d"
-        % (int(capture.n_tail), int(geometry["n_acc"])))
-    assert rel_peak <= 1e-6, (
-        "the capture is not the dump: max|dV|/max|V| = %.3e > 1e-6" % rel_peak)
+    # (the proof dict and its lines come from _proof: a solve has the plane
+    # dump to compare against, a re-analysis may not, and BOTH get the same
+    # keys -- only the one printed comparison can go n/a.)
+    proof, proof_lines = _proof(capture, js, geometry, x_meas, planes_path)
+    print("\n".join(proof_lines))
 
     # (c)(ii) HEADLINE: |B|/|A| from the DRIVE-ON record ONLY ---------------
     # hs/sec come from analyse_rung -- the SAME call that produced (a) and
@@ -1165,9 +1420,11 @@ def run_rung(target, *, tag, smoke=False, force=False, audit=False,
     if hs["abs_gamma_pml"] is None:
         print("(c) HEADLINE |Gamma_PML| = |B|/|A| = N/A -- %s"
               % hs["definition"])
-        print("    no two-wave fit is attempted: a fit to %d drive-on steps of"
-              " a wiring-only record would be a fit to a different tone"
-              % int(capture.n_on))
+        print("    the fit ran on the %d drive-on steps [%d, %d) and produced"
+              " no number -- the reason is in the definition above; nothing"
+              " is substituted for it"
+              % (int(capture.n_on), capture.on_window[0],
+                 capture.on_window[1]))
     else:
         print("(c) HEADLINE |Gamma_PML| = |B|/|A| = %.6e  (|A| %.6e, |B|"
               " %.6e) = %+.2f dB"
@@ -1228,41 +1485,73 @@ def run_rung(target, *, tag, smoke=False, force=False, audit=False,
               " %.6e at x = %.9f m" % (sec["abs_gamma_face"], sec["face_x"]))
     sys.stdout.flush()
 
-    payload = dict(
-        stage="1-pml-target-ladder", tag=tag, target=abs(float(target)),
-        smoke=bool(smoke), audit=bool(audit), nsteps=int(steps),
-        drive_cutoff=int(cutoff), cells=int(cells),
-        wall_clock_s=float(elapsed), geometry=geometry, layer=record,
-        drive=drive, tail=tail,
-        headline_pml=hs,
-        model_free=dict(pairs=mf["pairs"], stats=mf["stats"],
-                        definition="|G| = (M-m)/(M+m) at each adjacent"
-                                   " max/min pair of |V(z)|; de-embedding"
-                                   " free and alpha free",
-                        stage0_reference=dict(
-                            values=list(STAGE0_PAIR_VALUES),
-                            spread=STAGE0_PAIR_SPREAD,
-                            note="Stage 0 lossless PEC box with the drive"
-                                 " OFF: a free-ringing superposition, which"
-                                 " is why those pairs scatter")),
-        proof=proof, secondary=sec,
-        capture=dict(n_on=int(capture.n_on), n_tail=int(capture.n_tail),
-                     f0=float(capture.f0), dt=float(capture.dt),
-                     n_acc=int(capture.n_acc),
-                     on_window=list(capture.on_window),
-                     tail_window=list(capture.tail_window),
-                     n_stations=int(np.asarray(js).size),
-                     x_first_m=float(x_meas[0]), x_last_m=float(x_meas[-1])),
-        gate=dict(name="monotone_fall", scope="ladder",
-                  statement="|Gamma_PML| must FALL from t1e-2 to t1e-4 to"
-                            " t1e-6 at a fixed mesh",
-                  level_db="context, printed, never gated"),
+    payload = rung_payload(
+        tag=tag, target=target, smoke=smoke, audit=audit, nsteps=nsteps,
+        drive_cutoff=cutoff, cells=cells, wall_clock_s=elapsed,
+        geometry=geometry, layer=layer, drive=drive, tail=tail, hs=hs, mf=mf,
+        sec=sec, proof=proof, capture=capture, js=js, x_meas=x_meas,
         planes_npz=planes_path, energy_csv=csv_path)
     payload = _jsonable(payload)          # no object reaches json.dump
     written = _write_json(json_path, payload)
     print("json: %s" % written)
     sys.stdout.flush()
     return written
+
+
+def run_capture(path, *, tag=None, smoke=False, out_dir=None):
+    """Re-derive ONE rung's report from its capture: no mesh, no solve.
+
+    Reads ``s1_<tag>_capture.npz`` (the rung writes it right after the
+    solve), the ``s1_<tag>_energy.csv`` sibling -- the (a) and (b) windows
+    are read from it -- and the ``_planes.npz`` dump if it is still there,
+    then hands them to ``report_rung``: the same analysis, the same prints,
+    the same asserts, the same json payload.  No layer is installed, no
+    stepper runs, and the emfit kernel is never imported.
+    """
+    read = read_capture(path)
+    tag = tag or capture_tag(path)
+    if not tag:
+        raise ValueError(
+            "--from-capture: %s does not carry a rung tag; name the file"
+            " s1_<tag>_capture.npz or pass --tag" % path)
+    capture, geometry = read["capture"], read["geometry"]
+    target = TARGET_BY_TAG.get(tag)
+    here = os.path.dirname(os.path.abspath(read["path"]))
+    csv_path = os.path.join(here, "s1_%s_energy.csv" % tag)
+    planes_path = os.path.join(here, "s1_%s_planes.npz" % tag)
+    out_dir = _resolve(out_dir or here)
+    json_path = os.path.join(out_dir, "s1_%s_result.json" % tag)
+    if not os.path.exists(csv_path):
+        raise ValueError(
+            "--from-capture: %s is missing; the (a) and (b) windows are"
+            " read from it, so the capture alone is not enough" % csv_path)
+    print("re-analysis only: solve skipped, data from %s" % read["path"])
+    if target is None:
+        print("rung %s: target n/a -- %r is not one of %r"
+              % (tag, tag, [t for t, _ in TARGETS]))
+    else:
+        print("rung %s: target %.3e, read off the tag -- nothing is"
+              " re-solved, so nothing can change" % (tag, target))
+    if os.path.exists(planes_path):
+        print("plane dump: %s -- the (c) PROOF compares the hook to it"
+              % planes_path)
+    else:
+        print("plane dump: %s is not on disk -- the (c) PROOF comparison"
+              " prints n/a and the grid and tone are still asserted"
+              % planes_path)
+    print("layer record: NOT in the capture, so this payload's layer is {}"
+          " -- the layer was installed once, by the solve")
+    if os.path.exists(json_path):
+        print("json: %s exists -- REPLACED by this re-analysis" % json_path)
+    sys.stdout.flush()
+    return report_rung(
+        tag=tag, target=target, smoke=smoke, audit=False,
+        nsteps=int(capture.nsteps), cutoff=int(capture.tail_window[0]),
+        cells=(int(geometry["nx"]) * int(geometry["ny"])
+               * int(geometry["nz"])),
+        elapsed=0.0, geometry=geometry, layer={}, capture=capture,
+        js=capture.js, x_meas=read["x"], planes_path=planes_path,
+        csv_path=csv_path, json_path=json_path)
 
 
 def run_ladder(tags, *, smoke=False, force=False, audit=False, out_dir=None):
@@ -1615,30 +1904,18 @@ def selftest():
             cc=_SyntheticCellComplex(),
             walls=("xmin", "xmax", "ymin", "ymax", "zmin", "zmax"),
             audit=False)
-    payload = dict(
-        stage="1-pml-target-ladder", tag="t1e-4",
-        target=abs(float(TARGET_BY_TAG["t1e-4"])), smoke=True, audit=False,
-        nsteps=3750, drive_cutoff=2400, cells=int(geometry["nx"]),
+    # The payload is built by the SAME helper report_rung calls, so this test
+    # cannot drift from the real run: a key added there is here too.
+    payload = _jsonable(rung_payload(
+        tag="t1e-4", target=TARGET_BY_TAG["t1e-4"], smoke=True, audit=False,
+        nsteps=3750, drive_cutoff=2400,
+        cells=(int(geometry["nx"]) * int(geometry["ny"])
+               * int(geometry["nz"])),
         wall_clock_s=1.0, geometry=geometry, layer=record,
-        drive=full["drive"], tail=full["tail"], headline_pml=full["hs"],
-        model_free=dict(pairs=full["mf"]["pairs"],
-                        stats=full["mf"]["stats"], definition="(synthetic)",
-                        stage0_reference=dict(
-                            values=list(STAGE0_PAIR_VALUES),
-                            spread=STAGE0_PAIR_SPREAD, note="(synthetic)")),
-        proof=proof, secondary=full["sec"],
-        capture=dict(n_on=int(cap.n_on), n_tail=int(cap.n_tail),
-                     f0=float(cap.f0), dt=float(cap.dt),
-                     n_acc=int(cap.n_acc),
-                     on_window=list(cap.on_window),
-                     tail_window=list(cap.tail_window),
-                     n_stations=int(np.asarray(js_syn).size),
-                     x_first_m=float(xs[0]), x_last_m=float(xs[-1])),
-        gate=dict(name="monotone_fall", scope="ladder",
-                  statement="(synthetic)", level_db="context, never gated"),
-        planes_npz="s1_t1e-4_planes.npz",
-        energy_csv="s1_t1e-4_energy.csv")
-    payload = _jsonable(payload)
+        drive=full["drive"], tail=full["tail"], hs=full["hs"],
+        mf=full["mf"], sec=full["sec"], proof=proof, capture=cap,
+        js=js_syn, x_meas=xs, planes_npz="s1_t1e-4_planes.npz",
+        energy_csv="s1_t1e-4_energy.csv"))
 
     def _markers(node):
         """Every NAME MARKER string the sanitiser had to substitute."""
@@ -1753,6 +2030,137 @@ def selftest():
            % (sm_tone["n"], sm_tone["fft"], sm_tone["fft_reason"],
               100.0 * sm_tone["request_offset"]))
 
+    # (g) THE CAPTURE, round trip and all.  A rung writes its station record
+    # to disk BEFORE it analyses anything, and --from-capture re-analyses
+    # from that file alone: a harness bug in the analysis then costs 2 s
+    # instead of a 7-minute solve.  That is only true if the round trip is
+    # EXACT, so this builds a capture in a tempfile, reads it back, and runs
+    # the REAL report_rung twice -- once on the in-memory record, once via
+    # run_capture on the file.  The two payloads must differ in
+    # wall_clock_s and in nothing else.  The last two checks are the error
+    # paths a hand-edited or truncated npz takes: a bare KeyError there
+    # would be a bug hunt on a 7-minute record.
+    import shutil
+    tmp = tempfile.mkdtemp(prefix="s1_capture_")
+    try:
+        js_g = np.arange(xs.size, dtype=int)
+        cap_g = StationCapture(
+            module=None, js=js_g, j_centre=30, n_sub=6, nsteps=3750,
+            n_warm=2400, f_target=full["f_target"],
+            on_window=(2100, 2400), tail_window=(2400, 3750))
+        cap_g.f0, cap_g.dt, cap_g.n_acc = full["f0"], dt, 1350
+        cap_g.on_v, cap_g.tail_v = v_two, v_two
+        trace_g = np.sin(2.0 * np.pi * full["f0"] * np.arange(300) * dt) + 0.4
+        cap_g.on_real = [float(v) for v in trace_g]
+        cap_g.n_on, cap_g.n_tail = 300, 1350
+        geom_cap = dict(nx=440, ny=60, nz=33, n_pml=6, h=0.0016, n_sub=6,
+                        j_centre=30, n_acc=1350, f=full["f0"],
+                        f_target=full["f_target"],
+                        station_cells=[int(v) for v in js_g])
+        cap_path = os.path.join(tmp, "s1_t1e-4_capture.npz")
+        with contextlib.redirect_stdout(io.StringIO()):    # it talks
+            write_capture(cap_path, x=xs, js=js_g, capture=cap_g,
+                          geometry=geom_cap)
+        back = read_capture(cap_path)
+        bc, bg, bx = back["capture"], back["geometry"], back["x"]
+        ok = (np.array_equal(bx, xs)
+              and np.array_equal(bc.on_v, cap_g.on_v)
+              and np.array_equal(bc.tail_v, cap_g.tail_v)
+              and np.array_equal(bc.js, js_g)
+              and bc.on_real == cap_g.on_real
+              and bc.f0 == cap_g.f0 and bc.dt == cap_g.dt
+              and bc.n_acc == cap_g.n_acc and bc.n_on == cap_g.n_on
+              and bc.n_tail == cap_g.n_tail
+              and bc.nsteps == cap_g.nsteps and bc.n_warm == cap_g.n_warm
+              and bc.j_centre == cap_g.j_centre
+              and bc.n_sub == cap_g.n_sub
+              and bc.f_target == cap_g.f_target
+              and bc.on_window == cap_g.on_window
+              and bc.tail_window == cap_g.tail_window
+              and bg == geom_cap)
+        report("(g) capture round trip: every array identical", ok,
+               "%d stations, n_on %d, n_tail %d, geometry %d keys, %d"
+               " bytes"
+               % (bx.size, bc.n_on, bc.n_tail, len(bg),
+                  os.path.getsize(cap_path)))
+
+        # The energy log is a SIBLING of the capture (the (a)/(b) windows are
+        # read from it), and the planes dump is left ABSENT on purpose: both
+        # runs then take the n/a proof branch and every key still matches.
+        csv_g = os.path.join(tmp, "s1_t1e-4_energy.csv")
+        np.savetxt(csv_g, np.column_stack([n_p, t_p, e_p]), delimiter=",",
+                   header="step,t_s,energy_J", comments="",
+                   fmt=["%d", "%.12e", "%.12e"])
+        cells_g = (int(geom_cap["nx"]) * int(geom_cap["ny"])
+                   * int(geom_cap["nz"]))
+        planes_g = os.path.join(tmp, "s1_t1e-4_planes.npz")
+        with contextlib.redirect_stdout(io.StringIO()):
+            mem_path = report_rung(
+                tag="t1e-4", target=TARGET_BY_TAG["t1e-4"], smoke=False,
+                audit=False, nsteps=3750, cutoff=2400, cells=cells_g,
+                elapsed=1.0, geometry=geom_cap, layer={}, capture=cap_g,
+                js=js_g, x_meas=xs, planes_path=planes_g, csv_path=csv_g,
+                json_path=os.path.join(tmp, "mem", "s1_t1e-4_result.json"))
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            disk_path = run_capture(cap_path,
+                                    out_dir=os.path.join(tmp, "disk"))
+        with open(mem_path, "r", encoding="utf-8") as handle:
+            mem = json.load(handle)
+        with open(disk_path, "r", encoding="utf-8") as handle:
+            disk = json.load(handle)
+        diff = sorted(key for key in set(mem) | set(disk)
+                      if key != "wall_clock_s"
+                      and mem.get(key) != disk.get(key))
+        banner = "re-analysis only: solve skipped" in buf.getvalue()
+        ok = (not diff and banner
+              and mem["wall_clock_s"] == 1.0
+              and disk["wall_clock_s"] == 0.0
+              and abs(mem["headline_pml"]["abs_gamma_pml"] - g_two) <= 1e-6)
+        report("(g) --from-capture: same analysis, same json", ok,
+               "%s; %d keys, wall_clock_s %g/%g, |G| %s, banner %s"
+               % ("identical but wall_clock_s" if not diff
+                  else "DIFF %r" % (diff,), len(mem),
+                  mem["wall_clock_s"], disk["wall_clock_s"],
+                  _fmt(mem["headline_pml"]["abs_gamma_pml"]),
+                  "found" if banner else "MISSING"))
+
+        # (g) the two error paths, on hand-built npz files
+        raw = dict(
+            x=xs, on_v=cap_g.on_v, on_real=np.asarray(cap_g.on_real),
+            tail_v=cap_g.tail_v, js=js_g, f0=cap_g.f0, dt=cap_g.dt,
+            n_on=cap_g.n_on, n_tail=cap_g.n_tail, n_acc=cap_g.n_acc,
+            on_window=np.asarray(cap_g.on_window, dtype=int),
+            tail_window=np.asarray(cap_g.tail_window, dtype=int),
+            geometry=json.dumps(_jsonable(dict(geom_cap))))
+        miss_path = os.path.join(tmp, "s1_g_missing_capture.npz")
+        np.savez(miss_path,
+                 **dict((k, v) for k, v in raw.items() if k != "tail_v"))
+        err_miss = None
+        try:
+            read_capture(miss_path)
+        except ValueError as exc:
+            err_miss = str(exc)
+        report("(g) capture missing a key -> ValueError names it",
+               err_miss is not None
+               and err_miss.startswith("--from-capture: ")
+               and "tail_v" in err_miss, "%s" % (err_miss,))
+        rank_raw = dict(raw)
+        rank_raw["on_v"] = np.asarray(cap_g.on_v).reshape(1, -1)
+        rank_path = os.path.join(tmp, "s1_g_rank_capture.npz")
+        np.savez(rank_path, **rank_raw)
+        err_rank = None
+        try:
+            read_capture(rank_path)
+        except ValueError as exc:
+            err_rank = str(exc)
+        report("(g) capture rank-2 key -> ValueError names it",
+               err_rank is not None and "'on_v'" in err_rank
+               and "1-D" in err_rank and "rank 2" in err_rank,
+               "%s" % (err_rank,))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
     print("selftest: %d check(s) failed" % failures[0])
     return 0 if failures[0] == 0 else 1
 
@@ -1802,10 +2210,23 @@ def main(argv=None):
                         help="override the rung's artefact tag")
     parser.add_argument("--out-dir", metavar="PATH", default=None,
                         help="artefact directory (default %s)" % OUT_DIR)
+    parser.add_argument("--from-capture", metavar="PATH", default=None,
+                        help="re-analyse an existing s1_<tag>_capture.npz"
+                             " plus its _energy.csv sibling: NO solve, no"
+                             " mesh, no kernel -- the same report and json"
+                             " the live rung writes (needs --tag only if"
+                             " the file name does not carry one)")
     args = parser.parse_args(argv)
 
     if args.selftest:
         return selftest()
+    if args.from_capture:
+        try:
+            return 0 if _ok(run_capture(args.from_capture, tag=args.tag,
+                                        smoke=args.smoke,
+                                        out_dir=args.out_dir)) else 1
+        except ValueError as exc:
+            parser.error(str(exc))          # exit 2, message on stderr
     if args.target:
         tags = _tags(args.target)
     else:
