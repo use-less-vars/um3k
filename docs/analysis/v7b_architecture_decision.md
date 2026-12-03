@@ -719,4 +719,49 @@ fixture file, not a measurement.
 identity, and the S3 and S4 forms; MODEL/SYNTHETIC for the injected `r = 0.3`, the
 `sigma = 1` convention, the TEM `beta` and the M1 step; MEASURED absent.
 
+## 10. Re-derivation of the two withheld results (R8, R9)
+
+Correspondence appendix: it derives nothing new. It records where each withheld result
+stands, and names the number that replaces it. No label moves; MEASURED stays absent.
+
+### 10.1 R8 — the withdrawn conditioning pair (`142`, `6.69e-3`)
+
+The pair `142` / `6.69e-3` — named only here, and only as withdrawn; neither occurs
+anywhere else in this document — came from a Gaussian-envelope surrogate and is withdrawn as conditioning
+for the acquisition. It is not reproducible as a property of the waveform, because
+conditioning is not a property of the waveform: it is a property of (waveform, basis).
+
+| basis | matrix | `kappa` | source |
+| --- | --- | --- | --- |
+| Gaussian envelope surrogate (withdrawn; never computed on the real template) | surrogate | `142` (withdrawn) | R8 |
+| sample basis, actual template, 3200 samples | rank 1, `det = 0`; `Spp = 100.94`, `Sqq = Spq = 0` | infinite | §6.3 |
+| DFT-bin basis, actual template, 33 bins | `Spp = Sqq = 8.0755e4`, `Spq = -1.4609`, `det = 6.5214e9` | `1.0000` | §6.3, §6.5 |
+
+Three answers for one waveform — infinite, `142`, `1.0000` — so the number R8 asked for
+exists only once the acquisition basis is declared: a real baseband record gives the sample
+basis and rank 1, a carrier-referenced I/Q record gives the bin basis and is isotropic on
+this template. The replacement for `142` is therefore not one number but the pair
+(basis, `kappa`): (sample, infinite) for the record the tree can produce today, (DFT-bin,
+`1.0000`) for the record a two-plane acquisition would have to produce. `6.69e-3` is
+superseded the same way — its singular-value ratio is basis-bound too — by quantities that
+are reproducible: `sigma_ReD = 9.9531e-2` (§6.3) and `sigma_scalar/sigma_true = 0.7071` (§6.4).
+
+### 10.2 R9 — the rejected variance form
+
+`Var ~ sigma^2 / sum_n w_n |s_n|^2` is replaced by `Cov = sigma^2 (X' W X)^-1` with
+`X_n = [p_n, -q_n]`: given closed-form at §6.1, instantiated on the tree's own array at §6.3,
+propagated to the 2-D region and to `sigma_|D|` / `sigma_arg D` at §6.4, with the
+quadrature-independence test specified at §6.5 and carrier-vs-band-effective settled at §6.6.
+Two results follow that the rejected form cannot produce: (i) it is exactly half the correct
+per-component variance under its own isotropy assumption (`0.7071`), i.e. wrong by
+construction, not merely approximate; (ii) on the current real record the 2-D region
+degenerates to rank 1, so `Im D` carries no uncertainty because it carries no information —
+a distinction a single scalar cannot express.
+
+### 10.3 Labels and status
+
+CODE for every citation; ALGEBRA for the per-component reduction and the (basis, `kappa`)
+reading; MODEL/SYNTHETIC for the template and both bases; MEASURED for nothing. This
+appendix derives no new result, adds no test, and moves no gate.
+
 Nothing in this document passes, or contributes to passing, any gate.
