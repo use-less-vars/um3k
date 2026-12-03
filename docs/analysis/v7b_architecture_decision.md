@@ -995,4 +995,86 @@ production record of `tools/host/pulse-reflection/` carries no station- or plane
 voltages (`emfit/independent_alpha.py:115-117`), which is why everything in the C6 test is
 synthetic on purpose (`tests/test_c6_independent_beta_alpha.py:29-32`).
 
+## 13. The noise model behind the quoted sensitivities (ALGEBRA, MODEL-SYNTHETIC)
+
+### 13.0 What this section is
+
+§11.3 quotes `sigma_arg = 4.6068e-4 rad` and `sigma_|H| = 2.8562e-4` as predicted and checks them
+against a 400-realisation Monte Carlo, without stating the covariance either assumes. This section states
+it, and states the one route on which it would be a different matrix. Numbers from
+`tools/analysis/v7b_s13_noise_check.py`, transcript `docs/analysis/v7b_s13_noise_check.out` — untracked, since the repository's `*.out` ignore rule excludes it, and reproducible byte for byte by a deterministic rerun of the script, template
+unchanged from §11.3 (`Spp = 100.9439`, `3200` samples, `f = 5.8224e9 Hz`, `H = 0.62 exp(-j omega tau)`).
+
+### 13.1 The covariance the quoted numbers belong to
+
+The declared noise is white and REAL on the record (`sigma = 1e-3`) and the design is real:
+
+    X = [s, -Hilbert(s)]     X'X = [[100.9439227883124, 3.2e-15], [3.2e-15, 100.9431421062830]]
+
+`det = 10189.597`, `kappa = 1.0000077339` (2-norm), off-diagonal `3.1e-17` relative; the covariance is
+`sigma^2 (X'X)^-1`, not `sigma^2 I`:
+
+| quantity, at `sigma = 1e-3` | value |
+|---|---|
+| `sigma` of `Re D` | `9.9531353752e-05` |
+| `sigma` of `Im D` | `9.9531738633e-05` |
+| `sigma` of `abs D` | `9.9531380556e-05` |
+| `sigma` of `arg D` | `1.6053501908e-04` |
+| `sigma_arg / (sigma_absD / 0.6200)` | `1.0000033` |
+
+`rho(Re D, Im D) = 0` (the off-diagonal `3e-17` relative), so `|D|` and `arg D` are independent to five
+digits. The last row is the identity `sigma_arg = sigma_|D|/|D|`, true to `1e-5`; its `3.3e-6` residual
+is the size of the `3.9e-6` by which `sigma_Im` exceeds `sigma_Re`, both tracing to §13.4's deficit.
+
+### 13.2 The route on which it would NOT be `sigma^2 I`
+
+Applied to a noise-carrying record — the analytic-signal route — the map is `I + jH` and the covariance
+becomes `sigma^2 (I+jH)(I+jH)^H = sigma^2 (2I - P + 2jH)` (with `P` the rank-2 projector onto the DC and
+Nyquist bins, which `H` annihilates exactly): diagonal `2(1-1/N) sigma^2` (`1.999375` at
+`N = 3200`), a factor 2 in variance and `sqrt(2) = 1.4135` in std, plus an imaginary block `2jH`. Its
+spectrum is exact and degenerate: `4 sigma^2` at `1599` bins, `sigma^2` at the one-dof DC and Nyquist,
+`0` at `1599`, rank `1601 = N/2 + 1` — because `3200` real samples are `1599` two-dof bins plus a DC and
+a Nyquist, and those two have no quadrature partner, are scaled by 1 and not by 2, and are exactly the
+source of the rank deficiency. The operator at `N_Z = 256` confirms it: `lambda = 4 sigma^2 (x127),
+sigma^2 (x2), 0 (x127)`, rank `129`, max `|off-diagonal| = 1.2732 sigma^2`.
+
+**This document does not take that route.** The Hilbert column acts on the DECLARED SOURCE, which is
+known and noiseless; the noise never passes through `H`. The covariance of the estimate is therefore
+the real-sample `sigma^2 (X'X)^-1` of §13.1, and `sqrt(2)` belongs only to an analytic record whose
+noise was transformed with it. Applying it here would inflate every `sigma` in §11.3 and §8 by 41%.
+
+### 13.3 The Monte Carlo as a test of §13.1
+
+The MC injects the declared noise into the REAL record and runs the identical estimator `M = X'X`; it
+tests §13.1 and nothing else. `se = 1/sqrt(2(N-1))` (`3.54%` at `N = 400`, `1.12%` at `N = 4000`).
+
+| N (seed) | statistic | MC | predicted | ratio | `(ratio-1)/se` |
+|---|---|---|---|---|---|
+| `400` (`20261013`) | `std` of `abs D` | `9.7181e-05` | `9.9531e-05` | `0.9764` | `-0.67` |
+| `400` | `std` of `arg D` | `1.6028e-04` | `1.6054e-04` | `0.9984` | `-0.04` |
+| `4000` (`20261014`) | `std` of `abs D` | `9.8343e-05` | `9.9531e-05` | `0.9881` | `-1.07` |
+| `4000` | `std` of `arg D` | `1.6082e-04` | `1.6054e-04` | `1.0018` | `+0.16` |
+
+All four sit inside `1.1 se`; the biases are smaller — `-0.0094` and `+0.0138 sigma` on `abs D`, `-0.064`
+and `+0.025 sigma` on `arg D` — and the MC form of the §13.1 identity returns `1.0226` and `1.0139`,
+inside the two resolutions. §11.3's pair is one number and not two: `4.6068e-4 * 0.6200 = 2.856216e-4`
+against `2.8562e-4` (`1.6e-9`), ratio `1.612912` against `1/0.62 = 1.612903`, both at `sigma = 2.8696e-3`.
+
+### 13.4 What the quadrature deficit costs, numerically
+
+The circular column is orthogonal to `s` in-sample to `2.7e-15` and gives `sum q^2 = 100.9439227883`,
+equal to `Spp` to `1e-9`; the 8x-padded column gives `100.9431421063` (`|. - 100.9431| = 4.2e-05`,
+§11.3's quadrature energy reproduced), so `(Spp - Sqq_ext)/Spp = 7.7338e-06`; padding converges by `x8`.
+The pointwise `max|q_circ - q_ext| = 2.464e-03` (normalised `2.979e-03`) sits at the record's END: last
+2% `2.464e-03`, first 2% `3.388e-05`, mean `2.386e-04`. The whole effect on §13.1 is `3.9e-06` in
+`sigma`, a factor 2800 below what the larger MC resolves. §11.3 prints that entry as `-1.2e-15` against
+`+3.2e-15` here; both are zero to `3e-17`, and the sign of a round-off term is not a quantity.
+
+### 13.5 What §13 does not establish
+
+`sigma = 1e-3` stays a declared number — as §12.5 records for `alpha` and `beta`, nothing in this tree
+reads a noise level back from a record — and nothing here shows the noise is white, Gaussian or real,
+only what follows if it is. No number in §11.3 changes: §13 supplies the covariance those predicted
+`sigma`s were computed from. CODE, ALGEBRA, MODEL-SYNTHETIC; **MEASURED is absent**; no gate is touched.
+
 Nothing in this document passes, or contributes to passing, any gate.
