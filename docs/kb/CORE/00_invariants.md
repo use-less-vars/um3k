@@ -26,3 +26,4 @@ core_handoff_id: gen13->gen14
 10 git status the path before you write it. An untracked file is a delete waiting for a helpful person (DR-44).
 11 Claims of absence are the cheapest to make and the costliest to act on. Three ghosts refuted.
 12 DR-47: no @state.change listener runs in the suite. A green suite says nothing about the UI; any claim resting on a listener test is unverified.
+13 Gate design: no acceptance test may be built from the estimator's own constants, and a null case must declare its truth independently of it. A test that passes for every value of a parameter does not test that parameter (se_mapping_v1.md:818; prereg_pulse_reflection_v6.md:848-852).

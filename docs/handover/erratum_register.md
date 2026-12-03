@@ -272,6 +272,66 @@ requirement in different units (`479`–`481` table columns), not a second discr
 
 ---
 
+## E3 — VACUOUS ACCEPTANCE CASE: `C3` case (i) (§7)
+
+**The defect.** `C3`'s acceptance test reads, verbatim (`:716-718`):
+
+```
+716:**Acceptance test.** Three synthetic cases, each with closed-form incident and reflected templates laid on
+717:the same step grid: (i) pure forward, Gamma = 0; (ii) pure standing, |Gamma| = 1 at a known phase; (iii) an
+718:intermediate |Gamma| at a known phase. Pass condition: recovered magnitude and phase land inside bounds
+```
+
+Case (i) cannot discriminate separation. An estimator that performs no separation at all and returns
+`v_plus = v1`, `v_minus = 0` reproduces `Gamma = 0` **exactly** and passes case (i) in every form the code
+offers — including the form with no impedance in it, at a matched `beta`. The gate v1 never passed, and "the
+cheapest gate in the document" (`:713`–`:714`), therefore admits a case that a null splitter passes, while
+the licence it grants is "Reading forward and reflected amplitudes separately at a plane that satisfies C1,
+and reporting Gamma_loc(x_s) from a record" (`:722`–`:723`).
+
+**Verification — the three forms, and what each reports on.** `emfit/ports.py:681`
+(`travelling_waves(v1, v2, d, beta)`, returned at `:723`), `emfit/ports.py:700`–`:702` (the refusal at
+`sin(beta d)` near zero, relative `1e-12`), `emfit/modal.py:470` (`modal_forward_backward`), and the
+`z0_power` property at `emfit/modal.py:262`–`:268`. `se_mapping_v1.md:795`–`:810` is the per-gate table of
+which form each gate imports; `:818` carries the vacuity result for all three, `:826` its summary sentence,
+`:824` the reason form (b) differs, and `:832` (with §7.5) that no `C3` harness exists in any form.
+
+| form | split | `Gamma_rec` for a forward-only record | vanishes identically when | verdict |
+|---|---|---|---|---|
+| (c) | `(V -+ Z0 I)/2`, `Z0` declared | `(eta_rec - Z0)/(eta_rec + Z0)` | `Z0 == eta_rec` | passes for any `Z0`; otherwise reports `Z0` |
+| (a) | `(V -+ z0_power I)/2` | the same with `z0_power` | `z0_power == eta_rec` | ditto; and `z0_power = v_mode/i_mode` is already inside `v_mode`, so the impedance is not a free parameter at all |
+| (b) | `travelling_waves`, no impedance | `(exp(-j phi) - exp(-j theta))/(exp(+j theta) - exp(-j phi))` | `theta == phi` | **not vacuous**, but its verdict is a statement about the declared `beta`, i.e. about `C6`'s subject |
+
+Numbers for form (c), from the estimator's own constant for the line of record (`z0_power` =
+`47.364066848187235 + j1.6449807931078728`) against the independent quasistatic
+`Z0 = 48.0237405` (`docs/design/z0_quasistatic_ladder_2026-11-05.md:335`, `:350`, `:490`): self-consistent
+`Z0` gives `Gamma_rec = 0` exactly; the independent `Z0` gives `-0.006616 + j0.017359`, i.e. `|Gamma_rec| =
+1.8577e-2`, which is a statement about the impedance and would be unchanged by a perfect separator. At first
+order in form (b), `|Gamma| ~ |delta| / (2 |sin theta|)` with `delta = theta - phi`.
+
+**Consequence for v7 — recorded, not adopted.** A case (i) that survives the null splitter must declare its
+truth independently of the estimator and must assert a non-zero difference the null splitter cannot produce.
+A worked rebuild (form (b) only, `theta = pi/2` exactly, declared `delta = 0.01` rad, closed forms
+`|Gamma| = tan(delta/2) = 5.000042e-3` at `arg = -pi/2` and `|v_plus| = cos(delta/2) = 0.99998750`, plus the
+five mutations that must turn it red) is specified in `docs/design/c_gate_amendments.md` §4. **This register
+does not adjudicate whether v7 should adopt that rebuild, nor whether `C3` is repairable in the two
+impedance forms at all**; it records that case (i) as filed is passed by an estimator that does not separate.
+
+**Second observation, same structure — recorded, not adjudicated.** Case (ii), `|Gamma| = 1` at a known
+phase, asserts a magnitude that no *common* scale error on the two channels can move (`Gamma` is a ratio), so
+it too fails to test magnitude calibration; a *differential* per-channel gain error does move it. This is
+observed here only because it bounds how much of `C3` case (i)'s repair can be claimed for the gate as a
+whole.
+
+**[CORRECTED — wording of the incoming claim].** The incoming claim located the rule's home in "the section
+[of the invariants file] that houses the NTFF guard". `docs/kb/CORE/00_invariants.md` has no NTFF section:
+`grep -c NTFF docs/kb/CORE/00_invariants.md` -> `0`. The nearest in-file analogue is invariant 8 under
+`## Epistemics` ("A passing test may only prove no exception"), and the NTFF lesson itself is at
+`docs/design/GEN13_HANDOFF.md:23`. The rule was landed as entry 13 under `## Epistemics`, where that file's
+other epistemics entries already sit.
+
+---
+
 ## Closing statement
 
 This register records defects **only**: the frozen text `docs/prereg/prereg_pulse_reflection_v6.md` was not
