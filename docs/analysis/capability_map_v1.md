@@ -33,7 +33,7 @@ Two further conventions:
 
 | File | Lines | Role |
 |---|---|---|
-| `docs/prereg/prereg_pulse_reflection_v6.md` | 1082 | The gates. §7 heading `:667`, intro `:668-673`, gates `:675-846`, closing rule `:848-851`. |
+| `docs/prereg/prereg_pulse_reflection_v6.md` | 1082 | The gates. §7 heading `:666`, intro `:668-673`, gates `:675-846`, closing rule `:848-851`. |
 | `emfit/ports.py` | 1918 | Ports, probe voltages, travelling-wave analysis, `beta`/line fits, station impedance, power-current check. |
 | `emfit/evolve.py` | 840 | The time stepper (`step_explicit`), including the resistive-edge (`m_sigma`) branch. |
 | `emfit/studies.py` | 7097 | The CW (`microstrip_wave`, `:2709`) and broadband study paths, station recording, load realisation, port drive. |
@@ -58,7 +58,7 @@ citations in circulation say `run_pulse.py:<line>` without the directory.
 |---|---|---|---|---|---|
 | **C1** | `:675` Synchronised V and I at one station plane | `:677` | `:681` | **PARTIAL** — `V(t)` recorded per step on the pulse path; `V` **and** `I` exist together only as single-tone DFT phasors in the CW path; no same-step `I` on the pulse path | `run_pulse.py:1634`; `studies.py:4084-4085`, `:4293`; `ports.py:1737`; `modal.py:470` |
 | **C2** | `:694` Modal impedance: definition, cross-section, sensitivity | `:696` | `:700` | **PARTIAL** — three definitions exist numerically and their spread is printed; the `§4.4` `d|Gamma|/dZ0` sensitivity is not implemented, and no report prints `|Gamma|` twice (once per definition) | `modal.py:61-68`, `:254`; `studies.py:5591-5605`; `ports.py:1429` |
-| **C3** | `:711` Local wave separation against a KNOWN synthetic Gamma | `:713` | `:716` | **PARTIAL** — a single-plane E/H split and a two-plane voltage-only construction exist as single-tone phasors; no `(V ∓ Z0 I)/2` with `Z0` as a free argument; no three-case synthetic self-test | `modal.py:470-494`, `:507`; `ports.py:681` |
+| **C3** | `:711` Local wave separation against a KNOWN synthetic Gamma | `:713` | `:716` | **PARTIAL** — a single-plane E/H split and a two-plane voltage-only construction exist as single-tone phasors; no `(V ∓ Z0 I)/2` with `Z0` as a free argument; no three-case synthetic self-test | `modal.py:470-491`, `:507`; `ports.py:681` |
 | **C4** | `:729` Phase precision, bias and uncertainty reported apart | `:731` | `:734` | **NOT BUILT** — no sub-step arrival picker, no matched filter, no fractional-delay record builder, no image-bias constant in code | 0 hits for `sub_step`, `matched_filter`, `fractional`, `3.8879` under `emfit/`; nearest: `studies.py:674-680` |
 | **C5** | `:750` Settle and record-length criterion | `:752` | `:755` | **NOT BUILT (code)** — the settle lengths exist only as prose (`v6:755-756`, `v6:876-877`) and in frozen evidence; no residual estimator in code | 0 hits for `10525` under `emfit/` and `tools/host/pulse-reflection/`; `studies.py:2847-2850` |
 | **C6** | `:769` Propagation-constant qualification (Level 2 prerequisite only) | `:771` | `:775` | **PARTIAL** — two-plane `beta` fit exists; `alpha` is fitted **jointly with `beta` from the same record**, which is the circular construction the gate forbids | `ports.py:861`, `:1058`, `:1001-1007` |
@@ -168,7 +168,7 @@ reported separately.
 **Exists.** Two separation constructions, both single-tone phasor methods:
 (a) `travelling_waves` (`ports.py:681`) — two planes, **voltage only**, needs `beta` supplied, and
 refuses the degenerate `sin(beta d) = 0`;
-(b) `modal_forward_backward` (`modal.py:470`, body `:492-494`) — splits the electric and magnetic
+(b) `modal_forward_backward` (`modal.py:470`, body `:489-491`) — splits the electric and magnetic
 projections at one plane as `a_f, a_b = 0.5 (a_e ± a_h)`, exact not fitted, resting on the placed
 mode's `h_y = -e_z/eta_eff` and `magnetic_norm = electric_norm/eta²`; consumed by
 `modal_station_phasors` (`:430ff`) and `modal_plane_pair` (`:507ff`).
@@ -454,7 +454,7 @@ Read-only, no execution. Each state in §2 is backed by one of these:
 | V and I in one CW run, one tone | `emfit/studies.py:4084-4085`, `:4293`; `emfit/ports.py:395` |
 | Power/current impedance check | `emfit/ports.py:1737-1795`; `emfit/studies.py:4702-4704`, `:5591-5605` |
 | Three Z0 definitions and their 3.06 % gap | `emfit/modal.py:61-68`, `:254-259` |
-| Single-plane E/H split | `emfit/modal.py:470-494`, `:430ff`, `:507ff` |
+| Single-plane E/H split | `emfit/modal.py:470-491`, `:430ff`, `:507ff` |
 | No sub-step picker / matched filter | literal search under `emfit/` for `sub_step`, `matched_filter`, `fractional`, `3.8879`: 0 hits in 47 files |
 | Settle lengths absent from code | literal search for `10525` under `emfit/` and `tools/host/pulse-reflection/`: 0 hits |
 | `alpha` fitted jointly from the reflection record | `emfit/ports.py:1058`, `:1001-1007` |
@@ -462,7 +462,7 @@ Read-only, no execution. Each state in §2 is backed by one of these:
 | Resistive edge does exist in the stepper | `emfit/evolve.py:509-512`, `:130`; `emfit/studies.py:3242`, `:3254`, `:3353` |
 | PEC control arm and control gate | `run_pulse.py:59`, `:883-885`, `:2437`, `:2442-2449`, `:2461` |
 | PML layer and arm | `emfit/pml.py:121`, `:167-194`; `run_pulse.py:59`, `:883`; `emfit/studies.py:2847-2850` |
-| Gates' own text and line numbers | `docs/prereg/prereg_pulse_reflection_v6.md:667-851` |
+| Gates' own text and line numbers | `docs/prereg/prereg_pulse_reflection_v6.md:666-851` |
 
 ---
 
