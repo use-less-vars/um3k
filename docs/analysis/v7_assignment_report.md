@@ -1229,3 +1229,29 @@ and running one would not improve any number in this report.
 
 * `MEASURED:` Nothing in sections 6 and 7 is a measurement. Nothing was measured to produce them, no
   measurement capability is claimed by them, and no value in them is an instrument reading.
+
+---
+
+## 8. Provenance note at 83ae20b (append-only)
+
+* **Successive states.** Section 6 above records the audit as it stood at `c212805`, with both documents
+  untracked. Both were committed at `83ae20b` ("audit: v7 assignment deliverable (TE rulings R1-R5 +
+  implementer's report, gates C1-C10)", 2 files, 1471 insertions, parent `c212805`), which is this
+  report's own commit. Section 6 is preserved as a historical snapshot and is not corrected.
+
+* **Rulings.** The TE's rulings on this report are recorded at `docs/design/te_rulings_v7b.md`; R6-R13
+  govern the next stage.
+
+* **Erratum (a): A2's `142` and `6.69e-3` are SURROGATE-MODEL results.** They are computed on a
+  Gaussian-envelope carrier template whose RMS bandwidth was matched to the Ricker, and must not be read
+  as the conditioning of the campaign's actual discrete Ricker template, which remains uncomputed. The
+  label for those two numbers is **MODEL/SYNTHETIC**.
+
+* **Erratum (b): E1's variance expression `sigma^2 / sum_n w_n |s_n|^2` is superseded.** For the
+  real-valued regression `r_n = Re(D_s s_n) + eps_n` with `X_n = [p_n, -q_n]`, the estimator has the
+  covariance `sigma^2 (X^T W X)^-1`; the scalar energy form holds only when the two quadratures are
+  balanced and orthogonal -- a condition to be tested on the actual finite record, not assumed. The
+  revision belongs to the next deliverable, and nothing in sections D and E is withdrawn except that
+  expression.
+
+* **Labels.** From here on the four labels are **CODE**, **ALGEBRA**, **MODEL/SYNTHETIC**, **MEASURED**.
