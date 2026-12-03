@@ -2,8 +2,9 @@
 
 ## 1. Scope and labels
 
-Sections 1-5 of the architecture decision report required by `docs/design/te_rulings_v7b.md` (R6, the six
-questions, the expected return); sections 6-9 are pending. Nothing here is a gate verdict: no gate is passed, no
+The architecture decision report required by `docs/design/te_rulings_v7b.md` (R6, the six questions, the
+expected return) is complete through §10, §11 having been appended after review as an addendum that reconciles
+the observation models. Nothing here is a gate verdict: no gate is passed, no
 measurement campaign is authorised. File-and-line evidence for existing claims was taken from the tree as
 recorded in `docs/analysis/v7_assignment_report.md` (B1, B2, C) and the provenance note at `83ae20b`.
 
@@ -763,5 +764,71 @@ a distinction a single scalar cannot express.
 CODE for every citation; ALGEBRA for the per-component reduction and the (basis, `kappa`)
 reading; MODEL/SYNTHETIC for the template and both bases; MEASURED for nothing. This
 appendix derives no new result, adds no test, and moves no gate.
+
+## 11. Addendum: observation models reconciled (TE rulings a, c, d)
+
+### 11.1 Self-correction of §10.1
+
+**Inadmissible, and withdrawn.** Rank is invariant under an invertible change of basis when the model AND the
+noise covariance are transformed consistently (`Cov e = Sigma` -> `Cov(T e) = T Sigma T'`, `det T != 0`), so
+`rank(T X) = rank X` and the whitened conditioning cannot move. A rank-1 and a rank-2 result on the SAME array
+are therefore two models, not one model in two bases; §10.1's `(waveform, basis)` table is SUPERSEDED as the
+explanation of the rank difference. Narrowly, §10.1's withdrawal of the surrogate conditioning pair as a
+universal value STANDS; only the re-coordinatisation claim is retracted here.
+
+**Second, harder: what §6.2-§6.3 called "the record" was the SOURCE TEMPLATE** (`emfit/evolve.py:64-73`) — a
+Ricker pulse on the frozen grid, not a propagation record: a source waveform is not a record, it has no medium.
+§9 conceded this in one line and §11 states it plainly.
+
+### 11.2 The three formulations, explicitly
+
+* (a) **Real-sample regression** `b_n = Re(D s_n)`, real `s_n`, design `[s_n, 0]`: assumes the quadrature
+  column is zero, discarding phase by construction.
+* (b) **One-sided complex DFT per bin** `R(omega0) = H(omega0) S(omega0)`: assumes LTI plus a declared source
+  and nothing else. Conjugate symmetry makes the `-omega0` bin the conjugate mirror, so `(Re R, Im R)` is the
+  COMPLETE complex datum — one-sided is legitimate, not an extra equation.
+* (c) **Analytic-signal time domain** `s_a = s + j Hilbert(s)`, `r_a = h_a * s_a`, `H(omega0) = R_a/S_a` at
+  phase reference `arg S_a(omega0)`: the same assumption set as (b), with quadrature column `Hilbert(s)_n` — a
+  property of the DECLARED SOURCE, not of the unknown.
+
+**Decisive: (b) and (c) are the same model** — same rank, same conditioning, necessarily; (a) is a different
+model, not a coordinate change of it.
+
+### 11.3 The demonstration (MODEL/SYNTHETIC, on the actual template)
+
+Template `Spp = 100.9439`, `3200` samples, `674` above `1e-3`, `f = 5.8224e9 Hz` (the DTFT bin nearest 5.83
+GHz). Declared truth `H = 0.6200 exp(-j omega tau)`, `tau = 7.3 ps`, `arg H = -0.2671 rad`.
+
+* (i) **Analytic/one-sided route.** `H_hat = 0.5980 - 0.1636j`; `|H|` error exactly `0`; `arg` error
+  `0.0000e+00 rad`; predicted `sigma_arg = 4.6068e-4 rad` against a 400-realisation Monte Carlo std of
+  `4.7401e-4`, bias `-1.6e-5`; predicted `sigma_|H| = 2.8562e-4` against MC `2.9444e-4`. Bin-exactness is not
+  luck: the declared `H` was applied on the same grid and the record dies to `1e-237` at both ends, so there is
+  no leakage.
+* (ii) **The §6.3 regression on the SAME synthetic record.** `X'WX = [[100.9439, 0], [0, 0]]`, `det = 0`, rank
+  1, `kappa` infinite, `Re D_hat = 0.5926` against a true `Re H = 0.5980`, `Im D` unestimable. It also MISFITS
+  8.65% of the record's energy: on this record it is not merely under-determined, it is detectably WRONG.
+* (iii) **Invariance check, the answer to the authority.** WITH the Hilbert column the time-domain design is
+  `[[100.9439, -1.2e-15], [-1.2e-15, 100.9431]]`, rank 2, `kappa = 1.0000` — identical to the DFT-bin
+  `kappa = 1.0000` of §6.3: same model, two consistent coordinates, same rank, same conditioning. The TWO-PLANE
+  INVERSION matrix at `x = 1.466253` has `kappa = 1.1104`, a different object.
+* (iv) **Caveat, recorded not hidden.** With a frequency-FLAT declared `D` both routes return `D` with residual
+  ~0; with a phase slope across the band the two-column time fit leaves `0.3207`. That is the SCALAR-D LICENCE
+  failing, not a rank statement, and is not evidence about rank.
+
+### 11.4 Verdict
+
+**(A), as the finding.** The phase information IS present in a real record; the rank-1 result is a property of
+the real-sample regression, which sets the quadrature column to zero by construction — NOT an acquisition
+deficiency.
+
+Caveats, one line each: no propagation record exists, so this is MODEL/SYNTHETIC, not a demonstration on a
+measured record; finite-record Hilbert edge effects; the `1/|S(omega0)|^2` SNR penalty on the ratio; the phase
+reference is the declared source's; the residual `0.3207` of §11.3(iv) is a licence limit.
+
+### 11.5 What this does not establish
+
+No acquisition decision, no hardware proposal, no gate pass, no claim that C12 is met; `D_s(omega0)` remains the
+named measurand, distinct from a band-effective estimate. Every sensitivity and bias number in §8 assumed the
+scalar-D licence and is unaffected in its own register. CODE / ALGEBRA / MODEL-SYNTHETIC / MEASURED absent.
 
 Nothing in this document passes, or contributes to passing, any gate.
