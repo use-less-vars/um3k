@@ -324,3 +324,61 @@ both numbers and the shift printed — and is not scored against the rule.
   `docs/handover/erratum_register.md` — the `C3` finding as `E3`, §5's verdicts as `E4` — as is the
   settle-cost section reference §5's `C5` row reproduces from `:755` (`E5`). If R3 is rejected, §3 stands as
   a finding about vacuity and §5's verdicts lose their named standard but not their substance.
+
+---
+
+## Correction, 2026-12-03: the `C9` note (:288-295) and its citations
+
+Appended, not edited in place. The `C9` row (`:248`) and the `C9` note (`:288-295`) stand as written, the
+frozen prereg `docs/prereg/prereg_pulse_reflection_v6.md` is untouched (sha256
+`9852a6a4d3642fe10bc56ae9227d800e751070baa4e8572c0966c2695b15b1b2`, 1082 lines, 74800 B, read this turn), and
+nothing above the rule that introduces this section has changed. Each item is a correction of record and
+carries the number that proves it.
+
+1. **The named repair fails its own criterion (`:293-295`).** The note asks for "a second control whose
+   `|Gamma|` is not unity (an offset short or a characterised load)". An offset short has `|Gamma| = 1`
+   exactly -- for real `s` the numerator and denominator below have equal modulus, the denominator being
+   minus the conjugate of the numerator -- and measuring it shows only roundoff: at `G = -exp(-j*pi/3)`
+   under a current-channel scale `s = 1.01`, `|Gamma'| =
+   1.0000000000000002`, a magnitude error of `2.220446049250313e-16`, while `arg Gamma' - arg Gamma` moves
+   `8.595733e-03` rad. The parenthetical is therefore wrong for the magnitude half it exists to serve. The
+   second control must be a characterised load whose `|Gamma|` departs from unity by more than the magnitude
+   bar, that is `S(G) = |dGamma/ds|` at `s = 1`, which is `|G^2 - 1|/2` -- measured `0.0` at a short and
+   `0.375` at `G = 0.5` -- so that a `2e-3` bar resolves a differential scale error of `2e-3/S = 5.3333e-03`
+   to first order, the exact root of `|dGamma| = 2e-3` being `5.340453938584732e-03` at `G = 0.5`.
+
+2. **"Phase is genuinely tested" (`:292`) is refuted by the same paragraph's algebra.** The note derives
+   `Gamma = (V - s*Z0*I)/(V + s*Z0*I) = -1` for every `s`. Let `s` be complex, which is what a phase error on
+   one probe is, and the short is blind to phase as well: a short is `Z = 0`, so `V = Z*I` is identically `0`
+   and `s` never reaches the ratio, the exactness being the definition's and not a measurement's. Measured
+   `|Gamma + 1|` is `0.0` for `s = 1.01`, `1 + 0.01j` and `-1.0`, and `6.049052656823771e-17` for
+   `s = 3.7 - 2.1j`; with `V` merely small (`1e-3`) instead of zero, the same test moves by
+   `4.1232022796044987e-07` and `4.164225246654397e-07` for the first two of those `s`, so the blindness is
+   the ideal short's and not the ratio's. An error common to both phasors cancels: for `c = exp(j*0.01)` on
+   both channels `|dGamma|` is `5.552318350700071e-17` at `|Gamma| = 0.5`, last-ulp noise, an exact zero in
+   exact arithmetic. The short thus grades the reduction's phase CONVENTION against `phase = pi`
+   (`docs/prereg/prereg_pulse_reflection_v6.md:819`), which the frozen text does require, but it grades no
+   per-channel phase gain. Both halves of the licence at `:826-827` must therefore be carried by the second
+   control, a stronger repair than `:293` asks for.
+
+3. **The invariance clause (`:294-295`) is true but not specific.** "`|Gamma| = 1` is invariant to a common
+   scale error in both channels" holds, and the same statement holds for every other `Gamma`: a common factor
+   cancels in `Z = V/I`. For `c = 1.01` on both channels the measured residue is `0.0` at `|Gamma| = 0.5` and
+   `4.577566798522237e-16` at `|Gamma| = 1` -- zero in exact arithmetic, the residue last-ulp noise that
+   depends on the arithmetic and not on `G`. What the second control fixes is the DIFFERENTIAL scale of the
+   current channel, not the common one; the common scale is invisible to every Gamma and is `C1`'s subject
+   (`:681-684`), so it cannot be the basis of the licence.
+
+4. **Citation drift in the row and in the note (`:248`, `:291`); recorded, not fixed.** The licence sentence
+   quoted as `(:822-824)` is not there: `:822-824` is the acceptance test, whose pass condition is "the new
+   numbers meet the declared bars", while the licence is at
+   `docs/prereg/prereg_pulse_reflection_v6.md:826-827` and the ideal values it compares against
+   (`|Gamma| = 1`, `phase = pi`) are at `:819`. The row's citation of `:822-824` for the declaration
+   `|Gamma| = 1`, `phase = pi` is off by three lines in the same way. Both citations stand as written above;
+   the correct locations are recorded here so that a reader checking the frozen text finds them.
+
+Provenance: every number above was computed this turn with `python3` from `Z0 = 48.0237405` ohm and
+`Gamma = (V - Z0*I)/(V + Z0*I)`, each control's record taken as `I = 1` with `V = Z*I` and
+`Z = Z0*(1+G)/(1-G)`, the perturbation applied to the current channel alone (`I -> s*I`, the differential
+scale) or to both channels (`V -> c*V` and `I -> c*I`, a common factor), with no source change and no host
+run, and the frozen prereg was read only.
