@@ -557,3 +557,673 @@ def test_a15_import_hygiene():
                                cwd=str(pathlib.Path(__file__).resolve().parents[1]))
     assert completed.returncode != 0
     assert "RuntimeError" in (completed.stderr or "")
+
+
+# ===========================================================================
+# GATE C7 -- ``emfit/terminated_source.py``: a bar is DECLARED, then the
+# PEC-versus-terminated shift is bounded by it.
+#
+# Appended below the C8 block; the C8 arms, its helpers and its module-level
+# constants above are untouched.  The C7 arms carry their own prefix
+# (``test_c7_a1`` .. ``test_c7_a10``) and reuse the rig above -- ``pair``,
+# ``standard``, ``benign_set``, ``gz``/``zof``, ``G_LOAD``, ``FLOOR`` --
+# rather than inventing geometry or a second source-measurement shape.
+#
+# A C7 pass is a licensed CLAIM, not a measurement: it says R_src matters less
+# than the bar declared for this claim.  R_src's own value is C8's subject, so
+# the C8 measurement consumed here is the real ``GammaMeasurement`` that
+# ``benign_set()`` returns (``verdict`` on three declared standards, no solver,
+# no ``emfit.studies``).
+#
+# CHARACTERISATION ARM: c7_a8 states what this gate and the frozen text CANNOT do.
+# It is not evidence that a fault was caught, and no later turn may cite it as such:
+# an error common to both runs cancels in the difference, so C7 cannot test a common
+# error at all.
+#
+# c7_a9 is the opposite shape: it MEASURES that a pure phase rotation is caught (the
+# graded quantity is the magnitude of a complex difference, so a phase rotation is not
+# invisible), and it pins that the phase bar is gone from the caller-facing surface --
+# a bar nobody compares is worse than no bar.
+# ===========================================================================
+import ast
+import re
+
+from emfit import terminated_source as c7
+
+
+def c7_literal(template):
+    """The longest literal segment of a refusal template (the part that is not a field).
+
+    Asserting this, rather than a hand-copied sentence, keeps an arm tied to the
+    NAMED constant: edit the constant and the assertion follows it, emit a
+    different constant at the raise site and the arm fails.
+    """
+    return max(re.split(r"\{[^}]*\}", template), key=len).strip()
+
+
+#: The claim the bar is declared FOR.  The amendment's objection is that a bare
+#: number is an argument; the answer is not to move the argument onto the bar.
+C7_BASIS = ("the claim under test quotes a port reflection to two digits, so a "
+            "PEC-versus-terminated shift in |Gamma| below one part in a hundred "
+            "does not move it -- C7 must show R_src matters less than this bar")
+
+#: A 2 % change in the impedance seen at the plane, expressed as a reflection
+#: through the house's own Z0 algebra rather than as invented geometry.
+C7_IMPEDANCE_SHIFT = 0.02
+G_PEC = G_LOAD                                # the declared load on Z0 of record
+G_TERM = gz(zof(G_LOAD) * (1.0 + C7_IMPEDANCE_SHIFT))
+
+#: The two defining records.  Distinct objects AND distinct identities, so no
+#: arm books one capture as two runs by accident.
+C7_RECORD_PEC = {"artifact": "pec_default_run.npz", "case": "pec-default"}
+C7_RECORD_TERM = {"artifact": "terminated_source_run.npz", "case": "terminated"}
+
+
+def c7_bar(width, basis=C7_BASIS):
+    """A bar declared for the claim named by ``basis`` -- the only way to make one."""
+    return c7.declare_shift_bar(width, basis)
+
+
+def c7_run(label, kind, gamma, record_id, record=None):
+    """One run: its Gamma, which kind it is, and the record it came from."""
+    return c7.RunReflection(label=label, kind=kind, gamma=gamma,
+                            record_id=record_id, record=record)
+
+
+def c7_runs(gamma_pec=G_PEC, gamma_terminated=G_TERM, **overrides):
+    """The two runs of one case: the PEC default and the terminated source."""
+    # defaults are one well-formed case; ``overrides`` varies one field at a time
+    fields = dict(pec_label="pec-default", pec_kind=c7.PEC, pec_gamma=gamma_pec,
+                  pec_id="record-pec", pec_record=C7_RECORD_PEC,
+                  term_label="terminated-source", term_kind=c7.TERMINATED,
+                  term_gamma=gamma_terminated, term_id="record-term",
+                  term_record=C7_RECORD_TERM)
+    fields.update(overrides)
+    return (c7_run(fields["pec_label"], fields["pec_kind"], fields["pec_gamma"],
+                   fields["pec_id"], fields["pec_record"]),
+            c7_run(fields["term_label"], fields["term_kind"], fields["term_gamma"],
+                   fields["term_id"], fields["term_record"]))
+
+
+#: C8's measurement of the LOAD standard: a number, a physical basis, an
+#: uncertainty, and C8's own PASS-AGREEMENT.  This is the record C7 consumes.
+C7_SOURCE = benign_set()[1]
+
+
+def c7_grade(bar, runs=None, source="__default__"):
+    """One graded comparison, with the well-formed inputs as the default."""
+    pec, term = c7_runs() if runs is None else runs
+    return c7.check_shift(shift_bar=bar, pec=pec, terminated=term,
+                          source_measurement=C7_SOURCE if source == "__default__"
+                          else source)
+
+
+
+def c7_say(tag, result):
+    """Print every measured number of one grading beside the bar it was judged against."""
+    bars = "%.3f" % result.shift_in_bars if math.isfinite(result.shift_in_bars) else "inf"
+    print("\nC7 %-22s shift=%.6e  bar=%.6e  shift_in_bars=%s  "
+          "|dt|-|dp|=%.6e  state=%-18s eligible=%s"
+          % (tag, result.shift, result.shift_bar, bars, result.delta_magnitudes,
+             result.state, result.eligible))
+
+
+# ---------------------------------------------------------------------------
+# c7_a1 -- a bar cannot arrive by omission: it is structural, not conventional
+# ---------------------------------------------------------------------------
+def test_c7_a1_a_bar_cannot_arrive_by_omission():
+    sig = inspect.signature(c7.check_shift)
+    assert list(sig.parameters) == ["shift_bar", "pec", "terminated",
+                                    "source_measurement"]
+    for name, param in sig.parameters.items():
+        assert param.kind is inspect.Parameter.KEYWORD_ONLY, name
+    # no default to fall back on: an omitted bar is a bound the claimant never made
+    assert sig.parameters["shift_bar"].default is inspect.Parameter.empty
+
+    pec, term = c7_runs()
+    # no positional route either -- the whole signature is keyword-only
+    with pytest.raises(TypeError):
+        c7.check_shift(c7_bar(0.05), pec, term, C7_SOURCE)
+
+    with pytest.raises(TypeError) as excinfo:
+        c7.check_shift(pec=pec, terminated=term, source_measurement=C7_SOURCE)
+    assert "shift_bar" in str(excinfo.value)
+    assert "keyword-only" in str(excinfo.value)
+
+    # the same at the only public constructor of a bar
+    with pytest.raises(TypeError) as excinfo:
+        c7.declare_shift_bar(basis=C7_BASIS)
+    assert "value" in str(excinfo.value)
+    assert inspect.signature(c7.declare_shift_bar).parameters["value"].default \
+        is inspect.Parameter.empty
+
+    # None is not a bar: TypeError, the line C8 takes on magnitude_bar
+    with pytest.raises(TypeError) as excinfo:
+        c7_grade(None)
+    assert c7_literal(c7.SHIFT_BAR_REQUIRED) in str(excinfo.value)
+    with pytest.raises(TypeError) as excinfo:
+        c7.declare_shift_bar(None, C7_BASIS)
+    assert c7_literal(c7.SHIFT_BAR_REQUIRED) in str(excinfo.value)
+
+
+# ---------------------------------------------------------------------------
+# c7_a2 -- a bar cannot be widened after the number is known
+# ---------------------------------------------------------------------------
+def test_c7_a2_a_bar_cannot_be_widened_once_the_number_is_known():
+    bar = c7_bar(0.05)
+    assert isinstance(bar, c7.ShiftBar) and isinstance(bar, tuple)
+    assert bar._fields == ("bar", "basis")
+    assert (bar.bar, bar.basis) == (0.05, C7_BASIS)
+
+    # frozen: neither half can be rewritten in place, so the bar that was declared
+    # before the run is the bar the shift meets
+    with pytest.raises(AttributeError):
+        bar.bar = 0.5
+    with pytest.raises(AttributeError):
+        bar.basis = "a claim invented after the number"
+    with pytest.raises(AttributeError):
+        bar.append(0.5)
+
+    # equality is structural, so a re-declared bar is the same bar
+    assert bar == c7_bar(0.05) and hash(bar) == hash(c7_bar(0.05))
+
+    # a bare float is not a claim: SHIFT_BAR_IS_A_CLAIM, not a silent coercion
+    for bare in (0.05, 5e-2, np.float64(0.05)):
+        with pytest.raises(c7.ShiftBarRefused) as excinfo:
+            c7_grade(bare)
+        assert c7_literal(c7.SHIFT_BAR_IS_A_CLAIM) in str(excinfo.value)
+    # ... and neither is a bare pair wearing the right shape
+    with pytest.raises(c7.ShiftBarRefused):
+        c7_grade((0.05, C7_BASIS))
+    assert issubclass(c7.ShiftBarRefused, c7.TerminatedSourceRefused)
+
+
+# ---------------------------------------------------------------------------
+# c7_a3 -- the basis is load-bearing; a zero-width bar never passes
+# ---------------------------------------------------------------------------
+def test_c7_a3_the_basis_is_load_bearing_and_zero_width_never_passes():
+    for blank in ("", "   ", "\t\n ", None):
+        with pytest.raises(c7.ShiftBarRefused) as excinfo:
+            c7.declare_shift_bar(0.05, blank)
+        assert c7_literal(c7.SHIFT_BAR_NO_BASIS) in str(excinfo.value)
+
+    # a non-string basis is not a justification: a basis that is not a string has no
+    # basis at all, so every type below is refused BY NAME as NO_BASIS -- it must not
+    # escape as the AttributeError ``basis.strip()`` once raised from inside the
+    # validator, or a named refusal would be reachable only when the caller cooperates
+    for not_text in (7, 0.05, None, ["a claim"], b"a claim"):
+        with pytest.raises(c7.ShiftBarRefused) as excinfo:
+            c7.declare_shift_bar(0.05, not_text)
+        assert c7_literal(c7.SHIFT_BAR_NO_BASIS) in str(excinfo.value), not_text
+
+    # a bar is a WIDTH in |Gamma|: finite, non-negative, not a truth value
+    for bad in (float("nan"), float("inf"), float("-inf"), -1e-9, -1.0, -0.0 - 0.5,
+                True, False, complex(0.05, 0.0), object(), [0.05], {"bar": 0.05}):
+        with pytest.raises(c7.ShiftBarRefused) as excinfo:
+            c7.declare_shift_bar(bad, C7_BASIS)
+        assert c7_literal(c7.SHIFT_BAR_MALFORMED) in str(excinfo.value), bad
+
+    # zero width is allowed AS A DECLARATION and can never pass -- a claim of
+    # infinite precision no measurement supports (C1 and C8 take the same line)
+    zero = c7_bar(0.0)
+    assert zero.bar == 0.0 and zero.basis == C7_BASIS
+    result = c7_grade(zero)
+    c7_say("a3 zero-width bar", result)
+    assert result.state == c7.INDETERMINATE
+    assert result.eligible is False
+    assert math.isinf(result.shift_in_bars)
+
+    # a ShiftBar can be built directly (it is a NamedTuple), so the basis is
+    # checked at the GATE too -- and there the module calls it MALFORMED
+    with pytest.raises(c7.ShiftBarRefused) as excinfo:
+        c7_grade(c7.ShiftBar(0.05, "   "))
+    assert c7_literal(c7.SHIFT_BAR_MALFORMED) in str(excinfo.value)
+
+
+
+# ---------------------------------------------------------------------------
+# c7_a4 -- R_src is CONSUMED, not derived: this module holds no route to it
+# ---------------------------------------------------------------------------
+def test_c7_a4_r_src_is_consumed_by_its_own_c8_record_and_never_derived_here():
+    # the consumed record is a real C8 measurement, passed through bit-for-bit
+    assert isinstance(C7_SOURCE, sr.GammaMeasurement)
+    # C8 publishes its states positionally (``sr.STATES``); it names no constant
+    # for them, so the arm reads the state by name from that tuple
+    assert C7_SOURCE.state == sr.STATES[0] == c7.PASS_AGREEMENT
+    assert C7_SOURCE.eligible is True
+    ok = c7_grade(c7_bar(0.05))
+    c7_say("a4 consumed", ok)
+    assert ok.source_reflection == C7_SOURCE.gamma_measured
+    assert abs(ok.source_reflection - C7_SOURCE.gamma_measured) == 0.0
+    assert ok.source_magnitude == C7_SOURCE.magnitude_measured
+    assert ok.source_magnitude_bar == C7_SOURCE.magnitude_bar
+    assert ok.source_state == C7_SOURCE.state == c7.PASS_AGREEMENT
+    assert C7_SOURCE.provenance_route in ok.source_basis
+    assert C7_SOURCE.provenance_citation in ok.source_citation
+
+    def refused(constant, source):
+        with pytest.raises(c7.SourceNotMeasured) as excinfo:
+            c7_grade(c7_bar(0.05), source=source)
+        assert c7_literal(constant) in str(excinfo.value)
+
+    with pytest.raises(c7.SourceNotMeasured) as excinfo:
+        c7_grade(c7_bar(0.05), source=None)
+    assert c7_literal(c7.NO_SOURCE_MEASUREMENT) in str(excinfo.value)
+
+    # no number
+    refused(c7.SOURCE_HAS_NO_NUMBER, C7_SOURCE._replace(magnitude_measured=float("nan")))
+    refused(c7.SOURCE_HAS_NO_NUMBER, C7_SOURCE._replace(magnitude_measured=None))
+    # no physical basis
+    refused(c7.SOURCE_HAS_NO_BASIS, C7_SOURCE._replace(provenance_route="   "))
+    refused(c7.SOURCE_HAS_NO_BASIS, C7_SOURCE._replace(provenance_citation=""))
+    # no uncertainty -- ONE bar is consumed, the one C7 compares (a4 pins the read set)
+    refused(c7.SOURCE_HAS_NO_UNCERTAINTY, C7_SOURCE._replace(magnitude_bar=0.0))
+    refused(c7.SOURCE_HAS_NO_UNCERTAINTY, C7_SOURCE._replace(magnitude_bar=float("nan")))
+    refused(c7.SOURCE_HAS_NO_UNCERTAINTY, C7_SOURCE._replace(magnitude_bar=None))
+    # not qualified: C8's own state, and eligibility, are both required
+    refused(c7.SOURCE_NOT_QUALIFIED,
+            C7_SOURCE._replace(state=sr.STATES[3], eligible=False))
+    refused(c7.SOURCE_NOT_QUALIFIED,
+            C7_SOURCE._replace(state=sr.STATES[1], eligible=False))
+    refused(c7.SOURCE_NOT_QUALIFIED, C7_SOURCE._replace(eligible=False))
+    refused(c7.SOURCE_NOT_QUALIFIED, C7_SOURCE._replace(eligible=None))
+    # a foreign object with none of the attributes is not a measurement
+    refused(c7.SOURCE_HAS_NO_NUMBER, object())
+
+    # the structural pin: no route to R_src of its own.  Nine hundred lines of
+    # prose could claim it; the source text is what decides.
+    text = pathlib.Path(c7.__file__).read_text(encoding="utf-8")
+    tree = ast.parse(text)
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            imported.add(node.module.split(".")[0])
+    assert imported == {"__future__", "math", "typing"}, sorted(imported)
+
+    named_calls = {node.func.id for node in ast.walk(tree)
+                   if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+    assert not named_calls & {"open", "eval", "exec", "compile", "__import__",
+                              "loadtxt", "load", "solve"}
+    assert "np.load" not in text and "loadtxt" not in text and ".npz" not in text
+
+    # everything read off the caller's record, by name -- nothing else is touched
+    read_attrs = set()
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "getattr" and len(node.args) == 3
+                and isinstance(node.args[1], ast.Constant)):
+            read_attrs.add(node.args[1].value)
+    assert read_attrs == {"magnitude_measured", "provenance_route",
+                          "provenance_citation", "magnitude_bar",
+                          "state", "eligible", "gamma_measured"}, sorted(read_attrs)
+
+    # no expression COMPUTES a source reflection: no arithmetic node has a
+    # measured attribute as an operand, so R_src cannot be re-derived here
+    for node in ast.walk(tree):
+        if isinstance(node, ast.BinOp):
+            for side in (node.left, node.right):
+                assert not (isinstance(side, ast.Attribute)
+                            and side.attr in {"gamma_measured", "magnitude_measured",
+                                              "magnitude_bar"}), ast.dump(node)
+
+
+# ---------------------------------------------------------------------------
+# c7_a5 -- one record twice is not two runs; equal numbers are not one record
+# ---------------------------------------------------------------------------
+def test_c7_a5_one_record_twice_is_not_two_runs():
+    # one identity, two Gamma: still one capture
+    with pytest.raises(c7.OneRecordTwice) as excinfo:
+        c7_grade(c7_bar(0.05), runs=c7_runs(term_id="record-pec"))
+    assert c7_literal(c7.ONE_RECORD_TWICE) in str(excinfo.value)
+
+    # two identities, ONE artefact: the record identity is a string two callers can
+    # disagree about, so the object is checked as well
+    shared = {"artifact": "one_capture.npz", "case": "run-twice"}
+    with pytest.raises(c7.OneRecordTwice) as excinfo:
+        c7_grade(c7_bar(0.05), runs=c7_runs(pec_record=shared, term_record=shared))
+    assert c7_literal(c7.ONE_RECORD_TWICE) in str(excinfo.value)
+
+    # relabelling one capture as PEC and again as TERMINATED does not save it: the
+    # labels and the kinds are already correct in every call above
+    with pytest.raises(c7.OneRecordTwice):
+        c7_grade(c7_bar(0.05), runs=c7_runs(
+            pec_label="run-A-as-PEC", term_label="run-A-as-TERMINATED",
+            pec_id="capture-17", term_id="capture-17",
+            pec_record=shared, term_record=shared))
+    # ... and neither does giving the two claims different Gamma values
+    with pytest.raises(c7.OneRecordTwice):
+        c7_grade(c7_bar(0.05), runs=c7_runs(term_id="record-pec", term_gamma=G_TERM))
+    assert issubclass(c7.OneRecordTwice, c7.TerminatedSourceRefused)
+
+    # CONVERSELY: two genuinely different records that carry EQUAL Gamma grade -- the
+    # refusal is about provenance, not about equal numbers
+    assert C7_RECORD_PEC is not C7_RECORD_TERM
+    equal = c7_grade(c7_bar(0.05), runs=c7_runs(term_gamma=G_PEC))
+    c7_say("a5 equal Gamma", equal)
+    assert equal.pec_record != equal.terminated_record
+    assert equal.shift == 0.0
+    assert equal.state == c7.INDETERMINATE
+
+
+# ---------------------------------------------------------------------------
+# c7_a6 -- kinds are pinned; every missing part is refused by its own name
+# ---------------------------------------------------------------------------
+def test_c7_a6_kinds_are_pinned_and_every_missing_part_has_its_own_refusal():
+    assert (c7.PEC, c7.TERMINATED) == ("PEC", "TERMINATED")
+    assert c7.STATES == ("PASS-AGREEMENT", "FAIL-DISAGREEMENT",
+                         "FAIL-NO-MEASUREMENT", "INDETERMINATE")
+    # kind and state are different vocabularies: a run's kind is never a state
+    assert set((c7.PEC, c7.TERMINATED)).isdisjoint(c7.STATES)
+
+    # both mistakes, and the swap
+    for pec_kind, term_kind in ((c7.PEC, c7.PEC), (c7.TERMINATED, c7.TERMINATED),
+                                (c7.TERMINATED, c7.PEC)):
+        with pytest.raises(c7.RunRefused) as excinfo:
+            c7_grade(c7_bar(0.05), runs=c7_runs(pec_kind=pec_kind,
+                                              term_kind=term_kind))
+        assert c7_literal(c7.SHIFT_NOT_PEC_VERSUS_TERMINATED) in str(excinfo.value)
+
+    # a missing run, refused with the run's own name in the refusal
+    for index, name in ((0, "pec"), (1, "terminated")):
+        runs = list(c7_runs())
+        runs[index] = None
+        with pytest.raises(c7.RunRefused) as excinfo:
+            c7_grade(c7_bar(0.05), runs=tuple(runs))
+        assert c7_literal(c7.NO_RUN) in str(excinfo.value)
+        assert name in str(excinfo.value)
+
+    # a non-run: a bare Gamma is a number, not a run
+    runs = list(c7_runs())
+    runs[0] = G_PEC
+    with pytest.raises(c7.RunRefused) as excinfo:
+        c7_grade(c7_bar(0.05), runs=tuple(runs))
+    assert c7_literal(c7.RUN_IS_NOT_A_RUN) in str(excinfo.value)
+
+    # a run with no record
+    for missing in ("", "   ", None):
+        with pytest.raises(c7.RunRefused) as excinfo:
+            c7_grade(c7_bar(0.05), runs=c7_runs(pec_id=missing))
+        assert c7_literal(c7.RUN_HAS_NO_RECORD) in str(excinfo.value)
+
+    # a run that was never reduced
+    with pytest.raises(c7.RunRefused) as excinfo:
+        c7_grade(c7_bar(0.05), runs=c7_runs(pec_gamma=None))
+    assert c7_literal(c7.RUN_HAS_NO_GAMMA) in str(excinfo.value)
+    with pytest.raises(c7.RunRefused) as excinfo:
+        c7_grade(c7_bar(0.05), runs=c7_runs(term_gamma=None))
+    assert c7_literal(c7.RUN_HAS_NO_GAMMA) in str(excinfo.value)
+
+
+
+# ---------------------------------------------------------------------------
+# c7_a7 -- one step, all four states it can reach, and exactly one eligible
+# ---------------------------------------------------------------------------
+def test_c7_a7_one_step_and_the_four_states_it_can_reach():
+    shift = abs(complex(G_TERM) - complex(G_PEC))
+    print("\nC7 a7 the step under test: |G_TERM - G_PEC| = %.6e" % shift)
+    print("       G_PEC  = %r  (|.| = %.6e)" % (complex(G_PEC), abs(G_PEC)))
+    print("       G_TERM = %r  (|.| = %.6e)" % (complex(G_TERM), abs(G_TERM)))
+    # the graded number comes out of the house Z0 algebra, not out of this file
+    assert shift > c7.SHIFT_RESOLUTION and shift > 0.0
+    assert abs(G_PEC) == 0.35
+    assert abs(G_TERM) == pytest.approx(0.35, rel=C7_IMPEDANCE_SHIFT)
+
+    seen = {}
+
+    def note(tag, result):
+        c7_say(tag, result)
+        seen[result.state] = result.eligible
+        return result
+
+    # (1) two records, equal Gamma: a difference of exactly zero is the arithmetic
+    #     cancelling, so INDETERMINATE -- not a pass, and not a quiet zero
+    flat = note("a7 shift == 0", c7_grade(c7_bar(0.05), runs=c7_runs(term_gamma=G_PEC)))
+    assert flat.shift == 0.0
+    assert flat.state == c7.INDETERMINATE and flat.eligible is False
+    assert "resolution" in flat.reason and "not a measurement" in flat.reason
+
+    # (2) a number that did not happen outranks every other rule -- including a bar
+    #     the shift would otherwise pass, and including a zero-width bar
+    for poison in (complex(float("nan"), 0.0), complex(0.0, float("inf")),
+                   complex(float("-inf"), 0.0)):
+        bad = note("a7 gamma %r" % (poison,),
+                   c7_grade(c7_bar(1.0), runs=c7_runs(term_gamma=poison)))
+        assert bad.state == c7.FAIL_NO_MEASUREMENT and bad.eligible is False
+        assert not math.isfinite(bad.shift)
+    bad = note("a7 NaN + zero bar",
+               c7_grade(c7_bar(0.0), runs=c7_runs(pec_gamma=complex(float("nan"), 0.0))))
+    assert bad.state == c7.FAIL_NO_MEASUREMENT
+    assert math.isinf(bad.shift_in_bars)      # rule 1 is decided before rule 2
+
+    # (3) the bar is an INCLUSIVE bound, and a hair either side of it decides
+    exact = note("a7 bar == shift", c7_grade(c7_bar(shift)))
+    assert exact.shift == shift and exact.shift_bar == shift
+    assert exact.shift_in_bars == 1.0
+    assert exact.resolution == c7.SHIFT_RESOLUTION == 1e-16
+    assert exact.state == c7.PASS_AGREEMENT and exact.eligible is True
+
+    wider = note("a7 bar = shift*1.000001", c7_grade(c7_bar(shift * 1.000001)))
+    assert wider.shift == shift and wider.shift_in_bars < 1.0
+    assert wider.state == c7.PASS_AGREEMENT and wider.eligible is True
+
+    tighter = note("a7 bar = shift*0.999999", c7_grade(c7_bar(shift * 0.999999)))
+    assert tighter.shift == shift and tighter.shift_in_bars > 1.0
+    assert tighter.state == c7.FAIL_DISAGREEMENT and tighter.eligible is False
+    # a failure sends the claim to C8, and says so by name
+    assert "C8" in tighter.reason
+    # the cheap comparison would have passed it: the magnitude-only term is far
+    # inside the bar that the complex difference breaks
+    assert tighter.delta_magnitudes < tighter.shift_bar < tighter.shift
+
+    # (4) the resolution rule, probed at its own boundary: 2e-17 is the arithmetic
+    #     cancelling even inside a 0.05 bar; 2.9e-16 is not, and passes
+    tiny = note("a7 shift 2e-17", c7_grade(c7_bar(0.05), runs=c7_runs(
+        gamma_pec=complex(1e-17, 0.0), gamma_terminated=complex(3e-17, 0.0))))
+    assert 0.0 < tiny.shift <= c7.SHIFT_RESOLUTION
+    assert tiny.state == c7.INDETERMINATE and tiny.eligible is False
+    small = note("a7 shift 2.9e-16", c7_grade(c7_bar(0.05), runs=c7_runs(
+        gamma_pec=complex(1e-17, 0.0), gamma_terminated=complex(3e-16, 0.0))))
+    assert c7.SHIFT_RESOLUTION < small.shift < 0.05
+    assert small.state == c7.PASS_AGREEMENT and small.eligible is True
+
+    # (5) a zero-width bar is INDETERMINATE whatever the shift is
+    zero = note("a7 zero-width bar", c7_grade(c7_bar(0.0)))
+    assert zero.state == c7.INDETERMINATE and zero.eligible is False
+    assert math.isinf(zero.shift_in_bars)
+    assert "zero width" in zero.reason
+
+    # ONE step, all four states, and exactly one of them is a licensed pass
+    assert set(seen) == set(c7.STATES), sorted(seen)
+    assert [state for state, eligible in seen.items() if eligible] \
+        == [c7.PASS_AGREEMENT]
+
+
+# ---------------------------------------------------------------------------
+# c7_a8 -- CHARACTERISATION: an error common to both runs cancels in the
+# difference, so C7 cannot test a common error at all
+# ---------------------------------------------------------------------------
+def test_c7_a8_characterisation_a_common_error_cancels_and_c7_cannot_see_it():
+    """What C7 cannot do.  Not a catch: no later turn may cite this as evidence.
+
+    The shift is a DIFFERENCE of two runs, so any error added to both of them --
+    a miscounted sample interval, a gain applied to both arms, a window that
+    shortens both records equally -- leaves the graded number untouched.  The
+    module says so itself (``emfit/terminated_source.py:98-108``) and the prereg
+    says the same about run-to-run scatter.  The arm measures the cancellation
+    rather than trusting the prose.
+    """
+    eps = sys.float_info.epsilon
+    base = c7_grade(c7_bar(0.05))
+    c7_say("a8 no common error", base)
+    assert base.state == c7.PASS_AGREEMENT
+
+    #: every error below is applied to BOTH runs, which is what makes it common
+    common_errors = (0.01, -0.0037, 1e-3, complex(0.01, -0.004),
+                     complex(-0.02, 0.031), complex(0.0, 0.05))
+    residue = 0.0
+    print("\nC7 a8 a common error applied to both runs (eps = %.3e):" % eps)
+    for error in common_errors:
+        moved_pec = complex(G_PEC) + error
+        moved_term = complex(G_TERM) + error
+        bound = 8.0 * eps * max(1.0, abs(moved_pec), abs(moved_term))
+        # the error really is in both numbers ...
+        assert abs(moved_pec - complex(G_PEC)) == pytest.approx(abs(error), rel=1e-12)
+        both = c7_grade(c7_bar(0.05),
+                        runs=c7_runs(gamma_pec=moved_pec, gamma_terminated=moved_term))
+        c7_say("a8 + %-22r" % (error,), both)
+        # ... one of them moved by the whole error, and the shift did not move
+        assert both.gamma_pec == moved_pec and both.gamma_terminated == moved_term
+        here = abs(both.delta - base.delta)
+        residue = max(residue, here)
+        assert here <= bound, (error, here, bound)
+        assert abs(both.shift - base.shift) <= bound
+        assert both.state == base.state == c7.PASS_AGREEMENT
+    print("C7 a8 measured residue: max |delta(with common error) - delta| = %.3e  "
+          "(bound 8*eps*max(1,|g|), never asserted as an exact zero)" % residue)
+    assert residue <= 8.0 * eps * max(1.0, abs(G_TERM))
+
+    # the shape of the blindness in one line: an error FIVE TIMES the graded shift,
+    # applied to both runs, changes nothing -- not the shift, not the state
+    loud = complex(0.0, 0.05)
+    assert abs(loud) > 5.0 * base.shift
+    blind = c7_grade(c7_bar(0.05), runs=c7_runs(gamma_pec=complex(G_PEC) + loud,
+                                               gamma_terminated=complex(G_TERM) + loud))
+    c7_say("a8 a large common error", blind)
+    assert blind.shift == pytest.approx(base.shift, rel=1e-12)
+    assert (blind.state, blind.eligible) == (base.state, base.eligible)
+    print("C7 a8: an error of |e| = %.3e (%.1f x the shift) common to both runs leaves "
+          "the shift at %.6e and the state at %s, so C7 bounds the source "
+          "termination's effect on the record and can test NO error that is common "
+          "to the two runs"
+          % (abs(loud), abs(loud) / base.shift, blind.shift, blind.state))
+
+
+# ---------------------------------------------------------------------------
+# c7_a9 -- the phase bar is GONE from the caller-facing surface (a bar nobody
+# compares is worse than no bar), and removing it costs no sensitivity: the graded
+# quantity is the complex difference, so a pure phase rotation is caught
+# ---------------------------------------------------------------------------
+def test_c7_a9_there_is_no_phase_bar_on_the_caller_facing_surface():
+    """The phase bar is REMOVED, not printed: a bar nobody compares is worse than no bar.
+
+    C7 grades exactly one number, ``|Gamma_terminated - Gamma_pec|``, so a second bar
+    would gate nothing -- and a caller-settable bar that gates nothing is a licence, not
+    a decoration.  That is the same objection that forces ``magnitude_bar`` and
+    ``phase_bar`` to be REQUIRED in C8, where both are compared; C7 compares one, so it
+    takes one.
+
+    Removing the bar costs no sensitivity, because the graded quantity is the complex
+    difference: measured below, |Gamma| = 0.35 with phase +0.05 rad gives a graded shift
+    of 1.749818e-02 = 2|Gamma|sin(dphi/2) = 0.01749817714029863, while the magnitude
+    difference stays at 5.551e-17 -- a ratio of ~3.2e14.  So there is NO phase blindness
+    in C7; what the magnitude difference can do is make a phase rotation look invisible,
+    which is why it is printed beside the graded quantity and never instead of it.
+    """
+    eps = sys.float_info.epsilon
+    dphi = 0.05
+    rotated = complex(G_PEC) * np.exp(1j * dphi)      # same |Gamma|, phase + dphi
+    assert abs(rotated) == pytest.approx(abs(G_PEC), rel=8 * eps)
+
+    theory = 2.0 * abs(G_PEC) * math.sin(dphi / 2.0)  # |a - a e^{i dphi}|
+    run = c7_grade(c7_bar(1e-6), runs=c7_runs(term_gamma=rotated))
+    c7_say("a9 pure phase +%.3f rad" % dphi, run)
+    print("       theory 2|G|sin(dphi/2) = %.6e   delta_magnitudes = %.6e   "
+          "SHIFT_RESOLUTION = %.0e" % (theory, run.delta_magnitudes, c7.SHIFT_RESOLUTION))
+
+    # the magnitude-only term cannot see the rotation ...
+    assert run.delta_magnitudes <= 8.0 * eps * max(1.0, abs(rotated))
+    # ... and the graded term sees all of it: a pure phase mismatch IS caught
+    assert run.shift == pytest.approx(theory, rel=1e-12)
+    assert run.shift > 1e-3 and run.shift > 1e12 * max(run.delta_magnitudes, eps)
+    assert run.shift > c7.SHIFT_RESOLUTION
+    # so a bar a magnitude-only comparison would sail past is broken by the phase
+    assert run.delta_magnitudes < run.shift_bar < run.shift
+    assert run.state == c7.FAIL_DISAGREEMENT and run.eligible is False
+    print("C7 a9: the graded quantity is |Delta Gamma| (phase-SENSITIVE), and "
+          "delta_magnitudes is the phase-blind term reported beside it -- the "
+          "hypothesis that the shift only sees magnitudes is false")
+
+    # THE BAR IS GONE -- asserted at the SURFACE, not described in prose: the entry
+    # point takes one bar, and the record it returns carries no phase bar field.
+    sig = inspect.signature(c7.check_shift)
+    assert list(sig.parameters) == ["shift_bar", "pec", "terminated",
+                                    "source_measurement"]
+    assert not [name for name in sig.parameters if "phase" in name]
+    assert not [field for field in c7.ShiftMeasurement._fields if "phase" in field]
+
+    # and nothing is read off the caller's C8 record to fill one: a4 pins the exact
+    # ``getattr`` read set, and the identifier occurs nowhere in the module at all --
+    # the docstring names the removal in words rather than in the token
+    text = pathlib.Path(c7.__file__).read_text(encoding="utf-8")
+    assert "phase_bar" not in text
+    assert "phase_measured" not in text      # never read, so never comparable
+
+
+# ---------------------------------------------------------------------------
+# c7_a10 -- the page: the consumed R_src with its bar and basis, the shift as its
+# own term, the declared bar with its claim, and the state
+# ---------------------------------------------------------------------------
+def test_c7_a10_the_page_carries_the_consumed_r_src_the_shift_and_the_bar():
+    agree = c7_grade(c7_bar(0.05))
+    page = c7.format_report(agree)
+    print("\n" + page + "\n")
+
+    # which two runs, from which records
+    assert agree.pec_label in page and agree.terminated_label in page
+    assert agree.pec_record in page and agree.terminated_record in page
+    assert agree.pec_record != agree.terminated_record
+
+    # the consumed R_src, as a complex number (phase and all), with |R_src| and the ONE
+    # bar this gate consumes, and the physical basis for that value (v6:793-795)
+    assert ("%.6e%+.6ei" % (agree.source_reflection.real, agree.source_reflection.imag)) in page
+    assert ("%.6e" % agree.source_magnitude) in page
+    assert ("%.6e" % agree.source_magnitude_bar) in page
+    assert "no bar on phase" in page      # the removal is on the page, not hidden
+    assert agree.source_basis in page and C7_SOURCE.provenance_route in page
+    assert agree.source_state in page and agree.source_state == c7.PASS_AGREEMENT
+
+    # the shift as its own term, with the magnitude-only difference beside it
+    assert ("%.6e" % agree.shift) in page
+    assert ("%.6e" % agree.delta_magnitudes) in page
+    assert ("%.6e" % agree.shift_bar) in page
+    assert agree.shift_bar_basis in page
+    assert ("%.0e" % agree.resolution) in page
+    assert agree.state in page and "(eligible)" in page
+    assert "(not eligible)" not in page
+    assert agree.reason in page                       # verbatim, not paraphrased
+    assert c7.PREREG_CITATION in page and c7.AMENDMENT_CITATION in page
+
+    # the failing page is the same page with the other state on it
+    fail = c7_grade(c7_bar(agree.shift * 0.5))
+    fail_page = c7.format_report(fail)
+    print("\n" + fail_page + "\n")
+    assert fail.state == c7.FAIL_DISAGREEMENT and fail.eligible is False
+    assert fail.state in fail_page and "(not eligible)" in fail_page
+    assert "(eligible)" not in fail_page
+    assert fail.reason in fail_page
+    assert ("%.6e" % fail.shift) in fail_page and ("%.6e" % fail.shift_bar) in fail_page
+
+    # a bar count that does not exist is said, not printed as inf
+    zero = c7.format_report(c7_grade(c7_bar(0.0)))
+    assert "undefined (a zero-width bar admits no count)" in zero
+    # ... and no field of the page ends in a bare ``inf`` (the reason's word
+    # "infinite" is not a bar count)
+    assert not any(line.rstrip().endswith("inf") for line in zero.splitlines())
+
+    # a rendering, not a measurement: same inputs, same page, no state moved
+    assert c7.format_report(c7_grade(c7_bar(0.05))) == page
+    assert c7_grade(c7_bar(0.05)).state == agree.state
+
+    # nothing renders through a solver or a study: this module cannot reach one
+    text = pathlib.Path(c7.__file__).read_text(encoding="utf-8")
+    assert "import emfit" not in text
+    assert "emfit.studies" not in text and "emfit.solver" not in text
+
+    # a page needs a measurement: None is a TypeError, a bare number is not a record
+    with pytest.raises(TypeError):
+        c7.format_report(None)
+    for bare in (agree.shift, 0.5, (agree.state,), {"state": c7.PASS_AGREEMENT}):
+        with pytest.raises(AttributeError):
+            c7.format_report(bare)
