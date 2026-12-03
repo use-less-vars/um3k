@@ -831,4 +831,168 @@ No acquisition decision, no hardware proposal, no gate pass, no claim that C12 i
 named measurand, distinct from a band-effective estimate. Every sensitivity and bias number in §8 assumed the
 scalar-D licence and is unaffected in its own register. CODE / ALGEBRA / MODEL-SYNTHETIC / MEASURED absent.
 
+## 12. Acceptance for the two-plane route, and the tuple a conditioning number belongs to
+
+### 12.0 What this section is
+
+Two rulings asked for two things this document left implicit: (a) an acceptance specification
+for the two-plane route, stated as items that can each be run and each be failed, and (c) the
+definition of the tuple a conditioning number belongs to, so that a quoted `kappa` is a
+property of a stated problem and not a number looking for one. This section answers both.
+
+It **supersedes §8.4 (ii) as an acceptance specification**, and does not withdraw it as a
+finding. The four conditions at §8.4 lines 675-684 — an independently measured `alpha` with
+uncertainty, an independently measured `beta` with uncertainty, `d` declared with an
+uncertainty (`emfit/independent_alpha.py:128`, which declares a length and no uncertainty in
+it), and a rank-2 `omega0`-named quadrature-bearing record — remain true. They are **necessary
+and not sufficient**, and they name *inputs* where an acceptance test needs a *test*: none of
+the four can fail on its own evidence, and three of them can be satisfied by a number written
+in a file. §12.1 keeps all four inside the six items below and adds the two that carry the
+falsifying weight: propagation, and independent truth.
+
+### 12.1 The six items
+
+Each item is stated as what must be true, the artefact in this tree that would run it (a
+verified citation, or `NOT BUILT` with the one thing missing), and the highest grade an
+artefact in this tree reaches TODAY under §12.2.
+
+| # | item | what must be true | artefact that would RUN it | reaches |
+|---|------|-------------------|----------------------------|---------|
+| 1 | independently known complex `A+` and `A-`, phase included | the two plane voltages are checked against amplitudes *and* a phase difference that were not produced by the reduction under test | `NOT BUILT` — the C3 record is generated through `emfit.ports.travelling_waves` and `reflection` themselves (`tests/test_c3_synthetic_gamma.py:34-36`, `emfit/ports.py:681`, `:727`), and the C6 planes by `np.exp(-(alpha + 1j * beta) * SEPARATION)` (`tests/test_c6_independent_beta_alpha.py:96`) | - |
+| 2 | a lossy forward model carrying `alpha` | `alpha` enters a forward model that also carries the reflection, so that a change in `alpha` is distinguishable from a change in the source amplitude | `tests/test_c6_independent_beta_alpha.py:79`, `emfit/ports.py:1063`; the degeneracy it must break is stated at `emfit/ports.py:1078` | S (model only, no independent second reading) |
+| 3 | predeclared accuracy and uncertainty | the bar is a frozen constant, takes no arguments, predates the record, and cannot be widened by a call site | `tests/test_c3_synthetic_gamma.py:410`, `emfit/independent_alpha.py:289`, `:298` | S |
+| 4 | a `beta*d` range including ill-conditioned points | the record spans `x = beta*d` into the region where the split degrades, with the conditioning reported at each point it visits | `emfit/ports.py:712` (`:716`) refuses `x` at multiples of `pi`, and `tests/test_c3_synthetic_gamma.py:604` exercises the refusal — one point, refusal direction only | - |
+| 5 | uncertainty propagation through `alpha`, `beta`, `d`, noise and timing | all five contributions reach the reported tolerance, with `d` and the sample timing among them | `NOT BUILT` — the only propagated bar is `BAR_COVERAGE * sqrt(2) * SIGMA_COMPLEX_REL / PLANE_SEPARATION_M` (`emfit/independent_alpha.py:286`): no `d`-uncertainty term, no timing term, and `d` is an exact divisor | — |
+| 6 | independent synthetic truth, mutations applied INSIDE the forward model | the mutation moves the record's generator, not the estimator's return value | `NOT BUILT` — `tests/test_c3_synthetic_gamma.py:326-327` says the opposite in terms: each mutation is a change to the *estimator*, never to the truth | — |
+
+**1 — the separation identity.** The truth on Arm B is declared from closed forms in the test
+file and is independent of the estimator's *algebra*, which is what R3 (ii) asks; it is not
+independent of the estimator's *tree*. What item 1 needs is a generator that shares no
+expression with the reduction: a solver record, or an amplitude and a phase written down by
+hand and turned into two planes by arithmetic the reduction does not contain.
+
+**2 — the lossy forward model.** It exists for the fit path and is documented, including the
+reason `alpha` is not identifiable from amplitude alone over a span (`emfit/ports.py:1078`).
+What is missing is a second reading of `alpha` that does not come from the same record: the
+two-plane routes (`emfit/independent_alpha.py:181`, `:221`) invert the identity that
+`tests/test_c6_independent_beta_alpha.py:96` applies.
+
+**3 — the bar.** The best-served item and still only S. `alpha_route_bar` and `beta_route_bar`
+take no arguments on purpose (`emfit/independent_alpha.py:289`, `:298`) and the C3 bars are
+checked for signature as well as value (`tests/test_c3_synthetic_gamma.py:410`). A frozen bar
+is a frozen bar; it is not a verified accuracy until §12.2's M is reached.
+
+**4 — the range.** The splitter refuses `sin(beta*d)` at its zeros (`emfit/ports.py:712`,
+`:716`), which is correct behaviour for a component and the wrong shape for a conditioning
+test: a range requires the ill-conditioned points to be carried and reported, not excluded.
+
+**5 — propagation.** Five terms are named and one is computed. `d` enters as an exact divisor
+(`emfit/independent_alpha.py:286`) over a constant with no uncertainty (`:128`), the declared
+noise is explicitly "declared rather than measured -- nothing in this module reads it back from
+data" (`:132`), and neither `jitter` nor `timing` nor a `d` uncertainty appears in the module or
+in `tests/test_c6_independent_beta_alpha.py`.
+
+**6 — mutations inside the model.** M0-M5 are estimator mutations by construction and by
+comment (`tests/test_c3_synthetic_gamma.py:326-327`). They are a good test of an estimator and
+cannot test the forward model, which is what item 6 is for: a mutation inside the generator
+moves the truth, and a rig that cannot move the truth cannot show that the estimate is tied to
+it.
+
+### 12.2 Three grades
+
+**S — software acceptance.** An executable test that provably FAILS under a named mutation. The
+failure is a property of the code path, established by running it twice with the mutation on
+and off.
+
+**M — synthetic capability.** A known-truth synthetic record, generated independently, recovered
+within its own propagated tolerance — the tolerance of item 5, not a bar chosen to fit the
+residual.
+
+**P — physical validation.** A measured record whose truth is known independently of the
+measurement: a standard, a calibration, a second instrument.
+
+No item in §12.1 reaches **P**, and none reaches **M**: the highest is S, and only on items 2 and
+3; items 1, 4, 5 and 6 reach nothing. A PASS at S or M is **not evidence at P**. S is a statement about code; M
+is a statement about a record this repository generated; P is the only one that is a statement
+about the world. Against §8.4 (ii) the mapping is: (a) an independently measured `alpha` to items 2 and 5;
+(b) an independently measured `beta` to items 4 and 5; (c) a declared `d` uncertainty to item
+5; (d) a rank-2 `omega0`-named quadrature-bearing record to item 1. Two of the six items, 3
+and 6, have NO counterpart among the four at all — a predeclared bar and a mutation inside
+the generator were not part of §8.4 — and that absence, not the wording of the four, is
+what makes them insufficient: (a)-(d) can all hold with items 3 and 6 empty and every grade
+still at S.
+
+### 12.3 The conditioning tuple
+
+A conditioning number is a property of five things and means nothing without them:
+
+1. **observation basis** — what the columns of the record are (DFT bins, a Hilbert column, two
+   plane voltages, a time series);
+2. **operator / design matrix** — the map from parameters to those observations, in that basis;
+3. **parameterisation** — which quantities the columns are derivatives with respect to;
+4. **noise covariance / whitening** — the metric in which rows and columns are measured;
+5. **scaling** — the units the operator and the parameters are expressed in.
+
+`kappa`, the singular values and the rank are **derived** from the tuple. They are not chosen,
+and they cannot be compared across tuples.
+
+**The invariance requirement.** An invertible reparameterisation applied consistently to the
+model and to the covariance leaves the rank and the whitened singular values unchanged. So a
+change in a reported conditioning number with no change in the tuple is an error in one
+direction or the other: either a tuple item moved and was not stated, or the number was never a
+conditioning number of that problem.
+
+**Worked positive example (§11.3(iii)).** With the Hilbert column the time-domain design is
+
+    [[100.9439, -1.2e-15], [-1.2e-15, 100.9431]]
+
+rank 2, `kappa = 1.0000` — the same number as the DFT-bin `kappa = 1.0000` of §6.3. The two are
+the same operator expressed in two observation bases, i.e. a reparameterisation the tuple
+records, so the invariance requirement *permits* the equality; it does not require a different
+number. The two-plane inversion matrix at `x = 1.466253` has `kappa = 1.1104`. That is a
+different operator, a different parameterisation and a different scaling: a different number is
+required, and the fact that both are "the conditioning of the same reduction" is not a licence
+to quote one in place of the other.
+
+**What a quoted number must carry.** The five tuple items, the rank, the singular values
+themselves and not only their ratio, the matrix norm the ratio was taken in, and the point in
+parameter space at which it was evaluated. "`kappa = 1.1104`, 2x2 two-plane inversion,
+`x = 1.466253`, sigma_max/sigma_min in the 2-norm" is a number that can be wrong. A bare
+`kappa` cannot be wrong, which is the same as being unable to be right. Nothing in §12.3
+revives a withdrawn value: `142` and `6.69e-3` stay withdrawn as universal numbers and are not
+conditionings of any tuple stated here.
+
+### 12.4 Where the two known code defects land
+
+Two defects already recorded in the tree are, in this specification, failures of named items.
+The C8 rig synthesises each load pair with the exact inverse of the reduction it then tests —
+`LOAD_PAIR = pair(ANA * zof(G_LOAD), ANA)` (`tests/test_c7_c8_source_reflection.py:125`) makes
+`Z = V/I` return `zof(G_LOAD)` by construction, and `measure_gamma`
+(`emfit/source_reflection.py:510`) then forms `(z - Z0)/(z + Z0)` from it at `:543`. That is
+**items 1 and 6** failing in one line: the truth is not independent of the reduction, and the
+mutation that would expose it would have to be inside the generator, which the rig does not
+have. Separately, the C8 benign set is graded at `FLOOR = 1e-6`
+(`tests/test_c7_c8_source_reflection.py:62`, taken as the default bar at `:129`) while
+`emfit/source_reflection.py:288-294` states in terms that the same `1e-6` is "NOT an instrument
+bar" and that the module "never uses it as the gate's bar" — a bar accepted at the value the
+same tree forbids quoting is **item 3** failing. The C7 bar constructor accepts that same
+floor on its own terms: `emfit/terminated_source.py:464-467` requires only that
+`magnitude_bar` be present, finite and greater than zero, so `1e-6` validates there as well.
+No repair is proposed here.
+
+### 12.5 What §12 does not establish
+
+§12 does not pass a gate, move a gate, or contribute to passing one. It does not make an
+acquisition decision, name hardware, or report a measurement. It does not withdraw any finding
+of §8, and it does not convert the four conditions of §8.4 (ii) into a viability claim.
+
+The labels used in this document are **CODE** (what the tree does, established by reading and
+running it), **ALGEBRA** (what a stated operator does, established by derivation),
+**MODEL-SYNTHETIC** (what a self-consistent generated record does), and **MEASURED** (what a
+record with independently known truth did). §12 is CODE, ALGEBRA and MODEL-SYNTHETIC.
+**MEASURED is absent**, and absent for a stated reason rather than an unavailable one: the
+production record of `tools/host/pulse-reflection/` carries no station- or plane-resolved
+voltages (`emfit/independent_alpha.py:115-117`), which is why everything in the C6 test is
+synthetic on purpose (`tests/test_c6_independent_beta_alpha.py:29-32`).
+
 Nothing in this document passes, or contributes to passing, any gate.
