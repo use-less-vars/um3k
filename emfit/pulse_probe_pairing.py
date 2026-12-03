@@ -111,6 +111,36 @@ zero width is a claim of infinite precision no measurement supports.
 This module does not discharge C1 on the production instrument, and cannot: see
 :data:`PRODUCTION_LIMITS`.  It makes the gate runnable, failable, and blind in one
 recorded place.
+
+One limitation this gate cannot see from inside: a REAL pair carrying a reactive Z is
+biased, measured 2026-12-03 in closed form with no solver.  A reflection formed from a
+physically real pair (``i = env cos w t``, ``v = env (ReZ cos w t - ImZ sin w t)``) is
+biased for a reactive termination, because the quadrature component enters ``V_k``
+with the mirror (negative-frequency) term of opposite sign to ``I_k`` and the two
+therefore do not cancel: ``|dGamma|`` = 5.078e-03 at ``Z = 48 + 4j``, 2.668e-02 at the
+``|Gamma|`` = 0.35 load (``Z = 71.7766664383 - 36.8864485873j``), 3.881e-02 at a purely
+reactive ``Z = 312.8j`` -- 2.7 % at worst, more than 1e4 times the 1e-6 floor the C8
+arms declare -- and 1.121e-16 for a purely real ``Z = 99.7416`` ohm, where the mirror
+terms cancel exactly.
+The bias falls as ``1/(w0*tau)``, NOT its square: with ``env = exp(-t/tau)`` measured
+from the start of the record (``tau`` = 2.4e-10 s, ``f0`` = 5.82 GHz, ``dt`` =
+5.084199652082656e-13 s, 3200 samples), ``|dGamma|*(w0*tau)`` = 0.047315 / 0.044570 /
+0.043410 / 0.043438 for ``tau``/2, ``tau``, 2*``tau`` and 4*``tau`` -- constant to 9 % --
+while ``|dGamma|*(w0*tau)^2`` spans 0.2076 to 1.5249 and is nothing like constant.  It
+is a property of the UNCENTERED EXPONENTIAL ENVELOPE's spectral tail, not of "a real
+record" as such: the same four impedances fed as real pairs under a centered gaussian
+envelope ``exp(-((t-c)/tau)^2)`` return ``|dGamma|`` <= 1e-10, at least 1e3x smaller.  A
+caller whose envelope is not the one named above must re-measure their own bias rather
+than quote these numbers.
+
+This module's own arms use real traces at real ``Z``, so they could not have detected
+it -- at a real ``Z`` the bias cancels and the gate looks exact.  It is pinned where a
+reactive standard exists: C8, ``emfit/source_reflection.py``, at arms a12 and a13 of
+``tests/test_c7_c8_source_reflection.py``.  And the two floors are not the same thing:
+1e-6 is the resolution of the algebra on a noiseless closed-form record and is NOT an
+instrument bar, whereas this module's own declared bar, ``section_impedance_bar()`` =
+0.2037474753929583 ohm, is ~0.85 % on ``|Gamma|`` at a short (8.485281e-03) -- four
+orders above the algebra's floor.
 """
 
 from __future__ import annotations
