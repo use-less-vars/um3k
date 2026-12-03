@@ -1255,3 +1255,10 @@ and running one would not improve any number in this report.
   expression.
 
 * **Labels.** From here on the four labels are **CODE**, **ALGEBRA**, **MODEL/SYNTHETIC**, **MEASURED**.
+
+## 9. Erratum: C7 bar-acceptance anchor
+(i) Wrong anchor: `terminated_source.py:478-481`, quoted from line 1192 of this report — "UNREPAIRED (b): `terminated_source.py:478-481` accepts" (also cited at line 755 — "algebra floor as a bar (`terminated_source.py:478-481`)").
+(ii) Correct anchor: `emfit/terminated_source.py:464-467`, verified against line 465 — `    if not _finite(magnitude_bar) or float(magnitude_bar) <= 0.0:`.
+(iii) The FINDING is unchanged: the C7 bar rule requires only that the magnitude bar be finite and greater than zero, so the `1e-6` algebra floor that `emfit/source_reflection.py:288-294` says must never be used as an instrument bar DOES satisfy the C7 acceptance rule, which is the defect §B2 records. Only the line number was wrong.
+(iv) This is an append under the append-provenance rule; no earlier line of the report was altered.
+(v) No gate is passed, moved, or partly passed by this erratum.
