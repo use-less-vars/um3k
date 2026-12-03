@@ -330,6 +330,161 @@ whole.
 `docs/design/GEN13_HANDOFF.md:23`. The rule was landed as entry 13 under `## Epistemics`, where that file's
 other epistemics entries already sit.
 
+## E4 — VACUOUS PASS CONDITIONS: `C5`–`C9` CANNOT FAIL (§7)
+
+**The defect.** Five of §7's ten gates carry a pass condition satisfied for every value of the quantity the
+gate qualifies, so no record can fail them and the licence each grants is unearned: `C5` (`:761-762`), `C6`
+(`:780-781`), `C7` (`:797`), `C8` (`:811-812`), `C9` (`:826-827`). `C4` (`:734-741`) and `C10` (`:838-840`) are
+**not** filed here: `C4`'s pass condition varies with the injected sub-step delay, and `C10`'s varies with the
+residual unless its tolerance is restated once the residual is known. `C1` (`:681-684`) is the in-section
+counter-example, with an external truth and a bar declared before the number.
+
+**`C5` — the second branch lets the claimant set both numbers (`:755-759`).** Verbatim:
+
+```
+757:steps and to time, and an estimate of the residual left by truncation with its bar. Pass condition: the
+758:window is at or beyond the settle length for that operating point, or the residual is bounded below the
+759:tolerance the gate is being asked to judge — stated as an explicit comparison.
+```
+
+The first branch — the window at or beyond the settle length — is a hard, independent discrimination and
+satisfies the rule. The second branch is the defect: "bounded below the tolerance the gate is being asked to
+judge" is satisfiable for any window whose residual is known, simply by naming a tolerance above it, and the
+claimant names the tolerance. Weaker than outright vacuity, and filed as such: the gate does discriminate
+whenever its first branch is the one used.
+
+**`C6` — both alternatives are passes (`:775-778`).** Verbatim:
+
+```
+777:fitted alpha_hat against them. Pass condition: agreement inside the combined bars, or disagreement reported
+778:as a failure of the referral; dof and chi-squared printed with every fit, as Part 1 §5.2 already requires.
+```
+
+Agreement is a pass, and a disagreement reported as the gate itself instructs is also a pass, so the gate
+passes for every value of the fitted `alpha_hat`. This is the plainest instance in the section.
+
+**`C7` — a reporting checklist (`:793-795`).** Verbatim:
+
+```
+793:**Acceptance test.** For any run using a terminated source, print R_src with a bar and the physical basis
+794:for that value; run the same case with the PEC default and print the shift in |Gamma| between them. Pass
+795:condition: both runs printed, R_src justified, shift bounded and reported as its own term.
+```
+
+"Justified" is an argument, and `:848-852` states that "No gate in this section is passed by argument, by
+inheritance, or by review alone"; every value of `R_src` admits a justification, so the gate passes for every
+`R_src` and tests it not at all. No numeric truth is declared either, so the independent-truth half is missing
+with the varying-verdict half.
+
+**`C8` — a printing requirement (`:807-809`).** Verbatim:
+
+```
+807:**Acceptance test.** Drive the source into a known termination at the port plane and measure the reflected
+808:wave at that plane with the C1 probe pair; report magnitude and phase with bars and name the record. Pass
+809:condition: the measurement, its bars, and its defining record are all printed.
+```
+
+The condition is met by printing three items, whatever the measurement was; the known termination never has to
+be matched, so the gate passes for every measured `Gamma`.
+
+**`C9` — the short tests phase, not magnitude (`:822-824`).** Verbatim:
+
+```
+822:**Acceptance test.** Run the short-circuit control on the new path and report |Gamma| and phase with bars
+823:against the ideal values; print the frozen runs' control numbers beside it as context only. Pass condition:
+824:the new numbers meet the declared bars, and the comparison is printed as comparison.
+```
+
+At a short, `V = 0` exactly, so `Gamma = -1` for **every** value of the current-channel scale factor `s`: the
+control passes for a mis-scaled current channel while the licence it grants (`:826-827`) claims "the
+instrument's absolute magnitude and phase calibration at the port plane". Phase is genuinely tested — an
+absolute phase error moves `phase = pi` — so the defect is confined to the magnitude half, and this is the
+weakest of the five as filed.
+
+**The standard the five are measured against (`:848-852`).** Verbatim:
+
+```
+848:**Closing rule.** A passing code test is not a validated measurement. Every acceptance test above is a
+849:procedure plus a stated pass condition, and a gate passes only when that procedure runs on a record and the
+850:outcome is reported — record named, numbers printed, bars attached. A green unit test proves the code path
+851:executes; it proves nothing about what the instrument measures. No gate in this section is passed by
+852:argument, by inheritance, or by review alone.
+```
+
+**Source of the findings.** `docs/design/c_gate_amendments.md` §5 (`:220-228` the table, `:232-288` the
+per-gate notes). Its `C6` verdict (`:224`) is "**fails (iii) outright**: the gate cannot fail"; its verdicts
+for `C5`, `C7`, `C8` and `C9` are successively weaker, and this entry keeps that gradation rather than
+flattening five gates into one word. The repairs §5 proposes (`:239-244`, `:246-251`, `:253-258`, `:260-265`,
+`:267-274`) are **recorded, not adopted** — this register records defects.
+
+**The `C6` repair already landed — recorded, not adjudicated.** `emfit/independent_alpha.py` (494 lines) makes
+`C6` runnable and failable. Its docstring carries `C6_CITATION` (`:101-103`, pointing at `:769-786` with the
+acceptance test at `:775-778`), `C6_REPAIR_CITATION` (`:106-108`) and `ROUTE_LIMITS` (`:111-117`), which ends
+"the gate is made runnable and failable, not passed". `tests/test_c6_independent_beta_alpha.py` (491 lines)
+holds 8 arms, all passing (`8 passed in 0.82s`); arm T4 (`:263-295`) transcribes the frozen pass table
+literally and returns PASS for all four combinations of the two agreement flags, while the module returns
+`FAIL-DISAGREEMENT` for the same worlds — the frozen text's defect, reproduced as a test. `ROUTE_LIMITS`
+records that the production record carries no station- or plane-resolved voltages, so `C6` is discharged on no
+record in this repository and none is claimed here.
+
+**[CORRECTED — wording of the incoming claim].** The incoming claim said the `C6` finding had been "filed as
+entry E3". It had not. `E3` (this file, `:275`) is the vacuous `C3` case (i), filed from
+`docs/analysis/se_mapping_v1.md:818`; `grep -n 'C6' docs/handover/erratum_register.md` returned exactly one hit
+before this entry was written — `:303`, a table cell inside `E3` remarking that `C3` form (b)'s verdict is a
+statement about the declared `beta`, "i.e. about `C6`'s subject" — which is a remark about `C3`, not a finding
+about `C6`'s pass condition. The `C6` defect is filed here for the first time.
+
+---
+
+## E5 — BROKEN CITATION: THE SETTLE COSTS ARE NOT IN §6.2 (§7 `C5`, §8)
+
+**The defect.** Two passages send the reader to §6.2 for the settle costs, and §6.2 does not carry them:
+
+```
+755:**Acceptance test.** For the record in hand, print the settle lengths Part 1 §6.2 already carries (10525 /
+756:18506 / 18964 steps at the 60 / 120 / 200 GHz operating points), the window actually available converted to
+```
+
+```
+876:**Settle length.** Part 1 §6.2 already states what settling costs at each operating point (10525 / 18506 /
+877:18964 steps at 60 / 120 / 200 GHz). A record shorter than that has no settled window at that point, and no
+```
+
+§6.2 (`:468`) is headed "The derived phase table"; its subject is the `T_beta` phase tolerance per pair
+(`:477-481`) and the degree / ps / step conversions it is derived with (`:470-475`). It carries no settle
+length, no gain, no round-trip count and no truncation residual: `grep -n -i settle` over the whole prereg
+returns fifteen hits, none of them inside `:459-548`, i.e. in any part of §6 before §6.6. The document's only
+settle costs are at `:571-576`, under §6.6, and they attribute themselves correctly — "Costs in steps
+(SUMMARY.md §4)".
+
+**Where the numbers actually live (verified).** `evidence/phase_budget/SUMMARY.md` §4 (`:99`) carries the
+table at `:118-123`: 60 GHz gain 0.5127, 6.89 round trips, **10 525** steps; 120 GHz 0.6839, 12.12,
+**18 506**; 200 GHz 0.6902, 12.42, **18 964**; 18 GHz gain 1.2104, no decay. The computation is
+`evidence/phase_budget/phase_budget.py:94-113`: one source round trip is `2.0 * (440 - 7) * spc` = 1526.58
+steps (`:97`), the gain per round trip is measured from the stored capture (`:105-106`), the round-trip count
+is `log(0.01) / log(gain)` (`:107`), and the length is that count times the round-trip length (`:112`). Its
+output `evidence/phase_budget/phase_budget.json:96-122` gives 10 524.6 / 18 505.9 / 18 963.8 steps — the
+10 525 / 18 506 / 18 964 the prereg quotes, rounded — and `NaN` at 18 GHz (`:86-92`, gain above 1). **The
+numbers are right; the section named is wrong**, in both places and in the same way.
+
+**Substantive edge, stated so v7 does not read this as a typo.** The frozen text never states the rule that
+produces the lengths it quotes. `grep -n 'log\|ln('` over the prereg returns nothing; `grep -n '1 %\|1%'`
+returns nothing, so the 1 % decay allowance the lengths are computed for appears nowhere in the document;
+`grep -n -i 'round trip'` returns only `:572-573`, the quoted counts. The criterion survives only
+qualitatively — `:571` "The absorber must decay below the allowance before truncation" — while `C5`'s
+requirement asks for settlement "to a stated fraction of its asymptotic value" (`:752-753`) and `:863` lists
+"settle computation per operating point" as a record item. A claimant following `:755` literally looks in
+§6.2, finds no length there, and cannot reconstruct the number without leaving the document.
+
+**Repeated downstream — recorded, not corrected there.** `docs/design/c_gate_amendments.md:223` reproduces
+the frozen attribution in its audit table ("settle lengths 10525/18506/18964 steps from Part 1 §6.2"), so the
+wrong reference is carried there as an echo of `:755`. This entry is the correction that governs; no number
+changes.
+
+**Two correct uses of the same reference — recorded, not corrected.** `:738` cites "Part 1 §6.2, §6.3" for
+"1.5960 steps peak-to-peak for 60–120", and `1.5960` is the `:479` row inside §6.2; `:884` cites "Part 1
+§6.2" for "1.067072 deg", which is `:474`. Both are right. Only `:755` and `:876` are wrong.
+
 ---
 
 ## Closing statement

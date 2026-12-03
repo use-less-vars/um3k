@@ -4,9 +4,10 @@ Read-only analysis plus prose, in the manner of `docs/design/z0_quasistatic_ladd
 change, no host run, no commit, and no edit to the frozen prereg `docs/prereg/prereg_pulse_reflection_v6.md`
 (sha256 `9852a6a4d3642fe10bc56ae9227d800e751070baa4e8572c0966c2695b15b1b2`, 1082 lines, 74 800 B — unchanged by
 this document, which only reads it). Three files touched: this one, one line appended to
-`docs/kb/CORE/00_invariants.md` (entry 13), and entry `E3` in `docs/handover/erratum_register.md`. The KB edit
-moves that file past its `PINS.json` pin; re-pinning is `scripts/repin_kb.py`, which runs at commit time and
-was not run here.
+`docs/kb/CORE/00_invariants.md` (entry 13), and entries `E3`, `E4` and `E5` in
+`docs/handover/erratum_register.md`: `E3` records §3's finding, `E4` §5's verdicts, and `E5` the two
+settle-cost section references that `C5` carries. The KB edit moves that file past its `PINS.json` pin;
+re-pinning is `scripts/repin_kb.py`, which runs at commit time and was not run here.
 
 ## 1. What this document is, and what it is not
 
@@ -296,5 +297,7 @@ both numbers and the shift printed — and is not scored against the rule.
 - It does not rule on which decomposition the campaign should use, does not revisit `C2`, and does not
   re-score `docs/kb`'s gate states.
 - It records a finding about `C3` case (i) and an audit of `C4`–`C10` against a rule that has been filed as a
-  review question (`te_review_v7_request.md:80`), not answered. If R3 is rejected, §3 stands as a finding
-  about vacuity and §5's verdicts lose their named standard but not their substance.
+  review question (`te_review_v7_request.md:80`), not answered. Both are filed in
+  `docs/handover/erratum_register.md` — the `C3` finding as `E3`, §5's verdicts as `E4` — as is the
+  settle-cost section reference §5's `C5` row reproduces from `:755` (`E5`). If R3 is rejected, §3 stands as
+  a finding about vacuity and §5's verdicts lose their named standard but not their substance.
