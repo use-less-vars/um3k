@@ -416,3 +416,85 @@ Supporting detail for a11 (all measured this run):
 | `emfit/terminated_source.py` | `:210-223` (floor + unit), `:305-326` (three new refusal texts), `:447-462` (`_restated_number`), `:500-558` (docstring + four guards), return dict untouched | production rule |
 | `emfit/source_reflection.py` | `:287-303` (floor note, `FLOOR_IS_NOT_A_BAR` rewritten), `:444-450` (two trailing defaulted fields) | declaration + record surface; C8's verdict untouched |
 | `tests/test_c7_c8_source_reflection.py` | `:30-45` (docstring), `:318-320` (`_fields` pin), `:789-830` (C7 fixture), `:967-1072` (a4), `:1436-1646` (a11 + new boundary test) | pins |
+
+## D7 — `SIGMA_COMPLEX_REL` carries its status: declared, and *underived*
+
+**The flag.** The tree already has a way of saying that a number is a judgement rather than a
+result, and it says it at the number's own site of declaration, in prose:
+
+> The number is **proposed, not derived**; the operator should rule on it.
+> — `reports/2026-10-26_13-52-03_Design_pass_1__modal_port_pipeline_ownership__and_.md:182`
+
+(that sentence is the "Why that tolerance" line of §8(a); the same section is replicated at
+`docs/design/modalport_ownership.md:171`, and the flag is entered as register rows at
+`docs/design/d52b_claim_inventory.md:121` — row A23, "YES — self-declared as proposed" — and
+`docs/design/soundness.md:265` — row A23, "the document, explicitly **proposed, not derived**").
+So the convention has two forms: the sentence at the number, and the row in a register that a
+reviewer can audit. There is no code-level form of it anywhere in the tree; this section is
+form (2) for the flag added in form (1) below.
+
+**What was flagged.** `emfit/pulse_probe_pairing.py` builds C1's complex bar as
+`k * sqrt(2) * sigma * Z0` (:350). Its `sigma` — `SIGMA_COMPLEX_REL = 1.0e-3`, "0.1 % on the
+amplitude" — has never been measured or derived in this repository: no uncertainty budget for
+the acquisition is recorded anywhere, and nothing reads the number back from data. It was
+already described as "declared rather than measured", which states the *kind* of number but not
+its standing. The declaration now says both, at the constant (:213-224):
+
+```
+#: Declared, and *underived*: the number is **proposed, not derived**, and
+#: the operator should rule on it -- the flag this tree already carries for an underived number
+#: (reports/2026-10-26_13-52-03_Design_pass_1__modal_port_pipeline_ownership__and_.md:182, at the
+#: number itself, and in the registers that quote it, docs/design/d52b_claim_inventory.md:121 and
+#: docs/design/soundness.md:265).  Nothing in this tree measures or derives 1.0e-3, and no
+#: uncertainty budget for the acquisition is recorded anywhere, so the width is a DECLARED
+#: property of the acquisition, not a measured one.  A campaign that quotes this sigma quotes
+#: that status with it.
+```
+
+`SIGMA_COMPLEX_REL` keeps its value; no expression in the module changed.
+
+**The three inputs do not share a status, and the bar inherits the weakest of them.** The same
+paragraph now stands in `section_impedance_bar`'s docstring (:340-348), where the bar is formed:
+
+| input | value | status | where it is evidenced |
+|---|---|---|---|
+| `SIGMA_COMPLEX_REL` | 1.0e-3 | **DECLARED, underived** | nothing measures it; this flag |
+| `BAR_COVERAGE` (k) | 3.0 | **empirically supported** | 64 repetitions of the two planes: `alpha_route_bar() == approx(BAR_COVERAGE * alpha_spread, rel=0.35)` — `tests/test_c6_independent_beta_alpha.py:453` (docstring) and `:484-485` (the two assertions) |
+| `sqrt(2)` | — | **structural, not empirical** | the bar is a ratio of two probes — `emfit/pulse_probe_pairing.py:218-219`, same words |
+
+One declared input, one supported factor, one structural factor: the bar is **declared, not
+measured**. Note the asymmetry is the point — the coverage factor is *not* a wish, and saying so
+is what keeps the flag on `sigma` from reading as a blanket disclaimer over the whole bar.
+
+**What this does not do.** It does not make 1.0e-3 defensible, and it does not move the bar. It
+makes the number's status *visible and attributable*: a reader of the constant, and a reader of
+the bar, cannot mistake it for a measured uncertainty, and the operator owns the ruling. Whether
+the acquisition can support 1.0e-3 is a separate question, unanswerable from the artefacts in
+this repository.
+
+**The flag is not deletable.** `tests/test_c1_pulse_probe_pairing.py::test_t9_the_declared_
+sigma_carries_its_underived_status` reads the module's own source (`inspect.getsource(c1)` with
+`#`/`#:` markers stripped and whitespace normalised, so a reflow passes) and pins: the phrase
+"proposed, not derived" exactly once, the ownership clause "the operator should rule on it"
+exactly once, the flag *preceding* `SIGMA_COMPLEX_REL`'s assignment with nothing but further
+`#:` lines between them, and the three statuses in the function's docstring. Provenance only: the
+arm also asserts `c1.SIGMA_COMPLEX_REL == 1.0e-3` and `bar() == 0.2037474753929583`, so it
+cannot be satisfied by changing the number.
+
+Two runs, on the tree as left:
+
+- flag present — `pytest tests/test_c1_pulse_probe_pairing.py -k t9` → **1 passed**;
+- flag block deleted with a text edit — → **1 failed**, `AssertionError: the underived-number
+  flag is not on exactly one declaration` (`assert 0 == 1`);
+- block restored verbatim — → **1 passed**; `grep -c` finds the phrase once.
+
+Both files together: `pytest tests/test_c1_pulse_probe_pairing.py tests/test_c7_c8_source_
+reflection.py` → **39 passed**.
+
+**One citation this moved.** `tests/test_c7_c8_source_reflection.py:817` quotes the C1
+declarations as "emfit/pulse_probe_pairing.py:211, 216-220, 321-331". The insertions shift the
+`SIGMA_COMPLEX_REL` block to :213-224 (value :225) and `section_impedance_bar` to :330-350; the
+quoted string is report text, not an assertion, so nothing fails — but the citation is now stale
+and should be updated when that file is next open. `:211` (Z0) and `:816`'s anchor still resolve
+correctly.
+

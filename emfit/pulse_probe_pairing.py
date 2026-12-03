@@ -213,6 +213,15 @@ Z0_SECTION_OHM = 48.0237405
 #: Declared per-probe measurement noise: the relative error on a probe trace, i.e. 0.1 % on the
 #: amplitude.  A property of the acquisition, declared rather than measured -- nothing in this
 #: module reads it back from data.
+#:
+#: Declared, and *underived*: the number is **proposed, not derived**, and
+#: the operator should rule on it -- the flag this tree already carries for an underived number
+#: (reports/2026-10-26_13-52-03_Design_pass_1__modal_port_pipeline_ownership__and_.md:182, at the
+#: number itself, and in the registers that quote it, docs/design/d52b_claim_inventory.md:121 and
+#: docs/design/soundness.md:265).  Nothing in this tree measures or derives 1.0e-3, and no
+#: uncertainty budget for the acquisition is recorded anywhere, so the width is a DECLARED
+#: property of the acquisition, not a measured one.  A campaign that quotes this sigma quotes
+#: that status with it.
 SIGMA_COMPLEX_REL = 1.0e-3
 
 #: Coverage factor of the bound.  A bar that must not fail an honest measurement by chance is
@@ -327,6 +336,16 @@ def section_impedance_bar() -> float:
     the data, and cannot be widened by a caller.  It reads the module declarations at
     call time only so that the declaration itself can be perturbed (T6), which is not
     a widening but the opposite -- a change to the constant that every user sees.
+
+    The three inputs do not share a status, and the bar inherits the weakest of them.
+    ``SIGMA_COMPLEX_REL`` is DECLARED and underived -- see its own declaration -- so
+    this is a declared bound, not a measured one.  ``BAR_COVERAGE`` is empirically
+    supported: over 64 repetitions of the two planes the scatter of the alpha route is
+    measured, and ``alpha_route_bar() == approx(BAR_COVERAGE * alpha_spread, rel=0.35)``
+    holds (tests/test_c6_independent_beta_alpha.py:453 and :484-485).  ``sqrt(2)`` is
+    structural, not empirical: this bar is a ratio of two probes
+    (:data:`BAR_COVERAGE` says so in the same words).  One declared input, one supported
+    factor, one structural factor -- the bar is declared, not measured.
     """
     return BAR_COVERAGE * math.sqrt(2.0) * SIGMA_COMPLEX_REL * Z0_SECTION_OHM
 

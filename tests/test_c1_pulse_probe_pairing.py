@@ -40,6 +40,9 @@ T7  the four states stay apart: no measurement is not a disagreement, and a zero
     bar is not agreement
 T8  a V-only capture -- the production record's shape -- is refused, naming the half it
     does not have, rather than completed by inventing a current
+T9  the declared sigma carries its status: the tree's underived-number flag is read out of
+    the module, so the sentence that says what kind of number 1.0e-3 is cannot be dropped,
+    duplicated, or moved off the constant it disqualifies
 
 The wave is the closed-form single travelling wave C1:681 asks for, sampled at the
 step size of the recorded run (``tools/host/pulse-reflection/out/pulse_pec_capture.npz``,
@@ -468,4 +471,60 @@ def test_t8_a_v_only_capture_is_refused_not_completed(tmp_path):
         c1.pair_from_capture(partial)
     assert "t0" in str(excinfo.value)
     assert c1.CAPTURE_SCHEMA == ("rec_v", "rec_i", "step", "dt", "t0", "run_id", "plane")
+
+
+# ---------------------------------------------------------------------------
+# T9 -- the declared sigma carries its status, and the flag is not deletable
+# ---------------------------------------------------------------------------
+def test_t9_the_declared_sigma_carries_its_underived_status():
+    """PROVENANCE, not numerics: the declaration says what kind of number 1.0e-3 is.
+
+    ``SIGMA_COMPLEX_REL`` is not a measured quantity, and the module says so at the
+    constant, in the flag this tree already uses for an underived number
+    (reports/2026-10-26_13-52-03_Design_pass_1__modal_port_pipeline_ownership__and_.md:182):
+    the number is proposed, not derived, and the operator should rule on it.  This arm
+    reads that sentence out of the source, so an edit that drops the flag, duplicates it,
+    or moves it off the constant fails here instead of passing silently.
+    """
+    def prose(block):
+        """Comment text with the ``#`` / ``#:`` markers stripped, whitespace normalised.
+
+        The markers are line furniture, not words: without this a reflow of the sentence
+        would split a needle, and the pin would fail on a change to the numbering of a
+        comment rather than on a change to what the comment says.
+        """
+        lines = (line.lstrip("#:").strip() for line in block.splitlines())
+        return " ".join(" ".join(lines).split())
+
+    source = inspect.getsource(c1)
+    text = prose(source)
+
+    # the flag, word for word, and exactly once -- a copy elsewhere cannot stand in for it
+    assert text.count("proposed, not derived") == 1, (
+        "the underived-number flag is not on exactly one declaration")
+    assert text.count("the operator should rule on it") == 1, (
+        "the ownership clause is not exactly once: an unowned flag is not a flag")
+
+    # attached to the number it disqualifies: the flag sits in SIGMA_COMPLEX_REL's own
+    # ``#:`` block, and nothing but more of that block stands between it and the assignment
+    lines = source.splitlines()
+    flag_at = [i for i, line in enumerate(lines) if "proposed, not derived" in line][0]
+    declared_at = [i for i, line in enumerate(lines)
+                   if line.startswith("SIGMA_COMPLEX_REL =")][0]
+    assert flag_at < declared_at, "the flag does not precede the constant it flags"
+    between = lines[flag_at + 1:declared_at]
+    assert all(line.startswith("#:") for line in between), between
+
+    # and the bar's own docstring states the three inputs' statuses separately
+    doc = " ".join(inspect.getdoc(c1.section_impedance_bar).split())
+    assert "``SIGMA_COMPLEX_REL`` is DECLARED and underived" in doc, doc
+    assert "One declared input, one supported factor, one structural factor" in doc
+    assert "tests/test_c6_independent_beta_alpha.py:453" in doc
+    assert "the bar is declared, not measured" in doc
+
+    # provenance only: this arm touches neither the number nor the bar it builds
+    assert c1.SIGMA_COMPLEX_REL == 1.0e-3
+    assert bar() == pytest.approx(0.2037474753929583, abs=1e-15)
+    print("T9  the declared sigma carries its status (proposed, not derived); bar %.9g ohm"
+          % (bar(),))
 
