@@ -476,7 +476,7 @@ requirement asks for settlement "to a stated fraction of its asymptotic value" (
 "settle computation per operating point" as a record item. A claimant following `:755` literally looks in
 §6.2, finds no length there, and cannot reconstruct the number without leaving the document.
 
-**Repeated downstream — recorded, not corrected there.** `docs/design/c_gate_amendments.md:223` reproduces
+**Repeated downstream — recorded, not corrected there.** `docs/design/c_gate_amendments.md:244` reproduces
 the frozen attribution in its audit table ("settle lengths 10525/18506/18964 steps from Part 1 §6.2"), so the
 wrong reference is carried there as an echo of `:755`. This entry is the correction that governs; no number
 changes.

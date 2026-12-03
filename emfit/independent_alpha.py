@@ -21,8 +21,8 @@ Concretely, alpha_hat = -16.015911 +/- 0.907628 m^-1 with chi2/dof 6.62634 on do
 
 Why this module exists (the R3 repair)
 --------------------------------------
-``docs/design/c_gate_amendments.md:223`` records C6 as failing R3 (iii) "outright:
-the gate cannot fail", and :245-250 states the repair: "Both alternatives are
+``docs/design/c_gate_amendments.md:245`` records C6 as failing R3 (iii) "outright:
+the gate cannot fail", and :268-272 states the repair: "Both alternatives are
 passes.  The gate therefore passes for every value of the fitted alpha_hat ...
 make the second branch a **fail** of C6 (a disagreement is information that the
 referral is unqualified, not a discharge of the gate), leaving the reporting duty
@@ -104,8 +104,8 @@ C6_CITATION = (
 
 #: The audit finding and its minimal repair.
 C6_REPAIR_CITATION = (
-    "docs/design/c_gate_amendments.md:223 (fails R3 (iii) outright: the gate cannot fail) "
-    "and :245-250 (make the second branch a fail of C6)")
+    "docs/design/c_gate_amendments.md:245 (fails R3 (iii) outright: the gate cannot fail) "
+    "and :270-272 (make the second branch a fail of C6)")
 
 #: What these routes cannot do, so a PASS cannot be mistaken for more than it is.
 ROUTE_LIMITS = (
@@ -117,7 +117,7 @@ ROUTE_LIMITS = (
     "repository; the gate is made runnable and failable, not passed")
 
 # The three declarations the bar is built from.  They are constants because a bar that
-# a call site can widen is not a bar (docs/design/c_gate_amendments.md:245-250), and
+# a call site can widen is not a bar (docs/design/c_gate_amendments.md:270-272), and
 # they predate every measurement in tests/test_c6_independent_beta_alpha.py.
 
 #: Distance between the two measurement planes [m].  A wave is resolvable over it while
@@ -347,7 +347,7 @@ def verdict(*, alpha_fit, beta_fit, alpha_route, beta_route,
     For each of alpha and beta, ``|fit - route| <= sqrt(bar_fit^2 + bar_route^2)``
     is agreement.  Agreement on both is ``PASS-AGREEMENT`` and is the only eligible
     state.  A disagreement on either is ``FAIL-DISAGREEMENT`` -- the repair at
-    ``docs/design/c_gate_amendments.md:245-250``, where the frozen text's second
+    ``docs/design/c_gate_amendments.md:267-272``, where the frozen text's second
     branch ("or disagreement reported as a failure of the referral") is a pass and
     is here a fail, with the reporting duty carried by ``reason``.
 

@@ -10,8 +10,8 @@ dof 1 vs 3).
 As frozen, the gate cannot fail: v6:777-778 makes the second branch -- a
 disagreement "reported as a failure of the referral" -- a *pass*, so a report
 that says "the referral is unqualified" discharges C6.  That is
-``docs/design/c_gate_amendments.md:223`` ("fails R3 (iii) outright: the gate
-cannot fail") and the repair is :245-250: make the second branch a fail of C6 and
+``docs/design/c_gate_amendments.md:245`` ("fails (iii) outright: the gate
+cannot fail") and the repair is :270-272: make the second branch a fail of C6 and
 leave the reporting duty as the fail message.  This file tests that repair.
 
 T1  an honest world: both routes land on the truth, the fitted constant agrees
@@ -266,7 +266,7 @@ def test_t4_the_frozen_gate_cannot_fail():
     Every combination of the two agreement flags is a pass as long as the failure
     was reported -- which it always is, because reporting is what a gate does.
     The module returns FAIL-DISAGREEMENT for the same worlds; that difference is
-    the repair at ``docs/design/c_gate_amendments.md:245-250`` and is the whole
+    the repair at ``docs/design/c_gate_amendments.md:270-272`` and is the whole
     of what this milestone changes.
     """
     outcomes = {}

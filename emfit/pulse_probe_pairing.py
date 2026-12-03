@@ -143,7 +143,7 @@ Z0_PROVENANCE = (
 
 #: The rule C1 is the exemplar of (docs/design/c_gate_amendments.md section 5).
 GATE_AMENDMENT_CITATION = (
-    "docs/design/c_gate_amendments.md:283-288 (C1 already satisfies the gate rule: truth named "
+    "docs/design/c_gate_amendments.md:304-309 (C1 already satisfies the gate rule: truth named "
     "from Part 1 section 4.4, bound 'declared before the test runs, carried as a bar and not as "
     "a point')")
 
@@ -172,7 +172,7 @@ PRODUCTION_LIMITS = (
     "discharged by this module")
 
 # The four declarations the bar and the band are built from.  They are constants because a
-# bound that a call site can widen is not a bound (docs/design/c_gate_amendments.md:283-288),
+# bound that a call site can widen is not a bound (docs/design/c_gate_amendments.md:304-309),
 # and they predate every measurement in tests/test_c1_pulse_probe_pairing.py.
 
 #: Section impedance of the line of record [ohm] -- the quasistatic value of Part 1 section 4.4,

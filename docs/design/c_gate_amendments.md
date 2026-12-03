@@ -9,6 +9,11 @@ this document, which only reads it). Three files touched: this one, one line app
 settle-cost section references that `C5` carries. The KB edit moves that file past its `PINS.json` pin;
 re-pinning is `scripts/repin_kb.py`, which runs at commit time and was not run here.
 
+**Postscript, 2026-12-03.** The rebuild this document specifies was implemented after it was written, at commit
+`1689bea`, as `tests/test_c3_synthetic_gamma.py`: 15 tests (T0–T14) over its 4 arms and 5 mutations, green in
+about half a second, importing `numpy`, `pytest` and `emfit.ports`, no solver and no artefact. It CONFIRMS §3 and
+§4 — it measures exactly the closed forms below — and revises neither; §1, §4 and §6's status lines stand as written.
+
 ## 1. What this document is, and what it is not
 
 It records four things:
@@ -23,7 +28,8 @@ It does **not**:
 - edit the frozen prereg, in any byte;
 - assert that any gate passes. No `C3` synthetic harness exists in any form
   (`docs/analysis/se_mapping_v1.md:832`, and §7.5 of the same file), and nothing here creates one — this is a
-  specification, not an implementation, and it has not been run against `emfit/`;
+  specification, not an implementation, and it has not been run against `emfit/` (as of 2026-12-03; see the
+  postscript at the head of this document);
 - ratify R3. Ratification is a filing act, not an analysis. This document treats the rule as operative and
   says why in §2: §7 already carries its conclusion at `prereg_pulse_reflection_v6.md:848-852`, so the rule
   is the frozen text's own epistemology stated generally, not a new constraint imported from outside;
@@ -154,7 +160,8 @@ passes is a case that certifies nothing. This is `E3` in `docs/handover/erratum_
 ## 4. The rebuilt case (i)
 
 Two arms, in form (b) only — the impedance forms cannot be repaired without importing `C2`'s subject into
-`C3`'s acceptance. The rebuild keeps `C3`'s own clause: bounds declared before the test runs.
+`C3`'s acceptance. The rebuild keeps `C3`'s own clause: bounds declared before the test runs. It is implemented
+at commit `1689bea`, as `tests/test_c3_synthetic_gamma.py` — see the postscript at the head of this document.
 
 ### 4.1 Arm A — matched, regression only, explicitly non-evidential
 
@@ -173,13 +180,15 @@ closed form evaluated, not a fit.
 
 | quantity | closed form | value | a passing estimator must reproduce |
 |---|---|---|---|
-| `Gamma_rec` | `(1 - exp(+j*delta)) / (1 + exp(+j*delta))` | `5.0000416670833376e-3 ∠ -pi/2` | `|Gamma| = tan(delta/2) = 5.000042e-3`, `arg = -pi/2` exactly |
+| `Gamma_rec` | `(1 - exp(+j*delta)) / (1 + exp(+j*delta))` | `5.0000416670833376e-3 ∠ -pi/2` | `|Gamma| = tan(delta/2) = 5.000042e-3`, `arg = -1.5707963267948952` |
 | `v_plus` | `(1 + exp(+j*delta)) / 2` | `0.9999875000260416 ∠ +0.005` | `|v_plus| = cos(delta/2) = 0.99998750`, `arg = +delta/2 = +0.005` rad |
 | `v_minus` | `(1 - exp(+j*delta)) / 2` | `4.999979166692708e-3 ∠ -1.565796326794895` | magnitude as `Gamma_rec * |v_plus|`; phase `-pi/2 + delta/2` |
 
-`arg Gamma_rec = -pi/2` holds exactly at `theta = pi/2` because `Gamma_rec = -j*tan(delta/2)` there; the
-`delta/2` phase rides on `v_plus` and `v_minus` and cancels in the ratio. Declared bars, to be fixed before the
-run: magnitude and phase of both `v_plus` and `Gamma_rec` within `1e-6` absolute of the closed form.
+`Gamma_rec = -j*tan(delta/2)` at `theta = pi/2`, so `arg Gamma_rec = -pi/2` in the algebra; evaluated it is
+`-1.5707963267948952`, `1.33e-15` from `-pi/2`, and that remainder is the round-off of the evaluation, not a
+property of the case — the quantity the harness bars at `1e-14` (`tests/test_c3_synthetic_gamma.py:442`). The
+`delta/2` phase rides on `v_plus` and `v_minus` and cancels in the ratio. Declared bars, fixed before the run:
+magnitude and phase of both `v_plus` and `Gamma_rec` within `1e-6` absolute of the closed form.
 
 ### 4.3 The non-vacuity check — mutations that must turn Arm B red
 
@@ -189,12 +198,24 @@ the truth; every one of them must fail Arm B. `M1` is the mutation that passes t
 | # | mutation | Arm A (matched) | Arm B (declared `delta`) |
 |---|---|---|---|
 | M1 | hard-wired splitter `(v_plus, v_minus) = (v1, 0)` | **passes** (truth is 0) | **fails**: `|Gamma| = 0` against `5.000042e-3` |
-| M2 | constant scale error on the forward wave, `v_plus -> c*v_plus` | passes | **fails on the absolute-level arm only**: the ratio `Gamma` is scale-invariant and stays `5.000042e-3`, while `|v_plus| = c*cos(delta/2) != 0.99998750` |
-| M3 | outputs swapped, `v_plus <-> v_minus` | passes | **fails**: `|Gamma| = 1/tan(delta/2) = 200.0` |
+| M2a | constant scale error on both recovered waves, `v_plus -> c*v_plus`, `v_minus -> c*v_minus` | ratio green, **level fails** (`|v_plus| = c*cos(delta/2) != 0.99998750`) | **fails on the absolute-level arm only**: the ratio `Gamma` is scale-invariant and stays `5.000042e-3`, while `|v_plus| = c*cos(delta/2) != 0.99998750` |
+| M2b | the same scale error on the forward wave only, `v_plus -> c*v_plus` | ratio green, **level fails** | **fails on both sub-verdicts**: `Gamma -> Gamma/c`, so `|Gamma| = 4.950536e-3` against `5.000042e-3` (measured `4.950536304041187e-3`; the closed form over `c` is `4.950536304042908e-3`) |
+| M3 | outputs swapped, `v_plus <-> v_minus` | **fails**: `|Gamma| = 5.873e14` (see below) | **fails**: `|Gamma| = 1/tan(delta/2) = 199.99833333055554`; `200.0` is that number rounded |
 | M4 | imaginary part dropped (real-only split) | passes | **fails**: `arg Gamma_rec = 0` against `-pi/2` |
 | M5 | `beta` taken from the estimator rather than declared | passes | **fails** (the test supplies `theta`; an estimator that re-fits `beta` from `(v1, v2)` is not the object under test and must be excluded from this arm by construction, not by tolerance) |
 
-`M2` is why Arm B carries an absolute-level assertion and not only a ratio: a ratio-only test is blind to a
+The Arm A column is the *ratio* verdict unless a level is named: Arm A carries its truth `|v_plus| = 1` (§4.1),
+so `M2a`, `M2b` and `M3` redden its level verdict too, while `M1`, `M4` and `M5` leave Arm A fully green — the
+regression arm doing its only job. Arm A is still non-evidential: the NULL SPLITTER passes it (`E3`).
+
+**Correction, 2026-12-03.** Two entries above said otherwise and are corrected in place: the Arm A column read
+`passes` throughout — true of the ratio verdict, not the level — and `M3`'s Arm B value read `200.0`, the
+rounding of `1/tan(delta/2)`. `M3` fails Arm A too: the swap hands `reflection()` a `v_plus` of `1.7e-15`, not
+a refusal (`emfit/ports.py:739-741` rejects only an *exactly* zero forward wave), so `|Gamma| = 5.873e14` and
+nothing raises. Authority: `tests/test_c3_synthetic_gamma.py`, commit `1689bea`: 15 tests (T0–T14) over its 4
+arms and 5 mutations, green in about half a second.
+
+`M2a` is why Arm B carries an absolute-level assertion and not only a ratio: a ratio-only test is blind to a
 constant scale factor on the recovered forward wave. That lesson is on record at
 `docs/design/GEN13_HANDOFF.md:23` — "A closed-box test will never catch a constant scale factor. Only an
 absolute-level test against an analytic reference caught it." The analogue inside `docs/kb/CORE/00_invariants.md`
@@ -290,7 +311,9 @@ both numbers and the shift printed — and is not scored against the rule.
 ## 6. What this document does not establish
 
 - No harness was written and no test was run. §4 is a specification with closed-form numbers, checked by
-  arithmetic only; the numbers in §3.2 and §4.2 were computed from the closed forms, not from `emfit/`.
+  arithmetic only; the numbers in §3.2 and §4.2 were computed from the closed forms, not from `emfit/`. As of
+  2026-12-03 §4 is superseded in that respect: `tests/test_c3_synthetic_gamma.py` (commit `1689bea`) runs
+  §4.1–§4.3 and reproduces the closed forms through `emfit.ports`; §3.2 remains arithmetic only.
 - `eta_rec` is quoted from the banked `z0_power` of the line of record and `48.0237405` from
   `docs/design/z0_quasistatic_ladder_2026-11-05.md`; their relation is not re-derived here, and §7.2 of
   `se_mapping_v1.md` records the same relation as **NOT CHECKED**.

@@ -3,7 +3,7 @@
 ``docs/prereg/prereg_pulse_reflection_v6.md:750-767`` is the criterion; the
 settle costs it quotes are at v6:571-575 (C5:755 and v6:876 point at "Part 1
 section 6.2", which carries only the derived phase table, v6:468-494).  The
-repair under test is ``docs/design/c_gate_amendments.md:238-243``: the
+repair under test is ``docs/design/c_gate_amendments.md:263-265``: the
 tolerance is frozen before the run per operating point, and the residual is an
 extended-window difference, never the fit being validated.
 
@@ -130,7 +130,7 @@ def test_t2_no_decay_thresholds_and_refusals():
 # --------------------------------------------------------------------------
 
 def test_t3_residual_has_no_fit_in_its_signature():
-    """c_gate_amendments.md:238-243 -- "never from the fit being validated"."""
+    """c_gate_amendments.md:263-265 -- "never from the fit being validated"."""
     params = list(inspect.signature(settle.truncation_residual).parameters)
     assert params == ["column", "dt", "f_pulse", "n_window"]
     for banned in ("gain", "fit", "phase", "amplitude", "gamma", "params"):

@@ -41,8 +41,8 @@ validated.
 
 Why this module exists (the R3 repair)
 --------------------------------------
-``docs/design/c_gate_amendments.md:222`` records C5 as "fails (iii) as written"
-and :238-243 states the minimal repair: "the tolerance must be frozen from the
+``docs/design/c_gate_amendments.md:244`` records C5 as "fails (iii) as written"
+and :263-265 states the minimal repair: "the tolerance must be frozen from the
 intended claim before the run, per operating point; and the residual must be
 computed from an extended-window difference (window versus 2x window), never
 from the fit being validated".  So here:
@@ -107,7 +107,7 @@ SETTLE_COST_CITATION = (
 #: ``SUMMARY.md:116-119``).  ``steps`` is ``None`` where no decay means the
 #: settle length does not exist.  ``allowed_residual`` is the frozen phase
 #: allowance ``tan(T_beta)``, reported for context only: it is NOT a tolerance
-#: for :func:`verdict` (docs/design/c_gate_amendments.md:238-243).
+#: for :func:`verdict` (docs/design/c_gate_amendments.md:263-265).
 FROZEN_SETTLE = {
     18: {"gain": 1.2104, "round_trips": None, "steps": None, "allowed_residual": None},
     60: {"gain": 0.5127, "round_trips": 6.89, "steps": 10525.0, "allowed_residual": 0.0297},
@@ -199,7 +199,7 @@ def truncation_residual(column, dt, f_pulse, n_window):
     """Relative truncation residual of the single DFT bin at ``f_pulse``.
 
     The estimate C5:755 asks for, built the way
-    ``docs/design/c_gate_amendments.md:238-243`` demands -- an *extended-window
+    ``docs/design/c_gate_amendments.md:263-265`` demands -- an *extended-window
     difference*, never a fit residual.  With ``Z(W)`` the raw ``W``-point
     rectangular single-bin sum at ``f_pulse``, i.e.
     ``sum_{n < W} x_n exp(-1j 2 pi f_pulse n dt)`` -- the plain window *sum*, no
@@ -226,7 +226,7 @@ def truncation_residual(column, dt, f_pulse, n_window):
 
     The signature holds the record, the two frozen constants ``dt`` and
     ``f_pulse``, and a window length.  There is no gain, no fitted phase and no
-    estimator constant in it (invariant 13; c_gate_amendments.md:238-243).
+    estimator constant in it (invariant 13; c_gate_amendments.md:263-265).
     """
     x = _as_column(column)
     dt = float(dt)
@@ -301,7 +301,7 @@ def verdict(column, cell, *, dt, f_pulse, tolerance, n_window=None,
        being asked to judge (``truncation_residual(...) <= tolerance``).
 
     ``tolerance`` is keyword-only and has no default; ``None`` raises.  That is
-    the repair at ``docs/design/c_gate_amendments.md:238-243``: the tolerance is
+    the repair at ``docs/design/c_gate_amendments.md:263-265``: the tolerance is
     frozen from the intended claim before the run, per operating point, and
     cannot arrive by omission.
 
@@ -314,7 +314,7 @@ def verdict(column, cell, *, dt, f_pulse, tolerance, n_window=None,
         raise TypeError(
             "verdict: tolerance is required and has no default -- C5's acceptance bar must "
             "be frozen from the intended claim before the run "
-            "(docs/design/c_gate_amendments.md:238-243)")
+            "(docs/design/c_gate_amendments.md:263-265)")
     tol = float(tolerance)
     x = _as_column(column)
     cell = int(cell)
