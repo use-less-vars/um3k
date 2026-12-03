@@ -207,6 +207,21 @@ TERMINATED = "TERMINATED"
 #: terms cancel exactly (``emfit/source_reflection.py:84``, ``:101``).
 SHIFT_RESOLUTION = 1e-16
 
+#: The algebraic resolution floor of a ``|Gamma|`` magnitude bar.  This is the resolution
+#: of the algebra on a noiseless closed-form record -- ``|dGamma|`` <= 7.9e-17 for analytic
+#: phasors (``emfit/source_reflection.py:84``, ``:101``) -- and it is NOT a measurement
+#: uncertainty.  A ``magnitude_bar`` at or below it means no uncertainty was supplied,
+#: and is refused as such: the floor is a numerical safeguard, and the frozen requirement
+#: asks for an uncertainty, not for a safeguard.  Pinned equal to the floor declared in
+#: ``emfit/source_reflection.py`` (``FLOOR_IS_NOT_A_BAR``, ``:291-303``) by
+#: ``tests/test_c7_c8_source_reflection.py``, so the two can never drift apart.
+ALGEBRA_FLOOR = 1e-6
+
+#: The declared unit of a bar on ``|Gamma|``.  ``|Gamma|`` is dimensionless, and the unit is
+#: still declared: a bar travelling with no unit is a number that could be read as ohms,
+#: as radians, or as nothing at all.
+MAGNITUDE_BAR_UNITS = "|Gamma|"
+
 # ---------------------------------------------------------------------------
 # refusal names -- the text lives here, never at a raise site.  The citations are
 # concatenated rather than %-formatted, so a raise site can `.format` its own values
@@ -286,6 +301,29 @@ SOURCE_HAS_NO_UNCERTAINTY = (
     "C7: source_measurement carries no usable bar (magnitude_bar={magnitude_bar!r}). "
     "A source reflection quoted without an uncertainty is a point claim, and the frozen "
     "requirement asks for three things of which the uncertainty is one" + _FROZEN)
+
+SOURCE_BAR_IS_THE_FLOOR = (
+    "C7: source_measurement's magnitude_bar={magnitude_bar!r} is at or below the algebraic "
+    "resolution floor ALGEBRA_FLOOR={floor!r}, so no measurement uncertainty was supplied. "
+    "The floor is the resolution of the algebra on a noiseless record, NOT a measurement "
+    "uncertainty, and a bar at the floor is a point claim wearing a bar's clothes. Supply an "
+    "independently supported bar STRICTLY greater than the floor, with its basis and units "
+    "-- C1's declared propagation, section_impedance_bar() = 0.2037474753929583 ohm on Z, "
+    "carried through dGamma/dZ = 2*Z0/(Z + Z0)^2, is the one such input that exists in "
+    "this tree (emfit/pulse_probe_pairing.py:216-220, 321-331)" + _BOTH)
+
+SOURCE_BAR_HAS_NO_BASIS = (
+    "C7: source_measurement's magnitude_bar={magnitude_bar!r} carries no basis "
+    "(magnitude_bar_basis={basis!r}). A bar is a claim about a measurement, and a claim "
+    "has to be stated: the basis names the independent input the width comes from. A "
+    "restated number is not a basis -- a bar written out again in words is still a bare "
+    "number" + _BOTH)
+
+SOURCE_BAR_HAS_NO_UNITS = (
+    "C7: source_measurement's magnitude_bar={magnitude_bar!r} carries no usable unit "
+    "(magnitude_bar_units={units!r}, expected {expected!r}). A width without a unit is a "
+    "number that can be misread as ohms or as radians; a |Gamma| bar is dimensionless and "
+    "must say so" + _BOTH)
 
 SOURCE_NOT_QUALIFIED = (
     "C7: source_measurement is {state!r}, not an eligible 'PASS-AGREEMENT' "
@@ -406,6 +444,24 @@ def _blank(value) -> bool:
     return False
 
 
+#: Everything a restated number can be spelled with.  Used by :func:`_restated_number`.
+_NUMBER_CHARS = frozenset("0123456789+-.eE_ ")
+
+
+def _restated_number(value) -> bool:
+    """True when a claimed 'basis' is the bar written out again, e.g. ``'1e-6'``.
+
+    A basis names the independent input a width comes from.  ``'0.05'`` -- or ``'1e-6'``
+    -- names nothing: it repeats the number.  The test is deliberately narrow (only
+    digits, sign, decimal point, exponent and padding), so that every real basis a caller
+    might write survives it.
+    """
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    return bool(text) and set(text) <= _NUMBER_CHARS
+
+
 # ---------------------------------------------------------------------------
 # the bar
 # ---------------------------------------------------------------------------
@@ -447,6 +503,15 @@ def _consume_source(source):
     Four refusals, in the order the frozen requirement names them -- a number, a
     physical basis, an uncertainty -- plus eligibility, because a source C8 has not
     passed is a source that was never measured and cannot license a shift.
+
+    The uncertainty refusal is three refusals, because an uncertainty is a claim and has
+    three ways of not being one: a bar that is absent or not a positive number
+    (:data:`SOURCE_HAS_NO_UNCERTAINTY`), a bar at or below the algebraic floor
+    (:data:`ALGEBRA_FLOOR`, :data:`SOURCE_BAR_IS_THE_FLOOR` -- the floor is a numerical
+    safeguard, not a measurement), and a bar that is a bare number with no basis
+    (:data:`SOURCE_BAR_HAS_NO_BASIS`) or no unit (:data:`SOURCE_BAR_HAS_NO_UNITS`).  The
+    bar is read from ``magnitude_bar``/
+    ``magnitude_bar_basis``/``magnitude_bar_units`` on the record.
     """
     if source is None:
         raise SourceNotMeasured(NO_SOURCE_MEASUREMENT)
@@ -462,9 +527,35 @@ def _consume_source(source):
             SOURCE_HAS_NO_BASIS.format(route=route, citation=citation))
 
     magnitude_bar = getattr(source, "magnitude_bar", None)
-    if not _finite(magnitude_bar) or float(magnitude_bar) <= 0.0:
+    if (isinstance(magnitude_bar, (bool, str, bytes)) or not _finite(magnitude_bar)
+            or float(magnitude_bar) <= 0.0):
+        # a bool and a string are not numbers here even when float() accepts them
+        # (float('0.05') == 0.05, float(True) == 1.0): a bar is a measured width, and a
+        # width that arrives as text or as a truth value has not been measured
         raise SourceNotMeasured(
             SOURCE_HAS_NO_UNCERTAINTY.format(magnitude_bar=magnitude_bar))
+
+    # the floor is not an uncertainty: a bar at or below it is a numerical safeguard
+    # standing where a measurement was asked for, and it is refused as such -- with its
+    # own refusal name, because SOURCE_HAS_NO_UNCERTAINTY would report the wrong fault
+    if float(magnitude_bar) <= ALGEBRA_FLOOR:
+        raise SourceNotMeasured(
+            SOURCE_BAR_IS_THE_FLOOR.format(magnitude_bar=float(magnitude_bar),
+                                           floor=ALGEBRA_FLOOR))
+
+    bar_basis = getattr(source, "magnitude_bar_basis", None)
+    if not isinstance(bar_basis, str) or _blank(bar_basis) or _restated_number(bar_basis):
+        raise SourceNotMeasured(
+            SOURCE_BAR_HAS_NO_BASIS.format(magnitude_bar=float(magnitude_bar),
+                                           basis=bar_basis))
+
+    bar_units = getattr(source, "magnitude_bar_units", None)
+    if (not isinstance(bar_units, str) or _blank(bar_units)
+            or bar_units.strip() != MAGNITUDE_BAR_UNITS):
+        raise SourceNotMeasured(
+            SOURCE_BAR_HAS_NO_UNITS.format(magnitude_bar=float(magnitude_bar),
+                                           units=bar_units,
+                                           expected=MAGNITUDE_BAR_UNITS))
 
     state = getattr(source, "state", None)
     eligible = getattr(source, "eligible", None)

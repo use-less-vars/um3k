@@ -284,14 +284,23 @@ NO_RECORD_AVAILABLE = (
     "is produced by the same solver stack that would later be measured. No standard is "
     "manufactured from any of them here")
 
+#: The algebraic resolution floor declared here, for C7's door to be pinned against.
+#: It is NOT an uncertainty; ``emfit/terminated_source.py`` refuses a bar at or below it.
+ALGEBRA_FLOOR = 1e-6
+
 #: What the arms' 1e-6 is, and what it is not.  Measured context, not a claim.
 FLOOR_IS_NOT_A_BAR = (
     "1e-6 is the resolution floor of the algebra on a noiseless closed-form record, NOT an "
-    "instrument bar. C1's declared bar on Z (0.2037474753929583 ohm) propagates through "
-    "dGamma/dZ = 2*Z0/(Z + Z0)^2 to 8.485281e-03 (0.8485 %) on |Gamma| at a short and "
-    "1.245449e-03 (0.1245 %) at |Gamma| = 0.35 -- four orders above 1e-6. A real discharge of "
-    "C8 needs an instrument bar; this module reports C1's propagation beside every "
-    "measurement (c1_bar_ohm, c1_bar_gamma) and never uses it as the gate's bar")
+    "instrument bar and NOT a measurement uncertainty. C7's door now REFUSES a magnitude_bar "
+    "at or below it (emfit/terminated_source.py, ALGEBRA_FLOOR / SOURCE_BAR_IS_THE_FLOOR): "
+    "a numerical safeguard is not an uncertainty. C1's declared bar on Z (0.2037474753929583 "
+    "ohm) propagates through dGamma/dZ = 2*Z0/(Z + Z0)^2 to 8.485281e-03 (0.8485 %) on "
+    "|Gamma| at a short and 1.245449e-03 (0.1245 %) at |Gamma| = 0.35 -- four orders above "
+    "1e-6 -- and that propagation is a TYPE B input a caller may declare as the basis of a "
+    "bar (a declared 0.1 % per-probe amplitude noise at k = 3, not a measured certificate). "
+    "This module still reports C1's propagation beside every measurement (c1_bar_ohm, "
+    "c1_bar_gamma) and never uses it as C8's own gate bar: C8's bar remains the caller's "
+    "declaration, and a real discharge of C8 still needs an instrument bar")
 
 #: What a common scale does, and why no C8 arm can test it.
 COMMON_SCALE_IS_INVISIBLE = (
@@ -432,6 +441,13 @@ class GammaMeasurement(NamedTuple):
     state: str                         # one of STATES
     eligible: bool                     # True only for PASS-AGREEMENT
     reason: str
+    # the bar's own claim -- TRAILING and DEFAULTED, so every construction that predates
+    # them still builds a record and every existing ``verdict`` call site keeps working.
+    # C7's door (emfit/terminated_source.py:_consume_source) refuses a bar with no basis
+    # or no unit; C8's own door (:func:`verdict`) is unchanged this turn and does not
+    # read these two fields -- it stays as loose as it was.
+    magnitude_bar_basis: str | None = None   # what the width is, in words
+    magnitude_bar_units: str | None = None   # "|Gamma|" -- dimensionless, and said so
 
 
 class Correction(NamedTuple):

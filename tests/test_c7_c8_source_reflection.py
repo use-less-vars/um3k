@@ -38,7 +38,10 @@ of the section impedance, so an arm's expectation is formed by a different
 expression from the one the reduction inverts.  a16 and a17 mutate the constant
 production reads, and the generator's own algebra, to show the chain can fail.
 This makes the arms non-vacuous.  It does NOT discharge C8: no source was measured,
-no record is used, and the bars are still the 1e-6 algebra floor.
+no record is used, and C8's bars are still the 1e-6 algebra floor -- which C7's door
+therefore REFUSES (c7_a11): the C7 block below consumes a source record carrying a
+declared TYPE B bar, C1's propagation on |Gamma|, because a floor is not an
+uncertainty.
 
 Every number asserted here was measured on this tree (in-container, no solver);
 each is quoted with the tolerance it is asserted at, and no number is asserted
@@ -309,8 +312,12 @@ def test_a3_the_four_states_are_kept_apart():
         assert r.standard in page
     assert len(sr.format_report([]).splitlines()) == 2
 
-    # the report record is a data structure, not a sentence: 26 fields
-    assert len(sr.GammaMeasurement._fields) == 26
+    # the report record is a data structure, not a sentence: 28 fields -- the 26 the
+    # C8 gate itself needs, plus the two TRAILING defaulted ones that make a bar a
+    # claim a downstream door can read (C7 reads them; C8's own verdict does not)
+    assert len(sr.GammaMeasurement._fields) == 28
+    assert sr.GammaMeasurement._fields[-2:] == ("magnitude_bar_basis",
+                                                "magnitude_bar_units")
     assert "delta_magnitude_bars" in sr.GammaMeasurement._fields
     assert "delta_phase_bars" in sr.GammaMeasurement._fields
 
@@ -781,7 +788,46 @@ def c7_runs(gamma_pec=G_PEC, gamma_terminated=G_TERM, **overrides):
 
 #: C8's measurement of the LOAD standard: a number, a physical basis, an
 #: uncertainty, and C8's own PASS-AGREEMENT.  This is the record C7 consumes.
-C7_SOURCE = benign_set()[1]
+#:
+#: THE WIDTH IS A DECLARED TYPE B BAR, NOT THE ALGEBRA FLOOR.  ``benign_set`` still
+#: defaults ``magnitude_bar`` to :data:`FLOOR` -- that is C8's business, and the
+#: seventeen C8 arms are written against it -- but C7's door REFUSES a width at or
+#: below :data:`FLOOR` (``emfit/terminated_source.py``: ``ALGEBRA_FLOOR`` /
+#: ``SOURCE_BAR_IS_THE_FLOOR``), because the floor is the resolution of a noiseless
+#: algebra and not an uncertainty.  So the fixture is rewired HERE, at the single
+#: place C7 reads a source, and NOT inside ``benign_set``: rewiring the shared
+#: helper would move all seventeen C8 arms to cover one gate's rule.
+#:
+#: The width is C1's declared bar on the section impedance, propagated through
+#: ``dGamma/dZ = 2 Z0/(Z + Z0)^2`` on this record's OWN ``z_measured``.  It is
+#: computed below from the LITERAL :data:`Z0` of this file, so it shares no symbol
+#: with either production module, and it is cross-checked (in c7_a11) against the
+#: propagation ``emfit/source_reflection.py`` reports beside the same measurement
+#: (``c1_bar_gamma``).
+#:
+#: Its basis and its unit travel with it: a width is a claim, and a claim states
+#: where it comes from and what it is measured in (``|Gamma|``, dimensionless and
+#: said so).
+C1_BAR_OHM = 3.0 * math.sqrt(2.0) * 1.0e-3 * Z0   # c1.section_impedance_bar() [ohm]
+
+C7_SOURCE_BASIS = (
+    "TYPE B, declared before the run and never fitted to it: C1's stated bar on the "
+    "section impedance (a declared 0.1 % per-probe amplitude noise at k = 3, giving "
+    "0.2037474753929583 ohm on 48.0237405 ohm -- emfit/pulse_probe_pairing.py:211, "
+    "216-220, 321-331), propagated to a bar on |Gamma| through "
+    "dGamma/dZ = 2*Z0/(Z + Z0)^2 at this record's own z_measured. Not a measured "
+    "certificate, not this gate's residual, and not the 1e-6 algebra floor")
+
+
+def _c1_bar_gamma(z):
+    """|dGamma/dZ| * C1's bar on Z, on the LITERAL Z0 -- the Type B width C7 consumes."""
+    return abs(2.0 * Z0 / (complex(z) + Z0) ** 2) * C1_BAR_OHM
+
+
+_C7_LOAD = benign_set()[1]
+C7_SOURCE = _C7_LOAD._replace(magnitude_bar=_c1_bar_gamma(_C7_LOAD.z_measured),
+                              magnitude_bar_basis=C7_SOURCE_BASIS,
+                              magnitude_bar_units=c7.MAGNITUDE_BAR_UNITS)
 
 
 def c7_grade(bar, runs=None, source="__default__"):
@@ -931,6 +977,15 @@ def test_c7_a4_r_src_is_consumed_by_its_own_c8_record_and_never_derived_here():
     assert abs(ok.source_reflection - C7_SOURCE.gamma_measured) == 0.0
     assert ok.source_magnitude == C7_SOURCE.magnitude_measured
     assert ok.source_magnitude_bar == C7_SOURCE.magnitude_bar
+    # the width it carries is a DECLARED Type B bar, and it is the propagation C8
+    # reports beside the same measurement -- asserted against this file's own algebra
+    # on the literal Z0, then against the module's number, so neither can drift alone
+    assert (C7_SOURCE.magnitude_bar
+            == pytest.approx(_c1_bar_gamma(C7_SOURCE.z_measured), rel=1e-15))
+    assert C7_SOURCE.magnitude_bar == pytest.approx(C7_SOURCE.c1_bar_gamma, rel=1e-12)
+    assert C7_SOURCE.magnitude_bar > 1e3 * FLOOR        # four orders above the floor
+    assert C7_SOURCE.magnitude_bar_basis == C7_SOURCE_BASIS
+    assert C7_SOURCE.magnitude_bar_units == c7.MAGNITUDE_BAR_UNITS == "|Gamma|"
     assert ok.source_state == C7_SOURCE.state == c7.PASS_AGREEMENT
     assert C7_SOURCE.provenance_route in ok.source_basis
     assert C7_SOURCE.provenance_citation in ok.source_citation
@@ -954,6 +1009,19 @@ def test_c7_a4_r_src_is_consumed_by_its_own_c8_record_and_never_derived_here():
     refused(c7.SOURCE_HAS_NO_UNCERTAINTY, C7_SOURCE._replace(magnitude_bar=0.0))
     refused(c7.SOURCE_HAS_NO_UNCERTAINTY, C7_SOURCE._replace(magnitude_bar=float("nan")))
     refused(c7.SOURCE_HAS_NO_UNCERTAINTY, C7_SOURCE._replace(magnitude_bar=None))
+    # ... and a width that is a WIDTH but not an uncertainty: the algebra floor is
+    # refused by its own name, because "no uncertainty" would report the wrong fault
+    refused(c7.SOURCE_BAR_IS_THE_FLOOR, C7_SOURCE._replace(magnitude_bar=FLOOR))
+    refused(c7.SOURCE_BAR_IS_THE_FLOOR, C7_SOURCE._replace(magnitude_bar=FLOOR / 2.0))
+    # a width with no basis, and a basis that only restates the number
+    refused(c7.SOURCE_BAR_HAS_NO_BASIS, C7_SOURCE._replace(magnitude_bar_basis=None))
+    refused(c7.SOURCE_BAR_HAS_NO_BASIS, C7_SOURCE._replace(magnitude_bar_basis="   "))
+    refused(c7.SOURCE_BAR_HAS_NO_BASIS,
+            C7_SOURCE._replace(magnitude_bar_basis="0.008485281374238573"))
+    # a width with no unit -- a |Gamma| bar is dimensionless and has to say so
+    refused(c7.SOURCE_BAR_HAS_NO_UNITS, C7_SOURCE._replace(magnitude_bar_units=None))
+    refused(c7.SOURCE_BAR_HAS_NO_UNITS, C7_SOURCE._replace(magnitude_bar_units=""))
+    refused(c7.SOURCE_BAR_HAS_NO_UNITS, C7_SOURCE._replace(magnitude_bar_units="ohm"))
     # not qualified: C8's own state, and eligibility, are both required
     refused(c7.SOURCE_NOT_QUALIFIED,
             C7_SOURCE._replace(state=sr.STATES[3], eligible=False))
@@ -991,6 +1059,7 @@ def test_c7_a4_r_src_is_consumed_by_its_own_c8_record_and_never_derived_here():
             read_attrs.add(node.args[1].value)
     assert read_attrs == {"magnitude_measured", "provenance_route",
                           "provenance_citation", "magnitude_bar",
+                          "magnitude_bar_basis", "magnitude_bar_units",
                           "state", "eligible", "gamma_measured"}, sorted(read_attrs)
 
     # no expression COMPUTES a source reflection: no arithmetic node has a
@@ -1363,134 +1432,215 @@ def test_c7_a10_the_page_carries_the_consumed_r_src_the_shift_and_the_bar():
             c7.format_report(bare)
 
 
+
 # ---------------------------------------------------------------------------
-# c7_a11 -- DEFECT ARM: the bar C7 consumes on every arm is the 1e-6 ALGEBRA
-# floor, and ``emfit/terminated_source.py:464-467`` admits it
+# c7_a11 -- the door: the ALGEBRA floor is REFUSED as an uncertainty, and a bar
+# that declares its basis and its unit is ADMITTED and graded
 # ---------------------------------------------------------------------------
 def test_c7_a11_floor_bar():
-    """The uncertainty C7 consumes today is the algebra floor, quoted as a bar.
+    """A width is a claim: the floor is refused, a declared Type B bar is consumed.
 
     Four blocks, and why each one is here.
 
-    (1) THE FIXTURE'S OWN BAR, AS A NUMBER.  ``C7_SOURCE`` is ``benign_set()[1]``
-    and ``benign_set`` defaults ``magnitude_bar`` to :data:`FLOOR`, so the
-    uncertainty on the source reflection handed to every C7 arm is ``1e-6`` -- the
-    resolution of a noiseless closed-form algebra, not an instrument's.  The grade
-    the resulting item carries is read off the object rather than typed in, and what
-    it shows is that a floor quoted as the claim's bar fails the shift by thousands
-    of bars: the floor is not a permissive bar, it is the wrong KIND of number.
+    (1) THE FIXTURE'S OWN BAR, AS A NUMBER.  ``benign_set`` still defaults
+    ``magnitude_bar`` to :data:`FLOOR` -- that is C8's business, and the seventeen
+    C8 arms keep the floor they were written against -- so the C7 fixture is
+    rewired at :data:`C7_SOURCE` instead to carry a TYPE B bar: C1's declared bar
+    on the section impedance, propagated through ``dGamma/dZ`` at the record's own
+    ``z_measured``.  The number is asserted three ways -- against this file's own
+    algebra on the LITERAL :data:`Z0`, against the propagation C8 reports beside
+    the same measurement (``c1_bar_gamma``), and against the floor it must clear --
+    so a wrong bar on either side is visible.
 
-    (2) THE DOOR'S ACTUAL BOUNDARY.  ``_consume_source``
-    (``emfit/terminated_source.py:464-467``) refuses ``0.0``, a negative, NaN and
-    inf by name -- the source-has-no-uncertainty path -- and ADMITS ``1e-6``.  Both
-    halves are asserted, because the boundary is only pinned by both.  The
-    admission is the defect, and its assertion message says so in one sentence so
-    that no later reader mistakes this green arm for an endorsement of the rule.
+    (2) THE DOOR REFUSES THE FLOOR.  ``_consume_source`` classifies a width in two
+    steps: absent / non-numeric / non-positive (``SOURCE_HAS_NO_UNCERTAINTY``) and
+    then at-or-below :data:`c7.ALGEBRA_FLOOR` (``SOURCE_BAR_IS_THE_FLOOR``).  The
+    floor is the resolution of the algebra, not an uncertainty, and the refusal
+    says so in words and names C1's propagation as the input that does exist.
+    ``test_c7_a11_floor_bar_must_refuse_the_floor`` below sweeps that boundary and
+    the basis/unit rules in full; this block pins the one width the arms above
+    consume.
 
-    (3) THE MISSING RULE, AS A STRICT XFAIL.  A bar at or below the algebra floor
-    must be REFUSED.  That rule is not in the tree, so only an expected failure can
-    state it: see :func:`test_c7_a11_floor_bar_must_refuse_the_floor`, immediately
-    below and deliberately a separate test, so the strict xfail covers the missing
-    rule alone -- were blocks 1, 2 and 4 inside the xfail body, a real regression in
-    the door would be reported as an expected failure instead of a failure.
+    (3) WHAT THE FLOOR USED TO PRODUCE, kept as measured history.  Before the door
+    existed the fixture's floor WAS the bar, and this same step graded
+    ``shift = 9.742394384796536e-03`` = 9742.394385 bars of ``1e-6`` and returned
+    FAIL-DISAGREEMENT: a licensed claim turned into a failure by the KIND of number
+    the bar was, not by any measurement.  Nothing asserts that grading any more,
+    because it can no longer be produced; the numbers stay here so the removal is
+    auditable, and the same shift now passes the bar the claim actually declared.
 
-    (4) THE MUTATION THIS ARM WOULD CATCH.  The comparison at ``:465`` is the single
-    line whose edit moves this arm, so the door is read as TEXT (whitespace
-    normalised) and the guard asserted present: change the operand, the sense of the
-    comparison, or the refusal it raises, and this arm fails rather than the defect
-    slipping past a suite that only ever probed the far side of the boundary.
+    (4) THE MUTATION THIS ARM CATCHES.  The two comparisons and their raises are
+    read as TEXT (whitespace normalised), so an edit to an operand, to the sense of
+    a comparison, or to the refusal a guard raises fails this arm rather than
+    slipping past a suite that only probes the far side of the boundary.
 
-    Nothing here passes C7.  C7 remains CONDITIONAL TRUTH with its default at PEC:
-    this arm presents the input a refusal is owed for, pins the boundary where it
-    currently stands, and states the rule the production code does not have.
+    Nothing here discharges C7.  C7 remains CONDITIONAL TRUTH with its default at
+    PEC: this arm pins what the door does with a width, not what a source is.
     """
-    # ---- (1) the fixture's own bar IS the algebra floor, as a number --------
-    assert FLOOR == 1e-6
-    assert C7_SOURCE.magnitude_bar == 1e-6 == FLOOR
+    # ---- (1) the fixture's own bar is a DECLARED Type B bar ------------------
+    assert FLOOR == sr.ALGEBRA_FLOOR == c7.ALGEBRA_FLOOR == 1e-6
+    assert C1_BAR_OHM == pytest.approx(0.2037474753929583, rel=1e-15)
+    own = abs(2.0 * Z0 / (C7_SOURCE.z_measured + Z0) ** 2) * C1_BAR_OHM
+    print("C7 a11 the width C7 consumes: Type B bar = %.6e (floor %.0e, C1 bar on Z "
+          "%.6e ohm, |Gamma| = %.6e)"
+          % (C7_SOURCE.magnitude_bar, FLOOR, C1_BAR_OHM,
+             abs(C7_SOURCE.gamma_measured)))
+    assert C7_SOURCE.magnitude_bar == pytest.approx(own, rel=1e-15)
+    assert C7_SOURCE.magnitude_bar == pytest.approx(C7_SOURCE.c1_bar_gamma, rel=1e-12)
+    assert C7_SOURCE.magnitude_bar > 1e3 * FLOOR        # four orders above the floor
+    assert C7_SOURCE.magnitude_bar_basis == C7_SOURCE_BASIS
+    assert C7_SOURCE.magnitude_bar_units == c7.MAGNITUDE_BAR_UNITS == "|Gamma|"
     # ... and it arrives by the ordinary route: a C8 measurement that did pass
     assert C7_SOURCE.state == sr.STATES[0] == c7.PASS_AGREEMENT
     assert C7_SOURCE.eligible is True
 
-    # the item graded with the floor AS the claim's bar -- grade read off the object
-    floor_item = c7_grade(c7_bar(C7_SOURCE.magnitude_bar))
-    c7_say("a11 floor quoted as a bar", floor_item)
-    assert floor_item.source_magnitude_bar == FLOOR      # admitted, and carried
-    assert floor_item.shift_in_bars == pytest.approx(
-        floor_item.shift / floor_item.shift_bar, rel=1e-12)
-    # measured on this tree: shift = 9.742394384796536e-03 = 9742.39 bars of 1e-6
-    assert floor_item.shift == pytest.approx(9.742394384796536e-03, rel=1e-12)
-    assert floor_item.shift_in_bars == pytest.approx(9742.394385, rel=1e-6)
-    assert floor_item.state == c7.FAIL_DISAGREEMENT      # observed here, not assumed
-    assert floor_item.eligible is False
-    # the shift did not change -- only the number it was judged against did
-    same_shift = c7_grade(c7_bar(0.05))
-    assert same_shift.shift == floor_item.shift
-    assert same_shift.state == c7.PASS_AGREEMENT
+    # the item graded against the bar the claim declares -- grade read off the object
+    item = c7_grade(c7_bar(0.05))
+    c7_say("a11 declared Type B bar", item)
+    assert item.source_magnitude_bar == C7_SOURCE.magnitude_bar   # carried verbatim
+    assert item.shift_in_bars == pytest.approx(item.shift / item.shift_bar, rel=1e-12)
+    # the step did not change with the door: only the width it is judged against did
+    assert item.shift == pytest.approx(9.742394384796536e-03, rel=1e-12)
+    assert item.state == c7.PASS_AGREEMENT and item.eligible is True
 
-    # ---- (2) the door at :464-467: four refusals and ONE admission ---------
-    def door(value):
-        """The graded item if the door admits ``value``; otherwise its refusal."""
-        return c7_grade(c7_bar(0.05), source=C7_SOURCE._replace(magnitude_bar=value))
+    # ---- (2) the door refuses the floor, by its own name ---------------------
+    def door(**replacement):
+        """The graded item if the door admits the replacement; otherwise its refusal."""
+        return c7_grade(c7_bar(0.05), source=C7_SOURCE._replace(**replacement))
 
-    for refused_bar in (0.0, -1e-6, float("nan"), float("inf")):
+    # the absence/non-number half of the width rule is unchanged
+    for absent in (0.0, -1e-6, float("nan"), float("inf"), None, True, "0.05"):
         with pytest.raises(c7.SourceNotMeasured) as excinfo:
-            door(refused_bar)
-        assert c7_literal(c7.SOURCE_HAS_NO_UNCERTAINTY) in str(excinfo.value), refused_bar
+            door(magnitude_bar=absent)
+        assert c7_literal(c7.SOURCE_HAS_NO_UNCERTAINTY) in str(excinfo.value), absent
 
-    admitted = door(FLOOR)
-    print("\nC7 a11 the door at terminated_source.py:464-467 admits a bar of %.1e "
-          "(the algebra floor) and refuses only its zero, negative and non-finite "
-          "neighbours; the ADMISSION is the defect" % FLOOR)
-    assert admitted.source_magnitude_bar == FLOOR, (
-        "ADMISSION, NOT ENDORSEMENT: emfit/terminated_source.py:464-467 accepts a bar "
-        "equal to the 1e-6 algebra floor without asking any further question, and that "
-        "silent acceptance is the defect this arm records -- "
-        "emfit/source_reflection.py:287-294 declares FLOOR_IS_NOT_A_BAR and nothing "
-        "enforces it")
-    assert admitted.state == c7.PASS_AGREEMENT     # the rest of the chain is sound
+    # ... and the floor half is the rule this repair landed: the width every arm above
+    # used to consume is REFUSED, and the refusal says what the floor is, what it is
+    # not, and which input in this tree does exist instead
+    with pytest.raises(c7.SourceNotMeasured) as excinfo:
+        door(magnitude_bar=FLOOR)
+    floor_text = str(excinfo.value)
+    c7_literal(c7.SOURCE_BAR_IS_THE_FLOOR)
+    print("\nC7 a11 the door's refusal of the floor:\n  %s" % floor_text)
+    assert c7_literal(c7.SOURCE_BAR_IS_THE_FLOOR) in floor_text
+    assert "ALGEBRA_FLOOR" in floor_text and "1e-06" in floor_text
+    assert "NOT a measurement uncertainty" in floor_text
+    assert "0.2037474753929583" in floor_text     # C1's propagation, named
+    assert "dGamma/dZ" in floor_text
 
-    # ---- (4) the mutation: the guard TEXT at :465 is what decides -----------
+    # ---- (4) the mutation: the guard TEXT is what decides -------------------
     # read from the function itself, whitespace normalised, so a reformat passes and
-    # an edit to the comparison does not
+    # an edit to a comparison does not
     source_text = " ".join(inspect.getsource(c7._consume_source).split())
-    assert ("if not _finite(magnitude_bar) or float(magnitude_bar) <= 0.0:"
+    # the numeric guard: one comparison, one raise -- change the operand or the sense
+    # and this line matches nothing
+    assert ("if (isinstance(magnitude_bar, (bool, str, bytes)) "
+            "or not _finite(magnitude_bar) or float(magnitude_bar) <= 0.0):"
             in source_text)
-    assert ("raise SourceNotMeasured( SOURCE_HAS_NO_UNCERTAINTY.format("
-            "magnitude_bar=magnitude_bar))") in source_text
-    # one comparison, one raise: change the operand, the sense, or the refusal and
-    # neither line above matches any more
     assert source_text.count("<= 0.0") == 1
-    assert source_text.count("SOURCE_HAS_NO_UNCERTAINTY") == 1
-    # and the admitted bar is STORED (``:478-481``), which is not the RULE (``:464-467``)
-    assert '"magnitude_bar": float(magnitude_bar)' in source_text
+    # the floor rule, as its own comparison and its own refusal name
+    assert "if float(magnitude_bar) <= ALGEBRA_FLOOR:" in source_text
+    assert source_text.count("<= ALGEBRA_FLOOR") == 1
+    assert ("raise SourceNotMeasured( SOURCE_BAR_IS_THE_FLOOR.format("
+            "magnitude_bar=float(magnitude_bar), floor=ALGEBRA_FLOOR))") in source_text
+    # a declared width also says where it comes from and what it is measured in
+    assert ("if not isinstance(bar_basis, str) or _blank(bar_basis) "
+            "or _restated_number(bar_basis):") in source_text
+    assert ("raise SourceNotMeasured( SOURCE_BAR_HAS_NO_BASIS.format("
+            "magnitude_bar=float(magnitude_bar), basis=bar_basis))") in source_text
+    assert ("or bar_units.strip() != MAGNITUDE_BAR_UNITS)") in source_text
+    assert ("raise SourceNotMeasured( SOURCE_BAR_HAS_NO_UNITS.format("
+            "magnitude_bar=float(magnitude_bar), units=bar_units, "
+            "expected=MAGNITUDE_BAR_UNITS))") in source_text
+    # and the admitted width is STORED, once -- the rule decides, the record reports
+    assert source_text.count('"magnitude_bar": float(magnitude_bar)') == 1
 
 
 # ---------------------------------------------------------------------------
-# c7_a11 (3) -- the rule the tree does not have, stated as a STRICT xfail
+# c7_a11 (2) -- the door's boundary, swept: the floor, below the floor, a width
+# with no basis, a width with no unit, and the one input that is admitted
 # ---------------------------------------------------------------------------
-@pytest.mark.xfail(strict=True, reason=(
-    "UNREPAIRED PRODUCTION DEFECT: a bar at or below the 1e-6 algebra floor is still "
-    "ADMITTED by emfit/terminated_source.py:464-467, which classifies a bar only as "
-    "finite and > 0. The amendment needed is to classify a floor-level magnitude_bar "
-    "as NO uncertainty and refuse it there -- emfit/source_reflection.py:287-294 "
-    "declares FLOOR_IS_NOT_A_BAR and nothing enforces it. When that amendment lands "
-    "this body starts passing, strict=True turns the XPASS into a FAILURE, and the next "
-    "person must come back and turn this into a plain assertion"))
 def test_c7_a11_floor_bar_must_refuse_the_floor():
-    """A bar at or below the algebra floor is not an uncertainty and must be refused.
+    """A width at or below :data:`ALGEBRA_FLOOR` is not an uncertainty, and is refused.
 
-    Strict xfail, and deliberately so: the rule is MISSING from production, so the
-    honest assertion is one that is expected to fail today and that becomes a FAILURE
-    -- not a silent pass -- the moment the amendment lands.  A non-strict xfail would
-    turn green and say nothing; this one tells the next reader to come back and remove
-    the marker, which is the only way a "known defect" note stays true.
+    Five blocks: (a) the floor itself; (b) every width below it, and one hair above
+    it, so the boundary is pinned from both sides; (c) the basis and the unit, which
+    a declared width must name and a bare number cannot; (d) the widths that are not
+    numbers at all; (e) the ONE input that is admitted and graded -- C1's declared
+    propagation -- so that everything above is a boundary and not a wall.
 
-    Production is NOT edited by this turn: refusing a floor-level bar invalidates the
-    bar of all ten arms above and changes what a grade means, so it is the reviewer's
-    decision, not a test edit's.
+    This was a STRICT XFAIL while the rule was missing from production (a width was
+    classified only as finite and > 0, so ``1e-6`` sailed through and the shift was
+    graded against the resolution of the algebra).  The rule landed, the body passes,
+    and the marker is GONE: a test that is expected to fail and passes is a note
+    nobody reads, and the next reader cannot tell it from a stale one.
     """
-    for floor_bar in (FLOOR, FLOOR / 2.0, FLOOR * 1e-3, 1e-9):
+    assert c7.ALGEBRA_FLOOR == sr.ALGEBRA_FLOOR == FLOOR == 1e-6
+
+    def door(**replacement):
+        return c7_grade(c7_bar(0.05), source=C7_SOURCE._replace(**replacement))
+
+    def refused(constant, label, **replacement):
         with pytest.raises(c7.SourceNotMeasured) as excinfo:
-            c7_grade(c7_bar(0.05), source=C7_SOURCE._replace(magnitude_bar=floor_bar))
-        assert c7_literal(c7.SOURCE_HAS_NO_UNCERTAINTY) in str(excinfo.value), floor_bar
+            door(**replacement)
+        assert c7_literal(constant) in str(excinfo.value), label
+
+    # ---- (a) the floor itself, and (b) every width below it -----------------
+    for floor_bar in (FLOOR, FLOOR / 2.0, FLOOR * 1e-3, 1e-9, 5e-324):
+        refused(c7.SOURCE_BAR_IS_THE_FLOOR, floor_bar, magnitude_bar=floor_bar)
+
+    # the boundary is INCLUSIVE at the floor and open above it: a width one part in
+    # 1e12 above the floor is a different rule's business, not the floor's
+    above = FLOOR * (1.0 + 1e-12)
+    assert above > FLOOR
+    admitted_above = door(magnitude_bar=above)
+    c7_say("a11 floor*(1+1e-12)", admitted_above)
+    assert admitted_above.source_magnitude_bar == above
+
+    # ---- (c) a width must name its basis, and its basis cannot be the number --
+    for no_basis in (None, "", "   ", "\t\n ", "1e-6", "0.008485281374238573",
+                     " 0.00848 ", "6", 7, 0.0085, True, ["C1's bar"], b"C1's bar"):
+        refused(c7.SOURCE_BAR_HAS_NO_BASIS, no_basis, magnitude_bar_basis=no_basis)
+    # ... a real basis survives the "restated number" test, or (e) below could not pass
+    assert not c7._restated_number(C7_SOURCE_BASIS)
+    assert c7._restated_number("1e-6") and c7._restated_number(" 0.00848 ")
+
+    # ---- a width must say what it is measured in: |Gamma|, dimensionless -----
+    for no_units in (None, "", "   ", "ohm", "Ohm", "ohms", "rad", "|gamma|",
+                     "1", 1, 0.5, True, ["|Gamma|"]):
+        refused(c7.SOURCE_BAR_HAS_NO_UNITS, no_units, magnitude_bar_units=no_units)
+    # padding is tolerated (it is a string comparison after ``strip``), a wrong unit
+    # is not: the gate strips, then requires the declared token exactly
+    padded = door(magnitude_bar_units="  |Gamma|  ")
+    assert padded.source_magnitude_bar == C7_SOURCE.magnitude_bar
+
+    # ---- (d) widths that are not numbers at all -----------------------------
+    for not_a_number in (0.0, -0.0, -1e-6, -1.0, float("nan"), float("inf"),
+                         float("-inf"), None, True, False, "0.05", b"0.05",
+                         complex(0.05, 0.0), object(), [0.05], {"bar": 0.05}):
+        refused(c7.SOURCE_HAS_NO_UNCERTAINTY, not_a_number,
+                magnitude_bar=not_a_number)
+
+    # ---- (e) the ONE admitted input: C1's declared propagation, graded ------
+    admitted = door()          # the fixture's own Type B bar, unchanged
+    c7_say("a11 C1 Type B bar admitted", admitted)
+    assert admitted.source_magnitude_bar == C7_SOURCE.magnitude_bar
+    assert admitted.source_magnitude_bar > FLOOR
+    assert admitted.state == c7.PASS_AGREEMENT and admitted.eligible is True
+    # the same width against the claims it can be judged against: carried, never
+    # replaced by the declared bar or by the floor
+    for width in (0.05, 0.01, admitted.shift, admitted.shift * 0.5):
+        graded = c7_grade(c7_bar(width))
+        assert graded.source_magnitude_bar == C7_SOURCE.magnitude_bar
+        assert graded.shift_bar == width
+
+    # C8's own arms are untouched: a record C8 builds still carries the floor and
+    # no basis at all, and C7 refuses it -- the two gates disagree by design, in
+    # that order (C8's bar is the caller's declaration; C7's is a measurement's)
+    raw = benign_set()[1]
+    assert raw.magnitude_bar == FLOOR
+    assert raw.magnitude_bar_basis is None and raw.magnitude_bar_units is None
+    with pytest.raises(c7.SourceNotMeasured) as excinfo:
+        c7_grade(c7_bar(0.05), source=raw)
+    assert c7_literal(c7.SOURCE_BAR_IS_THE_FLOOR) in str(excinfo.value)
 
