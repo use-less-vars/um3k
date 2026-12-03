@@ -6,7 +6,7 @@ Gamma_standard| inside it.  If the termination's expected value is computed by
 the same library that will later be measured, the gate is (i) in disguise and
 the termination must be characterised by an independent route."
 
-The fourteen arms below (a1..a15) pin, in order: that a standard is a
+The seventeen arms below (a1..a17) pin, in order: that a standard is a
 declaration and not a reading (a1); that an honest, independently-declared set
 lands inside a 1e-6 floor and says so with its own numbers (a2); that the four
 states stay four states and that a page is printed from field sums, not from
@@ -31,6 +31,14 @@ both channels is invisible everywhere, so the gate cannot test it from a V/I
 pair), a12 (a real pair at a 1e-6 floor carries a bias that is an envelope
 property), a13 (the module's own docstring bias law is contradicted by the
 module's own recipe -- see the defect note in a13).
+
+The forward model that builds every synthetic pair here superposes travelling waves
+on a declared reflection coefficient (``_pair_from_gamma``) against a LITERAL copy
+of the section impedance, so an arm's expectation is formed by a different
+expression from the one the reduction inverts.  a16 and a17 mutate the constant
+production reads, and the generator's own algebra, to show the chain can fail.
+This makes the arms non-vacuous.  It does NOT discharge C8: no source was measured,
+no record is used, and the bars are still the 1e-6 algebra floor.
 
 Every number asserted here was measured on this tree (in-container, no solver);
 each is quoted with the tolerance it is asserted at, and no number is asserted
@@ -57,7 +65,14 @@ DT = 5.084199652082656e-13
 TAU = 2.4e-10
 F0 = 5.82e9
 W0 = 2.0 * math.pi * F0
-Z0 = c1.Z0_SECTION_OHM
+# Section impedance of the line of record [ohm], transcribed as a LITERAL: the
+# declaration is emfit/pulse_probe_pairing.py:211 (48.0237405 ohm; its own comment
+# names the quasistatic value of Part 1 s4.4, under a stale C1:682-683 anchor).
+# Deliberately NOT read
+# from c1.Z0_SECTION_OHM -- the forward model below must share no symbol with the
+# reduction it is used to test, or a wrong Z0 on the production side cancels
+# exactly and no arm can see it (see a16).
+Z0 = 48.0237405
 PLANE = "port-A"
 FLOOR = 1e-6                       # the declared resolution floor of the ALGEBRA
 
@@ -78,13 +93,17 @@ GT_TRUE = 0.42 - 0.31j
 G_OBS = 0.36596906132147744 - 0.3916874565015449j
 
 
+# NOTE: zof()/gz() below are no longer part of the forward model -- no synthetic
+# standard pair is built through them any more (a16/a17 exist because that round
+# trip cannot fail).  They remain as convenience algebra for the envelope-bias
+# characterisation in a12/a13 and for the C7 block's G_TERM.
 def zof(gamma):
-    """The impedance a declared reflection corresponds to, on Z0 of record."""
+    """The impedance a declared reflection corresponds to, on the literal Z0."""
     return Z0 * (1.0 + gamma) / (1.0 - gamma)
 
 
 def gz(z):
-    """The reflection an impedance corresponds to, on Z0 of record."""
+    """The reflection an impedance corresponds to, on the literal Z0."""
     return (complex(z) - Z0) / (complex(z) + Z0)
 
 
@@ -96,6 +115,31 @@ def pair(values_v, values_i, i_dt=DT, plane=PLANE, run_id="run-A"):
     i = c1.ProbeTrace(values=np.asarray(values_i, dtype=complex), step=step,
                       t0=0.0, dt=i_dt, run_id=run_id, plane=plane)
     return c1.PairRecord(v=v, i=i)
+
+
+def _pair_from_gamma(load_gamma, z0, amp=ANA, current_scale=1.0, i_dt=DT):
+    """One station plane's pair, superposed from a reflection coefficient.
+
+    The line carries a forward wave ``amp`` and a reflected wave
+    ``amp * load_gamma``, so the two series at the plane are
+    ``v = amp*(1 + load_gamma)`` and ``i = amp*(1 - load_gamma)/z0``.  The pair is
+    built from those waves and nothing else.
+
+    The impedance is NEVER formed here.  Where an arm needs one, the test forms it
+    exactly once, as ``z0*(1 + gamma)/(1 - gamma)``, from the declared ``gamma`` --
+    a different expression from the one the reduction inverts, which is the point:
+    an expectation that shares an expression with the reduction cannot fail
+    (see a16, a17).
+
+    ``current_scale`` scales the CURRENT series alone; it exists for the arms that
+    deliberately put a scale error on one channel (a3, a6).  A scale common to both
+    channels belongs in ``amp``.
+    """
+    load_gamma = complex(load_gamma)
+    amplitude = np.asarray(amp, dtype=complex)
+    values_v = amplitude * (1.0 + load_gamma)
+    values_i = amplitude * (1.0 - load_gamma) / complex(z0) * current_scale
+    return pair(values_v, values_i, i_dt=i_dt)
 
 
 def realpair(z):
@@ -121,9 +165,9 @@ SHORT = standard("short", -1.0 + 0j)
 LOAD = standard("load", G_LOAD)
 OFFSET_SHORT = standard("offset-short", G_OFFSET)
 
-SHORT_PAIR = pair(np.zeros(N, dtype=complex), ANA)
-LOAD_PAIR = pair(ANA * zof(G_LOAD), ANA)
-OFFSET_PAIR = pair(ANA * zof(G_OFFSET), ANA)
+SHORT_PAIR = _pair_from_gamma(SHORT.gamma, Z0)
+LOAD_PAIR = _pair_from_gamma(G_LOAD, Z0)
+OFFSET_PAIR = _pair_from_gamma(G_OFFSET, Z0)
 
 
 def benign_set(magnitude_bar=FLOOR, phase_bar=FLOOR, port_plane=PLANE):
@@ -181,7 +225,11 @@ def test_a2_honest_set_lands_inside_the_declared_floor():
     assert short.delta_magnitude_bars == 0.0
     assert load.delta_magnitude < 2e-16
     assert load.delta_phase < 2e-16
-    assert offset.delta_magnitude < 2e-16
+    # the pairs are superposed now (v = A*(1+g), i = A*(1-g)/Z0) instead of being
+    # built from an impedance, so the band ratio's last bit moves: measured 2.2204e-16
+    # for the offset standard, one ulp of the reflection and still ten orders inside
+    # the 1e-6 floor this arm is about (it was < 2e-16 on the impedance-built pair)
+    assert offset.delta_magnitude < 4.5e-16
 
     for r in results:
         assert r.gamma_standard == r.__getattribute__("gamma_standard")
@@ -219,7 +267,7 @@ def test_a3_the_four_states_are_kept_apart():
     assert all(math.isinf(r.delta_phase_bars) for r in results)
 
     # FAIL-DISAGREEMENT: the blindness arm, measured, is a disagreement
-    blind = pair(ANA * zof(G_LOAD), ANA * 1.01)
+    blind = _pair_from_gamma(G_LOAD, Z0, current_scale=1.01)
     result = sr.verdict(evidence=[(blind, LOAD)], magnitude_bar=FLOOR,
                         phase_bar=FLOOR, port_plane=PLANE)[0]
     assert result.state == "FAIL-DISAGREEMENT" and not result.eligible
@@ -241,7 +289,7 @@ def test_a3_the_four_states_are_kept_apart():
     assert all(r.state != "FAIL-NO-MEASUREMENT" for r in benign_set())
 
     for scale in (1e160, 1e200):
-        overflowing = pair(ANA * zof(G_LOAD), ANA * scale)
+        overflowing = _pair_from_gamma(G_LOAD, Z0, current_scale=scale)
         pairing = c1.check_pairing(overflowing)
         assert pairing["ok"] is False
         assert set(pairing["failed"]) & {"carried_current", "finite"}
@@ -320,11 +368,13 @@ def test_a5_a_unity_only_set_is_refused_not_passed():
 def test_a6_blind_at_the_unity_standard_falsifiable_at_the_load():
     # s = 1.01 on the CURRENT channel: Gamma = (V - s Z0 I)/(V + s Z0 I)
     scaled = 1.01
-    short_g, _b, _p = sr.measure_gamma(pair(np.zeros(N, dtype=complex), ANA * scaled))
+    short_g, _b, _p = sr.measure_gamma(
+        _pair_from_gamma(SHORT.gamma, Z0, current_scale=scaled))
     assert abs(short_g) == 1.0
     assert abs(short_g - SHORT.gamma) == 0.0            # EXACTLY blind, not small
 
-    load_g, _b, _p = sr.measure_gamma(pair(ANA * zof(G_LOAD), ANA * scaled))
+    load_g, _b, _p = sr.measure_gamma(
+        _pair_from_gamma(G_LOAD, Z0, current_scale=scaled))
     delta = abs(load_g - G_LOAD)
     assert delta == pytest.approx(4.914961958e-03, rel=1e-6)
     assert delta / FLOOR == pytest.approx(4914.961958, rel=1e-6)
@@ -335,9 +385,10 @@ def test_a6_blind_at_the_unity_standard_falsifiable_at_the_load():
     assert phase_delta == pytest.approx(1.038097863e-02, rel=1e-6)
 
     # in one set the short passes and the load does not, so the set is not eligible
-    results = sr.verdict(evidence=[(pair(np.zeros(N, dtype=complex), ANA * scaled),
-                                    SHORT),
-                                   (pair(ANA * zof(G_LOAD), ANA * scaled), LOAD)],
+    results = sr.verdict(evidence=[(_pair_from_gamma(SHORT.gamma, Z0,
+                                                    current_scale=scaled), SHORT),
+                                   (_pair_from_gamma(G_LOAD, Z0,
+                                                     current_scale=scaled), LOAD)],
                          magnitude_bar=FLOOR, phase_bar=FLOOR, port_plane=PLANE)
     assert results[0].state == "PASS-AGREEMENT"
     assert results[1].state == "FAIL-DISAGREEMENT"
@@ -369,9 +420,9 @@ def test_a8_a_common_scale_on_both_channels_is_invisible_at_every_termination():
     deltas = {}
     for factor in (1.01, 1.20, 3.00):
         set_results = sr.verdict(
-            evidence=[(pair(np.zeros(N, dtype=complex), ANA * factor), SHORT),
-                      (pair(ANA * zof(G_LOAD) * factor, ANA * factor), LOAD),
-                      (pair(ANA * zof(G_OFFSET) * factor, ANA * factor), OFFSET_SHORT)],
+            evidence=[(_pair_from_gamma(SHORT.gamma, Z0, amp=ANA * factor), SHORT),
+                      (_pair_from_gamma(G_LOAD, Z0, amp=ANA * factor), LOAD),
+                      (_pair_from_gamma(G_OFFSET, Z0, amp=ANA * factor), OFFSET_SHORT)],
             magnitude_bar=FLOOR, phase_bar=FLOOR, port_plane=PLANE)
         assert [r.state for r in set_results] == ["PASS-AGREEMENT"] * 3
         deltas[factor] = max(r.delta_magnitude for r in set_results)
@@ -390,7 +441,7 @@ def test_a8_a_common_scale_on_both_channels_is_invisible_at_every_termination():
 # a9 -- a pair C1 refuses is a refusal here, with C1's reason verbatim
 # ---------------------------------------------------------------------------
 def test_a9_a_c1_refusal_is_a_refusal_here_not_a_state():
-    bad = pair(ANA * zof(G_LOAD), ANA, i_dt=DT * 1.001)
+    bad = _pair_from_gamma(G_LOAD, Z0, i_dt=DT * 1.001)
     assert c1.check_pairing(bad)["ok"] is False
     with pytest.raises(sr.SourceReflectionRefused) as excinfo:
         sr.measure_gamma(bad)
@@ -462,8 +513,11 @@ def test_a12_a_real_pair_at_a_microscopic_floor_carries_an_envelope_bias():
 
     # an analytic pair on the same envelope is at the float floor
     for z in cases:
-        gamma, _band, _pairing = sr.measure_gamma(pair(ANA * z, ANA))
-        assert abs(gamma - gz(z)) < 1.2e-16
+        gamma, _band, _pairing = sr.measure_gamma(_pair_from_gamma(gz(z), Z0))
+        # measured: 1.6e-16, two ulp of the reflection -- the pair is superposed rather
+        # than built from the impedance, which moves this by well under an ulp (was
+        # < 1.2e-16 when the pair was ``ANA * z`` and V/I was identically z)
+        assert abs(gamma - gz(z)) < 2.3e-16
 
     # so the bias is a property of the ENVELOPE's spectral tails, not of "a real
     # record": the gaussian envelope on the same impedances is 1e7 times smaller
@@ -559,13 +613,93 @@ def test_a15_import_hygiene():
     assert "RuntimeError" in (completed.stderr or "")
 
 
+# ---------------------------------------------------------------------------
+# a16 -- MUTATION: the reference impedance is not shared, so it is not cancelled
+# ---------------------------------------------------------------------------
+def test_a16_c8_mutation_z0_the_reference_impedance_is_visible_at_the_load():
+    """A wrong ``Z0`` on the production side moves the measured Gamma.
+
+    The pair is built once, on the LITERAL :data:`Z0` transcribed from
+    ``emfit/pulse_probe_pairing.py:211``, and is not rebuilt while the constant the
+    reduction actually reads (``c1.Z0_SECTION_OHM``, looked up as a module attribute
+    at call time in ``emfit/source_reflection.py:537``, ``:542`` and ``:543``) is
+    patched, so an error there can only show up in the Gamma that comes back.
+
+    Under the old shared-constant fixture this mutation was INVISIBLE: the pair was
+    built with ``zof()`` on ``c1.Z0_SECTION_OHM`` and the expectation was built on
+    the same constant, so the error cancelled in ``gz(zof(G)) == G`` and a2/a6 stayed
+    green.  That is the defect this arm closes; the ``phantom`` pair below
+    re-demonstrates the blindness on the same mutation.
+    """
+    honest = _pair_from_gamma(G_LOAD, Z0)
+    gamma, _band, _pairing = sr.measure_gamma(honest)
+    assert abs(gamma - G_LOAD) < 1e-15          # the honest chain lands on the standard
+
+    z_expected = Z0 * (1.0 + G_LOAD) / (1.0 - G_LOAD)   # the test's own expression, once
+
+    original = c1.Z0_SECTION_OHM                # what production reads, at call time
+    mutated = original * 1.01
+    try:
+        c1.Z0_SECTION_OHM = mutated
+        wrong, _band, _pairing = sr.measure_gamma(honest)
+        graded = sr.verdict(evidence=[(honest, LOAD)], magnitude_bar=FLOOR,
+                            phase_bar=FLOOR, port_plane=PLANE)[0]
+        # the OLD fixture on the same mutation: pair rebuilt on the mutated constant,
+        # expectation on that same constant -- the error cancels to the last bit
+        phantom, _band, _pairing = sr.measure_gamma(_pair_from_gamma(G_LOAD, mutated))
+    finally:
+        c1.Z0_SECTION_OHM = original
+    assert c1.Z0_SECTION_OHM == original        # restored, whatever happened above
+
+    # measured on this tree: 48.0237405 -> 48.503977905 ohm (1 % high) moves
+    # Gamma_load by 4.9e-3 -- some 4900 of the 1e-6 algebra-floor bars -- and the
+    # impedance the test forms from that Gamma by ~0.8 ohm.
+    drift = abs(wrong - G_LOAD)
+    z_returned = Z0 * (1.0 + wrong) / (1.0 - wrong)
+    assert 1e-3 < drift < 1e-2
+    assert drift / FLOOR > 1000.0
+    assert abs(z_returned - z_expected) > 0.5   # stated tolerance, in ohm
+    assert graded.state == "FAIL-DISAGREEMENT" and not graded.eligible
+
+    # and the shared-constant fixture is blind to the very same mutation
+    assert abs(phantom - G_LOAD) < 1e-15
+
+
+# ---------------------------------------------------------------------------
+# a17 -- MUTATION: the generator's own algebra is wrong, so the chain can fail
+# ---------------------------------------------------------------------------
+def test_a17_c8_mutation_generator_a_wrong_pair_does_not_return_the_standard():
+    """A wrong forward model is not silently inverted back to the declared Gamma.
+
+    One sign in the current wave -- ``i = amp*(1 + gamma)/z0`` instead of
+    ``amp*(1 - gamma)/z0`` -- makes ``V/I`` identically ``z0``, so the reduction
+    returns ``Gamma = 0`` for a standard declared at ``|Gamma| = 0.35``.  Nothing in
+    the chain repairs it: the returned value is wrong by the whole standard, which is
+    the capability a2 on its own could not demonstrate.
+    """
+    wrong_pair = pair(ANA * (1.0 + G_LOAD),
+                      ANA * (1.0 + G_LOAD) / Z0)   # the defect: (1 + gamma), not (1 - gamma)
+    gamma, _band, _pairing = sr.measure_gamma(wrong_pair)
+
+    # measured on this tree: the reduction returns 0 (to the float floor) where the
+    # standard is 0.35*exp(-0.7j), i.e. a drift of 0.35 = |Gamma_load|.
+    assert abs(gamma) < 1e-12
+    drift = abs(gamma - G_LOAD)
+    assert drift == pytest.approx(abs(G_LOAD), rel=1e-9)
+    assert drift > 1e-3                          # stated tolerance: 1000 bars of 1e-6
+
+    graded = sr.verdict(evidence=[(wrong_pair, LOAD)], magnitude_bar=FLOOR,
+                        phase_bar=FLOOR, port_plane=PLANE)[0]
+    assert graded.state == "FAIL-DISAGREEMENT" and not graded.eligible
+
+
 # ===========================================================================
 # GATE C7 -- ``emfit/terminated_source.py``: a bar is DECLARED, then the
 # PEC-versus-terminated shift is bounded by it.
 #
 # Appended below the C8 block; the C8 arms, its helpers and its module-level
 # constants above are untouched.  The C7 arms carry their own prefix
-# (``test_c7_a1`` .. ``test_c7_a10``) and reuse the rig above -- ``pair``,
+# (``test_c7_a1`` .. ``test_c7_a11``) and reuse the rig above -- ``pair``,
 # ``standard``, ``benign_set``, ``gz``/``zof``, ``G_LOAD``, ``FLOOR`` --
 # rather than inventing geometry or a second source-measurement shape.
 #
@@ -1227,3 +1361,136 @@ def test_c7_a10_the_page_carries_the_consumed_r_src_the_shift_and_the_bar():
     for bare in (agree.shift, 0.5, (agree.state,), {"state": c7.PASS_AGREEMENT}):
         with pytest.raises(AttributeError):
             c7.format_report(bare)
+
+
+# ---------------------------------------------------------------------------
+# c7_a11 -- DEFECT ARM: the bar C7 consumes on every arm is the 1e-6 ALGEBRA
+# floor, and ``emfit/terminated_source.py:464-467`` admits it
+# ---------------------------------------------------------------------------
+def test_c7_a11_floor_bar():
+    """The uncertainty C7 consumes today is the algebra floor, quoted as a bar.
+
+    Four blocks, and why each one is here.
+
+    (1) THE FIXTURE'S OWN BAR, AS A NUMBER.  ``C7_SOURCE`` is ``benign_set()[1]``
+    and ``benign_set`` defaults ``magnitude_bar`` to :data:`FLOOR`, so the
+    uncertainty on the source reflection handed to every C7 arm is ``1e-6`` -- the
+    resolution of a noiseless closed-form algebra, not an instrument's.  The grade
+    the resulting item carries is read off the object rather than typed in, and what
+    it shows is that a floor quoted as the claim's bar fails the shift by thousands
+    of bars: the floor is not a permissive bar, it is the wrong KIND of number.
+
+    (2) THE DOOR'S ACTUAL BOUNDARY.  ``_consume_source``
+    (``emfit/terminated_source.py:464-467``) refuses ``0.0``, a negative, NaN and
+    inf by name -- the source-has-no-uncertainty path -- and ADMITS ``1e-6``.  Both
+    halves are asserted, because the boundary is only pinned by both.  The
+    admission is the defect, and its assertion message says so in one sentence so
+    that no later reader mistakes this green arm for an endorsement of the rule.
+
+    (3) THE MISSING RULE, AS A STRICT XFAIL.  A bar at or below the algebra floor
+    must be REFUSED.  That rule is not in the tree, so only an expected failure can
+    state it: see :func:`test_c7_a11_floor_bar_must_refuse_the_floor`, immediately
+    below and deliberately a separate test, so the strict xfail covers the missing
+    rule alone -- were blocks 1, 2 and 4 inside the xfail body, a real regression in
+    the door would be reported as an expected failure instead of a failure.
+
+    (4) THE MUTATION THIS ARM WOULD CATCH.  The comparison at ``:465`` is the single
+    line whose edit moves this arm, so the door is read as TEXT (whitespace
+    normalised) and the guard asserted present: change the operand, the sense of the
+    comparison, or the refusal it raises, and this arm fails rather than the defect
+    slipping past a suite that only ever probed the far side of the boundary.
+
+    Nothing here passes C7.  C7 remains CONDITIONAL TRUTH with its default at PEC:
+    this arm presents the input a refusal is owed for, pins the boundary where it
+    currently stands, and states the rule the production code does not have.
+    """
+    # ---- (1) the fixture's own bar IS the algebra floor, as a number --------
+    assert FLOOR == 1e-6
+    assert C7_SOURCE.magnitude_bar == 1e-6 == FLOOR
+    # ... and it arrives by the ordinary route: a C8 measurement that did pass
+    assert C7_SOURCE.state == sr.STATES[0] == c7.PASS_AGREEMENT
+    assert C7_SOURCE.eligible is True
+
+    # the item graded with the floor AS the claim's bar -- grade read off the object
+    floor_item = c7_grade(c7_bar(C7_SOURCE.magnitude_bar))
+    c7_say("a11 floor quoted as a bar", floor_item)
+    assert floor_item.source_magnitude_bar == FLOOR      # admitted, and carried
+    assert floor_item.shift_in_bars == pytest.approx(
+        floor_item.shift / floor_item.shift_bar, rel=1e-12)
+    # measured on this tree: shift = 9.742394384796536e-03 = 9742.39 bars of 1e-6
+    assert floor_item.shift == pytest.approx(9.742394384796536e-03, rel=1e-12)
+    assert floor_item.shift_in_bars == pytest.approx(9742.394385, rel=1e-6)
+    assert floor_item.state == c7.FAIL_DISAGREEMENT      # observed here, not assumed
+    assert floor_item.eligible is False
+    # the shift did not change -- only the number it was judged against did
+    same_shift = c7_grade(c7_bar(0.05))
+    assert same_shift.shift == floor_item.shift
+    assert same_shift.state == c7.PASS_AGREEMENT
+
+    # ---- (2) the door at :464-467: four refusals and ONE admission ---------
+    def door(value):
+        """The graded item if the door admits ``value``; otherwise its refusal."""
+        return c7_grade(c7_bar(0.05), source=C7_SOURCE._replace(magnitude_bar=value))
+
+    for refused_bar in (0.0, -1e-6, float("nan"), float("inf")):
+        with pytest.raises(c7.SourceNotMeasured) as excinfo:
+            door(refused_bar)
+        assert c7_literal(c7.SOURCE_HAS_NO_UNCERTAINTY) in str(excinfo.value), refused_bar
+
+    admitted = door(FLOOR)
+    print("\nC7 a11 the door at terminated_source.py:464-467 admits a bar of %.1e "
+          "(the algebra floor) and refuses only its zero, negative and non-finite "
+          "neighbours; the ADMISSION is the defect" % FLOOR)
+    assert admitted.source_magnitude_bar == FLOOR, (
+        "ADMISSION, NOT ENDORSEMENT: emfit/terminated_source.py:464-467 accepts a bar "
+        "equal to the 1e-6 algebra floor without asking any further question, and that "
+        "silent acceptance is the defect this arm records -- "
+        "emfit/source_reflection.py:287-294 declares FLOOR_IS_NOT_A_BAR and nothing "
+        "enforces it")
+    assert admitted.state == c7.PASS_AGREEMENT     # the rest of the chain is sound
+
+    # ---- (4) the mutation: the guard TEXT at :465 is what decides -----------
+    # read from the function itself, whitespace normalised, so a reformat passes and
+    # an edit to the comparison does not
+    source_text = " ".join(inspect.getsource(c7._consume_source).split())
+    assert ("if not _finite(magnitude_bar) or float(magnitude_bar) <= 0.0:"
+            in source_text)
+    assert ("raise SourceNotMeasured( SOURCE_HAS_NO_UNCERTAINTY.format("
+            "magnitude_bar=magnitude_bar))") in source_text
+    # one comparison, one raise: change the operand, the sense, or the refusal and
+    # neither line above matches any more
+    assert source_text.count("<= 0.0") == 1
+    assert source_text.count("SOURCE_HAS_NO_UNCERTAINTY") == 1
+    # and the admitted bar is STORED (``:478-481``), which is not the RULE (``:464-467``)
+    assert '"magnitude_bar": float(magnitude_bar)' in source_text
+
+
+# ---------------------------------------------------------------------------
+# c7_a11 (3) -- the rule the tree does not have, stated as a STRICT xfail
+# ---------------------------------------------------------------------------
+@pytest.mark.xfail(strict=True, reason=(
+    "UNREPAIRED PRODUCTION DEFECT: a bar at or below the 1e-6 algebra floor is still "
+    "ADMITTED by emfit/terminated_source.py:464-467, which classifies a bar only as "
+    "finite and > 0. The amendment needed is to classify a floor-level magnitude_bar "
+    "as NO uncertainty and refuse it there -- emfit/source_reflection.py:287-294 "
+    "declares FLOOR_IS_NOT_A_BAR and nothing enforces it. When that amendment lands "
+    "this body starts passing, strict=True turns the XPASS into a FAILURE, and the next "
+    "person must come back and turn this into a plain assertion"))
+def test_c7_a11_floor_bar_must_refuse_the_floor():
+    """A bar at or below the algebra floor is not an uncertainty and must be refused.
+
+    Strict xfail, and deliberately so: the rule is MISSING from production, so the
+    honest assertion is one that is expected to fail today and that becomes a FAILURE
+    -- not a silent pass -- the moment the amendment lands.  A non-strict xfail would
+    turn green and say nothing; this one tells the next reader to come back and remove
+    the marker, which is the only way a "known defect" note stays true.
+
+    Production is NOT edited by this turn: refusing a floor-level bar invalidates the
+    bar of all ten arms above and changes what a grade means, so it is the reviewer's
+    decision, not a test edit's.
+    """
+    for floor_bar in (FLOOR, FLOOR / 2.0, FLOOR * 1e-3, 1e-9):
+        with pytest.raises(c7.SourceNotMeasured) as excinfo:
+            c7_grade(c7_bar(0.05), source=C7_SOURCE._replace(magnitude_bar=floor_bar))
+        assert c7_literal(c7.SOURCE_HAS_NO_UNCERTAINTY) in str(excinfo.value), floor_bar
+
