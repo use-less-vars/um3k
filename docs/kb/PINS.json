@@ -1,8 +1,8 @@
 {
   "schema": "kb-pins/1",
   "core_handoff_id": "gen13->gen14",
-  "newest_commit": "99330abaea78c239d58db9c3336a8ff94b16a68d",
-  "newest_commit_date": "2026-11-22T16:40:15+00:00",
+  "newest_commit": "956b854bc03d77ae92f47b9f38c7d5369c2affed",
+  "newest_commit_date": "2026-12-03T01:12:05+00:00",
   "uncited_baseline": 2,
   "budgets": {
     "core": 46080,
@@ -18,7 +18,7 @@
   "files": [
     {
       "path": "docs/kb/CORE/00_invariants.md",
-      "sha256": "3d1c80e1684a712f7fdb244c1e1db5f71c1aa05cdb3e579e170be8c1a668b50a",
+      "sha256": "c36b491f7fc9765cbd5285da7a0a0752768ddeb4bdf791b544550cf4126add34",
       "layer": "core"
     },
     {
@@ -48,12 +48,12 @@
     },
     {
       "path": "docs/kb/RUNBOOK.md",
-      "sha256": "eb2960be48537fe9166ea0391aaad9e87bae03dcc349aa851140089ad18dc2c0",
+      "sha256": "7565e6e6ee314e227fda3e9bc17919abea4f011ed9803117adc0b5015ea75d2d",
       "layer": "root"
     },
     {
       "path": "docs/kb/WORK/current.md",
-      "sha256": "93fb63bb5e9facb76220768b5ea32f4b8f966637824a48853903d2802b1aeffe",
+      "sha256": "c2375c72c820d64a35dc9d5ce8ec6509b03a4023eb339b55bf7e707204e053fd",
       "layer": "work"
     },
     {
@@ -65,6 +65,11 @@
       "path": "docs/kb/WORK/run.md",
       "sha256": "9b505636e348782272bff2b767907d8f1391935382d4fe516d684ca99ea79e72",
       "layer": "work"
+    },
+    {
+      "path": "docs/kb/openems_manual.md",
+      "sha256": null,
+      "layer": "root"
     },
     {
       "path": "tests/COLLECTED.txt",

@@ -1,10 +1,10 @@
 ---
 status: current
 layer: work
-pinned_commit: 99330abaea78c239d58db9c3336a8ff94b16a68d
-pinned_at: 2026-11-22
+pinned_commit: 956b854bc03d77ae92f47b9f38c7d5369c2affed
+pinned_at: 2026-12-03
 byte_budget: 10240
-last_verified: 2026-11-22
+last_verified: 2026-12-03
 reads_when: when picking up the termination work in flight, or asking what is open before dispatching the next arm
 supersedes: null
 superseded_by: null
