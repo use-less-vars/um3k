@@ -960,3 +960,8 @@ Nothing in §7, §8 or §9 moves a gate. No gate is marked passed, tested, measu
 - It does not re-derive `capability_map_v1.md`'s gate states, `route_c_model_spec_v1.md`'s algebra, or this document's §§1-5. Where they conflict with §7 or §8, the corrections are the four listed in §9.1 and nothing else.
 - It does not verify any citation against a committed state: the container has no git binary, and every commit identifier quoted anywhere in this document is quoted from another document (§5.2).
 
+### 9.4 Staleness, recorded after this document was written
+
+One statement above has been superseded in part. §1.3 and §2.11 record a `C3` synthetic-truth harness as **NOT FOUND**, and §7.4's vacuity result is stated as a property of the gate text; the harness now exists — `tests/test_c3_synthetic_gamma.py`, 15 arms, form (b) only — and it **confirms** §7.4 rather than revising it: the matched arm (`Gamma = 0`, `v_plus = 1`) passes for the null splitter `(v1, 0)` as well, so it is labelled non-evidential in the test file itself (`test_t2`), and the falsifying arm is a declared `delta = 0.01` rad mismatch, per the rebuild in `docs/design/c_gate_amendments.md` §4.1-4.3.
+
+What the harness licenses is only §4.4's resolution floor — the splitter reproduces a declared 0.5% wave ratio and its phase to `1e-6`, given `beta` declared to `1e-6`, on a synthetic record with no noise — so nothing in §7 or §8 moves, no gate is marked passed or measured, and `C3`'s dependence on `C2`/`C6` for captured records is unchanged.
