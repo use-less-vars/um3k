@@ -39,6 +39,47 @@ NOTES
 Nothing in bullets 1-3 had to be left unwritten: the list of items that could not be
 migrated is empty, so the line ``CANNOT MIGRATE WITHOUT WEAKENING`` appears nowhere in
 this file.
+
+KNOWN LIMIT (guard 3): the numeric window of
+``test_structural_module_forms_no_z0_constant`` refuses a literal within 1e-12 ohm of the
+free-space impedance (the frozen claim of ``docs/design/te_rulings_v7b.md:213``) and within
+1e-6 relative of it (which catches 376.73, the value the project documents quote), but a Z0
+quoted to four significant figures or fewer escapes both windows: 376.7 is 8.0e-5 relative
+away and 377.0 is 7.2e-4 relative away.  That is a known limit of the numeric window, not a
+bug to be papered over in code.  The complementary protection is guard 1 (no such symbol may
+be exported or defined as a name) and guard 5 (no inversion call), so guard 3 is a tripwire
+and not a proof.
+
+VACUOUS-BY-DESIGN: the assertions at lines 263, 337 and 436 assert properties of this
+file's TEST FIXTURE -- that the fixture's component label is ``"V"``, that its two planes
+share a spatial step, and that a hand-built bar's unit string is ``"m"``.  The gate under
+test never sees any of those objects, so each is a precondition of the evidence around it and
+not evidence itself.  They are labelled ``# fixture precondition, not evidence`` and kept
+rather than deleted, because the integrity rule above forbids deleting assertions.
+
+CONSTRUCTOR-OWNED CODES: ``FIELD_COMPONENT_DIFFERS_BETWEEN_PLANES`` and
+``RECORD_MIXES_FIELD_COMPONENTS`` are raised by ``TwoPlaneRecord.__post_init__``, not by any
+``admit_two_plane_record`` stage.  The admit-time component stage is therefore unreachable for
+a record built through the public constructor, and is retained as defence in depth against a
+record built by bypassing ``__post_init__``.  The empirical fixed-order claim of
+``test_fixed_order_earliest_stage_wins`` consequently covers geometry, time, stencils,
+separation and band, and no more.
+
+VOCABULARY CHECK, NOT EVIDENCE: the arm
+``test_every_code_this_file_touches_is_a_declared_refusal_code`` compares twelve code strings
+against the module's declared ``REFUSAL_CODES`` tuple.  It proves the vocabulary this file
+uses is consistent with the module's declaration; it raises nothing, admits nothing and
+refuses nothing, so it proves no behaviour of the gate.  Named here so that it is not counted
+as coverage.
+
+SHADOWED SUB-BRANCHES: two branches cannot fire through ``admit``.  The empty-stencil branch
+of ``STENCIL_LOCATIONS_UNDOCUMENTED`` is unreachable because the geometry stage rejects an
+empty stencil first (``PLANE_HAS_NO_GEOMETRIC_DEFINITION``), and the ``separation_m <= 0``
+branch of ``BAND_NOT_COMPUTABLE`` is unreachable because the geometry stage guarantees a
+positive separation -- which is why the arm for that branch calls ``distinguishability_band``
+directly.  Recorded so that a later reader does not mistake an unreachable branch for tested
+behaviour.
+
 """
 
 import ast
@@ -219,7 +260,7 @@ def test_refuse_plane_has_no_geometric_definition_nonfinite_position():
 
 
 def test_admit_single_field_component():
-    assert _record().component == "V"
+    assert _record().component == "V"  # fixture precondition, not evidence
     assert _admit(_record()) is True
 
 
@@ -293,7 +334,7 @@ def test_admit_documented_stencils():
     record = _record()
     assert _admit(record) is True
     near, far = record.planes
-    assert near.spatial_step_m == far.spatial_step_m
+    assert near.spatial_step_m == far.spatial_step_m  # fixture precondition, not evidence
 
 
 def test_refuse_spatial_sampling_inconsistent():
@@ -392,7 +433,7 @@ def test_refuse_bar_handed_to_c11_is_a_gamma_bar_hand_built():
     ``emfit/source_reflection.py:499-501`` warns is possible.  The unit string here is a
     LENGTH unit and the door still refuses, so it is the nominal type that is refused."""
     hand_built = UncertaintyBar(width=LENGTH_WIDTH_M, basis=LENGTH_BASIS, units="m")
-    assert hand_built.units == "m"
+    assert hand_built.units == "m"  # fixture precondition, not evidence
     assert _refusal(
         _record(separation_uncertainty=hand_built)
     ).code == "BAR_HANDED_TO_C11_IS_A_GAMMA_BAR"
@@ -453,12 +494,12 @@ def test_admit_band_is_computed():
     assert band.beta_model_basis == MODEL_BASIS
     assert band.amplification_budget == AMPLIFICATION_BUDGET
     assert band.f_hi_hz == pytest.approx(
-        math.pi * TEM_VELOCITY_M_PER_S / (2.0 * math.pi * SEPARATION_M), rel=1e-9
+        math.pi * TEM_VELOCITY_M_PER_S / (2.0 * math.pi * SEPARATION_M), rel=1e-12
     )
     assert band.f_lo_hz == pytest.approx(
         2.0 * math.atan(1.0 / AMPLIFICATION_BUDGET) * TEM_VELOCITY_M_PER_S
         / (2.0 * math.pi * SEPARATION_M),
-        rel=1e-9,
+        rel=1e-12,
     )
 
 
@@ -488,11 +529,11 @@ def test_band_lower_bound_moves_with_the_declared_budget():
     assert band_loose.f_lo_hz < band_tight.f_lo_hz
     assert band_tight.f_lo_hz == pytest.approx(
         2.0 * math.atan(1.0 / 10.0) * TEM_VELOCITY_M_PER_S / (2.0 * math.pi * SEPARATION_M),
-        rel=1e-9,
+        rel=1e-12,
     )
     assert band_loose.f_lo_hz == pytest.approx(
         2.0 * math.atan(1.0 / 100.0) * TEM_VELOCITY_M_PER_S / (2.0 * math.pi * SEPARATION_M),
-        rel=1e-9,
+        rel=1e-12,
     )
     assert band_loose.f_hi_hz == pytest.approx(band_tight.f_hi_hz, rel=1e-12)
 
@@ -506,9 +547,9 @@ def test_band_amplification_reproduces_6_3138_and_1():
     ``docs/analysis/v7b_architecture_decision.md:670-671``, and agreeing with them is not
     evidence that ``kappa`` is the quantity that sentence names.
     """
-    assert amplification_factor(0.1 * math.pi) == pytest.approx(6.314, abs=1.0e-3)
+    assert amplification_factor(0.1 * math.pi) == pytest.approx(6.314, abs=5.0e-4)  # half an ulp at the 3rd decimal of the quoted 6.314
     assert amplification_factor(0.5 * math.pi) == pytest.approx(1.0, rel=1.0e-15)
-    assert amplification_factor(0.9 * math.pi) == pytest.approx(6.314, abs=1.0e-3)
+    assert amplification_factor(0.9 * math.pi) == pytest.approx(6.314, abs=5.0e-4)  # half an ulp at the 3rd decimal of the quoted 6.314
     # The definitional check, independent of the report's rounding: kappa at 0.1*pi is
     # exactly cot(0.05*pi), and the expression is symmetric about pi/2.
     assert amplification_factor(0.1 * math.pi) == pytest.approx(
@@ -593,6 +634,74 @@ def test_admit_call_has_no_alpha_or_beta_parameter():
     assert "d" not in tuple(parameters)
 
 
+# --- the gate's fixed refusal order: the earliest stage wins, by construction ---
+
+
+def test_fixed_order_earliest_stage_wins():
+    """One record can carry several faults; the gate reports the EARLIEST stage's code.
+
+    ``admit_two_plane_record`` runs its checks in the fixed order geometry, component,
+    time, stencils, separation, band, and the first offender wins.  The COMPONENT stage
+    is deliberately absent from the ladder: ``TwoPlaneRecord.__post_init__`` refuses both
+    component faults before ``admit_two_plane_record`` is reached and the record is
+    frozen, so no record built through the public constructor can carry one.  The five
+    faults below are each owned by a different reachable stage, read off that call
+    sequence and not guessed:
+
+      * GEOMETRY -- the far plane's position is ``nan``, which ``_check_geometry``
+        refuses as ``PLANE_HAS_NO_GEOMETRIC_DEFINITION``;
+      * TIME -- ``sample_count`` is one short of the trace's 32 columns, which
+        ``_check_time`` refuses as ``TIME_GRIDS_DIFFER``;
+      * STENCILS -- the far plane's spatial step is 2.0e-3 m against the near plane's
+        1.0e-3 m, which ``_check_stencils`` refuses as
+        ``SPATIAL_SAMPLING_INCONSISTENT``;
+      * SEPARATION -- ``separation_uncertainty`` is ``None``, which ``_check_separation``
+        refuses as ``SEPARATION_HAS_NO_UNCERTAINTY``;
+      * BAND -- an ``amplification_budget`` of 0.5 is below unity, so
+        ``distinguishability_band`` refuses with ``BAND_IS_EMPTY``.
+
+    The LADDER is what proves the order, not the intent: a record with five faults is
+    refused whatever order the checks ran in, so only subtracting the earliest remaining
+    fault at each rung -- geometry, then geometry and time, then stencils, then
+    separation -- shows that the code reported is the earliest offender and not merely
+    one of the five.
+    """
+    # Two of these faults sit on the same field, so the geometry fault's plane carries the
+    # stencil fault's spatial step as well and rung 2 keeps that step while dropping only
+    # the ``nan`` position -- the subtraction stays one fault per rung.
+    geometry_fault = {"planes": _planes_with(position_m=float("nan"), spatial_step_m=2.0e-3)}
+    time_fault = {"sample_count": SAMPLE_COUNT - 1}
+    stencil_fault = {"planes": _planes_with(spatial_step_m=2.0e-3)}
+    separation_fault = {"separation_uncertainty": None}
+
+    # Rung 1: all five faults present -> the GEOMETRY stage wins.
+    with pytest.raises(TwoPlaneRecordRefused) as excinfo:
+        _admit(
+            _record(**geometry_fault, **time_fault, **separation_fault),
+            amplification_budget=0.5,
+        )
+    assert excinfo.value.code == "PLANE_HAS_NO_GEOMETRIC_DEFINITION"
+
+    # Rung 2: geometry fault removed -> the TIME stage is now the earliest offender.
+    with pytest.raises(TwoPlaneRecordRefused) as excinfo:
+        _admit(_record(**time_fault, **stencil_fault, **separation_fault), amplification_budget=0.5)
+    assert excinfo.value.code == "TIME_GRIDS_DIFFER"
+
+    # Rung 3: geometry and time faults removed -> the STENCILS stage is now the earliest.
+    with pytest.raises(TwoPlaneRecordRefused) as excinfo:
+        _admit(_record(**stencil_fault, **separation_fault), amplification_budget=0.5)
+    assert excinfo.value.code == "SPATIAL_SAMPLING_INCONSISTENT"
+
+    # Rung 4: stencils fault removed too -> the SEPARATION stage is now the earliest.
+    with pytest.raises(TwoPlaneRecordRefused) as excinfo:
+        _admit(_record(**separation_fault), amplification_budget=0.5)
+    assert excinfo.value.code == "SEPARATION_HAS_NO_UNCERTAINTY"
+
+    # Rung 5: separation fault removed -> the BAND stage is the only offender left.
+    with pytest.raises(TwoPlaneRecordRefused) as excinfo:
+        _admit(_record(), amplification_budget=0.5)
+    assert excinfo.value.code == "BAND_IS_EMPTY"
+
 
 # --- structural guards: the five checks of the spec's section 8 ---
 #
@@ -653,7 +762,11 @@ ALLOWED_RETURNS = {
     "None",
 }
 
+# Dynamic imports are a DIFFERENT category from a fitting call -- they are how an import could
+# be made at run time that guard 2's static walk would never see -- so they get their own list
+# and their own assertion, and a failure message says which kind fired.
 FORBIDDEN_CALLS = {"curve_fit", "leastsq", "lstsq", "pinv", "solve", "inv", "polyfit"}
+DYNAMIC_IMPORT_CALLS = {"__import__", "importlib", "import_module"}
 
 
 def _module_source():
@@ -703,19 +816,28 @@ def test_structural_module_imports_nothing_that_inverts():
     be reached even as a submodule."""
     top = set()
     imported = []
+    relative_offenders = []
     for node in ast.walk(_module_tree()):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 imported.append(alias.name)
                 top.add(alias.name.split(".")[0])
         elif isinstance(node, ast.ImportFrom):
-            if node.level == 0 and node.module is not None:
+            if node.level:
+                imported.append("<relative import>")
+                relative_offenders.append(
+                    (("." * node.level) + (node.module or ""), getattr(node, "lineno", None))
+                )
+            elif node.module is not None:
                 imported.append(node.module)
                 top.add(node.module.split(".")[0])
-            else:
-                imported.append("<relative import>")
 
     assert sorted(top - ALLOWED_TOP_LEVEL) == []
+
+    # A relative import is an import from ``emfit`` in disguise, and the module under test
+    # imports nothing from the package: therefore ANY relative import is an offender
+    # regardless of its target, and it is refused by name rather than by its module.
+    assert relative_offenders == []
 
     banned_offenders = [
         module
@@ -751,8 +873,17 @@ def test_structural_module_forms_no_z0_constant():
         value = node.value
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             continue
-        within_z0 = abs(value - Z0_FREE_SPACE_OHM) <= 1.0e-9 * Z0_FREE_SPACE_OHM
-        within_mu0 = abs(value - MU0_H_PER_M) <= 1.0e-9 * MU0_H_PER_M
+        # Both windows, not either: the absolute 1e-12 ohm is the frozen spec claim
+        # (te_rulings_v7b.md:213); the relative 1e-6 catches a literal quoted to typical
+        # few-significant-figure precision, e.g. 376.73, which the project docs quote.
+        within_z0 = (
+            abs(value - Z0_FREE_SPACE_OHM) <= 1.0e-12
+            or abs(value - Z0_FREE_SPACE_OHM) <= 1.0e-6 * Z0_FREE_SPACE_OHM
+        )
+        within_mu0 = (
+            abs(value - MU0_H_PER_M) <= 1.0e-12
+            or abs(value - MU0_H_PER_M) <= 1.0e-6 * MU0_H_PER_M
+        )
         constant_offenders.append(("Z0_FREE_SPACE", node.lineno, value)) if within_z0 else None
         constant_offenders.append(("MU0_VACUUM", node.lineno, value)) if within_mu0 else None
     assert constant_offenders == []
@@ -801,8 +932,10 @@ def test_structural_public_functions_return_declared_types_only():
 
 def test_structural_no_fitting_call():
     """No call anywhere in the module is a fit, a least-squares solve, a pseudo-inverse, a
-    linear solve or a polynomial fit."""
+    linear solve or a polynomial fit, and no call is a dynamic import -- a separate category,
+    refused by its own assertion so that a failure says which kind fired."""
     offenders = []
+    dynamic_import_offenders = []
     for node in ast.walk(_module_tree()):
         if not isinstance(node, ast.Call):
             continue
@@ -811,5 +944,168 @@ def test_structural_no_fitting_call():
             continue
         if name in FORBIDDEN_CALLS:
             offenders.append((name, getattr(node, "lineno", None)))
+        elif name in DYNAMIC_IMPORT_CALLS or (
+            isinstance(node.func, ast.Attribute) and node.func.attr == "import_module"
+        ):
+            dynamic_import_offenders.append((name, getattr(node, "lineno", None)))
     assert offenders == []
+    assert dynamic_import_offenders == []
+
+
+# --- positive controls: each guard is proved able to fail ---
+#
+# A structural guard that cannot fail is decoration, not evidence.  The five arms below
+# each hand one guard a source that VIOLATES it, and require the guard to raise.  Nothing
+# in emfit/two_plane_acquisition.py is touched: the text the guards read is swapped, for
+# the duration of one arm only, and restored in a ``finally``.
+
+
+def _mutated_source(old, new):
+    """The REAL module source with exactly one occurrence of ``old`` replaced by ``new``.
+
+    ``count == 1`` is asserted rather than assumed: a substitution that silently matched
+    nothing would leave the guard reading the unmodified source, and the arm would then
+    fail to raise for a reason that says nothing about the guard.
+    """
+    source = _module_source()
+    assert source.count(old) == 1
+    return source.replace(old, new)
+
+
+class _patched_source:
+    """Temporarily make the structural guards read ``text`` instead of the real source.
+
+    The guards reach the source only through ``_module_source()`` (``_module_tree()``
+    calls it), so swapping that module-level function is enough for guards 2-5, and is
+    undone in ``__exit__`` whether the arm raises or not.
+
+    Guard 1 is the exception: its frozen-surface clause is
+    ``tuple(c11_module.__all__) == FROZEN_SURFACE``, evaluated on the imported module
+    OBJECT, so a substitution inside the source text cannot move it.  An arm that needs
+    that clause to fire therefore passes the reordered tuple as ``live_all`` and it is
+    swapped on the module object too, and restored in the same ``__exit__``.
+    """
+
+    def __init__(self, text, live_all=None):
+        self.text = text
+        self.live_all = live_all
+        self.saved_source = None
+        self.saved_all = None
+
+    def __enter__(self):
+        self.saved_source = globals()["_module_source"]
+        self.saved_all = c11_module.__all__
+        globals()["_module_source"] = lambda: self.text
+        if self.live_all is not None:
+            c11_module.__all__ = self.live_all
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        globals()["_module_source"] = self.saved_source
+        c11_module.__all__ = self.saved_all
+        return False
+
+
+def test_positive_control_guard1_rejects_reordered_public_surface():
+    """Guard 1's freeze is ORDER-sensitive, not merely membership: the same twelve names
+    in a different order must be refused.
+
+    Technique: targeted string substitution on the real source (the ``__all__`` line of
+    the module) rather than a fake module written from scratch, so the arm keeps the real
+    module's every other property and differs only in the swap.  The pair swapped is
+    indices 8 and 9, chosen because neither name is a substring of the other, so the
+    failure message can name both without ambiguity.
+    """
+    reordered = (
+        FROZEN_SURFACE[:8] + (FROZEN_SURFACE[9], FROZEN_SURFACE[8]) + FROZEN_SURFACE[10:]
+    )
+    assert reordered != FROZEN_SURFACE
+    assert sorted(reordered) == sorted(FROZEN_SURFACE)  # a permutation: only order differs
+    synthetic = _mutated_source(
+        '"admit_two_plane_record", "derived_separation_m",',
+        '"derived_separation_m", "admit_two_plane_record",',
+    )
+    with _patched_source(synthetic, live_all=reordered):
+        assert '"derived_separation_m", "admit_two_plane_record",' in _module_source()
+        assert tuple(c11_module.__all__) == reordered
+        with pytest.raises(AssertionError) as excinfo:
+            test_structural_public_surface_has_no_inversion_symbol()
+        message = str(excinfo.value)
+        # With a permuted surface the guard's ONLY reachable failing clause is the tuple
+        # equality, and the message is that comparison; both swapped names appear in it.
+        assert "derived_separation_m" in message
+        assert "admit_two_plane_record" in message
+    assert '"derived_separation_m", "admit_two_plane_record",' not in _module_source()
+    assert tuple(c11_module.__all__) == FROZEN_SURFACE
+
+
+def test_positive_control_guard2_rejects_relative_import():
+    """Guard 2 refuses a relative import (an import from ``emfit`` in disguise) even when
+    its target is not on the banned list.  Inserted on the line after ``__future__``, so
+    the offender report names the module the clause refuses."""
+    synthetic = _mutated_source(
+        "from __future__ import annotations\n",
+        "from __future__ import annotations\n\nfrom .ports import fit_beta\n",
+    )
+    with _patched_source(synthetic):
+        assert "from .ports import fit_beta" in _module_source()
+        with pytest.raises(AssertionError) as excinfo:
+            test_structural_module_imports_nothing_that_inverts()
+        # The relative-import assertion, not the top-level allow-list one: the report is
+        # the offender tuple ('.ports', lineno).
+        assert ".ports" in str(excinfo.value)
+    assert "from .ports import fit_beta" not in _module_source()
+
+
+def test_positive_control_guard5_rejects_dynamic_import():
+    """Guard 5's dynamic-import clause (task item 3): a ``__import__`` CALL is invisible to
+    guard 2's static walk of Import/ImportFrom nodes, so it is guard 5 that must catch it.
+    Inserted inside a function body, where a run-time import would actually be made."""
+    synthetic = _mutated_source(
+        "    return not isinstance(value, str) or not value.strip()\n",
+        '    __import__("numpy.linalg")\n'
+        "    return not isinstance(value, str) or not value.strip()\n",
+    )
+    with _patched_source(synthetic):
+        assert '__import__("numpy.linalg")' in _module_source()
+        with pytest.raises(AssertionError) as excinfo:
+            test_structural_no_fitting_call()
+        # The dynamic-import assertion, not the fitting-call one: the offender report
+        # names the callee itself.
+        assert "'__import__'" in str(excinfo.value)
+    assert '__import__("numpy.linalg")' not in _module_source()
+
+
+def test_positive_control_guard3_rejects_z0_literal():
+    """Guard 3's numeric window refuses the free-space impedance quoted to four
+    significant figures (376.7303 is 1.37e-5 absolute and 3.6e-8 relative away), appended
+    as a module-level assignment."""
+    synthetic = _module_source() + "\n\nZ0_LOCAL = 376.7303\n"
+    assert "Z0_LOCAL = 376.7303" in synthetic
+    with _patched_source(synthetic):
+        assert "Z0_LOCAL = 376.7303" in _module_source()
+        with pytest.raises(AssertionError) as excinfo:
+            test_structural_module_forms_no_z0_constant()
+        # The constant window, not the identifier scan: the report is the
+        # ('Z0_FREE_SPACE', lineno, value) tuple.
+        assert "Z0_FREE_SPACE" in str(excinfo.value)
+    assert "Z0_LOCAL = 376.7303" not in _module_source()
+
+
+def test_positive_control_guard5_rejects_forbidden_fitting_call():
+    """Guard 5's forbidden-call clause (task item 5): a polynomial fit inside a function
+    body, which is a fit even though nothing is imported and no name matches."""
+    synthetic = _mutated_source(
+        "    return isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(value)\n",
+        "    _x = np.polyfit(a, b, 1)\n"
+        "    return isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(value)\n",
+    )
+    with _patched_source(synthetic):
+        assert "_x = np.polyfit(a, b, 1)" in _module_source()
+        with pytest.raises(AssertionError) as excinfo:
+            test_structural_no_fitting_call()
+        # The fitting-call assertion, not the dynamic-import one: the report names the
+        # callee ('polyfit', lineno).
+        assert "'polyfit'" in str(excinfo.value)
+    assert "_x = np.polyfit(a, b, 1)" not in _module_source()
 
