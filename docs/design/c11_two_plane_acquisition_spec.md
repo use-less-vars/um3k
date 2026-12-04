@@ -2,13 +2,13 @@
 
 | field | value |
 |---|---|
-| status | **NOT PASSED**, **NOT BUILT** - no module, no test file, no admitted record |
+| status | **NOT PASSED**. **BUILT** and independently audited; the conformance corrections are at `:219` and the module and test file named below exist. This row read "**NOT PASSED**, **NOT BUILT** - no module, no test file, no admitted record" until it was corrected in place, because a status line that contradicts the tree misleads the next audit; the correction is recorded in `docs/handover/status_defect_register.md`. Still no admitted record, so still **NOT PASSED** |
 | authorising ruling | `docs/design/te_rulings_v8.md:52` "Choose **(i), build C11**."; `:72` "Build and specify the two-plane synchronized single-field acquisition path against the six R6 requirements. Provide its independent software-test evidence." |
 | what the ruling withholds | `docs/design/te_rulings_v8.md:74` "does **not** authorise a physical acquisition campaign or establish that C11 has passed"; `:58` same; green tests do not pass the gate (`:72`) |
 | authoritative requirements | `docs/design/te_rulings_v7b.md:8` (R6 heading) through `:22` (the sixth bullet), **and** the binding constraints at `:23-40`. The requirement list does not end at `:22`: `:23-34` forbids conflating the three architectures A/B/C, `:35-36` states B and C are not the same capability, `:37-38` requires a *second* gate for separation, `:39-40` requires the relation to `emfit/ports.py:681` |
 | dependent, not authorised | C12 (`docs/design/te_rulings_v8.md:56`, `:74`; `docs/analysis/v7b_architecture_decision.md:250`) |
-| module | `emfit/two_plane_acquisition.py` (not written) |
-| tests | `tests/test_c11_two_plane_acquisition.py` (not written) |
+| module | `emfit/two_plane_acquisition.py` (written, 631 lines; corrected from "not written", see `docs/handover/status_defect_register.md`) |
+| tests | `tests/test_c11_two_plane_acquisition.py` (written, 1111 lines, 53 arms; corrected from "not written", see `docs/handover/status_defect_register.md`) |
 
 **Scope boundary, in three sentences.** C11 is an admittance contract on a record: it admits or refuses a synchronised two-plane single-field record against the six R6 bullets and reports the declared properties of an admitted record. It performs no inversion - no `Z0`, no reflection coefficient, no forward/backward split, no estimate of `alpha` or `beta` from the data. Everything it reports is either read off the record's declarations or computed from supplied inputs whose provenance is itself declared (`docs/analysis/v7b_architecture_decision.md:249`, `:253-254`).
 
@@ -246,7 +246,7 @@ Guard 1's control swaps the live `__all__` attribute rather than the source text
 
 **Assertions that check the fixture, not the gate.** Three assertion sites assert a property of the test's own record - that a field the helper wrote is the field the helper wrote - rather than a behaviour of the gate. They are kept and labelled in place `# fixture precondition, not evidence`, and listed in `NOTES` under `VACUOUS-BY-DESIGN`, because the integrity rule forbids deleting an assertion to tidy a count: a labelled precondition is information, a deleted one is a hole.
 
-Arm count after these corrections: **52** (47 as first committed, plus five positive controls).
+Arm count after these corrections: **53** (this sentence read 52 until it was corrected against a collection of the test file; the correction is recorded in `docs/handover/status_defect_register.md`) (47 as first committed, plus five positive controls).
 
 **Test-integrity rule, to be stated verbatim in the test module docstring.** Expected values only; no deleted assertions; no `in` used for `==`; no skips, xfails, or conditional skips; no loosened tolerances. Anything that cannot survive is moved to a `NOTES` list in the test module with the line `CANNOT MIGRATE WITHOUT WEAKENING` and the reason. A test that cannot be written without weakening is not written, and its absence is reported.
 
@@ -271,7 +271,7 @@ There is therefore **no single file tracking C1..C12**. C11/C12 status lives onl
 ## What this document does not claim
 
 - **No gate has passed.** `docs/analysis/v7b_architecture_decision.md:259`; `docs/design/te_rulings_v8.md:76`.
-- **C11 is not passed, not built, and not started.** Green software tests will not change that (`docs/design/te_rulings_v8.md:72`, `:58`).
+- **C11 is not passed.** It is built and independently audited, per the front matter and the conformance corrections at `:219`, and green software tests will not change the gate outcome (`docs/design/te_rulings_v8.md:72`, `:58`). The earlier "not built, and not started" was stale and is corrected here.
 - **No measurement exists.** Nothing in this document is MEASURED; the tree records that no physical `alpha` or `beta` appears anywhere (`docs/analysis/v7b_architecture_decision.md:709-710`).
 - **No physical capability is established** (`docs/design/te_rulings_v8.md:76`, `:89`).
 - **C11 does not discharge C1** (`docs/analysis/v7b_architecture_decision.md:258`) and **does not discharge C7** (`docs/design/te_rulings_v8.md:48`, `:70`).
