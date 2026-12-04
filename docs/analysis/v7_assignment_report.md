@@ -447,9 +447,9 @@ Artefacts read, and what else exists:
 
 ### C1 — the pairing is discriminated; the number is not
 
-* The bar is a declaration, not a fit. `section_impedance_bar()` (`pulse_probe_pairing.py:321`) takes no
-  argument and returns `k√2 σ Z0` = 0.2037474753929583 Ω = 0.4243 % of the section (`σ` `:213-216`,
-  `BAR_COVERAGE` `:220`); T0 (`test_c1…:139-152`) fails a call that tries to supply one.
+* The bar is a declaration, not a fit. `section_impedance_bar()` (`pulse_probe_pairing.py:330`) takes no
+  argument and returns `k√2 σ Z0` = 0.2037474753929583 Ω = 0.4243 % of the section (`σ` `:213-225`,
+  `BAR_COVERAGE` `:229`); T0 (`test_c1…:139-152`) fails a call that tries to supply one.
 * The verdict moves with the pairing rather than with amplitude. A current scaled by 1.3 gives
   `z = Z0/1.3`, 54.392829 bars, `FAIL-DISAGREEMENT`, while the nine field checks still pass
   (`:207-211`). A one-sample origin slip gives 4.382661 bars and `Δ.imag = −0.892917` (`:232-264`),
@@ -787,7 +787,7 @@ Architecture A — one plane, two channels, one ratio.
 * The current channel is not recorded. The recorder writes the voltage sum alone
   (`tools/host/pulse-reflection/run_pulse.py:1634-1642`: `v = pl_ez[...].sum(axis=1)`, `self.rec[n] = v`)
   and reads no `Z_0` at record time. Where a current is formed from that wave at all it is
-  `CURRENT = WAVE / c1.Z0_SECTION_OHM` (`tests/test_c1_pulse_probe_pairing.py:77`) — a caller declaration one
+  `CURRENT = WAVE / c1.Z0_SECTION_OHM` (`tests/test_c1_pulse_probe_pairing.py:80`) — a caller declaration one
   level outside the module under test, and the only `CURRENT =` assignment in the repository.
 
 Architecture B — two planes, voltage only, two closed forms.
@@ -900,9 +900,9 @@ and C3 decomposes. For the route actually built, that premise needs a qualifier.
 * The recorder writes `V` alone (`run_pulse.py:1634-1642`); no current channel and no `Z_0` is present at
   record time.
 * The current consumed downstream is derived from that `V` and a declared `Z_0`, and the only place in the
-  tree where that happens is a test harness (`tests/test_c1_pulse_probe_pairing.py:77`). No
+  tree where that happens is a test harness (`tests/test_c1_pulse_probe_pairing.py:80`). No
   current-synthesis line was located inside `emfit/pulse_probe_pairing.py`: the module takes `I` as given,
-  consistent with its imports (`:148`, `:150`) and with the constant's comment (`:205-210`).
+  consistent with its imports (`:148`, `:150`) and with the constant's comment (`:208-210`).
 * Consequence 1, algebraic: `sum V conj I / sum |I|^2` is homogeneous of degree zero in `I`, so a common real
   rescale of `I` leaves `Z` unchanged — and a differently declared real `Z_0` is exactly such a rescale under
   `I = V/Z_0`, as the harness forms it. A's inversion is therefore invariant to the `Z_0` value. All three
@@ -1207,7 +1207,7 @@ Append-only. No earlier line is edited.
 
 * **(a) The synthesised current.** B1 attributes `CURRENT = WAVE/Z0_SECTION_OHM` to
   `emfit/pulse_probe_pairing.py:76-77`. The only `CURRENT =` assignment in the repository is
-  `tests/test_c1_pulse_probe_pairing.py:77`: the current is synthesised in the test caller, one level
+  `tests/test_c1_pulse_probe_pairing.py:80`: the current is synthesised in the test caller, one level
   outside the module under test. B1's conclusion is UNCHANGED -- the constant remains a declared input and
   the inversion stays invariant to the Z_0 VALUE -- and the relocation strengthens it, because the
   declaration now sits in the artefact that could have avoided it.

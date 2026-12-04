@@ -130,6 +130,15 @@ PLANE_SEPARATION_M = 12.0e-3
 #: Declared per-plane measurement noise: the relative complex error on a plane voltage,
 #: i.e. 0.1 % on the amplitude and 1 mrad on the phase.  A property of the acquisition,
 #: declared rather than measured -- nothing in this module reads it back from data.
+#:
+#: Declared, and *underived*: the number is **proposed, not derived**, and
+#: the operator should rule on it -- the flag this tree already carries for an underived number
+#: (reports/2026-10-26_13-52-03_Design_pass_1__modal_port_pipeline_ownership__and_.md:182, at the
+#: number itself, and in the registers that quote it, docs/design/d52b_claim_inventory.md:121 and
+#: docs/design/soundness.md:265).  Nothing in this tree measures or derives 1.0e-3, and no
+#: uncertainty budget for the acquisition is recorded anywhere, so the width is a DECLARED
+#: property of the acquisition, not a measured one.  A campaign that quotes this sigma quotes
+#: that status with it.
 SIGMA_COMPLEX_REL = 1.0e-3
 
 #: Coverage factor of the qualification bar.  A bar that must not fail an honest

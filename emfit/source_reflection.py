@@ -47,8 +47,9 @@ declared, and the declaration is what a reader audits.
 
 The two bars are the caller's, and they arrive before the run
 -------------------------------------------------------------
-``magnitude_bar`` and ``phase_bar`` are required keyword-only arguments of
-:func:`verdict` with **no default** and ``None`` raising, following the ``R3``
+``acceptance_bar`` and ``phase_bar`` are required keyword-only arguments of
+:func:`verdict` with **no default** and ``None`` raising -- ``acceptance_bar`` must be
+an :class:`AcceptanceBar`, and a bare number is refused -- following the ``R3``
 pattern of ``emfit/settle.py`` (``docs/design/c_gate_amendments.md:263-265``): a
 bar that can arrive by omission, or be widened after the number is known, is not a
 bar.  A bar of zero width is ``INDETERMINATE`` rather than a pass -- zero width is
@@ -60,8 +61,11 @@ would let an arbitrary magnitude/phase trade pass.
 1e-6 is the floor of the algebra, not an instrument bar
 -------------------------------------------------------
 The synthetic arms of ``tests/test_c7_c8_source_reflection.py`` declare
-``magnitude_bar = phase_bar = 1e-6``.  That number is the resolution floor of the
-algebra on a noiseless closed-form record -- it is *not* an instrument bar and must
+``phase_bar = 1e-6`` and ``1e-6`` as C8's *acceptance* width.  That number is the
+resolution floor of the algebra on a noiseless closed-form record: it may be declared
+as an :class:`AcceptanceBar` ("we do not accept sub-floor shifts") and it may NOT be
+declared as a source *uncertainty* -- C7's door refuses a
+``magnitude_bar_uncertainty`` at or below it.  It is *not* an instrument bar and must
 never be quoted as one.  The measured context, so that nobody mistakes the floor
 for a claim about a real measurement: C1's own declared bar on ``Z``,
 ``c1.section_impedance_bar()`` = 0.2037474753929583 ohm, propagates through
@@ -291,9 +295,10 @@ ALGEBRA_FLOOR = 1e-6
 #: What the arms' 1e-6 is, and what it is not.  Measured context, not a claim.
 FLOOR_IS_NOT_A_BAR = (
     "1e-6 is the resolution floor of the algebra on a noiseless closed-form record, NOT an "
-    "instrument bar and NOT a measurement uncertainty. C7's door now REFUSES a magnitude_bar "
-    "at or below it (emfit/terminated_source.py, ALGEBRA_FLOOR / SOURCE_BAR_IS_THE_FLOOR): "
-    "a numerical safeguard is not an uncertainty. C1's declared bar on Z (0.2037474753929583 "
+    "instrument bar and NOT a measurement uncertainty. C7's door REFUSES a source "
+    "magnitude_bar_uncertainty at or below it (emfit/terminated_source.py, "
+    "ALGEBRA_FLOOR / SOURCE_BAR_IS_THE_FLOOR): a numerical safeguard is not an "
+    "uncertainty. C1's declared bar on Z (0.2037474753929583 "
     "ohm) propagates through dGamma/dZ = 2*Z0/(Z + Z0)^2 to 8.485281e-03 (0.8485 %) on "
     "|Gamma| at a short and 1.245449e-03 (0.1245 %) at |Gamma| = 0.35 -- four orders above "
     "1e-6 -- and that propagation is a TYPE B input a caller may declare as the basis of a "
@@ -337,6 +342,208 @@ class PlaneRefused(SourceReflectionRefused):
 
 class StandardRefused(SourceReflectionRefused):
     """A declared termination is unusable as a standard (non-finite, unnamed, or not real)."""
+
+
+class BarRefused(SourceReflectionRefused):
+    """A bar is not a bar: a bare number, a width with no claim, or no unit at all."""
+
+
+# ---------------------------------------------------------------------------
+# the two bars -- one number, two roles
+#
+# R2: "One number, two roles.  That is not cosmetic."  A width that says "this comparison
+# is significant" and a width that says "this is how uncertain the source is" are
+# different claims that happen to share a numeral, and a single float type lets one be
+# handed in where the other is required.  So: two types, two factories, two doors -- and
+# each door refuses the other's type by name.
+# ---------------------------------------------------------------------------
+#: The declared unit of a bar on ``|Gamma|``.  ``|Gamma|`` is dimensionless, and the unit
+#: is still declared: a width travelling with no unit is a number that could be read as
+#: ohms, as radians, or as nothing at all.  ``emfit/terminated_source.py:223`` declares the
+#: same string for C7's bar; ``tests/test_c7_c8_source_reflection.py`` pins the two equal.
+MAGNITUDE_BAR_UNITS = "|Gamma|"
+
+#: Everything a restated number can be spelled with.  This MIRRORS ``_restated_number``
+#: in ``emfit/terminated_source.py:455-470`` instead of sharing it: that module imports
+#: THIS one (for the two bar types), so the helper cannot move without an import cycle.
+#: The two checks are kept identical on purpose -- a basis that repeats the number is not
+#: a basis, in either door.
+_RESTATING_CHARS = frozenset("0123456789+-.eE_ ")
+
+
+#: The citation suffix the bar refusals share.
+_BAR_AMEND = " (" + C8_AMENDMENT_CITATION + ")"
+
+BAR_REQUIRED = (
+    "C8: the {kind} bar is required and has no default -- a bar is frozen from the intended "
+    "claim before the run, so it cannot arrive by omission. Build one with "
+    "{builder}(width, basis)" + _BAR_AMEND)
+
+BAR_MALFORMED = (
+    "C8: the {kind} bar must be a finite, non-negative width in |Gamma|, not {bar!r}. A bar "
+    "is a width; a bool, a string, a NaN or a negative number is not a bound" + _BAR_AMEND)
+
+BAR_IS_NOT_A_WIDTH = (
+    "C8: the {kind} bar was handed another bar as its width ({bar!r}). A bar is a claim "
+    "about a width, not a width: the two roles do not nest and do not convert" + _BAR_AMEND)
+
+BAR_NO_BASIS = (
+    "C8: the {kind} bar (width {width!r}) carries no basis ({basis!r}). A bar is the bar "
+    "*for a named claim*, so the claim travels with the number" + _BAR_AMEND)
+
+BAR_BASIS_IS_THE_NUMBER = (
+    "C8: the {kind} bar (width {width!r}) has {basis!r} for a basis, which restates the "
+    "number. A basis names the independent input the width comes from, and a bar written "
+    "out again in words is still a bare number" + _BAR_AMEND)
+
+BAR_NO_UNITS = (
+    "C8: the {kind} bar (width {width!r}) carries no usable unit ({units!r}, expected "
+    "{expected!r}). A width without a unit can be misread as ohms or as radians; a |Gamma| "
+    "bar is dimensionless and must say so" + _BAR_AMEND)
+
+UNCERTAINTY_BAR_IS_THE_FLOOR = (
+    "C8: an uncertainty bar of width {width!r} is at or below the algebraic resolution "
+    "floor ALGEBRA_FLOOR={floor!r}, so no measurement uncertainty was declared. The floor "
+    "is the resolution of the algebra on a noiseless record, NOT an uncertainty: it is "
+    "admissible as C8's *acceptance* bar (where the role is 'we do not accept sub-floor "
+    "shifts') and inadmissible as a source *uncertainty* (where the role is 'this is how "
+    "uncertain the source is'). Supply an independently supported width "
+    "STRICTLY greater than the floor" + _BAR_AMEND)
+
+ACCEPTANCE_BAR_IS_AN_UNCERTAINTY = (
+    "C8: acceptance_bar is an UncertaintyBar ({bar!r}). That object is a claim about how "
+    "uncertain a source measurement is, and C8's bar is a claim about how large a "
+    "disagreement is significant -- one number, two roles, and this is the conflation the "
+    "split exists to refuse. Declare C8's bar with declare_acceptance_bar(width, basis)" +
+    _BAR_AMEND)
+
+ACCEPTANCE_BAR_IS_A_NUMBER = (
+    "C8: acceptance_bar must be an AcceptanceBar built by declare_acceptance_bar(width, "
+    "basis), not {bar!r}. A bare number is not a claim: it can be re-read once the "
+    "disagreement is known, and nothing records what width the comparison was for" +
+    _BAR_AMEND)
+
+
+def _restates_the_number(value) -> bool:
+    """True when a claimed 'basis' is the width written out again, e.g. ``'1e-6'``.
+
+    Mirrors ``emfit/terminated_source.py:_restated_number`` (see :data:`_RESTATING_CHARS`);
+    deliberately narrow -- only digits, sign, point, exponent and padding -- so every real
+    basis a caller might write survives it.
+    """
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    return bool(text) and set(text) <= _RESTATING_CHARS
+
+
+def _bar_width(width, *, kind, builder):
+    """The number inside a declared bar, or a refusal."""
+    if isinstance(width, (AcceptanceBar, UncertaintyBar)):
+        raise BarRefused(BAR_IS_NOT_A_WIDTH.format(kind=kind, bar=width))
+    if width is None:
+        raise TypeError(BAR_REQUIRED.format(kind=kind, builder=builder))
+    if isinstance(width, bool) or (isinstance(width, str) and not width.strip()):
+        raise BarRefused(BAR_MALFORMED.format(kind=kind, bar=width))
+    try:
+        value = float(width)
+    except (TypeError, ValueError):
+        raise BarRefused(BAR_MALFORMED.format(kind=kind, bar=width))
+    if not math.isfinite(value) or value < 0.0:
+        raise BarRefused(BAR_MALFORMED.format(kind=kind, bar=width))
+    return value
+
+
+def _bar_basis(basis, *, kind, width):
+    """The claim a width was declared for, or a refusal."""
+    if not isinstance(basis, str) or not basis.strip():
+        raise BarRefused(BAR_NO_BASIS.format(kind=kind, width=width, basis=basis))
+    if _restates_the_number(basis):
+        raise BarRefused(BAR_BASIS_IS_THE_NUMBER.format(kind=kind, width=width, basis=basis))
+    return basis.strip()
+
+
+def _bar_units(units, *, kind, width):
+    """The declared unit, or a refusal."""
+    if (not isinstance(units, str) or not units.strip()
+            or units.strip() != MAGNITUDE_BAR_UNITS):
+        raise BarRefused(BAR_NO_UNITS.format(kind=kind, width=width, units=units,
+                                            expected=MAGNITUDE_BAR_UNITS))
+    return units.strip()
+
+
+class AcceptanceBar(NamedTuple):
+    """ROLE: C8's grading bar -- "this comparison is significant, so grade it".
+
+    A declared tolerance on ``|Gamma_measured - Gamma_standard|``, frozen before the run,
+    with the claim it was declared for and its unit.  It is **not** an
+    :class:`UncertaintyBar`: it never claims to measure how uncertain the source is, and
+    no door that asks for a source uncertainty will accept it (``emfit/terminated_source.py
+    :_consume_source`` refuses it by name).  The algebraic floor (:data:`ALGEBRA_FLOOR`)
+    IS admissible as an acceptance width -- "we do not accept sub-floor shifts" is a
+    tolerance a claimant may declare -- and inadmissible as an uncertainty.
+    """
+
+    width: float
+    basis: str
+    units: str = MAGNITUDE_BAR_UNITS
+
+
+class UncertaintyBar(NamedTuple):
+    """ROLE: C7's consumed uncertainty -- "this is how uncertain the source is".
+
+    A width on ``|Gamma|`` that stands for the uncertainty of an independent source
+    measurement, with the provenance route that supports it and its unit.  It is **not**
+    an :class:`AcceptanceBar`: it is not a tolerance, it was not chosen to make a
+    comparison come out, and C8's door (:func:`verdict`) refuses it by name.  A width at
+    or below :data:`ALGEBRA_FLOOR` is refused at construction and again at C7's door --
+    two layers, because a hand-built ``UncertaintyBar(1e-6, basis)`` never passes through
+    the factory and the floor must still hold.
+    """
+
+    width: float
+    basis: str
+    units: str = MAGNITUDE_BAR_UNITS
+
+
+def declare_acceptance_bar(width, basis, units=MAGNITUDE_BAR_UNITS) -> AcceptanceBar:
+    """Declare C8's grading bar, before the run.  Returns a frozen :class:`AcceptanceBar`.
+
+    ``width`` is a tolerance in ``|Gamma|``: finite and non-negative, and zero is allowed
+    but can never pass (a bar of zero width is a claim of infinite precision that no
+    measurement supports, so the comparison is INDETERMINATE).  ``basis`` names in words
+    the comparison the width is for and must not restate the number.  ``units`` must be
+    ``'|Gamma|'``.
+
+    The floor is NOT refused here, and that is the ruling: as an acceptance width the
+    1e-6 floor says "we do not accept sub-floor shifts", which is a tolerance like any
+    other, declared and attributable.  The same number as an uncertainty claims a
+    measurement that was never made -- see :func:`declare_uncertainty_bar`.
+    """
+    value = _bar_width(width, kind="acceptance", builder="declare_acceptance_bar")
+    return AcceptanceBar(width=value,
+                         basis=_bar_basis(basis, kind="acceptance", width=value),
+                         units=_bar_units(units, kind="acceptance", width=value))
+
+
+def declare_uncertainty_bar(width, basis, units=MAGNITUDE_BAR_UNITS) -> UncertaintyBar:
+    """Declare the source-uncertainty bar C7 consumes.  Returns a frozen
+    :class:`UncertaintyBar`.
+
+    Same discipline as :func:`declare_acceptance_bar`, with one extra refusal: a width at
+    or below :data:`ALGEBRA_FLOOR` is refused, because the floor is the resolution of the
+    algebra on a noiseless record and not an uncertainty.  C7's door refuses the same
+    width again (:data:`SOURCE_BAR_IS_THE_FLOOR` in ``emfit/terminated_source.py``) --
+    this factory is the front door, that door is the back one, and a bar built by hand
+    walks in through the back.
+    """
+    value = _bar_width(width, kind="uncertainty", builder="declare_uncertainty_bar")
+    if value <= ALGEBRA_FLOOR:
+        raise BarRefused(UNCERTAINTY_BAR_IS_THE_FLOOR.format(width=value,
+                                                             floor=ALGEBRA_FLOOR))
+    return UncertaintyBar(width=value,
+                          basis=_bar_basis(basis, kind="uncertainty", width=value),
+                          units=_bar_units(units, kind="uncertainty", width=value))
 
 
 # ---------------------------------------------------------------------------
@@ -427,9 +634,8 @@ class GammaMeasurement(NamedTuple):
     delta: complex                     # Gamma_measured - Gamma_standard
     delta_magnitude: float             # |delta|
     delta_phase: float                 # wrapped phase(measured) - phase(standard), rad
-    magnitude_bar: float
     phase_bar: float
-    delta_magnitude_bars: float        # delta_magnitude / magnitude_bar (inf if bar is 0)
+    delta_magnitude_bars: float        # delta_magnitude / acceptance width (inf if 0)
     delta_phase_bars: float            # |delta_phase| / phase_bar (inf if bar is 0)
     z_measured: complex                # C1's ratio at the plane [ohm]
     c1_bar_ohm: float                  # c1.section_impedance_bar(), context only
@@ -441,13 +647,27 @@ class GammaMeasurement(NamedTuple):
     state: str                         # one of STATES
     eligible: bool                     # True only for PASS-AGREEMENT
     reason: str
-    # the bar's own claim -- TRAILING and DEFAULTED, so every construction that predates
-    # them still builds a record and every existing ``verdict`` call site keeps working.
-    # C7's door (emfit/terminated_source.py:_consume_source) refuses a bar with no basis
-    # or no unit; C8's own door (:func:`verdict`) is unchanged this turn and does not
-    # read these two fields -- it stays as loose as it was.
-    magnitude_bar_basis: str | None = None   # what the width is, in words
-    magnitude_bar_units: str | None = None   # "|Gamma|" -- dimensionless, and said so
+    # ONE NUMBER, TWO ROLES (R2).  A magnitude bar plays two different parts and they
+    # are not interchangeable, so they are two fields of two DIFFERENT types.
+    #
+    # ``magnitude_bar_acceptance`` -- C8's grading bar, set by :func:`verdict` from the
+    # bar declared before the run.  Its role is "this comparison is significant", so a
+    # minimum detectable shift is a legitimate width and the algebraic floor
+    # (:data:`ALGEBRA_FLOOR`) is admissible here.
+    #
+    # ``magnitude_bar_uncertainty`` -- C7's consumed uncertainty, read by
+    # ``emfit/terminated_source.py:_consume_source``.  Its role is "this is how
+    # uncertain the source is", so it must carry independent provenance and it may not
+    # sit at or below the floor: the floor is the resolution of the algebra, never a
+    # measurement's uncertainty.
+    #
+    # The types are distinct (:class:`AcceptanceBar` / :class:`UncertaintyBar`) so that
+    # each door refuses the other's role BY NAME rather than by value: C7 refuses to
+    # consume an acceptance bar as an uncertainty, and :func:`verdict` refuses an
+    # uncertainty bar as a tolerance.  Both fields are TRAILING and DEFAULT to None, so
+    # every construction that predates them still builds a record.
+    magnitude_bar_acceptance: AcceptanceBar | None = None    # C8's grading bar, or None
+    magnitude_bar_uncertainty: UncertaintyBar | None = None  # C7's consumed uncertainty
 
 
 class Correction(NamedTuple):
@@ -562,16 +782,21 @@ def measure_gamma(pair):
 # ---------------------------------------------------------------------------
 # the verdict
 # ---------------------------------------------------------------------------
-def verdict(*, evidence, magnitude_bar, phase_bar, port_plane=None):
+def verdict(*, evidence, acceptance_bar: AcceptanceBar, phase_bar, port_plane=None):
     """C8 for one evidence set: every standard measured, and compared inside its bars.
 
     ``evidence`` is a sequence of ``(pair, Termination)`` couples, one couple per
     termination the source was driven into -- a different termination is a
-    different run, so it needs its own C1 pair.  ``magnitude_bar`` and ``phase_bar``
-    are keyword-only with no default and ``None`` raising: the bars are frozen from
-    the intended claim before the run (``docs/design/c_gate_amendments.md:281-286``)
-    and cannot arrive by omission or be widened afterwards.  ``port_plane`` names
-    the plane C8 is about; it must equal the plane the record carries
+    different run, so it needs its own C1 pair.
+    ``acceptance_bar`` is an :class:`AcceptanceBar` and nothing else.  A bare number is
+    refused (:data:`ACCEPTANCE_BAR_IS_A_NUMBER`): a width without its basis and unit is a
+    number pretending to be a claim.  An :class:`UncertaintyBar` is refused by name
+    (:data:`ACCEPTANCE_BAR_IS_AN_UNCERTAINTY`), because handing C8 a source uncertainty
+    is the conflation itself, not a malformed input.  ``phase_bar`` is a float in radians.
+    Both are keyword-only with no default and ``None`` raising: the bars are frozen from the
+    intended claim before the run (``docs/design/c_gate_amendments.md:281-286``) and
+    cannot arrive by omission or be widened afterwards.  ``port_plane`` names the
+    plane C8 is about; it must equal the plane the record carries
     (:data:`PLANE_CITATION`).
 
     Order of the tests, mirroring C1 and ``emfit/settle.py``:
@@ -585,7 +810,7 @@ def verdict(*, evidence, magnitude_bar, phase_bar, port_plane=None):
        actually about, ``docs/design/c_gate_amendments.md:288-291``);
     1. a non-finite number anywhere in the comparison -> ``FAIL-NO-MEASUREMENT``;
     2. a bar of zero width -> ``INDETERMINATE``, never agreement;
-    3. ``|delta| <= magnitude_bar`` and ``|delta phase| <= phase_bar`` ->
+    3. ``|delta| <= acceptance_bar.width`` and ``|delta phase| <= phase_bar`` ->
        ``PASS-AGREEMENT``, the only eligible state;
     4. otherwise -> ``FAIL-DISAGREEMENT``.
 
@@ -593,19 +818,23 @@ def verdict(*, evidence, magnitude_bar, phase_bar, port_plane=None):
     given.  A caller discharges C8 on this evidence set only if every element is
     eligible; :func:`format_report` prints the page and the summary line.
     """
-    if magnitude_bar is None:
+    if acceptance_bar is None:
         raise TypeError(
-            "verdict: magnitude_bar is required and has no default -- C8's magnitude bar "
+            "verdict: acceptance_bar is required and has no default -- C8's acceptance bar "
             "must be declared before the run (docs/design/c_gate_amendments.md:281-286)")
+    if isinstance(acceptance_bar, UncertaintyBar):
+        raise BarRefused(ACCEPTANCE_BAR_IS_AN_UNCERTAINTY.format(bar=acceptance_bar))
+    if not isinstance(acceptance_bar, AcceptanceBar):
+        raise BarRefused(ACCEPTANCE_BAR_IS_A_NUMBER.format(bar=acceptance_bar))
     if phase_bar is None:
         raise TypeError(
             "verdict: phase_bar is required and has no default -- C8's phase bar must be "
             "declared before the run (docs/design/c_gate_amendments.md:281-286)")
-    mbar = float(magnitude_bar)
+    mbar = float(acceptance_bar.width)
     pbar = float(phase_bar)
     if mbar < 0.0:
-        raise ValueError("verdict: magnitude_bar must not be negative, got %r"
-                         % (magnitude_bar,))
+        raise ValueError("verdict: acceptance_bar must not be negative, got %r"
+                         % (acceptance_bar.width,))
     if pbar < 0.0:
         raise ValueError("verdict: phase_bar must not be negative, got %r" % (phase_bar,))
     couples = _evidence(evidence)
@@ -650,7 +879,7 @@ def verdict(*, evidence, magnitude_bar, phase_bar, port_plane=None):
         if not finite:
             state = "FAIL-NO-MEASUREMENT"
             reason = ("a non-finite number entered the comparison (Gamma_measured %r, "
-                      "Gamma_standard %r, magnitude_bar %r, phase_bar %r); a number that is "
+                      "Gamma_standard %r, acceptance_bar %r, phase_bar %r); a number that is "
                       "not a number is never agreement "
                       "(docs/kb/CORE/00_invariants.md 8)" % (gamma, standard.gamma, mbar, pbar))
         elif mbar <= 0.0 or pbar <= 0.0:
@@ -691,7 +920,7 @@ def verdict(*, evidence, magnitude_bar, phase_bar, port_plane=None):
             delta=delta,
             delta_magnitude=delta_magnitude,
             delta_phase=delta_phase,
-            magnitude_bar=mbar,
+            magnitude_bar_acceptance=acceptance_bar,
             phase_bar=pbar,
             delta_magnitude_bars=delta_magnitude_bars,
             delta_phase_bars=delta_phase_bars,
@@ -844,7 +1073,8 @@ def format_report(results, header=None):
                         r.gamma_standard.real, r.gamma_standard.imag))
         lines.append("  delta      |Gamma| %.9g  (%.6g bars of %.9g)   phase %+0.12f rad "
                      "(%.6g bars of %.9g rad)"
-                     % (r.delta_magnitude, r.delta_magnitude_bars, r.magnitude_bar,
+                     % (r.delta_magnitude, r.delta_magnitude_bars,
+                        r.magnitude_bar_acceptance.width,
                         r.delta_phase, r.delta_phase_bars, r.phase_bar))
         band = r.band or {}
         lines.append("  C1         Z %.12g%+.12gj ohm, band %s bins k %s..%s, df %.6g MHz, "

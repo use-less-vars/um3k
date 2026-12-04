@@ -25,13 +25,13 @@ equation, names what it consumes and emits, and points at the tree where it alre
 | free parameters | 2 real (Re Z, Im Z) | 2 real (alpha, beta) | 4 real (A+, A-) |
 | emits | Z; a reflection only via a declared Z0 | alpha, beta; no A+/A-, no reflection | A+ and A-, hence A-/A+ |
 | premise | the pair is one mode at that plane (C1) | the segment carries the assumed one-way wave | one-way formulation, plus gamma supplied from outside |
-| in tree | `emfit/pulse_probe_pairing.py:85-88`, `:566`, `:615`; `emfit/ports.py:1429` | `emfit/independent_alpha.py:181`, `:221` | `emfit/ports.py:681` (alpha = 0 special case) |
+| in tree | `emfit/pulse_probe_pairing.py:85-88`, `:585`, `:634`; `emfit/ports.py:1429` | `emfit/independent_alpha.py:181`, `:221` | `emfit/ports.py:681` (alpha = 0 special case) |
 
 ### 2.1 A. One-plane V/I
 
 CODE: the band-limited least-squares ratio
 `Z = sum_k V_k conj(I_k) / sum_k I_k conj(I_k)` is stated at `emfit/pulse_probe_pairing.py:85-88`, formed at
-`:566` (`_band_ratio`) and `:615` (`sample_impedance`); the time-domain counterpart is
+`:585` (`_band_ratio`) and `:634` (`sample_impedance`); the time-domain counterpart is
 `emfit/ports.py:1429 fit_station_impedance`. A reflection follows only through a declared `Z0`
 (`Gamma = (Z - Z0)/(Z + Z0)`), which is what R6 means by "licenses impedance and, after qualification, local
 Gamma". Two limits already recorded, not re-derived here: `Z0` is a declaration, not a measurement (report
@@ -248,7 +248,7 @@ such gate has been written, specified in full, or run.
 |---|---|---|---|---|
 | C11 | two-plane single-field acquisition: the six R6 bullets | nothing already frozen | C1; C2 (no `Z0`, no Gamma is formed) | not built |
 | C12 | forward/backward separation `A+/A-` against known synthetic pairs | C11; a gamma supplier with a stated uncertainty; the band from section 4 | C2 for the ratio itself; C3 as frozen | not built |
-| C3 (frozen) | the ports channel splitter on a `(V, I)` pair | - | does not migrate: its question lands on A's band ratio (`emfit/pulse_probe_pairing.py:566`) or on B's two closed forms | unchanged |
+| C3 (frozen) | the ports channel splitter on a `(V, I)` pair | - | does not migrate: its question lands on A's band ratio (`emfit/pulse_probe_pairing.py:585`) or on B's two closed forms | unchanged |
 
 * Why C11 does not inherit C2: C2 asks which `Z0` definition forms `Gamma`. A two-plane acquisition forms
   no `Z0` at all, so the definition spread has no entry point there (ALGEBRA on the equations of section 1).

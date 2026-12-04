@@ -126,7 +126,7 @@ uncertainty, and a bar at the floor is a point claim wearing a bar's clothes. Su
 independently supported bar STRICTLY greater than the floor, with its basis and units
 -- C1's declared propagation, section_impedance_bar() = 0.2037474753929583 ohm on Z,
 carried through dGamma/dZ = 2*Z0/(Z + Z0)^2, is the one such input that exists in
-this tree (emfit/pulse_probe_pairing.py:216-220, 321-331)
+this tree (emfit/pulse_probe_pairing.py:213-229, 330-350)
 ```
 
 ```
@@ -162,7 +162,7 @@ must say so
   what the floor *is* (resolution of a noiseless algebra), what it is *not* (an
   uncertainty), and which input in this tree does exist instead — C1's declared
   propagation, with its value (0.2037474753929583 ohm) and its citation
-  (`emfit/pulse_probe_pairing.py:216-220`, `321-331`), plus the propagation law
+  (`emfit/pulse_probe_pairing.py:213-229`, `330-350`), plus the propagation law
   `dGamma/dZ = 2*Z0/(Z + Z0)^2`. The refusal is a route, not a wall.
 
 ### Changed anchors (file:line, all verified on this tree)
@@ -268,7 +268,7 @@ DeltaZ = k * sqrt(2) * 1.0e-3 * Z0
 
 (`1.0e-3` is the declared 0.1 % **per-probe** relative amplitude noise; `sqrt(2)`
 combines the two probes of the V/I pair; `k = 3` is the coverage factor. Source:
-`emfit/pulse_probe_pairing.py:216-220`, `321-331`, reported as
+`emfit/pulse_probe_pairing.py:213-229`, `330-350`, reported as
 `c1.section_impedance_bar()`.)
 
 Carried to a bar on `|Gamma|` through the reflection slope:
@@ -460,7 +460,7 @@ paragraph now stands in `section_impedance_bar`'s docstring (:340-348), where th
 |---|---|---|---|
 | `SIGMA_COMPLEX_REL` | 1.0e-3 | **DECLARED, underived** | nothing measures it; this flag |
 | `BAR_COVERAGE` (k) | 3.0 | **empirically supported** | 64 repetitions of the two planes: `alpha_route_bar() == approx(BAR_COVERAGE * alpha_spread, rel=0.35)` — `tests/test_c6_independent_beta_alpha.py:453` (docstring) and `:484-485` (the two assertions) |
-| `sqrt(2)` | — | **structural, not empirical** | the bar is a ratio of two probes — `emfit/pulse_probe_pairing.py:218-219`, same words |
+| `sqrt(2)` | — | **structural, not empirical** | the bar is a ratio of two probes — `emfit/pulse_probe_pairing.py:227-228`, same words |
 
 One declared input, one supported factor, one structural factor: the bar is **declared, not
 measured**. Note the asymmetry is the point — the coverage factor is *not* a wish, and saying so
@@ -497,4 +497,25 @@ declarations as "emfit/pulse_probe_pairing.py:211, 216-220, 321-331". The insert
 quoted string is report text, not an assertion, so nothing fails — but the citation is now stale
 and should be updated when that file is next open. `:211` (Z0) and `:816`'s anchor still resolve
 correctly.
+
+
+---
+
+## R2/R3 - one number, two roles
+
+**The defect.** `|Gamma|` was carried as one width with two incompatible meanings: in the *acceptance* role it is the gate (|Gamma| must be at most the admissible value), in the *uncertainty* role it is the error bar (|Gamma| plus or minus that width). One field silently let a caller feed a gate value in as an error bar. The number then read as infinitely precise and the door graded it without complaint.
+
+**The repair.** Two nominal types, never aliases: `source_reflection.AcceptanceBar` and `source_reflection.UncertaintyBar`, both `NamedTuple(width, basis, units)` with `units='|Gamma|'`. Neither is an `isinstance` of the other; each is built by a factory that refuses the wrong role, the wrong basis and the wrong units. `GammaMeasurement` grew from a triple to two named fields, `magnitude_bar_acceptance` and `magnitude_bar_uncertainty` (27 fields total), so a record *says* which role its number plays. `verdict(*, evidence, acceptance_bar, phase_bar, port_plane=None)` (`emfit/source_reflection.py:785`) refuses a positional, a `None`, an `UncertaintyBar` (`ACCEPTANCE_BAR_IS_AN_UNCERTAINTY`) and a bare number (`ACCEPTANCE_BAR_IS_A_NUMBER`). `terminated_source.ShiftBar(bar, basis, units='|Gamma|')` (`:383-397`) and `_consume_source` (`:527-628`) read **only** the uncertainty slot.
+
+**Refusal order is part of the contract** (proven by AST walk, in this order): `NO_SOURCE_MEASUREMENT` < `SOURCE_HAS_NO_NUMBER` < `SOURCE_HAS_NO_BASIS` < `SOURCE_HAS_NO_UNCERTAINTY` < `SOURCE_BAR_IS_AN_ACCEPTANCE_BAR` < `SOURCE_BAR_IS_THE_FLOOR` < `SOURCE_BAR_HAS_NO_BASIS` < `SOURCE_BAR_HAS_NO_UNITS` < `SOURCE_NOT_QUALIFIED`. The *role* guard (`:571-578`) precedes the *width* guard (`:595`): an above-floor `AcceptanceBar` is refused **by name**, not by size, which is pinned behaviourally with a 1e3x above-floor acceptance bar. `ALGEBRA_FLOOR` stays admissible as an acceptance width and is refused by `declare_uncertainty_bar`: you may be *required* to be better than the floor, you may not *claim* the floor as your precision.
+
+**C8 declares the floor as its acceptance bar.** Its record therefore carries `magnitude_bar_acceptance.width == ALGEBRA_FLOOR` and `magnitude_bar_uncertainty is None`, and the door refuses it with `SOURCE_HAS_NO_UNCERTAINTY`. That is the honest reading: a floor is a bound, not a measurement of precision. Test E17 was migrated on exactly this expectation value.
+
+**Two internal names did not change, deliberately.** `terminated_source.MAGNITUDE_BAR_UNITS` stays a *local* constant (`:227`): importing it from `source_reflection` would be a second definition of the same literal, so the two are pinned equal by test instead (`"|Gamma|"` on both modules). And the dict returned by `_consume_source` still has the key literally `"magnitude_bar"`. That is an internal hand-off key between two functions in one module, not a record field; renaming it would touch no contract and no test.
+
+**Test migration (no weakening).** `tests/test_c7_c8_source_reflection.py` grew to 1769 lines and reports **31 passed**. Every change is an expected-value or plumbing change: the C7 fixture now declares its uncertainty bar through `sr.declare_uncertainty_bar(...)`; `ShiftBar._fields` reads `("bar","basis","units")`; the hand-built bars inside the refusal tests use `sr.UncertaintyBar(A,B,C)` directly, which *bypasses* the factory on purpose so that the two-layer refusal (factory, then door) stays pinned; every refusal constant was obtained by running the code, none was guessed. The a4 `read_attrs` exact-set went 9 to 7 because the triple collapsed into one field. The a4 import-set pin gained `"emfit"`: `terminated_source` now imports the two bar types, so that module legitimately appears in its import graph. Two tests were added: `test_r2_ac_and_unc_bars_are_two_types` and `test_r2_c7_refuses_the_acceptance_role_by_name`. Nothing was deleted, skipped, or loosened; no `==` became a membership test.
+
+**Regression.** All other affected suites stayed green: c1 10, c5 12, c6 8, recorded_run 8, solvefs 19, sparams 39, and a combined run of four files 61 passed. `tests/test_studies.py`: 79 of 82 green, zero failures, and three loaded-run tests exceed the per-command cap (more than 200 s each) and remain unverified. That file names no R2 vocabulary and `emfit/studies.py` imports none of the changed modules, so it cannot be affected by this change by construction.
+
+---
 
