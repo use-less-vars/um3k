@@ -55,6 +55,7 @@ The tests are `tests/test_c11_two_plane_acquisition.py`. **`tests/test_c11_*.py`
 | | `sample_count` | - | 3 | one value - the two rows index the same instants |
 | | `skew_s` | s | 3 | residual sample-timing skew between the rows |
 | | `skew_bound_s` | s | 3 | declared bound; required when `skew_s != 0` |
+| | `skew_corrected` | - | 3 | the recorded trace is the corrected one; required when `skew_s != 0` (amended in, see 6.7) |
 | | `separation_m` | m | 5 | DECLARED, and cross-checked against the difference of `position_m`; the reported value is always the derived one |
 | | `separation_uncertainty` | - | 5 | a `LengthUncertainty`; `None` is the refusal path |
 | `LengthUncertainty` | `width` | m | 5 | strictly positive; zero is not a declaration |
@@ -151,6 +152,16 @@ Verbatim at `docs/design/te_rulings_v7b.md:22`.
 - **Self-check, performed rather than asserted.** With `x = beta * separation`, the architecture report states the conditioning as `kappa = max(|tan(x/2)|, |cot(x/2)|)`, "unity at `x = pi/2` and 6.314 at `0.1pi`" (`docs/analysis/v7b_architecture_decision.md:670-671`). Evaluated: `x = 0.1 pi` -> `|tan| = 0.1584`, `|cot| = 6.3138`, `kappa = 6.3138`; `x = 0.5 pi` -> `1.0000` and `1.0000`, `kappa = 1.0000`; `x = 0.9 pi` -> `6.3138`, matching the table row at `:223`. **Both quoted factors are reproduced**: about 6.3 and 1. The correspondence is exact for `kappa`; that `kappa` *is* the quantity the sentence at `:228` names ("a relative measurement error is multiplied by") is stated at `:227-229` but not derived there, so section 11 carries the question rather than a claim.
 - **Arms.** `test_admit_band_is_computed`; `test_band_upper_bound_is_pi_over_beta`; `test_band_lower_bound_moves_with_the_declared_budget`; `test_band_amplification_reproduces_6_3138_and_1`; `test_refuse_band_not_computable`; `test_refuse_band_is_empty`; `test_refuse_band_was_asserted_not_computed`; `test_refuse_amplification_budget_is_not_declared`; `test_refuse_beta_model_has_no_provenance`.
 
+### 6.7 Declarations this specification was amended to carry
+
+Three declarations proved necessary once the checks were made mechanical, and they are recorded here rather than left implicit in the code:
+
+- `TwoPlaneRecord.skew_corrected` (bool, default `False`). `SKEW_IS_DECLARED_AND_UNCORRECTED` cannot be raised without it: a record whose trace has been corrected and a record that merely declares a bound are otherwise the same object. The field states that the recorded trace is the corrected one.
+- `beta_model_validity_hz` (an admit input, not a record field). The frequency range over which the supplied `beta` model is asserted. The band is computed only inside it; a band that would need the model outside its declared range is refused with `BAND_NOT_COMPUTABLE` rather than extrapolated.
+- `separation_m = None` (the field already exists). `None` means *not supplied*: no cross-check against the derived separation is performed, and the admitted separation is still the derived one. Whether the field should exist at all remains open question Q5.
+
+Neither of the first two adds a physical claim. All three are declarations, and each is refused when blank, non-finite, or absent.
+
 ## Refusal codes
 
 | code | bullet | trigger | justification |
@@ -223,7 +234,7 @@ There is therefore **no single file tracking C1..C12**. C11/C12 status lives onl
 
 **Q4 - what provenance a length uncertainty may carry.** Bullet 5 requires "a known plane separation with its uncertainty" (`te_rulings_v7b.md:21`), while `docs/analysis/v7b_architecture_decision.md:237-238` and `:649-652` record that no separation uncertainty is declared anywhere in the tree. Before any measurement exists, is a MODEL/SYNTHETIC basis admissible for a length uncertainty at admission time, or must it be sourced the way C7's source uncertainty must be (`docs/design/te_rulings_v8.md:48`, `:70`)? C11 refuses a blank basis either way; the question is what a non-blank one is allowed to say.
 
-**Q5 - is `separation_m` on the record a field at all?** The dictated data model carries both the declared separation and the two plane positions, and C11 uses the declared value only as a cross-check against the derived one. If the intention is that no separation may ever be supplied - not even for cross-checking - the field should be dropped and `SEPARATION_CONTRADICTS_PLANE_POSITIONS` retired with it.
+**Q5 - is `separation_m` on the record a field at all?** The dictated data model carries both the declared separation and the two plane positions, and C11 uses the declared value only as a cross-check against the derived one. If the intention is that no separation may ever be supplied - not even for cross-checking - the field should be dropped and `SEPARATION_CONTRADICTS_PLANE_POSITIONS` retired with it. C11 as built admits `None` and performs no cross-check, per 6.7.
 
 ## What this document does not claim
 
