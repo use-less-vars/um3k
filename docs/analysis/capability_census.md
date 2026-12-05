@@ -9,6 +9,8 @@ An implemented capability and an accepted capability are different things. Nothi
 ## C1–C6 capability census, every cell citation-backed
 
 Read at HEAD of the working tree (no host shell; reads inside the sandbox, `git_read` for history).
+
+**Bare line anchors in this census are read against the document last named in full, which in the C12 entries is the TE review request, and every anchor to that document names a line of revision 4, the 623-line revision, and none is to be read against an earlier revision of it.** The request document carries its own identity, commit and digest in `docs/handover/te_review_v9_request.manifest`, rather than in itself.
 Columns follow the ruling that requires them: `docs/design/te_rulings_v10.md:125`
 ("## 4. One additional requirement: capability census") → `:133` Implementation status,
 `:134` Software-test status, `:135` Independent audit status, `:136` Evidence grade,
@@ -150,7 +152,7 @@ no C1…C6 row. The covering statement is global and quotable:
 - `docs/design/te_rulings_v8.md:76` and `:91`: "No gate has passed. No measurement or physical capability is established."
 - `docs/handover/te_conformance_v9_return.md:7` (Status row): "No gate has passed. No implementation is authorised.
   No claim in this document is an acceptance"; repeated at `:155`.
-- `docs/handover/te_review_v9_request.md:31` and `:415`; `docs/design/c11_two_plane_acquisition_spec.md:273`;
+- `docs/handover/te_review_v9_request.md:54` and `:537`; `docs/design/c11_two_plane_acquisition_spec.md:273`;
   `docs/design/te_rulings_v9.md:19`.
 
 So the defensible cell value is **NOT PASSED — sourced to the global ruling, not to a gate-specific finding**,
@@ -158,7 +160,7 @@ and the absence of a per-gate row for C1–C6 is itself a gap a census must not 
 
 #### 7.2 Evidence grade: the column is required and empty
 
-- Required: `docs/design/te_rulings_v10.md:136` ("Evidence grade."), restated in F7 at `:189`.
+- Required: `docs/design/te_rulings_v10.md:136` ("Evidence grade."), restated in F7 at `:191`.
 - Applied to a capability gate exactly once, and only as an *audit* grade: `te_conformance_v9_return.md:150`
   ("NOT PASSED, audit grade CONDITIONAL TRUTH"), `:73`.
 - The word "evidence grade" otherwise appears only at `docs/design/session_close_gen5.md:162` (claim-ledger row
@@ -245,7 +247,7 @@ name: "Direct measurement of source reflection at the port plane" (capability_ma
 module: emfit/source_reflection.py - 1101 lines, 0 `def test_`
 tests: C8 block in tests/test_c7_c8_source_reflection.py = 17 arms (a1..a17) at
   :197 :230 :277 :352 :381 :406 :440 :459 :484 :501 :523 :540 :576 :607 :639 :660 :713. 17+14 = 31 = the file total.
-gate state: "C8: NOT PASSED; CONDITIONAL TRUTH." te_rulings_v10.md:217 (te_conformance_v9_return.md:150 "NOT PASSED, audit grade CONDITIONAL TRUTH")
+gate state: NOT PASSED - te_rulings_v10.md:217 states the gate state and the audit label in one sentence, and this census keeps them apart: the gate state belongs here and the audit label stands in its own line below. (te_conformance_v9_return.md:150 "NOT PASSED, audit grade CONDITIONAL TRUTH")
 audit label: CONDITIONAL TRUTH - "independent in kind, but the `Gamma` it consumes is self-generated" (v7_assignment_report.md:1167; section verdict :693)
 BLOCKER (verbatim, v7_assignment_report.md):
   :690 "Nothing in the tree measures a source. `NO_RECORD_AVAILABLE` (`:278-287`) is explicit" - load_trace_A/_D are V/I pairs of 2400 samples carrying none of C1's seven CAPTURE_SCHEMA keys; expected reflection exists only as `load_ohm = 50.0` (the module's own forbidden provenance); evidence/termination/* off the same solver stack; "A14 (`:512`) asserts the absence."
@@ -282,24 +284,27 @@ C11 - two-plane acquisition
 name: "two-plane single-field acquisition" over six R6 bullets (docs/design/c11_two_plane_acquisition_spec.md; briefed name "two-plane acquisition")
 module: emfit/two_plane_acquisition.py - 631 lines
 tests: tests/test_c11_two_plane_acquisition.py - 1111 lines, 53 `def test_` (verified this turn)
-declared arm count: 53 - spec :249 "Arm count after these corrections: **53** ... (47 as first committed, plus five positive controls)"; also docs/handover/status_defect_register.md:21, docs/handover/te_review_v9_request.md:10, te_conformance_v9_return.md:159. The 52 previously declared is corrected at spec :249 and recorded status_defect_register.md:28.
-gate state: "C11: BUILT AND INDEPENDENTLY AUDITED, NOT PASSED." te_rulings_v10.md:218; te_conformance_v9_return.md:151; spec :274 "**C11 is not passed.** It is built and independently audited ... The earlier "not built, and not started" was stale and is corrected here."
+declared arm count: 53 - spec :249 "Arm count after these corrections: **53** ... (47 as first committed, plus five positive controls)"; also docs/handover/status_defect_register.md:21, docs/handover/te_review_v9_request.md:11, te_conformance_v9_return.md:159. The 52 previously declared is corrected at spec :249 and recorded status_defect_register.md:28.
+implementation state: BUILT - `emfit/two_plane_acquisition.py`, 631 lines, and the 53-arm test file recorded above. Built says nothing about audited, and neither says anything about passed.
+audit state: INDEPENDENTLY AUDITED, WITH FOUR STATED LIMITATIONS - a read-only audit whose corrections are recorded in the line below; its four limitations are listed next. An audit is not a pass.
+gate state: NOT PASSED - te_rulings_v10.md:218 gives all three states in one sentence, and this census keeps them apart because they are three different facts. te_conformance_v9_return.md:151; spec :274 "**C11 is not passed.** It is built and independently audited ... The earlier "not built, and not started" was stale and is corrected here."
 audit: an independent READ-ONLY audit; its conformance corrections recorded spec :219-247 (request cites :219-229, conformance :159 cites :219 to :247). The audit fixed, in the open: guard 1 order-sensitivity, guard 2 relative-import and dynamic-import holes, guard 3 dual numeric window with a stated known limit, guard 4 name-set pin, guard 5 two offender lists; plus the unreachable component stage (:247 region).
+audit limitations: the audit is not a clean outcome, and four limitations of it stand. (i) guard 3's numeric window is a tripwire and not a proof: a `Z0` quoted to four or fewer significant figures escapes both windows, and no threshold can refuse `377` without also refusing innocuous literals of that magnitude. (ii) guard 5 does not claim to defeat deliberate evasion: `getattr(np.linalg, "solve")(...)` evades both of its lists, so what it establishes is that the forms a careful author writes by accident will fail, and not that no inversion can be reached. (iii) the component stage of the admission gate cannot fire through the public path, since `TwoPlaneRecord.__post_init__` refuses both component faults first and the record is frozen, so `FIELD_COMPONENT_DIFFERS_BETWEEN_PLANES` and `RECORD_MIXES_FIELD_COMPONENTS` are constructor-owned codes and the ordering claim covers five admission stages and not six. (iv) three assertion sites assert a property of the test's own fixture rather than a behaviour of the gate: they are kept and labelled `# fixture precondition, not evidence` and listed in `NOTES` under `VACUOUS-BY-DESIGN`, and for that reason they are not evidence of the gate. The same four are recorded in te_review_v9_request.md section 13, and none of the four is repaired.
 audit LABEL from the 4-name set: none. The v7 table is titled "The ten gates" and stops at C10 (v7_assignment_report.md:1156-1169), so C11 carries no INDEPENDENT/CONDITIONAL TRUTH label.
-BLOCKERS: te_conformance_v9_return.md:151 capacity column "an admitted record; five open questions carried at docs/design/c11_two_plane_acquisition_spec.md:261 to :269" (open questions at :261, :263, :265, :267, :269); gamma supplier "OPEN AND BLOCKING" te_rulings_v10.md:220. Unpassed is not a test result: te_rulings_v8.md:58, :72 (quoted spec :274).
+BLOCKERS: te_conformance_v9_return.md:151 capacity column "an admitted record; five open questions carried at docs/design/c11_two_plane_acquisition_spec.md:261 to :269" - CORRECTED: one of the five has since been closed, so four are carried, being the questions at spec :261, :265, :267 and :269; the second of the five, spec :263, is closed, and the closing is "Q2 is the exception: section 5's reading is ratified by `docs/design/te_rulings_v10.md`, so Q2 is recorded here as closed, with the reasoning that closed it, rather than as still awaiting a reviewer.", the closure being ratified in te_rulings_v10.md:76-95; the count of four is this census's own count over the spec's five questions at :261, :263, :265, :267 and :269, one of which (:263) is closed, and no ruling document states the count; gamma supplier "OPEN AND BLOCKING" te_rulings_v10.md:220. Unpassed is not a test result: te_rulings_v8.md:58, :72 (quoted spec :274).
 
 =====================================================================
 C12 - forward/backward separation
 =====================================================================
-name/definition: te_review_v9_request.md:35 "C12 is forward/backward separation: from an admitted two-plane record and an independently qualified propagation constant, recover A+ and A-"
+name/definition: te_review_v9_request.md:58 "C12 is forward/backward separation: from an admitted two-plane record and an independently qualified propagation constant, recover A+ and A- and hence a local voltage-wave ratio"
 build state: NO module, NO test file, NO admitted record, NO gate passed.
-  :5 "DESIGN PACKAGE ONLY, revision 2: no C12 module, no test file, no admitted record, no gate passed"
-  :31 "Nothing in this package is implemented: there is no C12 module, no C12 test file, and no record admitted by any C12 code."
+  :5 "DESIGN PACKAGE ONLY, REVISION 4: no C12 module, no test file, no admitted record, no gate passed"
+  :54 "Nothing in this package is implemented: there is no C12 module, no C12 test file, and no record admitted by any C12 code."
   verified this turn: `ls emfit/ | grep -i 'two_plane|c12|forward'` -> only two_plane_acquisition.py; `ls tests/ | grep -i c12` -> zero matches.
 gate state: "C12: DESIGN ONLY; SPECIFICATION NOT FROZEN." te_rulings_v10.md:219; te_conformance_v9_return.md:152
-authorisation: implementation unauthorised - te_rulings_v8.md:56, :74 (cited te_review_v9_request.md:8-9)
-depends on: C11-admitted record (te_rulings_v7b.md:17-22), the five-item gamma supply, a declared conditioning budget, a declared noise model (te_review_v9_request.md:37-42); gamma supplier OPEN AND BLOCKING te_rulings_v10.md:220; the five carried-forward C11 open questions te_rulings_v10.md:12.
-proposed arms (none written): five mutations M1-M5 at :284-288 (M1 geometry, M2 sign/conjugation, M3 alpha dropped, M4 quadrature removed, M5 noise only - "the only mutation that tests the uncertainty claim"); three C12-only arms at :290; all must carry a grade label (:266).
+authorisation: implementation unauthorised - te_rulings_v8.md:56, :74 (cited te_review_v9_request.md:9-10)
+depends on: C11-admitted record (te_rulings_v7b.md:17-22), the five-item gamma supply, a declared conditioning budget, a declared noise model (te_review_v9_request.md:62-65); gamma supplier OPEN AND BLOCKING te_rulings_v10.md:220; the four carried-forward C11 open questions (spec :261, :265, :267 and :269, :263 having been closed and ratified at te_rulings_v10.md:76-95), C11's second question having been closed by te_review_v9_request.md section 10.
+proposed arms (none written): five mutations M1-M5 at :400-406 (M1 geometry, M2 sign/conjugation, M3 alpha dropped, M4 quadrature removed, M5 noise only - "the only mutation that tests the uncertainty claim"); three C12-only arms at :408; all must carry a grade label (:384).
 audit label from the 4-name set: none (v7 table predates C12).
 
 =====================================================================
@@ -311,7 +316,7 @@ CONTRADICTIONS / STALENESS FOUND (all must be reported, none repaired here)
 4. C9/C10 carry no gate-state line in any ruling document (zero hits in te_rulings_v10.md); map says PARTIAL, the v7 audit says NOT BUILT. Both quoted above.
 5. Two documents disagree in KIND about C7's current door strength: v7_assignment_report.md:658-660 describes the pre-repair _consume_source (:444-486, "positive and finite and nothing else"); the repair report (:508, :517) describes the post-repair :527-628 with role and floor guards. The v7 text was not updated.
 6. The word "grade" names two unrelated axes in this tree (see evidence_grade_scale): numeric GRADE 1/2/3 for synthetic-evidence strength, and the audit labels INDEPENDENT TRUTH / CONDITIONAL TRUTH / VACUOUS / NOT BUILT. No document assigns a GRADE 1/2/3 to C7, C8, C9, C10 or C11 individually.
-7. Arm-count claims that are file totals, not per-gate: c7_door_repair_report.md:516 "1769 lines and reports **31 passed**" is the whole file (C7 and C8 together); the C8-only figure is "seventeen C8 arms" (:215-216). te_review_v9_request.md:89 repeats 1769/31 correctly.
+7. Arm-count claims that are file totals, not per-gate: c7_door_repair_report.md:516 "1769 lines and reports **31 passed**" is the whole file (C7 and C8 together); the C8-only figure is "seventeen C8 arms" (:215-216). te_review_v9_request.md at revision 4 carries no 1769/31 totals (the string 1769 occurs zero times in it).
 
 ADDENDUM to census_c7_c12 - line-number confirmations and one more staleness item
 
@@ -327,27 +332,27 @@ The label-bearing per-gate tables are :442-446 (C1-C5) and :602-606 (C6-C10); C7
 
 EVIDENCE-GRADE SCALE - located, quoted, and bounded
 
-PRIMARY LOCATION: docs/handover/te_review_v9_request.md (444 lines; the C12 design package, revision 2), Q5 "synthetic truth tests", :260-294, ratified at :404.
+PRIMARY LOCATION: docs/handover/te_review_v9_request.md (623 lines; the C12 design package, revision 4), Q5 "synthetic truth tests", :380-413, ratified at :526.
 
-DEFINITION :266 (verbatim): "**A synthetic test is evidence about the code and about the model, and it is never evidence about the line.** We build the record, so the answer is known before the estimator runs, and the comparison that follows tests our arithmetic against our own construction. Whether that comparison carries any physical content depends entirely on where the known answer came from, and the three grades below differ in exactly that and in nothing else. Every arm proposed here must therefore be labelled with its grade, because the grade is the whole of what the arm can claim."
+DEFINITION :384 (verbatim): "**A synthetic test is evidence about the code and about the model, and it is never evidence about the line.** We build the record, so the answer is known before the estimator runs, and the comparison that follows tests our arithmetic against our own construction. Whether that comparison carries any physical content depends entirely on where the known answer came from, and the three grades below differ in exactly that and in nothing else. Every arm proposed here must therefore be labelled with its grade, because the grade is the whole of what the arm can claim."
 
-TABLE (header :268-269): `| grade | where the known answer comes from | what a pass establishes | what a pass cannot touch |`
-  GRADE 1 (:270): "the estimator's own forward model" | "that there is no implementation bug against a stated model" | "a wrong model, which generator and estimator share and therefore reproduce exactly"
-  GRADE 2 (:271): "an independent closed form of the same physics" | "that specification and implementation have not diverged" | "an error both derivations share"
-  GRADE 3 (:272): "an outside standard, being characterised material, a canonical geometry or an independent instrument" | "a physical claim about the hardware path" | "nothing within its stated uncertainty"
-WORKED DISTINCTION :276: the same record is GRADE 1 "when the inversion under test is the module's own algebra" and GRADE 2 "when checked against a closed form derived independently of the module, the shared `g` then being the only thing the two paths hold in common. Neither version touches the physical line, and neither can be reported as though it did."
+TABLE (header :386-387): `| grade | where the known answer comes from | what a pass establishes | what a pass cannot touch |`
+  GRADE 1 (:388): "the estimator's own forward model" | "that there is no implementation bug against a stated model" | "a wrong model, which generator and estimator share and therefore reproduce exactly"
+  GRADE 2 (:389): "an independent closed form of the same physics" | "that specification and implementation have not diverged" | "an error both derivations share"
+  GRADE 3 (:390): "an outside standard, being characterised material, a canonical geometry or an independent instrument" | "a physical claim about the hardware path" | "nothing within its stated uncertainty"
+WORKED DISTINCTION :394: the same record is GRADE 1 "when the inversion under test is the module's own algebra" and GRADE 2 "when checked against a closed form derived independently of the module, the shared `g` then being the only thing the two paths hold in common. Neither version touches the physical line, and neither can be reported as though it did."
 
-CEILING RULE :274 (verbatim): "**The tree reaches GRADE 2 and no higher.** GRADE 1 and GRADE 2 are software facts about a module and both are available now; GRADE 3 needs a characterisation standard that no part of this tree holds, so an arm at that grade cannot be written or run here. MEASURED is absent: this section states a test design and reports no record, no run and no gate outcome."
+CEILING RULE :392 (verbatim, middle sentences elided): "**The tree reaches GRADE 2 as a ceiling and not as a result, and C12 has achieved no grade at all.** GRADE 1 and GRADE 2 are software facts about a module and both are achievable here; GRADE 3 needs a characterisation standard that no part of this tree holds, so an arm at that grade cannot be written or run here. ... MEASURED is absent: this section states a test design and reports no record, no run and no gate outcome."
 
-RATIFIED: RQ5 requested :294, RATIFIED :404 "| RQ5 | that GRADE 2 is the accepted ceiling for C12's software evidence | yes, and no arm at grade 1 or grade 2 may be reported as a physical validation. **ACCEPT** |" (the reviewer's refusal alternative, :404 last column: "requiring a grade-3 standard before C12 may be specified, which would block the capability indefinitely since no such standard exists in the tree").
+RATIFIED: RQ5 requested :412, RATIFIED :526 "| RQ5 | that GRADE 2 is the accepted ceiling for C12's software evidence | yes, and no arm at grade 1 or grade 2 may be reported as a physical validation. **ACCEPT** |" (the reviewer's refusal alternative, :526 last column: "requiring a grade-3 standard before C12 may be specified, which would block the capability indefinitely since no such standard exists in the tree").
 Ratified again: docs/design/te_rulings_v10.md:208 "12. Grade 2 as the software-only evidence ceiling." (v10 in flux, read-only here).
 Enforced in the return: docs/handover/te_conformance_v9_return.md:140 "| E5 grade 2 is not a physical validation, and grade 3 is out of reach here | ENFORCED | B:272, B:274, B:404 |"
-Summary row of the package's own table: :26 "three grades of synthetic truth; the tree reaches grade 2, which is the ceiling a software-only test can reach".
+Summary row of the package's own table: :49 "three grades of synthetic truth; the tree reaches grade 2, which is the ceiling a software-only test can reach".
 
 SCOPE - what the scale does and does not cover:
-  * Applies explicitly to C12's arms (the package is C12's design) and stands tree-wide ("The tree reaches GRADE 2 and no higher").
+  * Applies explicitly to C12's arms (the package is C12's design) and stands tree-wide ("The tree reaches GRADE 2 as a ceiling and not as a result, and C12 has achieved no grade at all").
   * It assigns NO grade to C7, C8, C9, C10 or C11 individually - no document does. Searched; the only per-capability labels in the tree are the audit labels below.
-  * GRADE 3 is not merely unattained, it is unreachable here: no characterisation standard exists in the tree (:274), so an arm at that grade "cannot be written or run here".
+  * GRADE 3 is not merely unattained, it is unreachable here: no characterisation standard exists in the tree (:392), so an arm at that grade "cannot be written or run here".
 
 SECOND, UNRELATED VOCABULARY - do not conflate (same word "grade" is used for both in the C8 status row, te_conformance_v9_return.md:150 "audit grade CONDITIONAL TRUTH"):
   docs/analysis/v7_assignment_report.md (title "The v7 assignment: implementer's report, part A1"; :3 "Status: analysis document") B1/B2 anti-vacuity audit, label set fixed at :949-951 "**INDEPENDENT TRUTH**, **CONDITIONAL TRUTH**, **VACUOUS**, **NOT BUILT** - and no others". §7.1 "The ten gates" table :1156-1169:
@@ -358,10 +363,10 @@ SECOND, UNRELATED VOCABULARY - do not conflate (same word "grade" is used for bo
 
 THIRD VOCABULARY - source labels (per-number, not per-arm): docs/analysis/c7_c8_repair_report.md:25-27 "**CODE** - read from the tree at the cited line. **ALGEBRA** - derived here from the premises stated beside it. **MODEL-SYNTHETIC** - a declared or simulated quantity. **MEASURED** - a value obtained from the physical apparatus. No **MEASURED** value appears in this document". Same axis as the scale's "evidence about the line", stated per quantity rather than per arm.
 
-ANSWER TO "does the repo have an evidence-grade scale": YES - one, three numbers, in the C12 package (te_review_v9_request.md :266-274), ratified as RQ5 (:404) and as v10 ruling 12 (:208). It is a software-evidence ceiling, not a per-capability score, and nothing in the tree grades C7..C11 against it.
+ANSWER TO "does the repo have an evidence-grade scale": YES - one, three numbers, in the C12 package (te_review_v9_request.md :384-392), ratified as RQ5 (:526) and as v10 ruling 12 (:208). It is a software-evidence ceiling, not a per-capability score, and nothing in the tree grades C7..C11 against it.
 
 ## Provenance
 
-The tables and status blocks above were assembled without paraphrase from a stored working payload for revision 3 of the TE 
+The tables and status blocks above were assembled without paraphrase from a stored working payload for revision 4 of the TE 
 review request. The grade definitions were written from the project's own evidence record. No per-capability grade was assigned 
 in this assembly step and no capability is asserted as passed; quoted gate wording is verbatim, including wording that disclaims the result.
