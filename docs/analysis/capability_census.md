@@ -258,17 +258,17 @@ known defects carried: v7 :693-694 "A12 is known-failing at HEAD and A13 contrad
 =====================================================================
 C9 - PEC control re-pass
 =====================================================================
-name: "PEC control re-pass under the NEW instrument" (capability_map_v1.md:67; map state PARTIAL)
+name: "PEC control re-pass under the NEW instrument" (capability_map_v1.md:69; map state PARTIAL)
 module: none. `ls tests/ | grep -i c9` -> zero matches this turn; no emfit c9 module.
   v7_assignment_report.md:702 "Nothing implements it: no `test_c9*` file, no module. A grep for the whole C9 vocabulary across `tests/` and `emfit/` returns one line, `tests/test_abc.py:285` (`test_pec_control_reflects`)" - a dB wall-echo regression test, "not |Gamma| and phase", not on the C1 probe pair.
 audit label: NOT BUILT (v7_assignment_report.md:1168; section verdict :716)
-GATE-STATE GAP: no ruling document states a C9 state. `grep C9|C10 docs/design/te_rulings_v10.md` -> zero hits this turn. The only two statements are capability_map_v1.md:67 PARTIAL (keys on code presence: run_pulse.py:59, :883-885, :2437, :2442-2449, :2461) and v7_assignment_report.md:1168 NOT BUILT (keys on an acceptance test). REPORT BOTH; they answer different questions, and no document reconciles the word "PARTIAL" against "NOT BUILT".
+GATE-STATE GAP: no ruling document states a C9 state. `grep C9|C10 docs/design/te_rulings_v10.md` -> zero hits this turn. The only two statements are capability_map_v1.md:69 PARTIAL (keys on code presence: run_pulse.py:59, :883-885, :2437, :2442-2449, :2461) and v7_assignment_report.md:1168 NOT BUILT (keys on an acceptance test). REPORT BOTH; they answer different questions, and no document reconciles the word "PARTIAL" against "NOT BUILT".
 retro-audit row: docs/design/c_gate_amendments.md:248 C9 "fails (iii)/(i) for magnitude calibration"; short-cannot-be-the-control argument :325-347 (quoted v7 :706-712).
 
 =====================================================================
 C10 - PML validation
 =====================================================================
-name: "PML validation" (capability_map_v1.md:68; map state PARTIAL, anchors pml.py:121, :167-194)
+name: "PML validation" (capability_map_v1.md:70; map state PARTIAL, anchors pml.py:121, :167-194)
 modules: emfit/pml.py (boundary + sizing arithmetic). Tests present but NOT the acceptance test:
   tests/test_pml.py 442 lines / 11 arms (docstring: "Tests for the matched lossy layer in :mod:`emfit.pml`");
   tests/test_pml_audit.py 182 lines / 2 arms (AbsorbedWork). `ls tests/ | grep -i c10` -> zero matches this turn.
@@ -277,7 +277,7 @@ BLOCKER (verbatim, v7_assignment_report.md): :725-726 "no `test_c10*` file, no v
   :727-731 the pass condition needs a stated band and a stated tolerance and the prereg states neither (grep over the 1082-line prereg finds no band; docs/pml_notes.md:58 fixes one tone DUCT_F0 = 2.0 GHz);
   :742-744 "and unlike C2 and C4 in B1, the requirement it is not built to is itself not fully stated, so the defect is in the prereg text as well as in the tree. That is reported here, not repaired: the prereg is frozen."
 standing PML claim that P-8 forbids: :737-741 "~-52 dB at one free-space wavelength, ~-79 dB at two, mesh independent to 0.6 dB" - no known load, no bar, no band, normal incidence, measured by the same library.
-GATE-STATE GAP: same as C9 - zero C9/C10 hits in te_rulings_v10.md; only map :68 PARTIAL vs v7 :1169 NOT BUILT. Retro-audit row c_gate_amendments.md:249 "passes (ii); (iii) only conditional".
+GATE-STATE GAP: same as C9 - zero C9/C10 hits in te_rulings_v10.md; only map :70 PARTIAL vs v7 :1169 NOT BUILT. Retro-audit row c_gate_amendments.md:249 "passes (ii); (iii) only conditional".
 
 =====================================================================
 C11 - two-plane acquisition
