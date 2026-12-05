@@ -23,6 +23,13 @@ DOCSTRING_PHRASE = "eighth of a guide wavelength"
 NINE_CODE_MEMBERS = ("GAMMA_HAS_NO_UNCERTAINTY",
                      "GAMMA_HAS_NO_LABEL_OR_CLASS")
 RULING_TABLE_HEADER = ("ruling", "what it required", "where it landed")
+VERSION_TABLE_HEADER = ("revision", "commit", "lines", "sha256",
+                        "what it did")
+VERSION_DIGEST = re.compile(r"\b[0-9a-fA-F]{64}\b")
+VERSION_NO_DIGEST_PHRASES = ("not recomputed", "no digest",
+                             "digest not recorded", "not recorded",
+                             "no sha256")
+PLAIN_INTEGER = re.compile(r"[0-9]+")
 RETIRED_CODE_NAMES = ("GAMMA_HAS_NO_PROVENANCE",
                       "DECLARED_GAMMA_IS_THE_RECORDS_OWN_RATIO")
 REPLACEMENT_CODE_NAMES = ("GAMMA_HAS_NO_UNCERTAINTY",
@@ -517,6 +524,90 @@ def check_structure(doc):
     return (not problems), problems
 
 
+def version_table_rows(lines):
+    """Return (header line number, [(line number, cells), ...]) or (None, []).
+
+    The table is located by its header cells alone, never by line number.
+    """
+    for block in table_blocks(lines, 0, len(lines)):
+        header = [cell.lower() for cell in table_cells(lines[block[0]])]
+        if header != list(VERSION_TABLE_HEADER):
+            continue
+        data = block[1:]
+        if data and is_delimiter_row(lines[data[0]]):
+            data = data[1:]
+        return block[0] + 1, [(index + 1, table_cells(lines[index]))
+                              for index in data]
+    return None, []
+
+
+def check_version_table(doc):
+    """Check the revision table that identifies each revision of the file.
+
+    The rows are checked for consecutive numbering, for a bare integer line
+    count in cell 3, and for a sha256 cell that carries either a full 64
+    character hex digest or a stated absence of one. NO digest VALUE is
+    verified here, and none can be: each row records the digest of the file
+    as committed in that row's commit, a document cannot carry the digest of
+    its own final bytes, and confirming that number needs the commit history,
+    which this script does not read. The line count is the verifiable half,
+    because filling a row changes cell text on an existing line and adds no
+    line, so the newest row's stated count must equal the document's actual
+    count and stops matching the moment the document is edited without a new
+    row. Commit cells are not inspected: an abbreviated sha and a full 40
+    character sha are both acceptable.
+    """
+    problems = []
+    header_line, rows = version_table_rows(doc.lines)
+    if header_line is None:
+        return False, ["no table whose header cells are 'revision', 'commit', "
+                       "'lines', 'sha256', 'what it did' was found"]
+    if len(rows) < 2:
+        problems.append("line %d: the version table carries %d data row(s), "
+                        "expected at least 2" % (header_line, len(rows)))
+    stated_lines = []
+    for position, (line_no, cells) in enumerate(rows, start=1):
+        if len(cells) != 5:
+            problems.append("line %d: the version table row carries %d "
+                            "cell(s), expected 5: %r"
+                            % (line_no, len(cells), cells))
+            stated_lines.append((line_no, None))
+            continue
+        if not PLAIN_INTEGER.fullmatch(cells[0]):
+            problems.append("line %d: the revision cell is %r, which is not "
+                            "a plain integer" % (line_no, cells[0]))
+        elif int(cells[0]) != position:
+            problems.append("line %d: the revision cell reads %r where row "
+                            "%d of the table sits, so the rows are not "
+                            "numbered 1, 2, 3, ... consecutively with none "
+                            "missing and none repeated"
+                            % (line_no, cells[0], position))
+        if PLAIN_INTEGER.fullmatch(cells[2]):
+            stated_lines.append((line_no, int(cells[2])))
+        else:
+            problems.append("line %d: the line count cell is %r, which is "
+                            "not a bare integer (backticks, words or units "
+                            "are a failure)" % (line_no, cells[2]))
+            stated_lines.append((line_no, None))
+        if not VERSION_DIGEST.search(cells[3]):
+            lowered = cells[3].lower()
+            if not any(phrase in lowered
+                       for phrase in VERSION_NO_DIGEST_PHRASES):
+                problems.append("line %d: the sha256 cell is %r, which "
+                                "carries neither a full 64 character hex "
+                                "digest nor a stated absence of one such as "
+                                "'not recomputed'" % (line_no, cells[3]))
+    if stated_lines:
+        line_no, stated = stated_lines[-1]
+        if stated is not None and stated != len(doc.lines):
+            problems.append("line %d: the newest row states %d lines and the "
+                            "document now carries %d lines, so the document "
+                            "changed length after that row was written and a "
+                            "new row is required"
+                            % (line_no, stated, len(doc.lines)))
+    return (not problems), problems
+
+
 def parse_args(argv):
     doc = None
     rulings = None
@@ -554,7 +645,7 @@ def main(argv):
         doc = Source(doc_path)
     except OSError as exc:
         print("DOC %s UNREADABLE %s" % (doc_path, exc.strerror or exc))
-        print("SUMMARY: 10 checks, 10 failed")
+        print("SUMMARY: 11 checks, 11 failed")
         return 1
     print("DOC %s %d lines sha256 %s" % (doc.path, len(doc.lines), doc.sha256))
     rulings = None
@@ -575,6 +666,7 @@ def main(argv):
         ("code_names", lambda: check_code_names(doc)),
         ("fragments", lambda: check_fragments(doc)),
         ("structure", lambda: check_structure(doc)),
+        ("version_table", lambda: check_version_table(doc)),
     ]
     failed = 0
     for number, (name, runner) in enumerate(checks, start=1):
