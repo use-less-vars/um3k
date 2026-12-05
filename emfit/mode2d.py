@@ -184,6 +184,21 @@ _P1_MASS_PATTERN = np.array([[2.0, 1.0, 1.0], [1.0, 2.0, 1.0], [1.0, 1.0, 2.0]])
 _MIXED_RESIDUAL_TOL = 1.0e-3
 _MIXED_DENSE_MAX = 3000
 
+_ARPACK_SEED = 0
+_MODES_DENSE_MAX = 2000
+
+
+def _arpack_start(n_dof: int) -> np.ndarray:
+    """Deterministic ARPACK start vector.
+
+    With ``v0=None`` scipy draws the residual vector from a Generator
+    seeded from OS entropy, so two identical runs of the same pencil can
+    take different iteration paths and, at machine-precision tolerance,
+    one of them may fail to converge at all.  A fixed seed removes that
+    source of run-to-run variation without touching the spectrum.
+    """
+    return np.random.default_rng(_ARPACK_SEED).uniform(-1.0, 1.0, size=n_dof)
+
 
 # ----------------------------------------------------------------------
 # geometry
@@ -1031,6 +1046,51 @@ def k0_from_freq(freq: float) -> float:
     return 2.0 * np.pi * f / C0
 
 
+def _eigsh_shift_invert(a, b, sigma, k, n_dof, *, tag="pencil"):
+    """Shift-invert ARPACK eigensolve: deterministic, escalating, guarded.
+
+    Three attempts with a fixed start vector, each a larger Lanczos basis
+    and a larger iteration budget; falls back to a dense QZ solve (keeping
+    the k eigenvalues nearest `sigma`, i.e. exactly what shift-invert with
+    which='LM' asks ARPACK for) when the sparse path will not converge and
+    the pencil is small enough to densify.  `tol` is deliberately left at
+    the scipy default (machine precision).
+    """
+    from scipy.sparse.linalg import ArpackNoConvergence
+
+    v0 = _arpack_start(n_dof)
+    plans = (
+        (min(n_dof, max(2 * k + 1, 20)), 10 * n_dof),
+        (min(n_dof, max(4 * k + 8, 40)), 20 * n_dof),
+        (min(n_dof, max(8 * k + 16, 80)), 40 * n_dof),
+    )
+    last = None
+    for ncv, maxiter in plans:
+        try:
+            vals, vecs = eigsh(a, k=k, M=b, sigma=sigma, which="LM",
+                               v0=v0, ncv=ncv, maxiter=maxiter)
+        except ArpackNoConvergence as exc:
+            last = exc
+            continue
+        return np.asarray(vals, dtype=float), np.asarray(vecs)
+
+    if n_dof <= _MODES_DENSE_MAX:
+        a_d = np.asarray(a.toarray(), dtype=float)
+        b_d = np.asarray(b.toarray(), dtype=float)
+        lam, vec = _dense_eig(a_d, b_d)
+        lam = np.asarray(lam)
+        good = np.isfinite(lam.real) & (np.abs(lam.imag) <= 1e-8 * np.maximum(1.0, np.abs(lam.real)))
+        lam_r = np.where(good, lam.real, np.nan)
+        if np.count_nonzero(good) >= k:
+            idx = np.argsort(np.abs(lam_r - sigma), kind="stable")[:k]
+            return lam_r[idx], np.asarray(vec)[:, idx].real
+
+    msg = (f"{tag}: ARPACK shift-invert did not converge after {len(plans)} "
+           f"attempts (n_dof={n_dof}, k={k}, sigma={sigma!r}) and the dense "
+           f"fallback is unavailable (n_dof > {_MODES_DENSE_MAX})")
+    raise RuntimeError(msg) from last
+
+
 def solve_modes(
     mesh: Mesh2D,
     k0: float,
@@ -1114,7 +1174,8 @@ def solve_modes(
     n_k = min(int(k), n_dof - 1)
     if n_k < 1:
         raise ValueError(f"cannot ask for {k} modes with {n_dof} DOFs")
-    vals, vecs = eigsh(c_free, k=n_k, M=b_free, sigma=sigma, which="LM")
+    vals, vecs = _eigsh_shift_invert(c_free, b_free, sigma, n_k, n_dof,
+                                     tag="solve_modes")
     vals = np.asarray(vals, dtype=float)
 
     return _select_and_pack(
@@ -1226,8 +1287,16 @@ def _select_and_pack(
         v = v / scale
         be = be / scale
         normalised[:, i] = v
-        b_norm[i] = float(np.linalg.norm(be))
         ratios[i] = float(v @ (k_q[free][:, free] @ v))
+
+    # --- residuals of the columns the caller is handed --------------------
+    # ``candidate_e_t(i)`` hands out ``normalised[:, i]`` (the B-normalised
+    # column), so candidate ``i``'s residual is re-substituted from that column,
+    # not from the solver's raw ``vecs[:, i]``.
+    for i in range(n_k):
+        v = normalised[:, i]
+        be = b_free @ v
+        b_norm[i] = float(np.linalg.norm(be))
         residuals[i] = float(np.linalg.norm(c_free @ v - vals[i] * be) / b_norm[i])
 
     # --- mode selection ---------------------------------------------------
@@ -1835,7 +1904,8 @@ def solve_modes_deflated(
     b_c = r_basis.T @ (b_free @ r_basis)
     a_c = csr_matrix(0.5 * (a_c + a_c.T))
     b_c = csr_matrix(0.5 * (b_c + b_c.T))
-    vals, y = eigsh(a_c, k=n_k, M=b_c, sigma=sigma, which="LM")
+    vals, y = _eigsh_shift_invert(a_c, b_c, sigma, n_k, n_columns,
+                                  tag="solve_modes_deflated")
     vals = np.asarray(vals, dtype=float)
     vecs = r_basis @ y
 
