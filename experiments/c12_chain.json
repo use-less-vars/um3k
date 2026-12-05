@@ -1,6 +1,6 @@
 {
   "chain_status": "SOME_VERDICT_FAILED",
-  "elapsed_s": 30.6912579536438,
+  "elapsed_s": 20.98148512840271,
   "leg1a_data": {
     "chi2_per_dof": 1.0005816936587644,
     "coverage_95": 0.949609375,
@@ -22,18 +22,33 @@
     ]
   },
   "leg1b_systematic": {
-    "band": 0.09486832980505137,
-    "chi2_per_dof_a": 9420297384.54843,
-    "chi2_per_dof_b": 180621586687897.2,
-    "coverage_1sigma": 0.0,
-    "coverage_2sigma": 0.0,
+    "available": true,
+    "headline": {
+      "coverage_95_strong": 0.991609375,
+      "null_mean_displacement": 0.01778550148922898,
+      "pass": false,
+      "strong_bins": 32,
+      "var_ratio_band": [
+        0.4743442007306711,
+        0.507584216024486
+      ],
+      "verdict": "NONLINEAR_COVERAGE_CALIBRATED_IN_STRONG_SUBSPACE"
+    },
+    "moved_to": "c12_nonlinear.json",
     "pass": false,
-    "samples": 64000,
     "seed": 20240117,
-    "trials": 2000
+    "trials": 4000
   },
   "leg2": {
-    "blind_min_err_over_roundoff": 0.6261254484583798,
+    "blind_baseline_anchor_match": true,
+    "blind_baseline_at_floor": true,
+    "blind_baseline_bound": 3.2950470283866445e-14,
+    "blind_baseline_rel_err": 1.4647591764842764e-16,
+    "blind_min_err_over_roundoff": 106572085295205.97,
+    "blind_min_err_over_roundoff_all_rows": 0.6261254484583798,
+    "blind_perturbations_resolved": true,
+    "blind_perturbed_min": 106572085295205.97,
+    "blind_perturbed_rows": 11,
     "fullrange_drift": [
       2.2150280445250146,
       2.5102777118524515
@@ -371,14 +386,19 @@
       "pass": true
     },
     {
-      "detail": "chi2/dof (a) 9420297384.548429, (b) 180621586687897.187500, band 0.094868",
-      "name": "SYSTEMATIC_COV_CALIBRATED",
+      "detail": "echoed from c12_nonlinear.json, not measured here",
+      "name": "NONLINEAR_COVERAGE_CALIBRATED_IN_STRONG_SUBSPACE",
       "pass": false
     },
     {
-      "detail": "residual <= 2.877e-16, err/roundoff >= 6.261e-01",
-      "name": "BLINDNESS_CONFIRMED",
-      "pass": false
+      "detail": "rel err 1.465e-16 <= bound 3.295e-14, anchor MATCH",
+      "name": "BLIND_BASELINE_AT_FLOOR",
+      "pass": true
+    },
+    {
+      "detail": "err/roundoff >= 1.066e+14 on 11 rows",
+      "name": "BLIND_PERTURBATIONS_RESOLVED",
+      "pass": true
     },
     {
       "detail": "log-log slope 0.999020, through-origin R2 0.9997955083",
@@ -396,9 +416,9 @@
       "pass": true
     },
     {
-      "detail": "blind False, linear True, P3a True, P3b True",
+      "detail": "blind True, linear True, P3a True, P3b True",
       "name": "LEG2_MATCHES",
-      "pass": false
+      "pass": true
     },
     {
       "detail": "max |cond2/F - (1+|cos x|)/sqrt2| = 3.331e-16",
@@ -415,5 +435,13 @@
       "name": "MOST_CONSERVATIVE_WITHIN_BUDGET",
       "pass": true
     }
-  ]
+  ],
+  "withdrawn_results": {
+    "R": 292550000.0,
+    "cause": "the denominator was built from cov_a_data ALONE (~1.5e6 times too small): the third row is the noiseless truth, so the prediction error carries the supplier's 1 percent class systematic as well, and cov_a_data holds SIGMA_V only",
+    "coverage_horizon_delta": 2.08e-09,
+    "reason": "these four numbers are NOT results of this file.  They came from a revision whose R and coverage horizon divided the third-plane prediction error by a cov_a_data-only covariance.  Superseded by leg 2, whose denominator is cov_predicted straight from predict_third_plane (no cov_v3).  Recorded here so the withdrawal stays visible; never deleted, never recomputed.",
+    "status": "WITHDRAWN",
+    "third_plane_whitened_variance": 0.499215
+  }
 }

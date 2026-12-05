@@ -67,8 +67,19 @@ LEG 2 -- blindness, linearity, coverage horizon.
   with ``cov_predicted`` taken STRAIGHT from
   ``predict_third_plane(split, record, 2 d).cov_predicted`` -- no re-derivation and no
   ``cov_v3``: the third row is the noiseless truth, so this is the BIAS alone.
-  ``BLINDNESS`` = min over rows of (third-plane relative error / round-off residual), with
-  every residual also checked against ``100 cond2 eps`` and ``1e-12``.
+  ``BLINDNESS`` -- AMENDED, and the amendment is stated before the run.  The original
+  statistic was min over rows of (third-plane relative error / round-off residual),
+  with every residual also checked against ``100 cond2 eps`` and ``1e-12``.  That ONE
+  number conflated two different claims, and the ``s = 1.00`` row -- which has NO beta
+  error, so its prediction error is pure round-off and its ratio is O(1) BY
+  CONSTRUCTION -- drove the minimum and falsified a claim that held on every other
+  row.  The row stays in the table; the verdict is SPLIT into the two claims:
+    BLIND_BASELINE_AT_FLOOR      -- the ``s = 1.00`` row: relative error at the
+      round-off floor, i.e. ``<= 100 cond2 eps`` AND equal to the arm's measured
+      ``ANCHOR_THIRD_REL_ERR`` within ``1e-3`` relative.
+    BLIND_PERTURBATIONS_RESOLVED -- every row with ``|s-1| > 0``: min of (relative
+      error / round-off residual) ``>= 1e14``, i.e. the residual stays at round-off
+      while the prediction error is resolved far above it.
   ``LINEARITY`` = a log-log fit of relative error on ``|s-1|`` over ``|s-1|`` in
   ``[0.01, 0.05]`` (slope target 1) plus a through-origin fit over the same subset
   (target ``R^2 >= 0.999``); the full-range drift of ``error / |s-1|`` is also reported
@@ -342,7 +353,10 @@ LEG1_VAR_TOL = 0.02
 LEG1_OFFDIAG_TOL = 0.02
 LEG1_COVERAGE_TOL_4 = 0.005
 LEG1_COVERAGE_TOL_2 = 0.01
-LEG2_BLIND_MIN = 1.0e6
+LEG2_BLIND_MIN = 1.0e6               # HISTORICAL: the single all-rows threshold
+LEG2_BLIND_MIN_PERTURBED = 1.0e14    # amended: min over the rows with |s-1| > 0
+LEG2_FLOOR_TOL = 100.0               # s = 1.00 row: rel err <= LEG2_FLOOR_TOL cond2 eps
+ANCHOR_FLOOR_REL_TOL = 1.0e-3        # s = 1.00 row: rel err == ANCHOR_THIRD_REL_ERR
 LEG2_SPREAD_MAX = 1.10
 LEG2_R2_MIN = 0.999
 LEG2_HORIZON_TOL = 0.20
@@ -365,6 +379,34 @@ REF_DECLARED_SIGMA_REL_S1 = 1.306999e-02
 ANCHOR_ROUNDOFF = 2.339402080031639e-16
 ANCHOR_THIRD_REL_ERR = 1.4647591764842764e-16
 ANCHOR_COND2_MAX = {0.8: 1.131408, 1.0: 1.483957, 1.2: 2.382397}
+
+# WITHDRAWN: four numbers from an earlier revision of this file.  They are RECORDED here
+# (log header and JSON) and never recomputed, because a withdrawal that deletes its own
+# evidence is not a withdrawal.  The cause is a denominator error: that revision divided
+# the third-plane prediction error by a covariance built from ``cov_a_data`` ALONE.  The
+# third trace row is the NOISELESS truth, so the prediction error is the noisy split's
+# AND the supplier's 1 percent class systematic, which ``cov_a_data`` (SIGMA_V only) does
+# not describe: the denominator was ~1.5e6 times too small.  Leg 2 below divides by
+# ``cov_predicted`` straight from ``predict_third_plane``.
+WITHDRAWN_RESULTS = {
+    "status": "WITHDRAWN",
+    "R": 2.9255e8,
+    "coverage_horizon_delta": 2.08e-9,
+    "third_plane_whitened_variance": 0.499215,
+    "cause": (
+        "the denominator was built from cov_a_data ALONE (~1.5e6 times too small): the "
+        "third row is the noiseless truth, so the prediction error carries the "
+        "supplier's 1 percent class systematic as well, and cov_a_data holds SIGMA_V "
+        "only"
+    ),
+    "reason": (
+        "these four numbers are NOT results of this file.  They came from a revision "
+        "whose R and coverage horizon divided the third-plane prediction error by a "
+        "cov_a_data-only covariance.  Superseded by leg 2, whose denominator is "
+        "cov_predicted straight from predict_third_plane (no cov_v3).  Recorded here so "
+        "the withdrawal stays visible; never deleted, never recomputed."
+    ),
+}
 
 VERDICTS: list[tuple[str, bool, str]] = []
 
@@ -436,6 +478,16 @@ def _header():
     _say(f"LEG2_REFINEMENT   {LEG2_REFINEMENT.tolist()}   (bracketing pass, NOT pre-registered)")
     _say(f"SEEDS             leg1 {LEG1_SEED!r}  leg1b {LEG1B_SEED!r}")
     _say("VERDICT_FLAG      never passed: no call below requests a validation verdict")
+    _say()
+    _say("WITHDRAWN  four numbers from an earlier revision are NOT results of this file")
+    _say(f"  R                        {WITHDRAWN_RESULTS['R']:.4e}")
+    _say(f"  COVERAGE_HORIZON_DELTA   "
+         f"{WITHDRAWN_RESULTS['coverage_horizon_delta']:.2e}")
+    _say(f"  third-plane whitened variance  "
+         f"{WITHDRAWN_RESULTS['third_plane_whitened_variance']:.6f}")
+    _say(f"  CAUSE  {WITHDRAWN_RESULTS['cause']}")
+    _say("  superseded by leg 2, whose denominator is cov_predicted straight from")
+    _say("  predict_third_plane.  Recorded, never deleted, never recomputed.")
     _say()
 
 
@@ -734,108 +786,47 @@ def _leg1_calibration(record, bins, cov, cov3, supply):
 
 
 def _leg1b_systematic(supply, bins):
+
+    """LEG 1b has MOVED.  This leg only points there and echoes its headline verdict.
+
+    The systematic calibration of ``cov_predicted`` is now a NONLINEAR Monte Carlo in
+    ``experiments/c12_nonlinear.py``: the supplier's beta error enters the trace through
+    ``exp(-j beta zeta)``, so dividing the achieved error by a FIRST-ORDER propagated
+    covariance assumed the very linearity it was testing.  Nothing is measured here, and
+    no number in this file depends on the file it points at.
+    """
     _say("-" * 78)
-    _say("LEG1b_SYSTEMATIC_COV_CALIBRATED  (the real calibration of cov_predicted)")
+    _say("LEG 1b: moved to experiments/c12_nonlinear.py")
     _say("-" * 78)
-    _say(f"TRIALS {LEG1B_TRIALS}  BINS {bins}  SEED {LEG1B_SEED}")
-    _say("eps ~ N(0, odd_block), odd_block = cov_product_G[1::2, 1::2] (32x32, correlated),")
-    _say("beta_true = (beta d_m + eps) / d_m; truth trace from beta_true at BOTH estimation")
-    _say("planes AND the third plane (zeta = 2d); split with the DECLARED beta; whiten")
-    _say("(a) (A_hat - A_true) by cov_a (4 dof) and (b) the prediction error by cov_predicted")
-    _say("(2 dof).  Target 1 on both: does the declared 1 percent class uncertainty actually")
-    _say("describe the error it will cause?")
+    path = pathlib.Path(__file__).with_name("c12_nonlinear.json")
+    _say(f"LEG1B_POINTER           {path}")
+    _say("the NONLINEAR coverage Monte Carlo -- same fixture, same seed, the first-order")
+    _say("cov_predicted as the CANDIDATE and the Monte Carlo as the REFERENCE -- lives there.")
+    if not path.exists():
+        _say("LEG1b NOT_YET_RUN")
+        _say("   no verdict is taken here: leg 1b is not measured in this file any more")
+        _say()
+        return {"moved_to": path.name, "available": False, "headline": None}
 
-    n = int(bins)
-    odd = np.ix_(range(1, 2 * n, 2), range(1, 2 * n, 2))
-    odd_block = np.asarray(supply.cov_product_G, dtype=float)[odd]
-    assert odd_block.shape == (n, n), odd_block.shape
-    u = np.asarray(supply.beta, dtype=float) * float(supply.d_m)
-    chol_odd = np.linalg.cholesky(odd_block)
-    rng = np.random.default_rng(LEG1B_SEED)
-    truth_a = _amplitude_truth()
-    cov_declared = _cov_v(n)
-
-    sum_a = 0.0
-    sum_b = 0.0
-    count = 0
-    hits1 = 0
-    hits2 = 0
-    t0 = time.time()
-
-    for trial in range(LEG1B_TRIALS):
-        eps = chol_odd @ rng.standard_normal(n)
-        beta_true = (u + eps) / float(supply.d_m)
-        theta_true = beta_true * SEPARATION_M
-        near = np.full(n, A_PLUS + A_MINUS, dtype=complex)
-        far = A_PLUS * np.exp(-1j * theta_true) + A_MINUS * np.exp(1j * theta_true)
-        third = A_PLUS * np.exp(-1j * beta_true * ZETA_M) + A_MINUS * np.exp(
-            1j * beta_true * ZETA_M
-        )
-
-        trial_record = _record(trace=np.vstack([near, far]))
-        if _admit(trial_record) is not True:
-            raise RuntimeError(f"trial {trial}: the real C11 admission refused the record")
-        trial_split = split_record(trial_record, supply, cov_v=cov_declared)
-
-        delta = _amplitude_vector(trial_split) - truth_a
-        za = _whiten_any(trial_split.cov_a, delta)
-        ma = np.einsum("ij,ij->i", za, za)
-        sum_a += float(ma.sum())
-
-        prediction = predict_third_plane(
-            trial_split, _carrier(trial_record, third), ZETA_M
-        )
-        error = prediction.prediction_error
-        interleaved = np.stack([error.real, error.imag], axis=1)
-        zb = _whiten_any(prediction.cov_predicted, interleaved)
-        mb = np.einsum("ij,ij->i", zb, zb)
-        sum_b += float(mb.sum())
-        hits1 += int(np.count_nonzero(mb <= 1.0))
-        hits2 += int(np.count_nonzero(mb <= 4.0))
-        count += n
-
-        if (trial + 1) % 500 == 0:
-            _say(f"  progress {trial + 1}/{LEG1B_TRIALS}  elapsed {time.time() - t0:.1f} s")
-
-    chi_a = float(sum_a / count / 4.0)
-    chi_b = float(sum_b / count / 2.0)
-    band = 3.0 * math.sqrt(2.0 / LEG1B_TRIALS)
-    cov_1sigma = hits1 / count
-    cov_2sigma = hits2 / count
-
-    _say()
-    _say(f"LEG1B_SAMPLES            {count}")
-    _say(f"LEG1B_CHI2_PER_DOF_A     {chi_a:.6f}   (4 dof: (A_hat - A_true) by cov_a, target 1)")
-    _say(f"LEG1B_CHI2_PER_DOF_B     {chi_b:.6f}   (2 dof: prediction error by cov_predicted, "
-         f"target 1)")
-    _say(f"LEG1B_BAND               {band:.6f}   (3 sqrt(2/N_TRIALS), applied to BOTH)")
-    _say(f"LEG1B_DEV_A              {chi_a - 1.0:+.6f}   {'inside' if abs(chi_a - 1.0) <= band else 'OUTSIDE'}")
-    _say(f"LEG1B_DEV_B              {chi_b - 1.0:+.6f}   {'inside' if abs(chi_b - 1.0) <= band else 'OUTSIDE'}")
-    _say(f"LEG1B_COVERAGE_1SIGMA    {cov_1sigma:.6f}   (2-dof chi, nominal "
-         f"{1.0 - math.exp(-0.5):.6f})")
-    _say(f"LEG1B_COVERAGE_2SIGMA    {cov_2sigma:.6f}   (2-dof chi, nominal "
-         f"{1.0 - math.exp(-2.0):.6f})")
-
-    passed = abs(chi_a - 1.0) <= band and abs(chi_b - 1.0) <= band
-    _verdict(
-        "SYSTEMATIC_COV_CALIBRATED",
-        passed,
-        f"chi2/dof (a) {chi_a:.6f}, (b) {chi_b:.6f}, band {band:.6f}",
-    )
-    _say(f"LEG1B_ELAPSED_S          {time.time() - t0:.1f}")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    headline = payload.get("headline") or {}
+    name = str(headline.get("verdict", "NONLINEAR_COVERAGE_CALIBRATED_IN_STRONG_SUBSPACE"))
+    passed = bool(headline.get("pass", False))
+    _say(f"LEG1B_SOURCE            {path.name}  trials {payload.get('trials')}  "
+         f"seed {payload.get('seed')}  elapsed_s {payload.get('elapsed_s')}")
+    for line in list(payload.get("headline_lines") or [])[:6]:
+        _say(f"  {line}")
+    _verdict(name, passed, f"echoed from {path.name}, not measured here")
+    _say(f"LEG1B_ELAPSED_S         0.0   (the Monte Carlo moved; this leg computes nothing)")
     _say()
     return {
-        "trials": LEG1B_TRIALS,
-        "seed": LEG1B_SEED,
-        "samples": count,
-        "chi2_per_dof_a": chi_a,
-        "chi2_per_dof_b": chi_b,
-        "band": band,
-        "coverage_1sigma": cov_1sigma,
-        "coverage_2sigma": cov_2sigma,
+        "moved_to": path.name,
+        "available": True,
+        "trials": payload.get("trials"),
+        "seed": payload.get("seed"),
+        "headline": headline,
         "pass": passed,
     }
-
 
 
 # ---------------------------------------------------------------------------
@@ -945,16 +936,52 @@ def _leg2(record, bins, cov, cov3):
     _say()
 
     # --- blindness
+    # --- blindness (AMENDED: two claims, two verdicts, one table)
+    # The s = 1.00 row carries NO beta error: its prediction error is pure round-off, so
+    # (relative error / round-off) is O(1) there BY CONSTRUCTION and must not be read as a
+    # blindness failure.  The row stays in the table above; the verdict is split.
     worst_roundoff = max(item["roundoff"] for item in rows)
     worst_bound = max(item["bound"] for item in rows)
     bound_ok = all(item["roundoff"] <= item["bound"] for item in rows)
-    blind_min = min(item["blind"] for item in rows if math.isfinite(item["blind"]))
-    blind_ok = worst_roundoff <= 1.0e-12 and bound_ok and blind_min >= LEG2_BLIND_MIN
+    blind_all = min(item["blind"] for item in rows if math.isfinite(item["blind"]))
+
+    eps = float(np.finfo(float).eps)
+    baseline = by_scale[1.0]
+    floor_ok = baseline["relative_error"] <= LEG2_FLOOR_TOL * baseline["cond2"] * eps
+    anchor_ok = abs(baseline["relative_error"] - ANCHOR_THIRD_REL_ERR) <= (
+        ANCHOR_FLOOR_REL_TOL * ANCHOR_THIRD_REL_ERR
+    )
+    baseline_ok = (
+        worst_roundoff <= 1.0e-12 and bound_ok and floor_ok and anchor_ok
+    )
+
+    perturbed = [
+        item["blind"]
+        for item in rows
+        if abs(item["scale"] - 1.0) > 0.0 and math.isfinite(item["blind"])
+    ]
+    blind_perturbed_min = min(perturbed)
+    perturbed_ok = blind_perturbed_min >= LEG2_BLIND_MIN_PERTURBED
+    blind_ok = baseline_ok and perturbed_ok
+
     _say(f"BLIND_MAX_RESIDUAL      {worst_roundoff:.4e}   bound 100*cond2*eps "
          f"{worst_bound:.4e}   {'within' if bound_ok else 'EXCEEDS'}")
-    _say(f"BLIND_MIN_ERR_OVER_RO   {blind_min:.4e}   required > {LEG2_BLIND_MIN:.1e}")
-    _verdict("BLINDNESS_CONFIRMED", blind_ok,
-             f"residual <= {worst_roundoff:.3e}, err/roundoff >= {blind_min:.3e}")
+    _say(f"BLIND_MIN_ERR_OVER_RO   {blind_all:.4e}   HISTORICAL single statistic over ALL "
+         f"rows (the s = 1.00 floor row included): REPORTED, not a verdict, its O(1) "
+         f"value is by construction")
+    _say(f"BLIND_BASELINE_AT_FLOOR rel err(s=1.00) {baseline['relative_error']:.6e}   "
+         f"bound {LEG2_FLOOR_TOL * baseline['cond2'] * eps:.6e} "
+         f"{'within' if floor_ok else 'EXCEEDS'}   anchor {ANCHOR_THIRD_REL_ERR:.6e} "
+         f"{'MATCH' if anchor_ok else 'MISMATCH'} (rel tol {ANCHOR_FLOOR_REL_TOL:.0e})")
+    _say(f"BLIND_PERTURBED_MIN     {blind_perturbed_min:.4e}   min over the "
+         f"{len(perturbed)} rows with |s-1| > 0   required >= "
+         f"{LEG2_BLIND_MIN_PERTURBED:.1e}")
+    _verdict("BLIND_BASELINE_AT_FLOOR", baseline_ok,
+             f"rel err {baseline['relative_error']:.3e} <= bound "
+             f"{LEG2_FLOOR_TOL * baseline['cond2'] * eps:.3e}, anchor "
+             f"{'MATCH' if anchor_ok else 'MISMATCH'}")
+    _verdict("BLIND_PERTURBATIONS_RESOLVED", perturbed_ok,
+             f"err/roundoff >= {blind_perturbed_min:.3e} on {len(perturbed)} rows")
 
     # --- linearity (defect 4): two independent fits on |s-1| in [0.01, 0.05]
     all_delta = np.array([abs(item["scale"] - 1.0) for item in rows], dtype=float)
@@ -1059,7 +1086,15 @@ def _leg2(record, bins, cov, cov3):
         "rows": rows,
         "refinement": ref_rows,
         "reference_status": ref_ok,
-        "blind_min_err_over_roundoff": blind_min,
+        "blind_min_err_over_roundoff": blind_perturbed_min,
+        "blind_min_err_over_roundoff_all_rows": blind_all,
+        "blind_baseline_at_floor": bool(baseline_ok),
+        "blind_baseline_rel_err": baseline["relative_error"],
+        "blind_baseline_bound": LEG2_FLOOR_TOL * baseline["cond2"] * eps,
+        "blind_baseline_anchor_match": bool(anchor_ok),
+        "blind_perturbations_resolved": bool(perturbed_ok),
+        "blind_perturbed_min": blind_perturbed_min,
+        "blind_perturbed_rows": len(perturbed),
         "linear_loglog_slope": slope_ll,
         "linear_loglog_r2": r2_ll,
         "linear_origin_slope": slope_to,
@@ -1171,6 +1206,7 @@ def main():
     _say(f"CHAIN_STATUS {status}")
 
     payload = {
+        "withdrawn_results": WITHDRAWN_RESULTS,
         "elapsed_s": time.time() - _T_START,
         "seeds": {"leg0": None, "leg1": LEG1_SEED, "leg1b": LEG1B_SEED},
         "leg2_preregistered_scales": LEG2_SCALES.tolist(),
