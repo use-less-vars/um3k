@@ -11,6 +11,7 @@ An implemented capability and an accepted capability are different things. Nothi
 Read at HEAD of the working tree (no host shell; reads inside the sandbox, `git_read` for history).
 
 **Bare line anchors in this census are read against the document last named in full, which in the C12 entries is the TE review request, and every anchor to that document names a line of revision 4, the 623-line revision, and none is to be read against an earlier revision of it.** The request document carries its own identity, commit and digest in `docs/handover/te_review_v9_request.manifest`, rather than in itself.
+
 Columns follow the ruling that requires them: `docs/design/te_rulings_v10.md:125`
 ("## 4. One additional requirement: capability census") → `:133` Implementation status,
 `:134` Software-test status, `:135` Independent audit status, `:136` Evidence grade,

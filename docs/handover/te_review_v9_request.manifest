@@ -1,0 +1,12 @@
+# Identity manifest for `docs/handover/te_review_v9_request.md`
+
+A document cannot carry a digest of its own bytes, and a commit hash cannot be written before the commit exists. So the request document carries no identity of its own: its identity lives here, in this manifest, and is written from the committed bytes immediately after the commit that adds a revision. Writing this manifest does not change the request document, so every digest below stays true.
+
+Revision 3 spans three commits (`52ec0c9`, `8c2c1f7`, `d4b0f5d`); the commit recorded in its row is the tip, the one at which the digest and line count below were measured. Revisions 1 and 2 were measured when they were current, and their digests are recorded here as inherited rather than recomputed in this session. Host git is not available inside this container, so no inherited digest was re-derived here.
+
+| revision | commit | lines | sha256 |
+|---|---|---|---|
+| 1 | 48592cc | 378 | not recomputed in this session |
+| 2 | 361e39a | 444 | a3bc1611df85c61b1407773af4a8f1b9018aff2b027fba0a2a3f8ba864fc3138 |
+| 3 | d4b0f5d | 573 | 71d2a00a6a037ec35bfaa7ba2c3b50c374bebda327d0553aee1df749f5a16aa5 |
+| 4 | c65e224 | 623 | 6902ae5673950ade8513c38ca606251950117edb86a7ebf8a32a05ce00bcf101 |
