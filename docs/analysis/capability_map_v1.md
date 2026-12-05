@@ -1,3 +1,5 @@
+**SUPERSEDED.** This map is retained for history and must not be used as a status reference. Its summary column is dated `Code state at c43e034`, it carries no C11 or C12 row, and its C7 and C8 rows read NOT BUILT although both modules and their shared test file exist. The current census is `docs/analysis/capability_census.md`.
+
 # Capability map v1 — prereg v6 §7 gates C1–C10 against the code at HEAD `c43e034`
 
 Read-only factual annex. It maps each capability gate of

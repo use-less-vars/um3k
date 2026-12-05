@@ -35,7 +35,9 @@ A decision on RQ2 and RQ6 is what converts the package into a specification, and
 
 ## 2. The five returns for correction
 
-### V9.1 The spacing rule: retract the docstring claim, keep the one-sidedness finding
+### V9.1: RETRACT THE CRITICISM OF THE DOCSTRING
+
+Recorded change. This heading named the criticism of the docstring until revision 3 of the C12 review package. `docs/design/te_rulings_v10.md` ratifies the interpretation and retracts the criticism of the docstring, not the docstring, so the heading now says what the ruling does.
 
 **The package is arithmetically wrong about the docstring, and the wrong half must be removed, not weakened.** Its section 5 and its RQ4 row both read the shipped docstring's "an eighth of a guide wavelength" as the flaw and propose that it be "corrected" to a quarter.
 
