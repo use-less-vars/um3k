@@ -42,10 +42,19 @@ SOURCE = REPO_ROOT / "server" / "poc_app.py"
 #: The child the tests drive. It prints ~1.6 MB - 20000 lines of 79 'C's plus
 #: one short line at the end - which is about 25x the ~64 KiB a pipe holds, so
 #: a job that does not read while the child runs cannot get past the buffer.
+#: The pause before the final line is part of the fixture, not decoration: a
+#: test that samples once per poll turn can only observe a LIVE tail if the
+#: child outlives several turns. The child's own work takes ~15 ms on a
+#: 12-core host against a 10 ms poll interval, so without the pause the
+#: observation window is one sample wide and the test measures how fast the
+#: machine is rather than what the job reports.
 CHATTER = """\
 import sys
+import time
 for _ in range(20000):
     print('C' * 79)
+sys.stdout.flush()
+time.sleep(0.20)
 print('LAST')
 sys.stdout.flush()
 """
