@@ -1,6 +1,6 @@
 {
   "chain_status": "SOME_VERDICT_FAILED",
-  "elapsed_s": 20.98148512840271,
+  "elapsed_s": 21.192697525024414,
   "leg1a_data": {
     "chi2_per_dof": 1.0005816936587644,
     "coverage_95": 0.949609375,
