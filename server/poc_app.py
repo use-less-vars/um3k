@@ -97,6 +97,15 @@ except ModuleNotFoundError as exc:
 
 # server/ sits ONE level below the repository root.
 REPO_ROOT = Path(__file__).resolve().parents[1]
+# Script form puts server/ on sys.path and package form has the root already, so
+# only the first case needs this line: the lazy `emfit` imports further down reach
+# a top-level package whose parent is this REPO_ROOT, and without the root in front
+# of the path they cannot resolve at all.  It makes the import RESOLVE -- it does
+# not stand in for one, and nothing is caught: a wrong root still fails at the
+# import below.  Same rule, same one-liner, as the other script entry points
+# (evidence/termination/run_build_A.py).  Idempotent, so package form is unchanged.
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 DEFAULT_INPUT = "evidence/termination/build_A_50ohm_p51_ghostwave_fields.npz"
 PLANE_KEY = "plane_ez"

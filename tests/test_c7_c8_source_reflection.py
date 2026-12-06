@@ -637,7 +637,21 @@ def test_a14_no_record_in_this_tree_discharges_c8():
 # a15 -- importing this module does not drag in the study stack
 # ---------------------------------------------------------------------------
 def test_a15_import_hygiene():
-    assert "emfit.studies" not in sys.modules
+    # Measured in a clean interpreter, not in this one.  pytest has already
+    # imported whatever the session needed before this test runs, so a lookup in
+    # THIS `sys.modules` answers a question about the session's history rather
+    # than about the import edge: any earlier test that touched emfit.studies --
+    # or that left it behind -- decides the answer.  A subprocess that imports
+    # only emfit.source_reflection is the same measurement a fresh `python3 -c`
+    # makes, and it is the one the claim is about.
+    probe = subprocess.run(
+        [sys.executable, "-c",
+         "import sys, emfit.source_reflection; "
+         "print('emfit.studies' in sys.modules)"],
+        capture_output=True, text=True,
+        cwd=str(pathlib.Path(__file__).resolve().parents[1]))
+    assert probe.returncode == 0, probe.stderr
+    assert probe.stdout.strip() == "False"
     import emfit.source_reflection as reimported
     assert reimported is sr
     assert len(sr.__all__) == 27

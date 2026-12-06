@@ -46,7 +46,7 @@ from emfit import cli, studies, webapp
 
 ROOT = Path(__file__).resolve().parent.parent
 COUPON = ROOT / "kicad_support_project" / "kicad_support_project.kicad_pcb"
-ROTATED = ROOT / "temp" / "rot" / "t.kicad_pcb"
+ROTATED = ROOT / "tests" / "data" / "rot_no_stackup.kicad_pcb"
 
 
 def _parse(*extra):
@@ -302,9 +302,9 @@ def test_board_refuses_a_port_pad_with_no_net(capsys):
 def test_board_reads_a_board_with_no_stackup_and_no_outline(capsys):
     """A thin board file is a report, not a failure: exit 0 and say what is not there.
 
-    ``temp/rot/t.kicad_pcb`` declares no ``(stackup ...)`` block, draws no
-    ``Edge.Cuts`` and carries no track, so three of the report's rows have
-    nothing to measure.  The command's job is to say which -- and to keep its
+    ``tests/data/rot_no_stackup.kicad_pcb`` declares no ``(stackup ...)`` block,
+    draws no ``Edge.Cuts`` and carries no track, so three of the report's rows
+    have nothing to measure.  The command's job is to say which -- and to keep its
     exit code for the one thing that really is a wrong request, a path it cannot
     read at all.
     """
