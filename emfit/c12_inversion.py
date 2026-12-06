@@ -366,6 +366,17 @@ class ThirdPlanePrediction:
     when a systematic is declared; with no systematic the flags below say so and
     :meth:`prediction_uncertainty_covariance` refuses rather than returning the amplitude
     channel under another name.
+
+    ``cov_error`` is a FIRST-ORDER covariance and is not a complete one unless the caller asked
+    for the second-order term.  What it carries is the data (receiver) noise plus the one declared
+    scalar entering twice: through the truth-side phase motion and through the estimate-side
+    amplitude absorption.  The second-order curvature block exists in the builder but runs only
+    when the caller passes ``curvature=``; ``cov_error_includes_declared_curvature`` (default
+    ``False``) is the field that says which of the two cases this object is.  While that flag is
+    ``False`` the covariance under-predicts the variance along the empirical near-null direction
+    by a factor measured at ~745x in the current C12 configuration, and the shortfall is carried
+    by the deterministic O(u^2) curvature and not by any stochastic channel, so a ``False`` flag
+    must never be quoted as a calibrated full prediction uncertainty.
     """
 
     freq_hz: np.ndarray
@@ -388,6 +399,16 @@ class ThirdPlanePrediction:
         Refuses while the result is only the amplitude channel conditional on the declared
         beta: that covariance is not this one, and returning it here would present a
         conditional quantity as an unconditional one.
+
+        What is returned is the FIRST-ORDER covariance: the data noise plus the one declared
+        scalar through both the truth-side phase motion and the estimate-side amplitude
+        absorption.  The second-order curvature block exists but is computed only when the caller
+        passed ``curvature=`` to the builder, and ``cov_error_includes_declared_curvature``
+        records which case this result is (``False`` by default).  When that flag is ``False``
+        the matrix is not a complete prediction uncertainty: along the empirical near-null
+        direction it under-predicts the realised variance by a factor measured at ~745x in the
+        current C12 configuration.  Such a matrix may be reported as the first-order channel, and
+        must not be quoted as a calibrated full prediction uncertainty.
         """
         if self.cov_error is None:
             raise C12InversionRefused(

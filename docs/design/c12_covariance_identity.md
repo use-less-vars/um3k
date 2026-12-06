@@ -22,17 +22,23 @@ disagrees with `cov_predicted` by **3.5x** in trace. The identity that matters i
 the other is the unconditional one, and a 4.9e-3 relative element difference is enough to move
 the near-null direction in a way that carries no information".
 
-**What is open, up front.** (i) **The primary open item is the near-null MAGNITUDE.** The axis question is answered — the
-prediction uncertainty is `cov_error`, and its near-null direction agrees with the realisation to
-`~0.1` deg — while the direction that remains open is not the axis at all but the near-null
-VARIANCE, where the model predicts round-off (`1.3823577699190182e-18`) and the realisation
-carries `1.4534273703926297e-06`, twelve decades apart. **That twelve-decade gap, not the 68 deg,
-is the defect worth chasing.** (ii) The `4.8576215724893445e-03` element deviation between the two
+**What is open, up front.** (i) The axis question is answered — the prediction uncertainty is
+`cov_error`, and its near-null direction agrees with the realisation to `~0.1` deg. The near-null
+MAGNITUDE claim this record originally opened with is **WITHDRAWN**: the gap is not twelve decades
+but 2.87, and it was a direction artefact of comparing `eigvalsh(cov_error)[0]` with an empirical
+variance measured along a different vector. Section 3.2 states the reason, the corrected numbers
+and the rule; the withdrawn sentence stays visible there so that this record is not mistaken for
+one that never made the claim. What remains open along that axis is the 745x under-prediction of
+the first-order covariance and the curvature-coefficient question (§3.2, findings 1 and 2). (ii) The `4.8576215724893445e-03` element deviation between the two
 builds of `cov_predicted` is currently *unexplained in kind* — it is measured, reported, and
 consistent with the trial-dependent amplitude path, but the fixture does not isolate which
-factor moves it. (iii) The near-null eigenvalue of both declared matrices is at the round-off
-floor (`~1.4e-18`), so *any* statement about variance *along the near-null direction* from these
-matrices is a statement about floating point, not physics. (iv) The whitened-shape diagnostic
+factor moves it. (iii) The near-null **eigenvalue** of both declared matrices is at the round-off
+floor (`~1.4e-18`), so `eigvalsh[0]` — and every diagnostic built by dividing by it, such as the
+whitening of section 5 — is a statement about the floor, not about physics. A variance *along a
+named direction* is a different functional and is **not** at the floor: along `C_emp`'s near-null
+vector `v`, `v^T cov_error v` is `1.945964e-09` and `v^T cov_predicted v` is `1.421496e-04`, nine
+and five orders above the eigenvalue. Section 3.2 evaluates those and says which statements they
+license. (iv) The whitened-shape diagnostic
 in section 5 is **not** a calibrated coverage result and is not offered as one.
 
 ## 1. Two matrices, one quantity, two different conditionings
@@ -171,11 +177,14 @@ The eigen-spectra, same run, median over bins: `cov_predicted` `[1.3755815063409
 `[1.3823577699190182e-18, 5.828434208207849e-04]`, condition `4.214930786427758e+14`; `C_emp`
 `[1.4534273703926297e-06, 5.77516052185846e-04]`, condition `397.34666627352414`. Centring `C_emp`
 at the mean error moves its near-null eigenvalue to `9.712485393609276e-07` — the same decade, so
-the uncentred convention is not what creates the contrast. The two declared matrices are
-`14` orders of magnitude apart from `C_emp` in the near-null direction and agree to 1 % in the
-dominant one: the disagreement between `cov_predicted` and `C_emp` is a *frame* disagreement
-(section 3, item 3), while the disagreement between the declared matrices and `C_emp` in
-`lam_min` is a floor effect.
+the uncentred convention is not what creates the contrast. These spectra are what `eigvalsh` returns and nothing more: the `lam_min`
+column (`1.3755815063409838e-18`, `1.3823577699190182e-18`, `1.4534273703926297e-06`) is **not** a
+variance along `C_emp`'s near-null direction and must not be compared across matrices as if it
+were — the comparison that did so is withdrawn in section 3.2. Evaluated along that one named
+direction the same matrices give `1.945964e-09` (`cov_error`, 745x below the empirical) and
+`1.421496e-04` (`cov_predicted`, 60-143x above it), not fourteen orders of magnitude apart. The
+two declared matrices agree with `C_emp` to 1 % in the dominant direction, so the disagreement
+between `cov_predicted` and `C_emp` is a *frame* disagreement (section 3, item 3).
 
 ### 3.1 A withdrawn set of figures, and why they were wrong
 
@@ -203,6 +212,63 @@ them across `docs/`, `emfit/`, `experiments/` and `tests/`, and `4.857622` canno
 committed form `4.8576215724893445e-03`. They are recorded here only so that nobody re-derives them
 from an old note. This subsection is a correction of our own reporting, not of the data: the
 figures in sections 3 and 5 stand, and the reproduction check behind them still passes.
+
+### 3.2 A second withdrawal: the "twelve decades" gap was a direction artefact
+
+**WITHDRAWN.** The text this record opened with, and which stood in the section above until now,
+read:
+
+> The near-null VARIANCE, where the model predicts round-off (`1.3823577699190182e-18`) and the
+> realisation carries `1.4534273703926297e-06`, twelve decades apart. That twelve-decade gap, not
+> the 68 deg, is the defect worth chasing.
+
+It is withdrawn because those two numbers are not the same functional of the same object.
+`1.3823577699190182e-18` is `eigvalsh(cov_error)[0]`, the Rayleigh quotient along `cov_error`'s
+**own** smallest eigenvector; `1.4534273703926297e-06` is the empirical second moment along a
+**different** vector, the empirical near-null direction `v` of `C_emp`. Those two directions are
+`0.10349225906325801` deg apart, and in a matrix with condition `4.214930786427758e+14` that tilt
+is not small: `q - lambda_min = sin^2(theta) * lambda_max` is the exact mechanism, it reproduces
+both observed values to machine precision (worst residual `6.2e-16` relative over the 32 bins),
+and it moves the quadratic form by about nine decades by itself. Most of the twelve decades were
+the amplification factor of a near-singular matrix, not a discrepancy of the model.
+
+The apples-to-apples comparison, both sides evaluated along the one named direction `v`, is:
+`v^T cov_error v` median `1.945964e-09` against the empirical `1.453427e-06` — a factor **745,
+i.e. 2.87 decades**, not twelve. Per bin that ratio runs min `1.290e-03`, q25 `1.311e-03`, median
+`1.335e-03`, q75 `1.346e-03`, max `1.384e-03`: the under-prediction holds in **every** bin, so it
+is neither a median artefact nor a tail. Along the same direction `v^T cov_predicted v` is
+`1.421496e-04`, 60-143x **above** the empirical value (median ratio `9.78e+01`): the two model
+matrices **bracket** the realisation rather than both falling short of it, which is a different
+statement from the withdrawn one. The eigenvalue carries no direction information here at all —
+`cov_predicted` and `cov_error` share their smallest eigenvalue to within 0.5 %
+(`1.3755815063409838e-18` vs `1.3823577699190182e-18`) while their forms along `v` differ by
+`7.31e+04`, so a record that quotes `eigvalsh[0]` is quoting a property of the conditioning rather
+than of the quantity.
+
+Two findings belong to this correction, and neither of them is a verdict.
+
+1. **The under-prediction is a hard cancellation, not a missing stochastic term.** Along `v` the
+two first-order channels very nearly annihilate: the truth-side phase term is `+1.1966e-02`, the
+estimate-side absorbed-amplitude term is `-1.1922e-02`, and the residual is `4.4113e-05`, whose
+square is the `1.945964e-09` above. The realisation needs `1.205e-03`, so the first-order model
+over-cancels by 27.3x in amplitude, 745x in variance. The data-noise term along `v` is `~1.4e-18`
+and contributes nothing. What the realisation carries is the **deterministic second-order
+(`O(u^2)`) curvature**: the `u^2`-only term `3 * s^4 * q_b^2` with `s = 1.005037e-02` gives
+`1.009` / `1.010` / `1.012` of the empirical value at min / median / max over all 32 bins. The gap
+closes bin by bin, at the 1 % level, and it closes as soon as the curvature term is switched on.
+2. **A coefficient question in the committed curvature block, for the theory engineer.** The
+module's own curvature combination (`emfit/c12_inversion.py`, the `if curvature is not None`
+block) gives `0.673`-`0.675` of the empirical value in every bin — 1.48x low — while the
+`u^2`-only term alone gives `1.010`. The measured `0.674` is numerically indistinguishable from
+`(2/3) * 1.010`, i.e. the combination behaves as if its `bb` coefficient were `2 s^4` where the
+empirical closure wants `3 s^4`. This is recorded as a **coefficient/convention question and
+explicitly NOT as a proven defect**: the third-order term is entangled with it, the block is not
+fitted here, and no coefficient is changed by this record.
+
+**The rule this cost us.** A quadratic form may only be compared with a quadratic form evaluated
+along the *same named direction*, and an eigenvalue must never be compared with an empirical
+variance measured along a different vector — in a near-singular matrix the two differ by the
+condition number times the squared tilt, which is what turned 2.87 decades into twelve.
 
 ## 4. `cov_predicted` is not trial-constant, and the record that says it is
 
@@ -245,7 +311,9 @@ the per-bin mean, same run:
 Three readings, in decreasing order of how much they are worth. (i) The two declared matrices
 explode by 12-14 orders of magnitude, because their near-null eigenvalue is at the round-off floor:
 whitening by them says nothing about the error along that axis other than "the model claims it is
-zero", and the honest summary is that `cov_predicted` and `cov_error` are *numerically
+zero" (this is a property of the whitening operation, which divides by `lam_min`; it is not a
+measurement of the variance along the near-null direction, which section 3.2 evaluates at 745x
+and not at 1e12x), and the honest summary is that `cov_predicted` and `cov_error` are *numerically
 unwhitenable* on this fixture. (ii) Whitening by `C_emp` returns `mean z^T z = 2.000000000000007`
 for the uncentred matrix by identity, not by validation — with 4000 draws the trace identity holds
 to round-off, so this column is a check on the arithmetic and nothing else. (iii) The informative
@@ -273,6 +341,12 @@ Licensed, because each is a statement about arithmetic on a synthetic fixture:
   its docstring's "on its own it understates the prediction by the whole of that path"
   (`emfit/c12_inversion.py:364-365`) predicts, and its disagreement with `C_emp` is a rotation
   (`relF = 1.0005`), not a magnitude error.
+* Along the empirical near-null direction `v`, `cov_error` under-predicts the realised variance by
+  745x (2.87 decades; per-bin ratio `1.290e-03`-`1.384e-03`) and `cov_predicted` over-predicts it by
+  60-143x, so the two bracket the realisation instead of both falling short (§3.2).
+* The deterministic `u^2` curvature term, `3 * s^4 * q_b^2` with `s = 1.005037e-02`, reproduces the
+  empirical near-null variance to `1.009`-`1.012` of it in all 32 bins, so the shortfall of the
+  first-order covariance is a second-order term and not a stochastic channel (§3.2).
 
 Not licensed:
 
@@ -282,8 +356,13 @@ Not licensed:
 * No inference from a two-plane residual. This gate refuses that request outright
   (`emfit/c12_inversion.py:528-533`: "no validation verdict can be formed from two planes ... noise,
   a wrong beta and a wrong physical model are all absorbed into the amplitudes").
-* No statement about the variance *along* the near-null direction of either declared matrix; at
-  `1.4e-18` what is being reported is the floor (section 5, item i).
+* No statement about the *eigenvalue* `lam_min` of either declared matrix as if it were a variance
+  along any direction; at `1.4e-18` what is being reported is the floor (section 5, item i). The
+  direction-resolved forms of §3.2 are licensed and are the ones to quote.
+* No claim that `cov_error` calibrated the full prediction uncertainty. It is a first-order
+  covariance: along the empirical near-null direction it under-predicts by 745x (§3.2), and
+  `emfit/c12_inversion.py` now says so in the docstrings of `ThirdPlanePrediction` and
+  `prediction_uncertainty_covariance`.
 
 ## 7. Provenance and reproduction
 
@@ -304,6 +383,15 @@ unless the reproduction check passed, and it passed with `max_rel_dev_empirical_
 draws behind every number in this record are the pre-registered ones and not a resampling. The
 sizes (`tr`, `lam_max`, `relF`, whitening) are medians over the 32 bins, each bin's own ratio
 computed before the median; the spread is quoted where it matters (section 3, item 2).
+
+The corrected numbers of section 3.2 come from a second audit-only script,
+`experiments/c12_phase_path_probe.py` (`stage_reconcile`, `--n 4000`), which reuses the
+pre-registered draw set rather than resampling and writes `artifacts/c12_phase_probe/reconcile.json`
+(per bin and median). Two checks are attached to it: `cov_error` rebuilt from its two first-order
+channels reproduces the committed matrix with worst relative deviation `0.0`, so the cancellation
+is the committed construction and not a re-derivation; and the Rayleigh identity
+`q - lambda_min = sin^2(theta) * lambda_max` is verified to `6.2e-16` relative worst case over the
+32 bins, so the direction artefact of section 3.2 is explained and not merely asserted.
 
 `cov_predicted` throughout is the **declared-split build** (`_declared_state()`), and saying so
 resolves the one reproduction discrepancy this record has carried: rebuilt through the draws path
