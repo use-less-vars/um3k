@@ -1,0 +1,593 @@
+{
+  "script": "experiments/c12_governed_coverage.py",
+  "what_this_is": "model-centred (governing) coverage on two axes, gated on the six published zero-centred numbers; no validation verdict is requested",
+  "sources": {
+    "draws": "artifacts/c12_phase_probe/errors_n4000.npz",
+    "n_trials": 4000,
+    "seed": 20240117,
+    "s_curv": 0.010050373127401788,
+    "s_curv_source": "artifacts/c12_phase_probe/reconcile.json['s_declared_median']",
+    "cubic_grid": [
+      -0.010050373127401788,
+      -0.0067002487516011925,
+      -0.0033501243758005963,
+      0.0,
+      0.0033501243758005963,
+      0.0067002487516011925,
+      0.010050373127401788
+    ],
+    "cubic_map": "e(u) = a u + b u^2 + c u^3 fitted per bin from c12_phase_path_probe.err_at on the 7-node grid",
+    "mu_bonly": "mu_k = b_k s^2 (experiments/c12_nonlinear.py:777)",
+    "mu_stated": "mu_k = b_k s^2 + 3 c_k s^4 (probe's stated prediction)",
+    "covariance_primary": "cov_error from c12_phase_path_probe.stage_declared",
+    "curvature_covariance": "emfit/c12_inversion.py:943-951 via DeclaredCurvature"
+  },
+  "component_convention": "column 0 = near-null (smaller eigenvalue), column 1 = strong; the probe's own keys are neg(j=0) and pos(j=1)",
+  "reproduction_gate": {
+    "verdict": "REPRODUCED (exact equality on all six)",
+    "rows": [
+      {
+        "block": "part_c[0] zero_centred, draws as stored (e = err)",
+        "centring": "zero_centred",
+        "draws": "as_stored",
+        "component": "near_null(j=0)",
+        "computed": 0.184375,
+        "published": 0.184375,
+        "match": true
+      },
+      {
+        "block": "part_c[0] zero_centred, draws as stored (e = err)",
+        "centring": "zero_centred",
+        "draws": "as_stored",
+        "component": "strong(j=1)",
+        "computed": 0.682703125,
+        "published": 0.682703125,
+        "match": true
+      },
+      {
+        "block": "part_c[0] zero_centred, draws as stored (e = err)",
+        "centring": "zero_centred",
+        "draws": "as_stored",
+        "component": "pooled",
+        "computed": 0.4335390625,
+        "published": 0.4335390625,
+        "match": true
+      },
+      {
+        "block": "part_c[1] zero_centred, ensemble mean subtracted (e = err - mean_t(err))",
+        "centring": "zero_centred",
+        "draws": "mean_subtracted",
+        "component": "near_null(j=0)",
+        "computed": 0.0230546875,
+        "published": 0.0230546875,
+        "match": true
+      },
+      {
+        "block": "part_c[1] zero_centred, ensemble mean subtracted (e = err - mean_t(err))",
+        "centring": "zero_centred",
+        "draws": "mean_subtracted",
+        "component": "strong(j=1)",
+        "computed": 0.682671875,
+        "published": 0.682671875,
+        "match": true
+      },
+      {
+        "block": "part_c[1] zero_centred, ensemble mean subtracted (e = err - mean_t(err))",
+        "centring": "zero_centred",
+        "draws": "mean_subtracted",
+        "component": "pooled",
+        "computed": 0.35286328125,
+        "published": 0.35286328125,
+        "match": true
+      }
+    ]
+  },
+  "declared_channels_primary": {
+    "cov_error_includes_declared_curvature": false,
+    "error_channel": "JOINT_ERROR_WITH_DECLARED_SYSTEMATIC"
+  },
+  "preregistered_band": {
+    "chi2_1_coverage": 0.6827,
+    "tolerance": 0.05,
+    "defined_at": "experiments/c12_joint.py:85-86, enforced at :340",
+    "label": "would be -- no verdict is issued here"
+  },
+  "axes": {
+    "A_model_covariance_eigenbasis_GOVERNED": {
+      "eigenvectors_of": "cov_error (P.stage_declared, first-order declared covariance, no curvature block)",
+      "covariance": "cov_error (P.stage_declared)",
+      "half_width_median": {
+        "near_null": 1.181472556522794e-09,
+        "strong": 0.02414210445880821
+      },
+      "zero_centred": {
+        "near_null": 0.0013359375,
+        "strong": 0.68271875,
+        "pooled_diagnostic": 0.34202734375,
+        "would_be_preregistered_band[branch=strong]": "PASS"
+      },
+      "empirical_centred[diagnostic_NOT_a_governing_test]": {
+        "near_null": 0.0,
+        "strong": 0.682671875,
+        "pooled_diagnostic": 0.3413359375,
+        "would_be_preregistered_band[branch=strong]": "PASS"
+      },
+      "model_centred[mu_bonly  b_k*s^2]": {
+        "near_null": 0.0,
+        "strong": 0.683484375,
+        "pooled_diagnostic": 0.3417421875,
+        "would_be_preregistered_band[branch=strong]": "PASS"
+      },
+      "empirical_mean_minus_prediction[mu_bonly  b_k*s^2]": {
+        "rms_abs": 0.0003310310534096271,
+        "rms_sigma": 0.01708608573565456,
+        "rms_over_sigma": 0.01937430600145268,
+        "max_abs": 0.0004958773656791365,
+        "per_component_rms": {
+          "near_null": 4.572591991905399e-06,
+          "strong": 0.0004681262736115655
+        },
+        "empirical_mean_norm": 0.0041902743709442405,
+        "prediction_norm": 0.004116615159818203,
+        "cosine_empirical_mean_vs_prediction": 0.7968725554784769
+      },
+      "model_centred[mu_stated b_k*s^2+3c_k*s^4]": {
+        "near_null": 0.0,
+        "strong": 0.683484375,
+        "pooled_diagnostic": 0.3417421875,
+        "would_be_preregistered_band[branch=strong]": "PASS"
+      },
+      "empirical_mean_minus_prediction[mu_stated b_k*s^2+3c_k*s^4]": {
+        "rms_abs": 0.00033088828766244323,
+        "rms_sigma": 0.01708608573565456,
+        "rms_over_sigma": 0.019365950328339907,
+        "max_abs": 0.0004956380562002944,
+        "per_component_rms": {
+          "near_null": 4.508243144475889e-06,
+          "strong": 0.00046792498711665083
+        },
+        "empirical_mean_norm": 0.0041902743709442405,
+        "prediction_norm": 0.004115939745751483,
+        "cosine_empirical_mean_vs_prediction": 0.7970174552556806
+      },
+      "cov_error_includes_declared_curvature": false,
+      "error_channel": "JOINT_ERROR_WITH_DECLARED_SYSTEMATIC",
+      "draws_used_for": "coverage measurement only"
+    },
+    "A_sensitivity_covariance_with_declared_curvature": {
+      "eigenvectors_of": "cov_error with declared curvature (predict_third_plane(..., curvature=DeclaredCurvature))",
+      "covariance": "cov_error including the s^4 curvature block",
+      "half_width_median": {
+        "near_null": 0.0009889033879654876,
+        "strong": 0.02414372606390111
+      },
+      "zero_centred": {
+        "near_null": 0.7666953125,
+        "strong": 0.682734375,
+        "pooled_diagnostic": 0.72471484375,
+        "would_be_preregistered_band[branch=strong]": "PASS"
+      },
+      "empirical_centred[diagnostic_NOT_a_governing_test]": {
+        "near_null": 0.88515625,
+        "strong": 0.682703125,
+        "pooled_diagnostic": 0.7839296875,
+        "would_be_preregistered_band[branch=strong]": "PASS"
+      },
+      "model_centred[mu_bonly  b_k*s^2]": {
+        "near_null": 0.8855234375,
+        "strong": 0.6835078125,
+        "pooled_diagnostic": 0.784515625,
+        "would_be_preregistered_band[branch=strong]": "PASS"
+      },
+      "empirical_mean_minus_prediction[mu_bonly  b_k*s^2]": {
+        "rms_abs": 0.000331031053409627,
+        "rms_sigma": 0.017101444727702187,
+        "rms_over_sigma": 0.019356905728169175,
+        "max_abs": 0.0004958795361124428,
+        "per_component_rms": {
+          "near_null": 4.343257414695468e-06,
+          "strong": 0.00046812845753917197
+        },
+        "empirical_mean_norm": 0.0041902743709442405,
+        "prediction_norm": 0.004116615159818203,
+        "cosine_empirical_mean_vs_prediction": 0.7968725554784767
+      },
+      "model_centred[mu_stated b_k*s^2+3c_k*s^4]": {
+        "near_null": 0.8855078125,
+        "strong": 0.6835,
+        "pooled_diagnostic": 0.78450390625,
+        "would_be_preregistered_band[branch=strong]": "PASS"
+      },
+      "empirical_mean_minus_prediction[mu_stated b_k*s^2+3c_k*s^4]": {
+        "rms_abs": 0.0003308882876624431,
+        "rms_sigma": 0.017101444727702187,
+        "rms_over_sigma": 0.019348557559376593,
+        "max_abs": 0.0004956401844639303,
+        "per_component_rms": {
+          "near_null": 4.2790639095594836e-06,
+          "strong": 0.0004679271390253245
+        },
+        "empirical_mean_norm": 0.0041902743709442405,
+        "prediction_norm": 0.004115939745751483,
+        "cosine_empirical_mean_vs_prediction": 0.7970174552556806
+      },
+      "cov_error_includes_declared_curvature": true,
+      "error_channel": "JOINT_ERROR_WITH_DECLARED_SYSTEMATIC",
+      "note": "SENSITIVITY, not the primary governed number; the primary Sigma is cov_error (axis A) because that is the covariance the published zero-centred numbers use"
+    },
+    "B_empirical_residual_covariance_eigenbasis_EXPLORATORY": {
+      "eigenvectors_of": "c_emp (empirical residual covariance from the cached draws)",
+      "covariance": "c_emp - EXPLORATORY, draw-derived",
+      "half_width_median": {
+        "near_null": 0.0009855193445037428,
+        "strong": 0.024030099107208627
+      },
+      "zero_centred": {
+        "near_null": 0.7663984375,
+        "strong": 0.68084375,
+        "pooled_diagnostic": 0.72362109375,
+        "would_be_preregistered_band[branch=strong]": "PASS"
+      },
+      "empirical_centred[diagnostic_NOT_a_governing_test]": {
+        "near_null": 0.8839765625,
+        "strong": 0.6804921875,
+        "pooled_diagnostic": 0.782234375,
+        "would_be_preregistered_band[branch=strong]": "PASS"
+      },
+      "model_centred[mu_bonly  b_k*s^2]": {
+        "near_null": 0.8843984375,
+        "strong": 0.680953125,
+        "pooled_diagnostic": 0.78267578125,
+        "would_be_preregistered_band[branch=strong]": "PASS"
+      },
+      "empirical_mean_minus_prediction[mu_bonly  b_k*s^2]": {
+        "rms_abs": 0.00033103105340962706,
+        "rms_sigma": 0.017019576979164387,
+        "rms_over_sigma": 0.019450016520086256,
+        "max_abs": 0.0004958702609122915,
+        "per_component_rms": {
+          "near_null": 5.279130538027939e-06,
+          "strong": 0.000468118838996827
+        },
+        "empirical_mean_norm": 0.00419027437094424,
+        "prediction_norm": 0.004116615159818203,
+        "cosine_empirical_mean_vs_prediction": 0.7968725554784767
+      },
+      "model_centred[mu_stated b_k*s^2+3c_k*s^4]": {
+        "near_null": 0.8843828125,
+        "strong": 0.6809453125,
+        "pooled_diagnostic": 0.7826640625,
+        "would_be_preregistered_band[branch=strong]": "PASS"
+      },
+      "empirical_mean_minus_prediction[mu_stated b_k*s^2+3c_k*s^4]": {
+        "rms_abs": 0.00033088828766244323,
+        "rms_sigma": 0.017019576979164387,
+        "rms_over_sigma": 0.019441628194844178,
+        "max_abs": 0.0004956310757759079,
+        "per_component_rms": {
+          "near_null": 5.214434535984784e-06,
+          "strong": 0.00046791765033693425
+        },
+        "empirical_mean_norm": 0.00419027437094424,
+        "prediction_norm": 0.004115939745751483,
+        "cosine_empirical_mean_vs_prediction": 0.7970174552556806
+      },
+      "tag": "EXPLORATORY",
+      "cov_error_includes_declared_curvature": null,
+      "draws_used_for": "both the axis and the coverage measurement",
+      "cross_check_zero_centred_matches_gate_block_0": true,
+      "cross_check_empirical_centred_matches_gate_block_1": true
+    }
+  },
+  "S6_shape_diagnostics": {
+    "estimator": {
+      "mean": "(1/n) sum x",
+      "sd": "sqrt((1/(n-1)) sum (x-mean)^2)  [sample sd, ddof=1]",
+      "skewness": "adjusted Fisher-Pearson G1 = g1*sqrt(n(n-1))/(n-2), g1 = m3/m2^1.5",
+      "excess_kurtosis": "unbiased Fisher G2 = ((n-1)/((n-2)(n-3)))((n+1)g2+6), g2 = m4/m2^2 - 3",
+      "reduction": "per bin, then min / median / max over the 32 bins",
+      "n_per_bin": 4000.0
+    },
+    "scaled_chi2_reference": {
+      "one_dof": {
+        "closed_form": "P(|X - E[X]| <= sd[X]) = P(1 - sqrt2 <= chi2_1 <= 1 + sqrt2) = erf(sqrt((1 + sqrt2)/2))   [the lower bound is negative]",
+        "value": 0.8797616593431027
+      },
+      "two_dof": {
+        "closed_form": "P(|X - E[X]| <= sd[X]) = P(0 <= chi2_2 <= 4) = 1 - exp(-2)",
+        "value": 0.8646647167633873
+      },
+      "gaussian_reference": 0.6827
+    },
+    "reports": {
+      "AXIS-A / Sigma=cov_err (first-order, no curvature block)": {
+        "axis_and_sigma": "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "components": {
+          "near-null(j=0)": {
+            "moments_over_bins": {
+              "mean": {
+                "min": 0.0006837013113995722,
+                "median": 0.0006948213004113557,
+                "max": 0.0006967254336434155
+              },
+              "sd": {
+                "min": 0.0009709850181378091,
+                "median": 0.0009862973328780794,
+                "max": 0.0009894212503043433
+              },
+              "skewness": {
+                "min": 2.8795019469816565,
+                "median": 2.887992063964803,
+                "max": 2.892860263696632
+              },
+              "excess_kurtosis": {
+                "min": 11.934128301456365,
+                "median": 12.037533662556703,
+                "max": 12.097393922972705
+              }
+            },
+            "m_over_sigma_over_bins": {
+              "min": 556616.7621155658,
+              "median": 591903.3456308428,
+              "max": 632711.9410198057
+            },
+            "measured_model_centred_coverage": 0.0,
+            "gaussian_reference": 0.6827,
+            "scaled_chi2_1_reference": 0.8797616593431027,
+            "abs_distance_to_gaussian": 0.6827,
+            "abs_distance_to_chi2_1": 0.8797616593431027,
+            "closer_to": "GAUSSIAN",
+            "closer_by": 0.1970616593431027,
+            "fraction_proj_negative": {
+              "pooled": 0.0,
+              "per_bin_min": 0.0,
+              "per_bin_median": 0.0,
+              "per_bin_max": 0.0
+            }
+          },
+          "strong(j=1)": {
+            "moments_over_bins": {
+              "mean": {
+                "min": 0.0002541654365724815,
+                "median": 0.0002593324723473669,
+                "max": 0.00027473466223513506
+              },
+              "sd": {
+                "min": 0.02261588811677199,
+                "median": 0.02403307657046782,
+                "max": 0.025485115412229937
+              },
+              "skewness": {
+                "min": -0.0338919135236919,
+                "median": -0.031032316954534,
+                "max": -0.021891670629646618
+              },
+              "excess_kurtosis": {
+                "min": 0.006945503729514295,
+                "median": 0.008437975115488966,
+                "max": 0.01023250402933841
+              }
+            },
+            "m_over_sigma_over_bins": {
+              "min": -0.009201378457536125,
+              "median": -0.008645891967229553,
+              "max": -0.007400454569479039
+            },
+            "measured_model_centred_coverage": 0.683484375,
+            "gaussian_reference": 0.6827,
+            "scaled_chi2_1_reference": 0.8797616593431027,
+            "abs_distance_to_gaussian": 0.0007843750000000593,
+            "abs_distance_to_chi2_1": 0.19627728434310265,
+            "closer_to": "GAUSSIAN",
+            "closer_by": 0.1954929093431026,
+            "fraction_proj_negative": {
+              "pooled": 0.493140625,
+              "per_bin_min": 0.49175,
+              "per_bin_median": 0.49325,
+              "per_bin_max": 0.4945
+            }
+          }
+        }
+      },
+      "AXIS-A-SENS / Sigma=cov_err+curvature": {
+        "axis_and_sigma": "AXIS-A-SENS / Sigma=cov_err+curvature",
+        "components": {
+          "near-null(j=0)": {
+            "moments_over_bins": {
+              "mean": {
+                "min": 0.0006838241336925284,
+                "median": 0.0006949508957138007,
+                "max": 0.0006968564913166721
+              },
+              "sd": {
+                "min": 0.0009714189936319113,
+                "median": 0.00098680692804265,
+                "max": 0.0009899580417747657
+              },
+              "skewness": {
+                "min": 2.8807747568702196,
+                "median": 2.88931251263805,
+                "max": 2.8940093928954074
+              },
+              "excess_kurtosis": {
+                "min": 11.940775207002538,
+                "median": 12.044718692281464,
+                "max": 12.106069993136986
+              }
+            },
+            "m_over_sigma_over_bins": {
+              "min": 0.7070047299271619,
+              "median": 0.7070290947149216,
+              "max": 0.7070549261354583
+            },
+            "measured_model_centred_coverage": 0.8855234375,
+            "gaussian_reference": 0.6827,
+            "scaled_chi2_1_reference": 0.8797616593431027,
+            "abs_distance_to_gaussian": 0.20282343749999998,
+            "abs_distance_to_chi2_1": 0.005761778156897268,
+            "closer_to": "chi2_1",
+            "closer_by": 0.1970616593431027,
+            "fraction_proj_negative": {
+              "pooled": 0.0084609375,
+              "per_bin_min": 0.0055,
+              "per_bin_median": 0.008625,
+              "per_bin_max": 0.0105
+            }
+          },
+          "strong(j=1)": {
+            "moments_over_bins": {
+              "mean": {
+                "min": 0.00025381379995106993,
+                "median": 0.0002589814828506717,
+                "max": 0.0002744288104820882
+              },
+              "sd": {
+                "min": 0.022615869480402676,
+                "median": 0.02403305565180741,
+                "max": 0.025485093380083847
+              },
+              "skewness": {
+                "min": -0.03397601185819931,
+                "median": -0.031119299626404688,
+                "max": -0.021973252464065826
+              },
+              "excess_kurtosis": {
+                "min": 0.0069505660623733825,
+                "median": 0.00844336919282769,
+                "max": 0.0102363232114677
+              }
+            },
+            "m_over_sigma_over_bins": {
+              "min": -0.009214408169875959,
+              "median": -0.008659772699458002,
+              "max": -0.007413646420933177
+            },
+            "measured_model_centred_coverage": 0.6835078125,
+            "gaussian_reference": 0.6827,
+            "scaled_chi2_1_reference": 0.8797616593431027,
+            "abs_distance_to_gaussian": 0.0008078125000000602,
+            "abs_distance_to_chi2_1": 0.19625384684310265,
+            "closer_to": "GAUSSIAN",
+            "closer_by": 0.1954460343431026,
+            "fraction_proj_negative": {
+              "pooled": 0.493140625,
+              "per_bin_min": 0.49175,
+              "per_bin_median": 0.49325,
+              "per_bin_max": 0.4945
+            }
+          }
+        }
+      },
+      "AXIS-B (EXPLORATORY) / Sigma=c_emp": {
+        "axis_and_sigma": "AXIS-B (EXPLORATORY) / Sigma=c_emp",
+        "components": {
+          "near-null(j=0)": {
+            "moments_over_bins": {
+              "mean": {
+                "min": 0.0006832548022439056,
+                "median": 0.0006944318954513423,
+                "max": 0.0006963451101771608
+              },
+              "sd": {
+                "min": 0.0009702931503115615,
+                "median": 0.0009856425575245444,
+                "max": 0.0009887584649371788
+              },
+              "skewness": {
+                "min": 2.875207105536041,
+                "median": 2.8835228038382583,
+                "max": 2.8885312177557902
+              },
+              "excess_kurtosis": {
+                "min": 11.913225881547358,
+                "median": 12.013676644595176,
+                "max": 12.072476437974995
+              }
+            },
+            "m_over_sigma_over_bins": null,
+            "measured_model_centred_coverage": 0.8843984375,
+            "gaussian_reference": 0.6827,
+            "scaled_chi2_1_reference": 0.8797616593431027,
+            "abs_distance_to_gaussian": 0.20169843750000005,
+            "abs_distance_to_chi2_1": 0.0046367781568973365,
+            "closer_to": "chi2_1",
+            "closer_by": 0.1970616593431027,
+            "fraction_proj_negative": {
+              "pooled": 0.025046875,
+              "per_bin_min": 0.023,
+              "per_bin_median": 0.02475,
+              "per_bin_max": 0.02875
+            }
+          },
+          "strong(j=1)": {
+            "moments_over_bins": {
+              "mean": {
+                "min": 0.00025518040068867444,
+                "median": 0.0002603708270567455,
+                "max": 0.00027584323999980704
+              },
+              "sd": {
+                "min": 0.022615917810653967,
+                "median": 0.024033103432919832,
+                "max": 0.02548514309582357
+              },
+              "skewness": {
+                "min": -0.03364908479753577,
+                "median": -0.030771646794707008,
+                "max": -0.02159584917060984
+              },
+              "excess_kurtosis": {
+                "min": 0.006929184452473926,
+                "median": 0.008421139868101401,
+                "max": 0.010218806964046697
+              }
+            },
+            "m_over_sigma_over_bins": null,
+            "measured_model_centred_coverage": 0.680953125,
+            "gaussian_reference": 0.6827,
+            "scaled_chi2_1_reference": 0.8797616593431027,
+            "abs_distance_to_gaussian": 0.0017468749999999256,
+            "abs_distance_to_chi2_1": 0.19880853434310264,
+            "closer_to": "GAUSSIAN",
+            "closer_by": 0.1970616593431027,
+            "fraction_proj_negative": {
+              "pooled": 0.493140625,
+              "per_bin_min": 0.49175,
+              "per_bin_median": 0.49325,
+              "per_bin_max": 0.4945
+            }
+          }
+        }
+      }
+    },
+    "control": {
+      "what": "the strong axis (j=1) of each Sigma, as an in-dataset Gaussian-like projection",
+      "why": "it is dominated by the linear term a u, so a Gaussian u projects to a Gaussian",
+      "rows": [
+        {
+          "control": "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+          "strong_skew_median": -0.031032316954534,
+          "strong_exkurt_median": 0.008437975115488966,
+          "strong_coverage": 0.683484375,
+          "verdict": "distinguishes"
+        },
+        {
+          "control": "AXIS-A-SENS / Sigma=cov_err+curvature",
+          "strong_skew_median": -0.031119299626404688,
+          "strong_exkurt_median": 0.00844336919282769,
+          "strong_coverage": 0.6835078125,
+          "verdict": "distinguishes"
+        },
+        {
+          "control": "AXIS-B (EXPLORATORY) / Sigma=c_emp",
+          "strong_skew_median": -0.030771646794707008,
+          "strong_exkurt_median": 0.008421139868101401,
+          "strong_coverage": 0.680953125,
+          "verdict": "distinguishes"
+        }
+      ],
+      "note": "a control 'distinguishes' when its own coverage is closer to the Gaussian reference than to the chi2_1 reference; if it did not, the diagnostic could not separate Gaussian from skewed directions and the near-null reading would carry no shape information"
+    }
+  },
+  "wall_time_s": 0.7285371999605559
+}
