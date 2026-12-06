@@ -872,6 +872,27 @@ def test_refusal_codes_frozen():
             assert "GammaSupplyRefused" not in names
     print("\n(codes) seven codes:", REFUSAL_CODES)
 
+    # The COMBINED refusal vocabulary of this gate, and the count of each part.  The
+    # two-plane tuple above stays frozen at exactly SEVEN (asserted, not relaxed); the
+    # declared-systematic claim is a different claim and carries its own codes, in order:
+    #   C12_DECLARED_SYSTEMATIC_NOT_SINGLE_SCALAR
+    #   C12_DECLARED_SYSTEMATIC_INCONSISTENT
+    #   C12_PREDICTION_UNCERTAINTY_NOT_DECLARED
+    #   C12_DECLARED_DIRECTION_SIGN_INCOHERENT
+    # -- seven + four = ELEVEN codes in total, and no code is in both tuples.
+    expected_declared = (
+        "C12_DECLARED_SYSTEMATIC_NOT_SINGLE_SCALAR",
+        "C12_DECLARED_SYSTEMATIC_INCONSISTENT",
+        "C12_PREDICTION_UNCERTAINTY_NOT_DECLARED",
+        "C12_DECLARED_DIRECTION_SIGN_INCOHERENT",
+    )
+    assert c12.DECLARED_SYSTEMATIC_REFUSAL_CODES == expected_declared
+    assert len(c12.DECLARED_SYSTEMATIC_REFUSAL_CODES) == 4
+    assert len(set(c12.DECLARED_SYSTEMATIC_REFUSAL_CODES)) == 4
+    assert set(expected_declared).isdisjoint(set(REFUSAL_CODES))
+    assert len(set(REFUSAL_CODES) | set(expected_declared)) == 11
+    print("(codes) four declared-systematic codes:", c12.DECLARED_SYSTEMATIC_REFUSAL_CODES)
+
     # The two-plane residual is never a validation verdict, and the verdict-requesting
     # path is the only place a caller meets that code.
     with pytest.raises(C12InversionRefused) as excinfo:

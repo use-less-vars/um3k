@@ -1,7 +1,12 @@
 """Gate C12 software tests: the DECLARED-SYSTEMATIC error channel.
 
-Six arms, one per property of ``predict_third_plane(..., systematic=...,
-curvature=...)`` as implemented in ``emfit/c12_inversion.py``.  This file is
+Nine arms.  Six, one per property of ``predict_third_plane(..., systematic=...,
+curvature=...)`` as implemented in ``emfit/c12_inversion.py``.  Arm 7 pins the
+DIRECTION of the rank-1 factor against an INDEPENDENT finite difference, because
+the ``_reference`` of arm 2 is sign-blind by construction: it rebuilds ``factor``
+from the same pivot rule it is meant to test.  Arms 8 and 9 prove that the guard
+which makes that direction explicit is live, and silent on the default fixture.
+This file is
 SELF-CONTAINED: it imports nothing from ``experiments/`` and it modifies nothing.
 The fixture is built with the same emfit APIs ``tests/test_c12_inversion.py``
 uses (``GammaSupply`` + ``cov_product_g`` + ``split_record``), copied here rather
@@ -40,6 +45,7 @@ from dataclasses import replace
 import emfit.c12_inversion as c12
 import emfit.gamma_supply as gs
 from emfit.c12_inversion import (
+    C12_DECLARED_DIRECTION_SIGN_INCOHERENT,
     C12_DECLARED_SYSTEMATIC_INCONSISTENT,
     C12_DECLARED_SYSTEMATIC_NOT_SINGLE_SCALAR,
     C12_PREDICTION_UNCERTAINTY_NOT_DECLARED,
@@ -112,9 +118,9 @@ def _beta_of(freq_hz, beta_scale=1.0):
     return beta_scale * BETA_PER_HZ * np.asarray(freq_hz, dtype=float)
 
 
-def _supply(freq_hz=None, d_m=SUPPLIER_D_M, band=(F_LO_HZ, F_HI_HZ)):
+def _supply(freq_hz=None, d_m=SUPPLIER_D_M, band=(F_LO_HZ, F_HI_HZ), beta_scale=1.0):
     freq = _freq_axis() if freq_hz is None else np.asarray(freq_hz, dtype=float)
-    beta = _beta_of(freq)
+    beta = _beta_of(freq, beta_scale)
     n = int(beta.size)
     stacked = np.zeros(2 * n, dtype=float)
     stacked[1::2] = beta * d_m
@@ -609,3 +615,206 @@ def test_refusals_are_distinct():
         f"per-bin scalar spread {spread_ratio:.6f} -> {code_two_scalars}"
     )
 
+
+
+# ---------------------------------------------------------------------------
+# 7. the model cross term against a finite difference that is NOT sign-blind
+# ---------------------------------------------------------------------------
+
+H_FD = 1.0e-6            # the far-plane datum is moved to d*(1 +/- h); the split uses d
+FD_REL_MAX = 1.0e-6      # the agreement the model has to reach with that difference
+FD_FLIP_MIN = 1.9        # and the distance a flip of `factor` has to produce (~2.0)
+FD_FLIP_MAX = 2.1
+
+
+def _fd_trace(a_plus, a_minus, beta_scale=1.0, mult=1.0):
+    """The two-plane trace with the far-plane datum at ``d*mult``.
+
+    ``mult`` moves the DATA only: the record still declares ``separation_m = d`` and the
+    split still runs at ``d``, so the difference below is a derivative with respect to the
+    datum, not a re-declaration of the geometry.
+    """
+    freq = _freq_axis()
+    theta = _beta_of(freq, beta_scale) * SEPARATION_M * float(mult)
+    near = np.full(freq.size, a_plus + a_minus, dtype=complex)
+    far = a_plus * np.exp(-1j * theta) + a_minus * np.exp(1j * theta)
+    return np.vstack([near, far])
+
+
+def _fd_amplitudes(split):
+    """``(n, 4)`` real recovery: Re/Im of ``A+`` then Re/Im of ``A-``."""
+    return np.stack(
+        [split.a_plus.real, split.a_plus.imag, split.a_minus.real, split.a_minus.imag],
+        axis=1,
+    )
+
+
+def _fd_arm(a_plus, a_minus, beta_scale=1.0):
+    """``v_model`` vs ``v_fd``: the SAME cross term, one of them computed without ``factor``.
+
+    ``v_model[k] = J_A[k] (S[k] @ c[k])`` with ``c`` the pivot-column factor of the
+    declared block.  ``v_fd[k] = -S_U * J_A[k] @ (dA_hat/du)[k]``, where ``dA_hat/du`` is
+    central-differenced from the RECORD: the far-plane datum is moved to ``d(1 +/- h)`` and
+    the split is re-run at the DECLARED ``d``.  ``v_fd`` contains no reference to ``c`` and
+    none to the pivot rule, so a flip of ``c`` against ``G`` cannot hide inside it.
+
+    Returns ``(rel, rel_flip, denominator)`` with ``denominator = max_k ||v_fd[k]||``.
+    """
+    supply = _supply(beta_scale=beta_scale)
+    beta = np.asarray(supply.beta, dtype=float)
+    n = int(beta.size)
+    cov = _cov_v(n)
+    split = split_record(
+        _record(trace=_fd_trace(a_plus, a_minus, beta_scale)), supply, cov_v=cov
+    )
+    up = split_record(
+        _record(trace=_fd_trace(a_plus, a_minus, beta_scale, 1.0 + H_FD)), supply, cov_v=cov
+    )
+    down = split_record(
+        _record(trace=_fd_trace(a_plus, a_minus, beta_scale, 1.0 - H_FD)), supply, cov_v=cov
+    )
+    differential = (_fd_amplitudes(up) - _fd_amplitudes(down)) / (2.0 * H_FD)
+    amplitudes = _fd_amplitudes(split)
+
+    systematic = DeclaredSystematic.from_supply(supply, np.arange(n, dtype=int))
+    factors = _rank_one_factors(np.asarray(systematic.product_covariance, dtype=float))
+    d_m = float(supply.d_m)
+    v_model = np.empty((n, 2), dtype=float)
+    v_fd = np.empty((n, 2), dtype=float)
+    for k in range(n):
+        j_a = np.hstack(
+            [
+                _real_action(np.exp(-1j * beta[k] * ZETA_M)),
+                _real_action(np.exp(1j * beta[k] * ZETA_M)),
+            ]
+        )
+        sens = amplitude_sensitivity(
+            float(beta[k]) * SEPARATION_M, SEPARATION_M, d_m, amplitudes[k]
+        )
+        v_model[k] = j_a @ (sens @ factors[k])
+        v_fd[k] = -S_U * (j_a @ differential[k])
+
+    denominator = float(np.max(np.linalg.norm(v_fd, axis=1)))
+    rel = float(np.max(np.linalg.norm(v_model - v_fd, axis=1))) / denominator
+    rel_flip = float(np.max(np.linalg.norm(-v_model - v_fd, axis=1))) / denominator
+    return rel, rel_flip, denominator
+
+
+_FD_FIXTURES = (
+    ("default", A_PLUS, A_MINUS, 1.0),
+    ("A+ negated", -A_PLUS, A_MINUS, 1.0),
+    ("A- rotated by 1j", A_PLUS, 1j * A_MINUS, 1.0),
+    ("beta scaled 0.2", A_PLUS, A_MINUS, 0.2),
+)
+
+
+def test_model_cross_term_matches_an_independent_difference():
+    """TWO-SIDED: the model agrees with the FD, AND the sign-flipped model is ~2.0 away.
+
+    ``_reference`` in this file is sign-blind: it rebuilds ``factor`` from the same pivot
+    rule it is meant to test, so a flip of ``factor`` against ``G`` would move both sides
+    together and it would still pass.  This arm takes ``v_fd`` from the data instead.
+    Negating ``factor`` alone sends ``v_model`` to ``-v_model``, so
+    ``rel(-model, FD) = 2 ||v_model|| / ||v_fd|| -> 2.000000``; asserting that number too
+    is what makes the arm unable to pass vacuously.
+    """
+    print("\n[7] model cross term vs an independent finite difference")
+    for label, a_plus, a_minus, beta_scale in _FD_FIXTURES:
+        rel, rel_flip, denominator = _fd_arm(a_plus, a_minus, beta_scale)
+        print(
+            f"    {label:<18s} rel(model, FD) = {rel:.6e} <= {FD_REL_MAX:g} | "
+            f"rel(-model, FD) = {rel_flip:.6f} | ||v_fd||max = {denominator:.6e}"
+        )
+        assert denominator > 0.0, f"{label}: the finite difference is identically zero"
+        assert rel <= FD_REL_MAX, (
+            f"{label}: model vs independent FD = {rel:.3e} > {FD_REL_MAX:g}"
+        )
+        assert FD_FLIP_MIN <= rel_flip <= FD_FLIP_MAX, (
+            f"{label}: the sign-flipped model sits {rel_flip:.6f} from the FD, expected "
+            f"~2.0 in [{FD_FLIP_MIN}, {FD_FLIP_MAX}]: the arm is not discriminating"
+        )
+
+
+# ---------------------------------------------------------------------------
+# 8. the guard that makes the direction SIGN explicit is live
+# ---------------------------------------------------------------------------
+
+class _DuckSupply:
+    """TEST-ONLY carrier: the two attributes ``DeclaredSystematic.from_supply`` reads.
+
+    It exists so a rank-1 block can be handed to ``from_supply`` DIRECTLY, bypassing
+    ``GammaSupply`` and ``cov_product_g``: the supplier refuses a non-positive beta axis
+    (``SUPPLIER_BAND_EDGE_UNIDENTIFIABLE``), so the incoherent case cannot be stated
+    through it at all.  Nothing here is a supply the pipeline would accept.
+    """
+
+    def __init__(self, cov_product_g, G):
+        self.cov_product_G = cov_product_g
+        self.G = G
+
+
+def test_a_negative_pivot_component_of_G_is_refused():
+    """Same rank-1 block, sign of the signed product ``G`` flipped: REFUSED, not fitted.
+
+    The block is exactly rank one with a positive pivot entry, so the pivot rule and the
+    rank-1 check at ``emfit/c12_inversion.py:823-838`` both pass it, and the consumer's
+    magnitude check at ``:841-846`` only requires ``|beta| * d_m > 0``, which is blind to
+    the sign.  ``factor = block[:, pivot] / sqrt(block[pivot, pivot])`` has a positive
+    denominator, so a negative ``G`` at the pivot yields ``-|factor|`` and the amplitude
+    cross term of the error slope flips against the ``j_beta`` term and against the
+    ``cov_a_beta`` the split was built with.
+    """
+    n = 3
+    component = np.array([0.0, -S_U], dtype=float)     # pivot (index 1) is NEGATIVE
+    blocks = np.array([np.outer(component, component) for _ in range(n)], dtype=float)
+    covariance = np.zeros((2 * n, 2 * n), dtype=float)
+    signed = np.zeros(2 * n, dtype=float)
+    for k in range(n):
+        covariance[2 * k:2 * k + 2, 2 * k:2 * k + 2] = blocks[k]
+        signed[2 * k:2 * k + 2] = component
+
+    assert int(np.argmax(np.diag(blocks[0]))) == 1
+    assert float(blocks[0][1, 1]) > 0.0
+    assert C12_DECLARED_DIRECTION_SIGN_INCOHERENT in c12.DECLARED_SYSTEMATIC_REFUSAL_CODES
+
+    with pytest.raises(C12InversionRefused) as excinfo:
+        DeclaredSystematic.from_supply(
+            _DuckSupply(covariance, signed), np.arange(n, dtype=int)
+        )
+    assert excinfo.value.code == C12_DECLARED_DIRECTION_SIGN_INCOHERENT, excinfo.value.code
+
+    # Control: the SAME blocks with the sign of G flipped are accepted and slice exactly,
+    # so the refusal is about the DIRECTION and not about the block.
+    accepted = DeclaredSystematic.from_supply(
+        _DuckSupply(covariance, -signed), np.arange(n, dtype=int)
+    )
+    assert np.array_equal(np.asarray(accepted.product_covariance, dtype=float), blocks)
+    print(
+        f"\n[8] G negative at pivot -> {excinfo.value.code} | same block, G flipped -> "
+        "accepted"
+    )
+
+
+# ---------------------------------------------------------------------------
+# 9. the guard is silent on the default fixture
+# ---------------------------------------------------------------------------
+
+def test_the_direction_guard_does_not_fire_on_the_default_fixture():
+    """``beta > 0`` and ``d_m > 0`` are enforced upstream, so the declared case is coherent.
+
+    The imaginary component of the interleaved ``G = [0, beta*d_m]`` is the pivot on every
+    bin here and it is positive; ``from_supply`` returns exactly the blocks the fixture
+    already holds, and the declared-systematic path still produces ``cov_error``.
+    """
+    f = _fixture()
+    supply = f["supply"]
+    image = np.asarray(supply.G, dtype=float)[1::2]
+    assert np.all(image > 0.0), image
+
+    systematic = DeclaredSystematic.from_supply(supply, np.arange(f["n"], dtype=int))
+    assert np.array_equal(
+        np.asarray(systematic.product_covariance, dtype=float), f["product_covariance"]
+    )
+    predicted = predict_third_plane(f["split"], f["carrier"], ZETA_M, systematic=systematic)
+    assert predicted.cov_error is not None
+    print(f"\n[9] default fixture: min(Im G) = {float(np.min(image)):.6e} > 0, no refusal")

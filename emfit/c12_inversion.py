@@ -85,15 +85,20 @@ C12_THIRD_PLANE_NOT_INDEPENDENT = "C12_THIRD_PLANE_NOT_INDEPENDENT"
 
 # ADDITIVE vocabulary for the declared-systematic path.  ``REFUSAL_CODES`` above stays
 # exactly seven codes and is unchanged: the two-plane gate's vocabulary is frozen, and a
-# declared systematic is a different claim, refused with its own three codes.
+# declared systematic is a different claim, refused with its own four codes.  The
+# fourth, ``C12_DECLARED_DIRECTION_SIGN_INCOHERENT``, states the dependency the
+# factorisation at :823-831 has on the SIGN of the product vector G and is raised by
+# ``DeclaredSystematic.from_supply``, before any covariance reaches the consumer.
 C12_DECLARED_SYSTEMATIC_NOT_SINGLE_SCALAR = "C12_DECLARED_SYSTEMATIC_NOT_SINGLE_SCALAR"
 C12_DECLARED_SYSTEMATIC_INCONSISTENT = "C12_DECLARED_SYSTEMATIC_INCONSISTENT"
 C12_PREDICTION_UNCERTAINTY_NOT_DECLARED = "C12_PREDICTION_UNCERTAINTY_NOT_DECLARED"
+C12_DECLARED_DIRECTION_SIGN_INCOHERENT = "C12_DECLARED_DIRECTION_SIGN_INCOHERENT"
 
 DECLARED_SYSTEMATIC_REFUSAL_CODES: Tuple[str, ...] = (
     C12_DECLARED_SYSTEMATIC_NOT_SINGLE_SCALAR,
     C12_DECLARED_SYSTEMATIC_INCONSISTENT,
     C12_PREDICTION_UNCERTAINTY_NOT_DECLARED,
+    C12_DECLARED_DIRECTION_SIGN_INCOHERENT,
 )
 
 REFUSAL_CODES: Tuple[str, ...] = (
@@ -429,13 +434,40 @@ class DeclaredSystematic:
         Exactly the slicing at ``:533-536``: for each ``k``,
         ``product_covariance[k] = supply.cov_product_G[2*i:2*i+2, 2*i:2*i+2]`` with
         ``i = int(bin_index[k])``.
+        DIRECTION COHERENCE, checked HERE because it cannot be checked downstream.  The
+        consumer's factorisation (``:823-831``) is
+        ``factor = block[:, pivot] / sqrt(block[pivot, pivot])`` with
+        ``pivot = argmax(diag(block))``; the square root is POSITIVE, so ``factor`` comes
+        out as ``+S_U*G`` when the pivot component of the signed product ``G`` is positive
+        and as ``-S_U*G`` when it is negative.  Only the first case is the model: the
+        amplitude term of the error slope is ``J_A (S @ factor)``, so a negative pivot
+        component flips its sign against BOTH the ``j_beta`` term and the ``cov_a_beta``
+        the split built from the unscaled ``G``.  The consumer's magnitude check at
+        ``:841-846`` cannot see this: it requires only ``|beta| * d_m > 0``.  On every
+        supply this module builds ``G = [0, beta*d_m]`` (``:211-212`` of
+        ``experiments/c12_chain.py``), so the pivot is the imaginary component and a
+        negative pivot component is exactly ``beta < 0`` or ``d_m < 0``, which
+        ``emfit/gamma_supply.py:298-310`` already refuses upstream -- this check makes
+        that dependency explicit instead of leaving it unstated.
         """
         covariance = np.asarray(supply.cov_product_G, dtype=float)
+        signed = np.asarray(supply.G, dtype=float).reshape(-1)
         index = np.asarray(bin_index, dtype=int).reshape(-1)
         blocks = np.empty((int(index.size), 2, 2), dtype=float)
         for k in range(int(index.size)):
             i = int(index[k])
-            blocks[k] = covariance[2 * i:2 * i + 2, 2 * i:2 * i + 2]
+            block = covariance[2 * i:2 * i + 2, 2 * i:2 * i + 2]
+            pivot = int(np.argmax(np.diag(block)))
+            pivot_signed = float(signed[2 * i + pivot])
+            if pivot_signed < 0.0:
+                raise C12InversionRefused(
+                    C12_DECLARED_DIRECTION_SIGN_INCOHERENT,
+                    f"bin {k}: the signed product G has {pivot_signed!r} at its pivot "
+                    f"component {pivot}, so the pivot-column factorisation returns "
+                    "-|factor| instead of factor and flips the sign of the amplitude term "
+                    "of the error slope against the j_beta term and against cov_a_beta",
+                )
+            blocks[k] = block
         return cls(product_covariance=blocks)
 
 
