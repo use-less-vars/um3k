@@ -23,6 +23,8 @@ The omission is not cosmetic: the first-order covariance under-predicts the vari
 empirical near-null direction `v` by a factor `745` (uncentred; `499` against the centred moment)
 (`docs/design/c12_covariance_identity.md:246-249`), so the near-null sigma is not a defensible
 half-width without the curvature block.
+That factor is a variance-scale finding and says nothing about coverage probability; it must not be
+offered as an explanation of the coverage residual (L10).
 CONSEQUENCE: quoting 0.8855234375 as "the C12 near-null coverage" quotes a sensitivity.
 
 ### L2. The governed near-null axis is degenerate, so its 0.0 asserts nothing
@@ -47,12 +49,21 @@ declared model's exact prediction, not the pure-quadratic limit `0.879761659343`
 CONSEQUENCE: the band at `docs/design/c12_null_statistic_decision.md:200-234` is a proposal only,
 so a near-null PASS or FAIL has no admissible reference to stand on today.
 
-### L5. The surviving gap is recorded and unaccounted for
+### L5. The surviving gap is small against the sampling uncertainty of the measured coverage
 
 Coverage `0.8855234375` sits `5.7523859759607276e-03` above the exact prediction
-`0.8797710515240392`, while the two reference conventions sit `9.3921810392361138e-06` apart
-(`evidence/logs/c12_governed_coverage.log:304`).
-CONSEQUENCE: quote it as measured and unaccounted; section 5 escalates it rather than settling it.
+`0.8797710515240392` for the same pairing (`evidence/logs/c12_governed_coverage.log:304`).
+The 32 bins are not independent across draws: each of the 4000 draws perturbs all 32 bins of a
+block together, so the per-bin indicators are not 128000 independent trials and the naive
+binomial width `0.0008899248525954647` is not this coverage's sampling uncertainty. The record's
+own draw-clustered sd, `sd_coverage` `0.005016260576371323`, is the sample sd of the 4000
+per-draw block means over `sqrt(4000)` (`artifacts/c12_governed/coverage.json`, key
+`S7_independence_and_tolerance` -> `AXIS-A-SENS / Sigma=cov_err+curvature` -> `near-null(j=0)`).
+Against it, the gap is `1.146747839029109` clustered standard errors, about one.
+CONSEQUENCE: quote the gap as a residual of order one clustered SE, compatible with finite-sample
+variation at this sample size and not evidence of miscalibration; and never quote the
+naive-binomial width, the reference's bin spread or the convention bridge as this gap's sampling
+uncertainty (L10).
 
 ### L6. One seed, one fixture, and a label that only labels
 
@@ -83,6 +94,24 @@ CONSEQUENCE: a claim needing `cov_predicted` build-stable is unsupported at the 
 near-null eigenvector of the first-order `cov_predicted`
 (`docs/design/c12_null_statistic_decision.md:167-181`).
 CONSEQUENCE: quoting the displacement without that note misquotes it, even with correct digits.
+
+### L10. The `745` factor is a variance-scale number and is not a coverage explanation
+
+The `745` of L1 (`docs/design/c12_covariance_identity.md:246-249`) compares predicted VARIANCES
+along the near-null direction; it is a statement about sigma^2, not about coverage probability.
+Coverage depends on that same sigma and on the bias `m`, so no ratio of variances, and no factor
+`745`, implies any particular coverage offset, and the recorded gap `5.7523859759607276e-03` is
+neither explained nor contradicted by it. Three scale comparisons must not be read as this gap's
+sampling uncertainty: the naive binomial width `0.0008899248525954647` assumes 128000 independent
+indicators and is INVALID here (L5), so the `6.46x` ratio built on it is withdrawn; the
+reference's bin spread `9.851928e-06` and the `9.3921810392361138e-06` distance between the two
+reference conventions describe the exact model's bin-to-bin and convention-to-convention
+variation, neither of which is a sampling error of the measured coverage. The one admissible
+sampling scale on record is the draw-clustered sd `0.005016260576371323`, against which the gap
+is `1.146747839029109` standard errors (L5).
+CONSEQUENCE: the variance-scale finding and the coverage gap are separate records; quoting the
+first as an explanation of the second, or any of these three ratios as the second's noise,
+misstates both. Section 5 of this document is where the gap itself is dispositioned.
 
 ## 3. What is explicitly not a limitation
 
@@ -131,21 +160,36 @@ Rules of quotation, not preferences; they hold until a document supersedes them.
 6. Never report `NONLINEAR_COVERAGE_CALIBRATED_IN_STRONG_SUBSPACE` as anything but failing
    (`docs/design/c12_spectrum_report.md:14`).
 
-## 5. One open question, escalated and not answered
+## 5. The theory review's ruling on the residual
 
-Framed: why does the curvature-included pairing put near-null coverage `5.7523859759607276e-03`
-above the declared model's exact prediction for that same pairing, when the identical construction
-lands the strong axis on its reference (`0.683484375` against `0.6828223736769359`) and reproduces
-the pure-quadratic limit to `1e-16`?
+Escalated as one open question: why does the curvature-included pairing put near-null coverage
+`5.7523859759607276e-03` above the declared model's exact prediction for that same pairing
+(`0.8797710515240392`), when the identical construction lands the strong axis on its reference
+(`0.683484375` against `0.6828223736769359`) and reproduces the pure-quadratic limit to `1e-16`?
 
-For scale: the gap is 6.46x the naive binomial width `0.0008899248525954647`, 584x the reference's
-own bin spread `9.851928e-06` and 613x the `9.3921810392361138e-06` bridge between the two
-reference conventions; against the pure-quadratic limit the record's z is `1.1486201861278187` on
-`0.005016260576371323`. Not nothing, and not eleven sigma: a one-fixture, one-seed residual.
+The review did not adopt that framing and answered neither comparison. Its disposition on this
+axis, recorded verbatim:
 
-Candidates, none asserted: (a) the curvature block is mis-specified in a term the reference does
-not carry; (b) the reference is exact for the declared model as the reference understands it, and
-the Monte Carlo's declared class term is not that term; (c) a centring mismatch between the pair
-compared. (b) is a hypothesis, not a finding: the gap arises on the SENSITIVITY pairing, and no
-document establishes which object the reference is exact for. This note decides nothing; the
-question is escalated and the record stands until an answer arrives from outside it.
+> The first-order covariance omits the dominant near-null variance contribution. With curvature
+> included, the measured near-null coverage differs from the declared cubic-model prediction by
+> 0.0057524, approximately 1.15 draw-cluster standard errors under the recorded sampling design.
+> This does not establish a cubic-model inadequacy; the discrepancy is compatible with
+> finite-sample variation. It also does not constitute a gate pass.
+Recorded verbatim as the review's disposition on the escalated question.
+
+So the residual is not settled by measurement; it is settled by refusing to read it against a
+scale that is not its sampling uncertainty. Three consequences. First, the primary reference on
+this axis is the declared model's exact prediction `0.8797710515240392` (L4), and
+`0.879761659343` is demoted to a pure-quadratic limiting check of the exact-prediction machinery
+(section 3, first bullet), not a calibration reference. Second, the strong axis landing on its
+reference (`0.683484375` against `0.6828223736769359`) is a control on that machinery, not a
+resolution of near-null calibration: the strong axis is resolved for the reference convention and
+not by empirical pass (`docs/design/c12_covariance_identity.md:478`), and a control passing does
+not certify the axis carrying the residual. Third, the only admissible sampling scale for the gap
+is the draw-clustered sd, against which the gap is `1.146747839029109` standard errors (L5):
+small, not resolved, and not by itself a pass.
+
+The gate stays OPEN. It opens on one event only: a near-null acceptance tolerance fixed
+independently of the measured coverage and of this record, with the governed evaluation then run
+against that tolerance. `0.8855234375` is a SENSITIVITY number (L1) and is never a gate result;
+no threshold is installed by this document, and none is implied by the review's ruling.
