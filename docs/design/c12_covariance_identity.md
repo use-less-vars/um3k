@@ -1,0 +1,339 @@
+# C12 covariance identity — which of the two covariances in the inversion result is the prediction uncertainty, and does the evidence support calling it one
+
+**Status: MODEL/SYNTHETIC, DESIGN RECORD, REPORT ONLY.** Nothing here is a validation, a gate
+result, or a fix. No verdict moves. The subject is a naming-and-identity question about two
+matrices that `emfit/c12_inversion.py` already puts on one result object, and about what the
+committed numbers on those matrices may be quoted as meaning.
+
+Tags: `MODEL/SYNTHETIC`, `REPORT_ONLY`, `cov_predicted`, `cov_error`, `amplitude-channel`,
+`trial-0-projection`, `near-null`, `no-physical-validation`.
+
+**The question.** A `ThirdPlanePrediction` carries `cov_predicted` and, when a systematic is
+declared, `cov_error`. Both are `(n, 2, 2)` real covariances of the *same* quantity — the
+third-plane phasor prediction error in the `(Re, Im)` layout. Which one is "the prediction
+uncertainty", and can the second be used as if it were the first?
+
+**The answer.** `cov_predicted` is not the prediction uncertainty, and the module says so in
+its own words; `cov_error` is, and the same module refuses to hand out the first under the
+second's name. On the fixture the two matrices have the *same* elements to within 0.5 %
+relative, and yet their eigenframes differ by **68.01 deg** and the empirical second moment
+disagrees with `cov_predicted` by **3.5x** in trace. The identity that matters is therefore
+*not* "the two matrices are the same matrix"; it is "one of them is a conditional channel and
+the other is the unconditional one, and a 4.9e-3 relative element difference is enough to move
+the near-null direction in a way that carries no information".
+
+**What is open, up front.** (i) **The primary open item is the near-null MAGNITUDE.** The axis question is answered — the
+prediction uncertainty is `cov_error`, and its near-null direction agrees with the realisation to
+`~0.1` deg — while the direction that remains open is not the axis at all but the near-null
+VARIANCE, where the model predicts round-off (`1.3823577699190182e-18`) and the realisation
+carries `1.4534273703926297e-06`, twelve decades apart. **That twelve-decade gap, not the 68 deg,
+is the defect worth chasing.** (ii) The `4.8576215724893445e-03` element deviation between the two
+builds of `cov_predicted` is currently *unexplained in kind* — it is measured, reported, and
+consistent with the trial-dependent amplitude path, but the fixture does not isolate which
+factor moves it. (iii) The near-null eigenvalue of both declared matrices is at the round-off
+floor (`~1.4e-18`), so *any* statement about variance *along the near-null direction* from these
+matrices is a statement about floating point, not physics. (iv) The whitened-shape diagnostic
+in section 5 is **not** a calibrated coverage result and is not offered as one.
+
+## 1. Two matrices, one quantity, two different conditionings
+
+`cov_predicted` is defined at `emfit/c12_inversion.py:361-368`: it is "the AMPLITUDE CHANNEL
+CONDITIONAL ON THE DECLARED BETA (and on the declared systematic being ABSORBED BY THE
+ESTIMATE). It is NOT the prediction uncertainty and must never be presented as such: it omits
+the phase path by which the declared scalar moves the third plane, so on its own it understates
+the prediction by the whole of that path." The same docstring names the other one: "The
+prediction uncertainty is ``cov_error``, which exists only when a systematic is declared"
+(`:365-366`).
+
+The refusal is executable, not rhetorical (`:385-398`): `prediction_uncertainty_covariance()`
+raises `C12_PREDICTION_UNCERTAINTY_NOT_DECLARED` when `cov_error is None`, with the reason "that
+covariance is not this one, and returning it here would present a conditional quantity as an
+unconditional one" (`:388-390`). So the codebase already holds the position this record
+documents. What it does not yet hold in one place is the *numerical* basis for keeping the two
+apart, which is what sections 3-5 supply.
+
+The channel split is visible in the field defaults (`:379-383`): `conditional_on_declared_beta`
+defaults `True` and `error_channel` defaults `"AMPLITUDE_CHANNEL_CONDITIONAL_ON_DECLARED_BETA"`.
+
+## 2. The two constructions, and why they cannot be the same matrix
+
+`cov_predicted` is a sandwich of the *total* amplitude covariance through a phasor carrier
+(`emfit/c12_inversion.py:849-852`):
+
+```
+jacobian = np.hstack([_real_action(forward[k]), _real_action(backward[k])])
+cov_predicted[k] = jacobian @ split.cov_a[k] @ jacobian.T
+```
+
+with `cov_a[k] = cov_a_data[k] + cov_a_beta[k]` (`:675-676`) — the data covariance of the split
+plus the supplied-`beta` covariance pushed through `amplitude_sensitivity`. `cov_error` is a
+*different* sum (`:917-923`): an outer product of a rank-one scalar-error vector `a_error`
+(`:914-916`), plus the DATA covariance only —
+
+```
+# cov_a_beta is deliberately NOT used here: its content is exactly S block S^T,
+# i.e. the (J_A S c) term of a_error, so including it would double count the one declared scalar.
+cov_error[k] = np.outer(a_error, a_error) + jacobian @ split.cov_a_data[k] @ jacobian.T
+```
+
+The layout helper `_real_action` (`:143-154`) is shared by both, "so a sign cannot be written one
+way here and another way there" (`:148-150`). Two consequences follow that are structural, not
+numerical. First, `cov_error` is rank one plus a data term; `cov_predicted` is a full sandwich of
+a 4x4. Second, `cov_predicted` depends on the trial's *measured* `forward`/`backward` amplitudes
+(they enter the carrier), while `cov_error`'s first term depends on `beta` and the declared scalar
+only through `a_error`. The `emfit/c12_inversion.py:651` pointer that
+`experiments/c12_jacobian.py:26-28` carries for the same decomposition is **stale**: `:651` is an
+allocation (`cov_a = np.empty((n, 4, 4))`); the construction is at `:849-852`, the decomposition
+into `cov_a_beta`/`cov_a_data` contributions at `:675-676` and `:917-923`. A reader following that
+pointer lands on unrelated code, and the point of the citation there is precisely the
+decomposition, so the pointer should be re-aimed (not done here; this record changes no code).
+
+## 3. The measurement: same elements, rotated frames, different scale
+
+Fixture: 32 bins, 4000 pre-registered draws, seed 20240117 (`experiments/c12_nonlinear.py:116-117`).
+The three matrices are the committed fixture's own: `cov_predicted` and `cov_error` from
+`predict_third_plane(...)` in `experiments/c12_null_axis_stability.py:254-256`, and `C_emp` as the
+UNCENTRED second moment `einsum("tni,tnj->nij", errors, errors) / trials`
+(`experiments/c12_spectrum_report.py:129-133`), rebuilt by that script's `_draws()` (`:242-243`)
+and accepted only after its reproduction check passes (`experiments/c12_null_axis_stability.py:245-246`).
+
+The committed artefact `experiments/c12_null_axis_stability.json` already carries the angles:
+
+| pair | median chord angle | committed key path |
+| --- | --- | --- |
+| `cov_error` vs `C_emp` | 0.10349225906325801 deg | `axis_cross_angles.cov_error_vs_empirical.chord_deg.median` |
+| `cov_predicted` vs `cov_error` | 68.01390981492953 deg | `axis_cross_angles.cov_predicted_vs_cov_error.chord_deg.median` |
+| `cov_predicted` vs `C_emp` | 68.1176569735209 deg | `axis_cross_angles.cov_predicted_vs_empirical.chord_deg.median` |
+| declared build vs trial-0 build of `cov_predicted` | 0.00016682956053280638 deg | `draw_cov_predicted_check.near_null_angle_between_the_two_builds_deg.median` |
+
+Those five numbers are already quoted in `docs/design/c12_spectrum_report.md:253-264` and
+`docs/design/c12_null_statistic_decision.md:66-68`; this record adds no new angle. What it adds is
+the scale comparison the angles leave open — an angle says the frames differ, not how the two
+matrices compare in size — recomputed in one run from the same fixture. Every `cov_predicted`
+figure below is the **declared-split build**, with the draws' own trial-0 build given under the
+table so the distinction cannot be lost again:
+
+| quantity (median over 32 bins) | `cov_error` vs `C_emp` | `cov_predicted` vs `C_emp` | `cov_predicted` vs `cov_error` |
+| --- | --- | --- | --- |
+| `tr(A)/tr(B)` | 1.006849532560476 | 0.28512377690272944 | 0.2832289499127157 |
+| `lam_max(A)/lam_max(B)` | 1.009406775887655 | 0.2858413259394675 | 0.283228949912714 |
+| `||A-B||_F / ||B||_F` | 0.010109501643072723 | 1.0005272055650603 | 1.000410843390784 |
+
+**Build, stated once and not to be left implicit again.** Every `cov_predicted` figure in sections 3
+and 5 is the **declared-split build** — `cov_predicted` as returned by
+`c12_spectrum_report._declared_state()` (`experiments/c12_null_axis_stability.py:254-256`). The
+draws carry their *own* trial-0 build (`c12_spectrum_report._draws()`, projected through
+`c12_nonlinear._trial`, `experiments/c12_nonlinear.py:293-297`), which differs because its carrier
+comes from the trial's true `beta` rather than the declared one: `4.8576215724893445e-03` relative
+elementwise, the deviation recorded as `draw_cov_predicted_check.max_rel_dev_elementwise`. Through
+that build the same per-bin median-of-ratios are trace `0.2861655552968989`, `lam_max`
+`0.28688572604073026`, relF `1.0006783140116187`, against `0.28512377690272944` /
+`0.2858413259394675` / `1.0005272055650603` above; as a ratio-of-medians the trace ratio is
+`0.28513757169866205` (declared) versus `0.2861794286119424` (draws). The difference is the
+*build*, not a resampling and not a different estimator — which is why the same statistic may be
+reported twice and differ in the fourth digit with neither run wrong.
+
+Read as three separate statements:
+
+1. `cov_error` is `C_emp` to 1 %: trace ratio `1.0068`, principal eigenvalue ratio `1.0094`, and a
+   relative Frobenius distance of `0.0101` where a pure rescaling by `1.0068` would already give
+   `0.0068`. The extra is the 0.103 deg frame rotation. This is the error-propagation agreement
+   that `docs/design/c12_uncertainty_derivation_roadmap.md:73-77` summarises as "declared
+   `cov_error` against the 4000-draw second moment ... per-bin empirical covariance model/emp
+   1.0094, principal angle 0.103 deg, `cov95` 0.9539, `chi2_strong` 0.991, 32 of 32 bins in scope"
+   — and it goes on to say exactly what it cannot test: "tests the ERROR PROPAGATION given the
+   declaration and cannot test the magnitude entering it" (`:76-77`).
+2. `cov_predicted` is a *quarter* the size (declared-split build, as in every figure here):
+   trace ratio `0.2851`, i.e. `C_emp` carries `3.5072487144456987` times the predicted trace in the
+   median bin. That reciprocal is the same *definition family* as the "empirical/predicted trace
+   ratio near 3.3" that `experiments/c12_jacobian.py:12-14` reports from
+   `experiments/c12_nl_diag.py` — but the two are **not like-for-like**, and the earlier text of
+   this item said they were. The committed `3.3377334463015664` (`experiments/c12_nl_diag.json`,
+   `d3.deciding.trace_ratio_declared_scale`) is defined at `experiments/c12_nl_diag.py:300-302` as
+   `trace_emp / trace_pred` **summed over all bins** on the N=4000 nonlinear-coverage run, whereas
+   `3.5072` here is a **per-bin median** on the spectrum fixture: the two differ in aggregation
+   *and* in fixture. Aggregated the same way, the ratio-of-sums on this fixture is
+   `3.43785558412283` against `3.3377`, a 3.0 % residual that is the run difference and not a
+   definitional one. The range over bins is `[0.18198405771172452, 0.39495564868267297]` for the
+   per-bin ratio — the factor is *not* one number. If `experiments/c12_jacobian.py:12-14` needs a
+   figure, it should quote the committed `3.3377`; nothing there requires this fixture to be
+   rebuilt.
+3. `cov_predicted` is nonetheless as *far* from `C_emp` as `C_emp` is from zero: `relF = 1.0005`.
+   That is the signature of a rotation, not a scale error: rescaling by the measured `0.2851` would
+   give `0.7142`, a rotation of equal-norm matrices at 68 deg would give `sqrt(2) = 1.4142`, and the
+   fixture sits between them at `1.0005`. Since the two 2x2 eigenframes are orthonormal, one
+   rotation angle describes both axes — measured, the largest-eigenvector angles equal the
+   near-null ones to every printed digit (`68.1176569735209` vs `64.38921375418879` over bins for
+   `cov_predicted` vs `C_emp`), so the frame is rotated *as a frame*.
+
+The eigen-spectra, same run, median over bins: `cov_predicted` `[1.3755815063409838e-18,
+1.6508595148830268e-04]`, condition number `1.2000442209359688e+14`; `cov_error`
+`[1.3823577699190182e-18, 5.828434208207849e-04]`, condition `4.214930786427758e+14`; `C_emp`
+`[1.4534273703926297e-06, 5.77516052185846e-04]`, condition `397.34666627352414`. Centring `C_emp`
+at the mean error moves its near-null eigenvalue to `9.712485393609276e-07` — the same decade, so
+the uncentred convention is not what creates the contrast. The two declared matrices are
+`14` orders of magnitude apart from `C_emp` in the near-null direction and agree to 1 % in the
+dominant one: the disagreement between `cov_predicted` and `C_emp` is a *frame* disagreement
+(section 3, item 3), while the disagreement between the declared matrices and `C_emp` in
+`lam_min` is a floor effect.
+
+### 3.1 A withdrawn set of figures, and why they were wrong
+
+An earlier internal audit of this record reported a different five-number set for the same matrix
+pairs: trace ratio `0.991458` for `cov_error` vs `C_emp`, `83.506` for `cov_predicted` vs `C_emp`,
+relative Frobenius distances `5.72e-2` and `5.69`, and a `lam_max` ratio `3.4987`. None of the five
+can be reproduced. A 156-candidate definition battery on this fixture — five matrix statistics
+(`tr`, `lam_min`, `lam_max`, Frobenius, `sqrt(det)`), four aggregations (median of per-bin ratios,
+ratio of medians, ratio of sums, ratio of means), each statistic also reciprocated, four `relF`
+normalisations, across all three matrix pairs — produced no candidate within six-digit agreement of
+any of them. The closest candidates are 18 % away (`83.506`; nothing in the battery is nearer than
+the `68.234` deg chord angle), 38 % (`5.69`), 74 % (`5.72e-2`), 0.012 % (`3.4987`; nearest is the
+reciprocal of the declared build's `lam_max` ratio-of-medians, `3.498274971185337`) and 0.060 %
+(`0.991458`; nearest `0.9908628295049754`). A nearest neighbour at 0.01-0.06 % is not a
+reproduction of a figure quoted to six digits, and where a candidate *is* that close it is a
+different quantity (a reciprocal, a different statistic), so it is not offered as the source.
+
+Two figures from that audit did reproduce and are kept, both `cov_error` vs `C_emp` on the
+declared build: the principal angle `0.1035` deg (committed median `0.10349225906325801` deg,
+`7.5e-5` relative) and the `lam_max` ratio `1.00923` (`1.0092246243455492` as a ratio-of-medians,
+`5.4e-6` relative).
+
+The withdrawn five never entered a tracked file: a literal grep finds zero hits for every one of
+them across `docs/`, `emfit/`, `experiments/` and `tests/`, and `4.857622` cannot match its
+committed form `4.8576215724893445e-03`. They are recorded here only so that nobody re-derives them
+from an old note. This subsection is a correction of our own reporting, not of the data: the
+figures in sections 3 and 5 stand, and the reproduction check behind them still passes.
+
+## 4. `cov_predicted` is not trial-constant, and the record that says it is
+
+`experiments/c12_spectrum_report.py:99-104` documents its own convention: "``cov_predicted`` is
+the declared split's, the same in every trial, kept from trial 0 as that file does." The first
+clause is a modelling choice and is fine; the second is a *description of this file's projection*,
+and it is the sentence a reader will quote as "the matrix does not vary across trials". It does
+vary: section 2 shows the carrier uses the trial's measured amplitudes, and the committed
+artefact measures the consequence — `draw_cov_predicted_check.matrices_bitwise_equal` is `false`
+with `max_rel_dev_elementwise` `0.0048576215724893445` and `max_abs_dev` `8.248260101647448e-07`
+between the declared-split build and the draws' own build of the same first-order quantity. Two
+different draws of the same fixture therefore produce matrices differing by 0.5 % relative — so
+`experiments/c12_nonlinear.py`'s bit-identity between the cov_predicted default and the declared
+systematic (`:842`, `:895`) is a *construction* identity (both amounts to the same sandwich), not
+evidence of trial constancy. Keeping trial 0's matrix, as the spectrum report does, is a
+defensible reporting convention; presenting it as "the same in every trial" is not.
+
+The size of the effect is worth stating, because it cuts both ways: that 0.5 % element deviation
+moves the near-null direction by only `1.1658498136715695e-04` deg in bin 0 (the committed median
+over bins is `0.00016682956053280638` deg). So the trial dependence is real but harmless for the
+*angle*, and the 68 deg discrepancy of section 3 cannot be explained by it — which is the point.
+The same reasoning is what withdrew the earlier claim that the direction is unreadable
+(`docs/design/c12_spectrum_report.md:3-9`): a 1e-15 relative perturbation rotates the near-null
+direction by 2.3e-14 deg, so the direction *is* resolvable while the near-null *eigenvalue* is not.
+
+## 5. Whitening: what the identity claim collapses to when you actually divide by the matrix
+
+The identity "these are covariances of the same 2-vector" invites the standard check: whiten the
+errors by each candidate, `z = L^{-1} e` with `A = L L^T`, and look at `z^T z` against its `chi2`
+with 2 degrees of freedom (`mean 2`, `P(z^T z <= 3.841458820694124) = 0.95`). Median over bins of
+the per-bin mean, same run:
+
+| whitening matrix | `mean z^T z` | `median z^T z` | fraction `z^T z <= 3.841458820694124` |
+| --- | --- | --- | --- |
+| `cov_error` | 1.0542889388121685e+12 | 7.694264618626025e+10 | 0.002 |
+| `cov_predicted` | 3.625831119161491e+14 | 1.6980231134778738e+14 | 0.0 |
+| `C_emp` (uncentred) | 2.000000000000007 | 0.5380795451482293 | 0.8671249999999999 |
+| `C_emp` centred | 2.4964473819539554 | 0.5737854487978757 | 0.8395 |
+
+Three readings, in decreasing order of how much they are worth. (i) The two declared matrices
+explode by 12-14 orders of magnitude, because their near-null eigenvalue is at the round-off floor:
+whitening by them says nothing about the error along that axis other than "the model claims it is
+zero", and the honest summary is that `cov_predicted` and `cov_error` are *numerically
+unwhitenable* on this fixture. (ii) Whitening by `C_emp` returns `mean z^T z = 2.000000000000007`
+for the uncentred matrix by identity, not by validation — with 4000 draws the trace identity holds
+to round-off, so this column is a check on the arithmetic and nothing else. (iii) The informative
+number is the coverage: `0.8671` against a nominal `0.95`, i.e. the self-whitened per-bin errors
+exceed the 95 % `chi2` quantile 13.3 % of the time instead of 5 %. That says the per-bin 2-vector
+error is not isotropic Gaussian; it is consistent with the near-null direction being far better
+determined than a Gaussian with that covariance would be. It is **not** offered as a coverage
+result: the same fixture's pre-registered coverage band
+(`NONLINEAR_COVERAGE_CALIBRATED_IN_STRONG_SUBSPACE`) is a separate, still-failing claim
+(`docs/design/c12_spectrum_report.md:11-15`), and nothing here moves it.
+
+## 6. What this licenses, and what it does not
+
+Licensed, because each is a statement about arithmetic on a synthetic fixture:
+
+* `cov_predicted` and `cov_error` are two different matrices on the same result object, built by
+  two different sums (section 2), and the module refuses to conflate them (`emfit/c12_inversion.py:385-398`).
+* The near-null frame of `cov_predicted` is 68 deg from both `cov_error`'s and `C_emp`'s, and this
+  is not a numerical artefact of the near-null floor: the direction is resolvable to ~1e-14 deg
+  under 1e-15 perturbations (`docs/design/c12_spectrum_report.md:3-9`).
+* `cov_error` reproduces `C_emp` to 1 % in trace, 0.94 % in the principal eigenvalue, with a
+  0.103 deg frame rotation — conditional on the declared scalar being right
+  (`docs/design/c12_uncertainty_derivation_roadmap.md:73-77`).
+* `cov_predicted` understates the empirical variance by `3.5072x` in the median bin, exactly as
+  its docstring's "on its own it understates the prediction by the whole of that path"
+  (`emfit/c12_inversion.py:364-365`) predicts, and its disagreement with `C_emp` is a rotation
+  (`relF = 1.0005`), not a magnitude error.
+
+Not licensed:
+
+* Nothing here is a validation, a gate pass, or a physical statement. The fixture is synthetic and
+  `MODEL/SYNTHETIC` status stands, per the same standing text as the neighbouring records.
+* No coverage claim. Section 5's `0.8671` is a shape diagnostic, not a calibrated interval.
+* No inference from a two-plane residual. This gate refuses that request outright
+  (`emfit/c12_inversion.py:528-533`: "no validation verdict can be formed from two planes ... noise,
+  a wrong beta and a wrong physical model are all absorbed into the amplitudes").
+* No statement about the variance *along* the near-null direction of either declared matrix; at
+  `1.4e-18` what is being reported is the floor (section 5, item i).
+
+## 7. Provenance and reproduction
+
+Committed and unchanged: the angles (section 3 table 1) and the two-build deviation are key paths
+in `experiments/c12_null_axis_stability.json`, produced by `experiments/c12_null_axis_stability.py`
+(`:242-256`) under the status `MODEL_SYNTHETIC_AXIS_STABILITY_REPORT_NOT_A_VALIDATION`; the
+eigenvalue families are recorded per bin by `experiments/c12_nonlinear.py:547-562`. No file in
+`experiments/` and nothing in `emfit/` was modified to write this record, and no JSON artefact was
+regenerated.
+
+Recomputed for this record (sections 3 and 5, tables 2-3 and the eigenvalue medians): one run of an
+audit-only script, not committed, that imports the committed helpers rather than re-deriving the
+fixture — `c12_spectrum_report._draws()` for the 4000 draws and `_empirical(errors)` for `C_emp`,
+`c12_spectrum_report._declared_state()` for `cov_predicted`/`cov_error`, then
+`numpy.linalg.eigh` per bin, `numpy.linalg.cholesky` per bin for the whitening. It refused to report
+unless the reproduction check passed, and it passed with `max_rel_dev_empirical_lambda_max` =
+`max_rel_dev_empirical_lambda_min` = `0.0` against the committed per-bin values, in 29.5 s — so the
+draws behind every number in this record are the pre-registered ones and not a resampling. The
+sizes (`tr`, `lam_max`, `relF`, whitening) are medians over the 32 bins, each bin's own ratio
+computed before the median; the spread is quoted where it matters (section 3, item 2).
+
+`cov_predicted` throughout is the **declared-split build** (`_declared_state()`), and saying so
+resolves the one reproduction discrepancy this record has carried: rebuilt through the draws path
+instead, the trace ratio as a ratio-of-medians is `0.2861794286119424`, not `0.28513757169866205`
+— a `3.7e-3` relative difference due entirely to build choice (the two builds differ by
+`4.8576215724893445e-03` relative elementwise), not to resampling and not to a different
+estimator. A run that reports the second number under the first build's label is quoting the wrong
+matrix. `cov_error` is not build-independent either: rebuilt on the trial-0 record and carrier it
+moves `2.2605512048988637e-02` relative elementwise, and its trace ratio as a ratio-of-medians moves
+from `1.0066910975471743` to `0.9997041445877852`. Every `cov_error` digit in this record is the
+declared build.
+
+The one number in this record that is *not* reproducible from a committed artefact is the
+`1.1658498136715695e-04` deg bin-0 angle of section 4; it is the same quantity as the committed
+median `0.00016682956053280638` deg and was computed by the same expression
+(`experiments/c12_null_axis_stability.py:109-114`, chord metric, "principal angle between two unit
+2-vectors, resolved down to ~eps (sign-free)"). If that sentence is to be quoted, quote the
+committed median and not the bin-0 value.
+
+## 8. Standing constraints from the theory review
+
+Three constraints govern what may be done with this record. They are conditions on the next steps,
+not commentary on the numbers above.
+
+1. `null_mean_displacement` is left unchanged. Nothing in this record adjusts it and nothing should:
+   where its interpretation is discussed it is annotated, never moved so that a discrepancy agrees.
+2. The empirical-axis statistic remains exploratory and post-hoc. Where it is used it must name the
+   different axis it uses, in the same sentence, and it is never presented as the preregistered
+   statistic.
+3. Any admissibility criterion of the form `k * epsilon * ||Sigma||_2` requires `k` to be
+   preregistered, and is prospective only. It cannot be applied retroactively to certify the
+   magnitude claim: in particular, the near-null magnitude finding of this record may not be
+   declared admissible by choosing `k` after seeing the data.
