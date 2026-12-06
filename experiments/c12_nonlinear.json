@@ -31,7 +31,7 @@
       0.507584216024486
     ]
   },
-  "elapsed_s": 19.619,
+  "elapsed_s": 26.397,
   "headline": {
     "coverage_95_strong": 0.991609375,
     "null_mean_displacement": 0.01778550148922898,
@@ -47,7 +47,7 @@
     "strong subspace: 32/32 bins, var/lambda_max in [4.743e-01, 5.076e-01], coverage95 0.9916",
     "null direction: first-order prediction 0, measured mean |e.u_null| 1.779e-02 (OUT_OF_SCOPE_NONLINEAR)",
     "radial: RADIAL_STATISTIC_NOT_A_CONFIDENCE_REGION_BY_DEFAULT  q95 36938273.549 vs 2.448",
-    "trials 4000  seed 20240117  per_trial_s 0.0049"
+    "trials 4000  seed 20240117  per_trial_s 0.0066"
   ],
   "n_trials": 4000,
   "per_bin": [
@@ -532,7 +532,7 @@
       "ratio_strong": 0.49176768766653256
     }
   ],
-  "per_trial_s": 0.0049,
+  "per_trial_s": 0.0066,
   "production_path": {
     "bit_identity_cov_predicted": true,
     "bit_identity_cov_predicted_with_curvature": true,

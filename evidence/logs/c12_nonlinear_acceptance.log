@@ -1,0 +1,190 @@
+==============================================================================
+experiments/c12_nonlinear.py -- NONLINEAR coverage Monte Carlo (ex-LEG1b)
+==============================================================================
+N  4000   SEED 20240117   CHUNK 100   STATE /workspace/experiments/c12_nonlinear_state.npz
+WITHDRAWN  four numbers from an earlier revision are NOT results of this file:
+  R = 292550000.0   COVERAGE_HORIZON_DELTA = 2.08e-09   third-plane whitened variance = 0.499215
+  CAUSE  the denominator was built from cov_a_data ALONE (~1.5e6 times too small): the third row is the noiseless truth, so the prediction error carries the supplier's 1 percent class systematic as well, and cov_a_data holds SIGMA_V only
+LABEL      RADIAL_STATISTIC_NOT_A_CONFIDENCE_REGION_BY_DEFAULT
+PREREGISTERED_STRONG_BAND  var ratio in [0.5, 2]  |coverage95 - 0.95| <= 0.02  (declared before the N=4000 run; not to be moved afterwards)
+the radial quantile below summarises a ~15-decade anisotropic error as a scalar; it is not a per-direction confidence region and is never quoted as one
+NO_VERDICT the estimator here never passes request_validation_verdict
+
+DECLARED_BETA_BLOCK    cov_product_G[1::2, 1::2] (32, 32)  rank 32  sqrt(max eig) 8.921470e-02
+SCALE                  1  (the DRAWN beta error is multiplied by this; the DECLARED covariance is untouched -- diagnostic knob, not a regime)
+START                  trial 0/4000
+
+[trial 100/4000  elapsed 0.7s  eta 26.9s]
+[trial 200/4000  elapsed 1.4s  eta 26.6s]
+[trial 300/4000  elapsed 3.0s  eta 36.9s]
+[trial 400/4000  elapsed 3.4s  eta 30.9s]
+[trial 500/4000  elapsed 4.2s  eta 29.3s]
+[trial 600/4000  elapsed 4.6s  eta 26.2s]
+[trial 700/4000  elapsed 5.1s  eta 24.1s]
+[trial 800/4000  elapsed 5.6s  eta 22.4s]
+[trial 900/4000  elapsed 6.1s  eta 21.1s]
+[trial 1000/4000  elapsed 6.7s  eta 20.1s]
+[trial 1100/4000  elapsed 7.3s  eta 19.3s]
+[trial 1200/4000  elapsed 7.9s  eta 18.5s]
+[trial 1300/4000  elapsed 8.5s  eta 17.7s]
+[trial 1400/4000  elapsed 9.1s  eta 16.9s]
+[trial 1500/4000  elapsed 9.6s  eta 16.0s]
+[trial 1600/4000  elapsed 10.1s  eta 15.2s]
+[trial 1700/4000  elapsed 10.7s  eta 14.5s]
+[trial 1800/4000  elapsed 11.3s  eta 13.8s]
+[trial 1900/4000  elapsed 12.0s  eta 13.3s]
+[trial 2000/4000  elapsed 12.6s  eta 12.6s]
+[trial 2100/4000  elapsed 13.5s  eta 12.2s]
+[trial 2200/4000  elapsed 14.2s  eta 11.6s]
+[trial 2300/4000  elapsed 14.7s  eta 10.9s]
+[trial 2400/4000  elapsed 15.3s  eta 10.2s]
+[trial 2500/4000  elapsed 15.9s  eta 9.6s]
+[trial 2600/4000  elapsed 16.5s  eta 8.9s]
+[trial 2700/4000  elapsed 17.1s  eta 8.2s]
+[trial 2800/4000  elapsed 17.6s  eta 7.6s]
+[trial 2900/4000  elapsed 18.2s  eta 6.9s]
+[trial 3000/4000  elapsed 19.0s  eta 6.3s]
+[trial 3100/4000  elapsed 19.9s  eta 5.8s]
+[trial 3200/4000  elapsed 20.6s  eta 5.2s]
+[trial 3300/4000  elapsed 21.5s  eta 4.6s]
+[trial 3400/4000  elapsed 22.0s  eta 3.9s]
+[trial 3500/4000  elapsed 22.6s  eta 3.2s]
+[trial 3600/4000  elapsed 23.7s  eta 2.6s]
+[trial 3700/4000  elapsed 24.4s  eta 2.0s]
+[trial 3800/4000  elapsed 25.2s  eta 1.3s]
+[trial 3900/4000  elapsed 25.8s  eta 0.7s]
+[trial 4000/4000  elapsed 26.4s  eta 0.0s]
+
+------------------------------------------------------------------------------
+NONLINEAR_COVERAGE  (ex-LEG1b: the estimator sees the DECLARED beta, the data
+were generated at beta_true through exp(-j beta zeta) -- no linearisation)
+------------------------------------------------------------------------------
+TRIALS 4000/4000  BINS 32  SEED 20240117  ELAPSED_S 26.4  PER_TRIAL_S 0.0066
+RADIAL_STATISTIC_NOT_A_CONFIDENCE_REGION_BY_DEFAULT: every radial number below is a scalar summary, not a per-direction confidence region
+
+(i) FIRST-ORDER cov_predicted[k] (trial 0), explicit eigen-decomposition
+    bin     lambda_max     lambda_min     min/max        null eigenvector
+      0   9.357998e-05   1.219727e-18    1.303e-14   [-5.138083e-01, -8.579050e-01]
+      1   9.759259e-05   1.226504e-18    1.257e-14   [-5.160133e-01, -8.565805e-01]
+      2   1.016908e-04   1.243444e-18    1.223e-14   [-5.182187e-01, -8.552481e-01]
+      3   1.058817e-04   1.246832e-18    1.178e-14   [-5.204244e-01, -8.539078e-01]
+      4   1.101705e-04   1.236668e-18    1.123e-14   [-5.226302e-01, -8.525595e-01]
+      5   1.145295e-04   1.280714e-18    1.118e-14   [-5.248367e-01, -8.512029e-01]
+      6   1.189901e-04   1.277326e-18    1.073e-14   [-5.270435e-01, -8.498383e-01]
+      7   1.235247e-04   1.301043e-18    1.053e-14   [-5.292509e-01, -8.484654e-01]
+      8   1.281633e-04   1.301043e-18    1.015e-14   [-5.314586e-01, -8.470842e-01]
+      9   1.328810e-04   1.311207e-18    9.868e-15   [-5.336671e-01, -8.456947e-01]
+     10   1.376796e-04   1.314595e-18    9.548e-15   [-5.358762e-01, -8.442966e-01]
+     11   1.425714e-04   1.317983e-18    9.244e-15   [-5.380859e-01, -8.428900e-01]
+     12   1.475562e-04   1.331536e-18    9.024e-15   [-5.402963e-01, -8.414749e-01]
+     13   1.526277e-04   1.368805e-18    8.968e-15   [-5.425074e-01, -8.400511e-01]
+     14   1.577904e-04   1.375582e-18    8.718e-15   [-5.447192e-01, -8.386185e-01]
+     15   1.630251e-04   1.362029e-18    8.355e-15   [-5.469320e-01, -8.371770e-01]
+     16   1.683532e-04   1.382358e-18    8.211e-15   [-5.491456e-01, -8.357267e-01]
+     17   1.737723e-04   1.382358e-18    7.955e-15   [-5.513601e-01, -8.342674e-01]
+     18   1.792751e-04   1.402687e-18    7.824e-15   [-5.535755e-01, -8.327990e-01]
+     19   1.848572e-04   1.395910e-18    7.551e-15   [-5.557920e-01, -8.313214e-01]
+     20   1.905394e-04   1.443344e-18    7.575e-15   [-5.580094e-01, -8.298346e-01]
+     21   1.963048e-04   1.429792e-18    7.284e-15   [-5.602279e-01, -8.283385e-01]
+     22   2.021398e-04   1.450120e-18    7.174e-15   [-5.624476e-01, -8.268329e-01]
+     23   2.080457e-04   1.450120e-18    6.970e-15   [-5.646686e-01, -8.253178e-01]
+     24   2.140404e-04   1.470449e-18    6.870e-15   [-5.668907e-01, -8.237930e-01]
+     25   2.201258e-04   1.477225e-18    6.711e-15   [-5.691139e-01, -8.222587e-01]
+     26   2.262820e-04   1.531436e-18    6.768e-15   [-5.713385e-01, -8.207145e-01]
+     27   2.325254e-04   1.511107e-18    6.499e-15   [-5.735644e-01, -8.191605e-01]
+     28   2.388494e-04   1.490778e-18    6.241e-15   [-5.757917e-01, -8.175965e-01]
+     29   2.452752e-04   1.558541e-18    6.354e-15   [-5.780201e-01, -8.160225e-01]
+     30   2.517728e-04   1.558541e-18    6.190e-15   [-5.802501e-01, -8.144383e-01]
+     31   2.583073e-04   1.551764e-18    6.007e-15   [-5.824818e-01, -8.128438e-01]
+    anisotropy span lambda_max/lambda_min = 2.118e+14 (14.3 decades)
+
+(ii) EMPIRICAL covariance of e, its eigenvalues, and the ratio PER DIRECTION
+    PER-BIN: each bin's own 4000 trials against that bin's OWN lambda
+    (no pooling across bins; a per-bin variance here is good to ~2 percent)
+    bin   emp_lam_max    emp_lam_min   emp_ratio    var/lam_max  var/lam_min
+      0   5.11428e-04   1.40800e-06    2.753e-03   5.0758e-01   3.8151e+14
+      1   5.15301e-04   1.41088e-06    2.738e-03   5.0639e-01   3.8099e+14
+      2   5.19380e-04   1.41501e-06    2.724e-03   5.0537e-01   3.7750e+14
+      3   5.23316e-04   1.41818e-06    2.710e-03   5.0423e-01   3.7803e+14
+      4   5.27443e-04   1.42178e-06    2.696e-03   5.0312e-01   3.8283e+14
+      5   5.31527e-04   1.42456e-06    2.680e-03   5.0206e-01   3.7124e+14
+      6   5.35663e-04   1.42734e-06    2.665e-03   5.0097e-01   3.7381e+14
+      7   5.39978e-04   1.43055e-06    2.649e-03   5.0004e-01   3.6866e+14
+      8   5.44244e-04   1.43391e-06    2.635e-03   4.9901e-01   3.7026e+14
+      9   5.48665e-04   1.43781e-06    2.621e-03   4.9812e-01   3.6906e+14
+     10   5.53034e-04   1.44068e-06    2.605e-03   4.9723e-01   3.6971e+14
+     11   5.57381e-04   1.44320e-06    2.589e-03   4.9623e-01   3.7032e+14
+     12   5.61838e-04   1.44603e-06    2.574e-03   4.9530e-01   3.6815e+14
+     13   5.66313e-04   1.44843e-06    2.558e-03   4.9433e-01   3.5967e+14
+     14   5.70697e-04   1.45024e-06    2.541e-03   4.9325e-01   3.5935e+14
+     15   5.75190e-04   1.45222e-06    2.525e-03   4.9222e-01   3.6445e+14
+     16   5.79842e-04   1.45463e-06    2.509e-03   4.9131e-01   3.6068e+14
+     17   5.84364e-04   1.45664e-06    2.493e-03   4.9027e-01   3.6215e+14
+     18   5.88881e-04   1.45743e-06    2.475e-03   4.8917e-01   3.5834e+14
+     19   5.93560e-04   1.45932e-06    2.459e-03   4.8822e-01   3.6161e+14
+     20   5.98060e-04   1.46054e-06    2.442e-03   4.8703e-01   3.5107e+14
+     21   6.02545e-04   1.46105e-06    2.425e-03   4.8581e-01   3.5574e+14
+     22   6.07171e-04   1.46172e-06    2.407e-03   4.8475e-01   3.5214e+14
+     23   6.11805e-04   1.46224e-06    2.390e-03   4.8370e-01   3.5351e+14
+     24   6.16337e-04   1.46204e-06    2.372e-03   4.8247e-01   3.4991e+14
+     25   6.20938e-04   1.46195e-06    2.354e-03   4.8129e-01   3.4961e+14
+     26   6.25646e-04   1.46208e-06    2.337e-03   4.8017e-01   3.3854e+14
+     27   6.30355e-04   1.46197e-06    2.319e-03   4.7905e-01   3.4440e+14
+     28   6.35101e-04   1.46206e-06    2.302e-03   4.7793e-01   3.5043e+14
+     29   6.39867e-04   1.46161e-06    2.284e-03   4.7671e-01   3.3647e+14
+     30   6.44640e-04   1.46087e-06    2.266e-03   4.7550e-01   3.3774e+14
+     31   6.49398e-04   1.46061e-06    2.249e-03   4.7434e-01   3.4047e+14
+    MEDIAN over 32 bins, strong direction: var/lam_max = 4.917677e-01   16th 4.801222e-01   84th 5.020995e-01
+    SIGMA SPACE: sigma_ratio = sqrt(var/lam_max) = 7.012615e-01   16th 6.929085e-01   84th 7.085898e-01
+    MEDIAN over 32 bins, null direction: var/lam_min = 3.611406e+14   first-order prediction is exactly 1
+
+(iii) RADIAL_STATISTIC_NOT_A_CONFIDENCE_REGION_BY_DEFAULT
+    sqrt(e^T cov_predicted^-1 e) empirical quantiles, vs chi2(2)/Rayleigh
+      68.27%  19054141.7878   reference 1.515
+      95%     36938273.5490   reference 2.448
+      99%     49173058.2049   reference 3.035
+    a radial quantile mixes the strong and null directions; it is NOT a confidence region
+
+(iv) VERDICT
+    NONLINEAR_COVERAGE_CALIBRATED_IN_STRONG_SUBSPACE  FAIL
+      strong direction u_max: in scope at all 32/32 bins (lambda_max > 1e-06 * lambda_max by definition)
+      empirical var / lambda_max in [4.7434e-01, 5.0758e-01]  required inside (0.5, 2.0)
+      coverage at chi2(1) 0.95 = 3.841459: 0.9916  required |c - 0.95| <= 0.02
+    OUT_OF_SCOPE_NONLINEAR  (null directions with lambda_min <= 1e-06 * lambda_max: NO coverage number is quoted there)
+      out-of-scope null directions: 32/32 bins   in scope: 0
+      no null direction is in scope, so no null coverage is quoted at all
+      empirical mean |e . u_null|     = 1.778550e-02
+      empirical max  |e . u_null|     = 8.558504e-02
+      first-order prediction there    = 0.000000e+00   (exactly zero)
+      -> the first-order covariance is STRUCTURALLY unable to describe a displacement along its own null direction; coverage there is out of scope, the
+         displacement magnitude above is the honest statement.
+
+(v) MEAN DISPLACEMENT ALONG THE NEAR-NULL DIRECTION
+    measured  1.778550e-02
+    predicted 0.000000e+00   (first order says: exactly zero)
+
+JSON_WRITTEN /workspace/experiments/c12_nonlinear.json
+CHUNK_STATE  /workspace/experiments/c12_nonlinear_state.npz
+
+------------------------------------------------------------------------------
+PRODUCTION PATH (emfit.c12_inversion.predict_third_plane, declared systematic)
+------------------------------------------------------------------------------
+SAME_DRAWS  4000 trials of the run above; SAME C_emp = einsum(tki,tkj)/trials (the _aggregate expression, empirical eigenvalues asserted equal); s_u 1.005037e-02 = sqrt(d_rel^2 + class^2 + disc^2)
+CUBIC_FIT   REFIT here (c12_scalars.json stores no per-bin second/third): e(u)=a u+b u^2+c u^3 on u=j*s_u/3, j=-6..6 (13 nodes); |b|s_u^2/(|a|s_u) med 3.007e+00
+CHANNEL default              error_channel AMPLITUDE_CHANNEL_CONDITIONAL_ON_DECLARED_BETA conditional_on_declared_beta True cov_error_is_None True includes_curvature False
+CHANNEL systematic           error_channel JOINT_ERROR_WITH_DECLARED_SYSTEMATIC conditional_on_declared_beta False cov_error_is_None False includes_curvature False
+CHANNEL systematic+curvature error_channel JOINT_ERROR_WITH_DECLARED_SYSTEMATIC conditional_on_declared_beta False cov_error_is_None False includes_curvature True
+BIT_IDENTITY  cov_predicted default == systematic exact True; default == systematic+curvature exact True
+ADDITIONAL_MEASUREMENT covariance=conditional_amplitude_cov_predicted NOT_THE_PREREGISTERED_BAND_VERDICT | variance_ratio_per_bin [4.766367e-01, 5.089484e-01] band [0.5, 2] -> OUTSIDE | coverage95 0.9915 |c-0.95|<=0.02 -> OFF | median_eigenvalue_ratio emp/model 3.498951e+00 (model/emp 2.858000e-01) | median_principal_angle 68.118 deg | chi2 strong 4.931749e-01 near_null OUT_OF_SCOPE (in scope 0/32 bins) pooled 3.601809e+14 (2 dof)
+ADDITIONAL_MEASUREMENT covariance=declared_systematic_error_cov_error NOT_THE_PREREGISTERED_BAND_VERDICT | variance_ratio_per_bin [9.903098e-01, 9.914276e-01] band [0.5, 2] -> INSIDE | coverage95 0.9539 |c-0.95|<=0.02 -> OK | median_eigenvalue_ratio emp/model 9.906809e-01 (model/emp 1.009407e+00) | median_principal_angle 0.103 deg | chi2 strong 9.906961e-01 near_null OUT_OF_SCOPE (in scope 0/32 bins) pooled 1.047475e+12 (2 dof)
+ADDITIONAL_MEASUREMENT covariance=declared_systematic_plus_curvature_error_cov_error NOT_THE_PREREGISTERED_BAND_VERDICT | variance_ratio_per_bin [9.901962e-01, 9.913305e-01] band [0.5, 2] -> INSIDE | coverage95 0.9539 |c-0.95|<=0.02 -> OK | median_eigenvalue_ratio emp/model 9.905605e-01 (model/emp 1.009529e+00) | median_principal_angle 0.132 deg | chi2 strong 9.905647e-01 near_null 1.490032e+00 (in scope 32/32 bins) pooled 2.480597e+00 (2 dof)
+NEAR_NULL_DISPLACEMENT  measured 1.778550e-02 (section (v), unchanged) over 32 out-of-scope bins
+NEAR_NULL_DISPLACEMENT  first_order_prediction 0.000000e+00 (structurally zero)
+NEAR_NULL_DISPLACEMENT  declared_curvature_prediction 6.878715e-05 (= mean |s_u^2 (b . u_null)|, the quadratic bias the first order cannot express) ratio predicted/measured 3.867597e-03 explained 0.387%
+NEAR_NULL_DISPLACEMENT  curvature_model_sd_prediction 1.785391e-02 (= mean sqrt(2/pi) sqrt(u_null^T cov_error_curv u_null), the same statistic under the curvature model) ratio predicted/measured 1.003846e+00 explained 100.385%
+NEAR_NULL_DISPLACEMENT  the declared quadratic/curvature term does NOT account for the measured displacement -- nothing adjusted, no band moved, the measured number above is left as it is
+PREREGISTERED_VERDICT  printed 'NONLINEAR_COVERAGE_CALIBRATED_IN_STRONG_SUBSPACE  FAIL' == recorded in c12_nonlinear.prerun.json 'NONLINEAR_COVERAGE_CALIBRATED_IN_STRONG_SUBSPACE  FAIL' ASSERTED
+PREREGISTERED_BAND_UNCHANGED yes
+NL LEG DONE
+EXIT_CODE 0
+WALL 27.310 s
