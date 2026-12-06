@@ -31,7 +31,7 @@
       0.507584216024486
     ]
   },
-  "elapsed_s": 19.314,
+  "elapsed_s": 18.111,
   "headline": {
     "coverage_95_strong": 0.991609375,
     "null_mean_displacement": 0.01778550148922898,
@@ -47,7 +47,7 @@
     "strong subspace: 32/32 bins, var/lambda_max in [4.743e-01, 5.076e-01], coverage95 0.9916",
     "null direction: first-order prediction 0, measured mean |e.u_null| 1.779e-02 (OUT_OF_SCOPE_NONLINEAR)",
     "radial: RADIAL_STATISTIC_NOT_A_CONFIDENCE_REGION_BY_DEFAULT  q95 36938273.549 vs 2.448",
-    "trials 4000  seed 20240117  per_trial_s 0.0048"
+    "trials 4000  seed 20240117  per_trial_s 0.0045"
   ],
   "n_trials": 4000,
   "per_bin": [
@@ -532,7 +532,127 @@
       "ratio_strong": 0.49176768766653256
     }
   ],
-  "per_trial_s": 0.00483,
+  "per_trial_s": 0.00453,
+  "production_path": {
+    "bit_identity_cov_predicted": true,
+    "bit_identity_cov_predicted_with_curvature": true,
+    "channels": [
+      {
+        "conditional_on_declared_beta": true,
+        "cov_error_includes_declared_curvature": false,
+        "cov_error_is_none": true,
+        "error_channel": "AMPLITUDE_CHANNEL_CONDITIONAL_ON_DECLARED_BETA",
+        "label": "default"
+      },
+      {
+        "conditional_on_declared_beta": false,
+        "cov_error_includes_declared_curvature": false,
+        "cov_error_is_none": false,
+        "error_channel": "JOINT_ERROR_WITH_DECLARED_SYSTEMATIC",
+        "label": "systematic"
+      },
+      {
+        "conditional_on_declared_beta": false,
+        "cov_error_includes_declared_curvature": true,
+        "cov_error_is_none": false,
+        "error_channel": "JOINT_ERROR_WITH_DECLARED_SYSTEMATIC",
+        "label": "systematic+curvature"
+      }
+    ],
+    "cubic_fit": {
+      "du": 0.0033501243758005963,
+      "nodes": 13,
+      "source": "REFIT (c12_scalars.json stores no per-bin second/third)"
+    },
+    "measurements": [
+      {
+        "chi2_mean_near_null_direction": NaN,
+        "chi2_mean_pooled_2dof": 360180874473802.7,
+        "chi2_mean_strong_direction": 0.493174869899097,
+        "covariance": "conditional_amplitude_cov_predicted",
+        "coverage_95": 0.991515625,
+        "coverage_inside_tolerance": false,
+        "emp_lam_max_median": 0.000577516052185846,
+        "is_the_preregistered_band_verdict": false,
+        "lam_max_median": 0.00016508595148830268,
+        "median_eigen_ratio_emp_over_model": 3.4989505123126126,
+        "median_eigen_ratio_model_over_emp": 0.2857999838754665,
+        "median_principal_angle_deg": 68.1176569735209,
+        "near_null_in_scope_bins": 0,
+        "variance_ratio_bin_max": 0.5089484011613892,
+        "variance_ratio_bin_min": 0.4766366792000964,
+        "variance_ratio_inside_band": false
+      },
+      {
+        "chi2_mean_near_null_direction": NaN,
+        "chi2_mean_pooled_2dof": 1047474605387.8478,
+        "chi2_mean_strong_direction": 0.9906961427704977,
+        "covariance": "declared_systematic_error_cov_error",
+        "coverage_95": 0.9538671875,
+        "coverage_inside_tolerance": true,
+        "emp_lam_max_median": 0.000577516052185846,
+        "is_the_preregistered_band_verdict": false,
+        "lam_max_median": 0.0005828434208207849,
+        "median_eigen_ratio_emp_over_model": 0.990680887301376,
+        "median_eigen_ratio_model_over_emp": 1.0094067754996356,
+        "median_principal_angle_deg": 0.10349225906343733,
+        "near_null_in_scope_bins": 0,
+        "variance_ratio_bin_max": 0.9914275905383091,
+        "variance_ratio_bin_min": 0.9903097888447555,
+        "variance_ratio_inside_band": true
+      },
+      {
+        "chi2_mean_near_null_direction": 1.4900324632363418,
+        "chi2_mean_pooled_2dof": 2.480597189900879,
+        "chi2_mean_strong_direction": 0.9905647266645407,
+        "covariance": "declared_systematic_plus_curvature_error_cov_error",
+        "coverage_95": 0.953875,
+        "coverage_inside_tolerance": true,
+        "emp_lam_max_median": 0.000577516052185846,
+        "is_the_preregistered_band_verdict": false,
+        "lam_max_median": 0.0005829216884773848,
+        "median_eigen_ratio_emp_over_model": 0.9905604780956595,
+        "median_eigen_ratio_model_over_emp": 1.0095294755979844,
+        "median_principal_angle_deg": 0.13213953145944296,
+        "near_null_in_scope_bins": 32,
+        "variance_ratio_bin_max": 0.9913304749317314,
+        "variance_ratio_bin_min": 0.9901962446887569,
+        "variance_ratio_inside_band": true
+      }
+    ],
+    "near_null_displacement": {
+      "accounts_for_measured": false,
+      "bins_used": 32,
+      "curvature_model_sd_explained_percent": 100.38463208138273,
+      "curvature_model_sd_prediction": 0.017853910233791355,
+      "curvature_model_sd_ratio_predicted_over_measured": 1.0038463208138273,
+      "declared_curvature_explained_percent": 0.3867596845022104,
+      "declared_curvature_prediction": 6.878714944687793e-05,
+      "declared_curvature_ratio_predicted_over_measured": 0.003867596845022104,
+      "first_order_prediction": 0.0,
+      "measured": 0.01778550148922898
+    },
+    "preregistered_band": {
+      "coverage_95_strong": 0.991609375,
+      "coverage_tolerance": 0.02,
+      "printed_verdict": "NONLINEAR_COVERAGE_CALIBRATED_IN_STRONG_SUBSPACE  FAIL",
+      "recorded_from": "c12_nonlinear.prerun.json",
+      "recorded_verdict": "NONLINEAR_COVERAGE_CALIBRATED_IN_STRONG_SUBSPACE  FAIL",
+      "unchanged": true,
+      "var_ratio_band": [
+        0.5,
+        2.0
+      ],
+      "var_ratio_bin_range": [
+        0.4743442007306711,
+        0.507584216024486
+      ]
+    },
+    "s_u": 0.010050373127401788,
+    "same_c_emp_as_section_ii": true,
+    "status": "ADDITIVE_LEG_NOT_THE_PREREGISTERED_VERDICT",
+    "trials": 4000
+  },
   "radial_statistic_label": "RADIAL_STATISTIC_NOT_A_CONFIDENCE_REGION_BY_DEFAULT",
   "seed": 20240117,
   "separation_m": 0.012,

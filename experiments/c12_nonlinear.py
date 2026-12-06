@@ -82,7 +82,12 @@ sys.path.insert(0, str(_HERE.parents[1]))
 sys.path.insert(0, str(_HERE.parent))
 
 import c12_chain as chain  # noqa: E402  the fixture, reused verbatim (see provenance below)
-from emfit.c12_inversion import predict_third_plane, split_record  # noqa: E402
+from emfit.c12_inversion import (  # noqa: E402
+    DeclaredCurvature,
+    DeclaredSystematic,
+    predict_third_plane,
+    split_record,
+)
 from emfit.gamma_supply import GammaSupply, cov_product_g  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -135,7 +140,11 @@ WITHDRAWN_NOTE = {
 }
 
 
+_PRINTED_LINES = []   # what was actually printed; read, never written, by the production leg
+
+
 def _say(text=""):
+    _PRINTED_LINES.append(str(text))
     print(text, flush=True)
 
 
@@ -611,6 +620,325 @@ def _payload(agg, headline, headline_lines, elapsed_s, per_trial_s, n_target, se
     }
 
 
+
+# ---------------------------------------------------------------------------
+# PRODUCTION PATH (emfit.c12_inversion.predict_third_plane, declared systematic)
+#
+# ADDITIVE leg.  Same draws, same C_emp as section (ii); every number it prints is a NEW
+# number under a NEW label and NONE of it is the pre-registered band verdict.  The
+# pre-registered verdict is quoted, unchanged, only to re-assert it did not move.
+# ---------------------------------------------------------------------------
+
+FIT_NODES_PRODUCTION = 6   # the cubic-fit grid of c12_scalars.py, reused verbatim
+
+
+def _production_err_at(freq, supply, cov_v, beta, u):
+    """The interleaved (n, 2) prediction error at ``beta_true = beta (1 + u)``."""
+    beta_true = beta * (1.0 + u)
+    record = chain._record(trace=_trace_at(freq, beta_true))
+    split = split_record(record, supply, cov_v=cov_v)
+    third = _phasor_at(freq, ZETA_M, beta_true)
+    pred = predict_third_plane(split, chain._carrier(record, third), ZETA_M)
+    err = np.asarray(pred.prediction_error, dtype=complex)
+    return np.stack([err.real, err.imag], axis=1)
+
+
+def _production_measure(errors, emp, emp_w, emp_u, model):
+    """Per-covariance measurement against the empirical covariance of the SAME draws.
+
+    The variance ratio uses this file's own strong-direction statistic
+    (mean_t (e . u_max)^2 / lambda_max(model), per bin, band STRONG_VAR_BAND).
+    """
+    model = np.asarray(model, dtype=float)
+    w_m, u_m = np.linalg.eigh(model)
+    lam_max = w_m[:, 1]
+    lam_min = w_m[:, 0]
+    e_strong = np.einsum("tni,ni->tn", errors, u_m[:, :, 1])
+    e_null = np.einsum("tni,ni->tn", errors, u_m[:, :, 0])
+    var_bins = np.mean(e_strong ** 2, axis=0) / lam_max
+    coverage = float(np.mean((e_strong ** 2) / lam_max[None, :] <= CHI2_1_95))
+    chi2_strong = float(np.mean(e_strong ** 2 / lam_max[None, :]))
+    in_scope = lam_min > LAMBDA_RATIO_FLOOR * lam_max
+    if in_scope.any():
+        chi2_null = float(np.mean(e_null[:, in_scope] ** 2 / lam_min[None, in_scope]))
+    else:
+        chi2_null = math.nan
+    solved = np.linalg.solve(model[None, :, :, :], errors[:, :, :, None])[:, :, :, 0]
+    chi2_pooled = float(np.mean(np.einsum("tni,tni->tn", errors, solved)))
+    over = emp_w[:, 1] / lam_max
+    dot = np.abs(np.sum(u_m[:, :, 1] * emp_u[:, :, 1], axis=1))
+    angle = float(np.median(np.degrees(np.arccos(np.clip(dot, 0.0, 1.0)))))
+    return {
+        "variance_ratio_bin_min": float(np.min(var_bins)),
+        "variance_ratio_bin_max": float(np.max(var_bins)),
+        "variance_ratio_inside_band": bool(
+            np.all(var_bins >= STRONG_VAR_BAND[0])
+            and np.all(var_bins <= STRONG_VAR_BAND[1])
+        ),
+        "coverage_95": coverage,
+        "coverage_inside_tolerance": bool(abs(coverage - 0.95) <= STRONG_COVERAGE_TOL),
+        "median_eigen_ratio_emp_over_model": float(np.median(over)),
+        "median_eigen_ratio_model_over_emp": float(1.0 / np.median(over)),
+        "median_principal_angle_deg": angle,
+        "chi2_mean_strong_direction": chi2_strong,
+        "chi2_mean_near_null_direction": chi2_null,
+        "near_null_in_scope_bins": int(in_scope.sum()),
+        "chi2_mean_pooled_2dof": chi2_pooled,
+        "lam_max_median": float(np.median(lam_max)),
+        "emp_lam_max_median": float(np.median(emp_w[:, 1])),
+    }
+
+
+def _production_path_leg(agg, errors, json_path):
+    """Build the production-path numbers and their printed lines.  Prints nothing itself."""
+    freq = chain._freq_axis()
+    supply = chain._supply()
+    cov_v = chain._cov_v(N_FREQ)
+    beta = np.asarray(supply.beta, dtype=float)
+    n = int(N_FREQ)
+    trials = int(errors.shape[0])
+    s_u = math.sqrt(SIGMA_D_REL ** 2 + SIGMA_REL_CLASS ** 2 + SIGMA_REL_DISC ** 2)
+
+    # the split the estimator forms at the declared beta, on the same fixture the draws used
+    record = chain._record(trace=_trace_at(freq, beta))
+    carrier = chain._carrier(record, _phasor_at(freq, ZETA_M, beta))
+    split = split_record(record, supply, cov_v=cov_v)
+    bin_index = np.arange(n, dtype=int)
+
+    pred = predict_third_plane(split, carrier, ZETA_M)
+    systematic = DeclaredSystematic.from_supply(supply, bin_index)
+    pred_sys = predict_third_plane(split, carrier, ZETA_M, systematic=systematic)
+
+    # the cubic map the fixture already carries: e(u) = a u + b u^2 + c u^3, refit here on
+    # the same grid c12_scalars.py fits (u = j * s_u / 3), so b, c are ITS OWN coefficients
+    grid = np.arange(-FIT_NODES_PRODUCTION, FIT_NODES_PRODUCTION + 1, dtype=float) * (s_u / 3.0)
+    evals = np.stack(
+        [_production_err_at(freq, supply, cov_v, beta, float(u)) for u in grid], axis=0
+    )
+    design = np.stack([grid, grid ** 2, grid ** 3], axis=1)
+    coef = np.linalg.lstsq(design, evals.reshape(grid.size, -1), rcond=None)[0]
+    coef = coef.reshape(3, n, 2)
+    second, third = coef[1], coef[2]
+    curvature = DeclaredCurvature(second=second, third=third, sigma_u=s_u)
+    pred_sys_curv = predict_third_plane(
+        split, carrier, ZETA_M, systematic=systematic, curvature=curvature
+    )
+
+    # requirement: the declarations must not move the amplitude channel (exact equality)
+    same_predicted = bool(
+        np.array_equal(
+            np.asarray(pred.cov_predicted, dtype=float),
+            np.asarray(pred_sys.cov_predicted, dtype=float),
+        )
+    )
+    assert same_predicted, "DeclaredSystematic moved cov_predicted"
+    same_predicted_curv = bool(
+        np.array_equal(
+            np.asarray(pred.cov_predicted, dtype=float),
+            np.asarray(pred_sys_curv.cov_predicted, dtype=float),
+        )
+    )
+
+    b_over_a = float(
+        np.median(
+            np.linalg.norm(second, axis=1)
+            * s_u
+            / np.maximum(np.linalg.norm(coef[0], axis=1) * s_u, 1e-300)
+        )
+    )
+
+    # THE SAME C_emp: the expression of _aggregate, on the same draws (asserted identical)
+    emp = np.einsum("tni,tnj->nij", errors, errors) / float(trials)
+    emp_w, emp_u = np.linalg.eigh(emp)
+    assert trials == int(agg["trials"]), "draw count differs from the run above"
+    assert np.array_equal(emp_w, np.asarray(agg["emp_w"], dtype=float)), (
+        "the C_emp rebuilt here is not the C_emp of section (ii)"
+    )
+
+    cells = [
+        ("conditional_amplitude_cov_predicted", pred_sys.cov_predicted),
+        ("declared_systematic_error_cov_error", pred_sys.cov_error),
+        ("declared_systematic_plus_curvature_error_cov_error", pred_sys_curv.cov_error),
+    ]
+    measured = []
+    for label, model in cells:
+        cell = _production_measure(errors, emp, emp_w, emp_u, model)
+        cell["covariance"] = label
+        cell["is_the_preregistered_band_verdict"] = False
+        measured.append(cell)
+
+    # ---- near-null mean displacement ------------------------------------------------
+    u_null = np.asarray(agg["u_min"], dtype=float)        # this file's own near-null directions
+    out_of_scope = ~np.asarray(agg["strong_mask"], dtype=bool)   # exactly section (iv)'s set
+    null_measured = float(agg["null_mean_displacement"])
+    first_order = float(agg["null_first_order_prediction"])
+    cov_curv = np.asarray(pred_sys_curv.cov_error, dtype=float)
+    sd_curv = np.sqrt(np.maximum(np.einsum("ni,nij,nj->n", u_null, cov_curv, u_null), 0.0))
+    bias_curv = s_u ** 2 * np.einsum("ni,ni->n", second, u_null)
+    if out_of_scope.any():
+        pred_bias = float(np.mean(np.abs(bias_curv[out_of_scope])))
+        pred_sd = float(np.mean(math.sqrt(2.0 / math.pi) * sd_curv[out_of_scope]))
+        bins_used = int(out_of_scope.sum())
+    else:
+        pred_bias = math.nan
+        pred_sd = math.nan
+        bins_used = 0
+    bias_ratio = pred_bias / null_measured if null_measured else math.nan
+    sd_ratio = pred_sd / null_measured if null_measured else math.nan
+    bias_pct = 100.0 * bias_ratio if math.isfinite(bias_ratio) else math.nan
+    sd_pct = 100.0 * sd_ratio if math.isfinite(sd_ratio) else math.nan
+    accounts = bool(math.isfinite(bias_pct) and bias_pct >= 50.0)
+
+    # ---- the pre-registered band verdict, re-asserted against the pre-run JSON ------
+    backup_path = _HERE.with_name("c12_nonlinear.prerun.json")
+    source_path = backup_path if backup_path.exists() else json_path
+    recorded = json.loads(source_path.read_text(encoding="utf-8"))
+    var_ok = (
+        math.isfinite(agg["strong_var_bin_min"])
+        and agg["strong_var_bin_min"] >= STRONG_VAR_BAND[0]
+        and agg["strong_var_bin_max"] <= STRONG_VAR_BAND[1]
+    )
+    cov_ok = abs(agg["coverage_strong"] - 0.95) <= STRONG_COVERAGE_TOL
+    verdict_name = "NONLINEAR_COVERAGE_CALIBRATED_IN_STRONG_SUBSPACE"
+    current_string = f"{verdict_name}  {'PASS' if bool(var_ok and cov_ok) else 'FAIL'}"
+    recorded_flag = recorded["verdicts"][verdict_name]
+    recorded_string = f"{verdict_name}  {'PASS' if recorded_flag else 'FAIL'}"
+    printed = [line.strip() for line in _PRINTED_LINES if verdict_name in line]
+    assert printed, "the pre-registered band verdict line was not printed"
+    assert printed[-1] == current_string, "the printed band verdict line moved"
+    assert current_string == recorded_string, "the band verdict differs from the pre-run JSON"
+    assert recorded["aggregate"]["coverage_95_strong"] == agg["coverage_strong"]
+    assert list(recorded["headline"]["var_ratio_band"]) == [
+        agg["strong_var_bin_min"], agg["strong_var_bin_max"]
+    ]
+
+    def _chi2(value):
+        return "OUT_OF_SCOPE" if not math.isfinite(value) else f"{value:.6e}"
+
+    lines = [
+        "",
+        "-" * 78,
+        "PRODUCTION PATH (emfit.c12_inversion.predict_third_plane, declared systematic)",
+        "-" * 78,
+        f"SAME_DRAWS  {trials} trials of the run above; SAME C_emp = einsum(tki,tkj)/trials "
+        f"(the _aggregate expression, empirical eigenvalues asserted equal); "
+        f"s_u {s_u:.6e} = sqrt(d_rel^2 + class^2 + disc^2)",
+        f"CUBIC_FIT   REFIT here (c12_scalars.json stores no per-bin second/third): "
+        f"e(u)=a u+b u^2+c u^3 on u=j*s_u/3, j=-{FIT_NODES_PRODUCTION}.."
+        f"{FIT_NODES_PRODUCTION} ({grid.size} nodes); |b|s_u^2/(|a|s_u) med {b_over_a:.3e}",
+    ]
+    for label, obj in (
+        ("default", pred),
+        ("systematic", pred_sys),
+        ("systematic+curvature", pred_sys_curv),
+    ):
+        lines.append(
+            f"CHANNEL {label:20s} error_channel {obj.error_channel} "
+            f"conditional_on_declared_beta {obj.conditional_on_declared_beta} "
+            f"cov_error_is_None {obj.cov_error is None} "
+            f"includes_curvature {obj.cov_error_includes_declared_curvature}"
+        )
+    lines.append(
+        f"BIT_IDENTITY  cov_predicted default == systematic exact {same_predicted}; "
+        f"default == systematic+curvature exact {same_predicted_curv}"
+    )
+    for cell in measured:
+        lines.append(
+            f"ADDITIONAL_MEASUREMENT covariance={cell['covariance']} "
+            f"NOT_THE_PREREGISTERED_BAND_VERDICT | variance_ratio_per_bin "
+            f"[{cell['variance_ratio_bin_min']:.6e}, "
+            f"{cell['variance_ratio_bin_max']:.6e}] band "
+            f"[{STRONG_VAR_BAND[0]:g}, {STRONG_VAR_BAND[1]:g}] -> "
+            f"{'INSIDE' if cell['variance_ratio_inside_band'] else 'OUTSIDE'} "
+            f"| coverage95 {cell['coverage_95']:.4f} "
+            f"|c-0.95|<={STRONG_COVERAGE_TOL} -> "
+            f"{'OK' if cell['coverage_inside_tolerance'] else 'OFF'} "
+            f"| median_eigenvalue_ratio emp/model "
+            f"{cell['median_eigen_ratio_emp_over_model']:.6e} (model/emp "
+            f"{cell['median_eigen_ratio_model_over_emp']:.6e}) "
+            f"| median_principal_angle {cell['median_principal_angle_deg']:.3f} deg "
+            f"| chi2 strong {cell['chi2_mean_strong_direction']:.6e} "
+            f"near_null {_chi2(cell['chi2_mean_near_null_direction'])} "
+            f"(in scope {cell['near_null_in_scope_bins']}/{n} bins) "
+            f"pooled {cell['chi2_mean_pooled_2dof']:.6e} (2 dof)"
+        )
+    lines += [
+        f"NEAR_NULL_DISPLACEMENT  measured {null_measured:.6e} (section (v), unchanged) "
+        f"over {bins_used} out-of-scope bins",
+        f"NEAR_NULL_DISPLACEMENT  first_order_prediction {first_order:.6e} (structurally zero)",
+        f"NEAR_NULL_DISPLACEMENT  declared_curvature_prediction {pred_bias:.6e} "
+        f"(= mean |s_u^2 (b . u_null)|, the quadratic bias the first order cannot express) "
+        f"ratio predicted/measured {bias_ratio:.6e} explained {bias_pct:.3f}%",
+        f"NEAR_NULL_DISPLACEMENT  curvature_model_sd_prediction {pred_sd:.6e} "
+        f"(= mean sqrt(2/pi) sqrt(u_null^T cov_error_curv u_null), the same statistic under "
+        f"the curvature model) ratio predicted/measured {sd_ratio:.6e} "
+        f"explained {sd_pct:.3f}%",
+        ("NEAR_NULL_DISPLACEMENT  the declared quadratic/curvature term DOES account for "
+         "the measured displacement" if accounts else
+         "NEAR_NULL_DISPLACEMENT  the declared quadratic/curvature term does NOT account "
+         "for the measured displacement") +
+        " -- nothing adjusted, no band moved, the measured number above is left as it is",
+        f"PREREGISTERED_VERDICT  printed '{current_string}' == recorded in "
+        f"{source_path.name} '{recorded_string}' ASSERTED",
+        "PREREGISTERED_BAND_UNCHANGED yes",
+    ]
+    payload = {
+        "status": "ADDITIVE_LEG_NOT_THE_PREREGISTERED_VERDICT",
+        "trials": trials,
+        "s_u": s_u,
+        "same_c_emp_as_section_ii": True,
+        "cubic_fit": {
+            "source": "REFIT (c12_scalars.json stores no per-bin second/third)",
+            "du": s_u / 3.0,
+            "nodes": int(grid.size),
+        },
+        "bit_identity_cov_predicted": same_predicted,
+        "bit_identity_cov_predicted_with_curvature": same_predicted_curv,
+        "channels": [
+            {
+                "label": label,
+                "error_channel": obj.error_channel,
+                "conditional_on_declared_beta": bool(obj.conditional_on_declared_beta),
+                "cov_error_is_none": obj.cov_error is None,
+                "cov_error_includes_declared_curvature": bool(
+                    obj.cov_error_includes_declared_curvature
+                ),
+            }
+            for label, obj in (
+                ("default", pred),
+                ("systematic", pred_sys),
+                ("systematic+curvature", pred_sys_curv),
+            )
+        ],
+        "measurements": measured,
+        "near_null_displacement": {
+            "measured": null_measured,
+            "first_order_prediction": first_order,
+            "declared_curvature_prediction": pred_bias,
+            "declared_curvature_ratio_predicted_over_measured": bias_ratio,
+            "declared_curvature_explained_percent": bias_pct,
+            "curvature_model_sd_prediction": pred_sd,
+            "curvature_model_sd_ratio_predicted_over_measured": sd_ratio,
+            "curvature_model_sd_explained_percent": sd_pct,
+            "accounts_for_measured": accounts,
+            "bins_used": bins_used,
+        },
+        "preregistered_band": {
+            "unchanged": True,
+            "var_ratio_band": list(STRONG_VAR_BAND),
+            "coverage_tolerance": STRONG_COVERAGE_TOL,
+            "printed_verdict": current_string,
+            "recorded_verdict": recorded_string,
+            "recorded_from": source_path.name,
+            "coverage_95_strong": agg["coverage_strong"],
+            "var_ratio_bin_range": [
+                agg["strong_var_bin_min"], agg["strong_var_bin_max"]
+            ],
+        },
+    }
+    return payload, lines
+
+
 def main():
     n_target = max(1, _env_int("C12_NL_N", NL_TRIALS))
     seed = _env_int("C12_NL_SEED", NL_SEED)
@@ -711,10 +1039,17 @@ def main():
     payload = _payload(agg, headline, headline_lines, elapsed_s, per_trial_s,
                        n_target, seed)
 
+    # additive leg: same draws, same C_emp, new keys under production_path only
+    production, production_lines = _production_path_leg(agg, errors, json_path)
+    payload["production_path"] = production
+
     json_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n",
                         encoding="utf-8")
     _say(f"JSON_WRITTEN {json_path}")
     _say(f"CHUNK_STATE  {state_path}")
+    for line in production_lines:
+        _say(line)
+    _say("NL LEG DONE")
     return 0
 
 
