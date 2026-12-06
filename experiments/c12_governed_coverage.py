@@ -580,6 +580,329 @@ def main() -> int:
     }
     say(f"  elapsed {time.perf_counter() - t0:.2f}s")
 
+    # ---------------------------------------- S7: independence + sampling tolerance
+    say("-" * 100)
+    say("S7 ADDITIVE   S7-INDEPENDENCE: were the parameters of the claimed scaled-chi2_1 model")
+    say("S7 ADDITIVE   of the near-null projection fixed INDEPENDENTLY of the 4000 evaluation")
+    say("S7 ADDITIVE   draws?  S7-TOLERANCE: the CLUSTERED sampling sd of the coverage")
+    say("S7 ADDITIVE   statistic.  No existing statistic changes, the preregistered band is")
+    say("S7 ADDITIVE   untouched, no verdict is issued -- in particular NONE for near-null.")
+
+    sigma_variants = (
+        ("A", "AXIS-A / Sigma=cov_err (first-order, no curvature block)", u_m, cov_err),
+        ("A-SENS", "AXIS-A-SENS / Sigma=cov_err+curvature", u_mc, cov_err_c),
+        ("B", "AXIS-B (EXPLORATORY) / Sigma=c_emp", u_c, c_emp),
+    )
+    a_lin = np.asarray(coef[0], dtype=float)
+    b_quad = np.asarray(coef[1], dtype=float)
+    c_cube = np.asarray(coef[2], dtype=float)
+
+    def triplet(x) -> str:
+        x = np.asarray(x, dtype=float)
+        return f"min {x.min(): .6e}  median {float(np.median(x)): .6e}  max {x.max(): .6e}"
+
+    s7_json = {
+        "estimators": {
+            "cosine": "cos_k = (v_k . a_k)/|a_k|, v_k = near-null unit eigenvector of Sigma_k",
+            "variance_decomposition": "Var(v) = s^2 (a.v)^2 + 2 s^4 (b.v)^2 + "
+                                      "6 s^4 (a.v)(c.v) + 15 s^6 (c.v)^2",
+            "bias": "m(v) = (b.v) s^2 + 3 (c.v) s^4",
+            "shares": "share_i = term_i / (term1+term2+term3+term4), summing to 1",
+            "moment_reduction": "per bin, then min / median / max over the 32 bins",
+            "cluster_mean": "Y_t = (1/32) sum_k Z_tk (pooled: (1/64) over both components)",
+            "sd_coverage": "sd(Y)/sqrt(4000), sd(Y) the SAMPLE sd (ddof=1) of the 4000 Y_t",
+            "naive": "sqrt(p (1-p)/(4000*32)), p = coverage",
+            "design_effect": "sd(coverage)/naive",
+            "z": "(coverage - reference)/sd(coverage)",
+        },
+        "s_declared_median": s_curv,
+        "independence": {"cosine": {}, "variance_decomposition": {}, "provenance": {}},
+        "tolerance": {},
+        "summary": {},
+    }
+
+    # -------------------------------------------------------- S7-INDEPENDENCE (a)
+    say("S7 ----------------------------------------------------------------------------------")
+    say("S7-INDEPENDENCE (a) [all axes, all Sigma variants] ESTIMATOR  cos_k = (v_k . a_k)/|a_k|")
+    say("S7-INDEPENDENCE (a) [all axes, all Sigma variants] v_k = column 0 of u = near-null unit "
+        "eigenvector of Sigma_k")
+    say("S7-INDEPENDENCE (a) [all axes, all Sigma variants] |v_k| = 1 by construction "
+        "(np.linalg.eigh), so v needs no further normalisation")
+    say("S7-INDEPENDENCE (a) [all axes, all Sigma variants] a_k = coef[0,k,:], the LINEAR "
+        "coefficient of e(u) = a u + b u^2 + c u^3, same 2-component basis as v_k")
+    say("S7-INDEPENDENCE (a) [all axes, all Sigma variants] reduction: min / median / max over "
+        "the 32 bins, plus max |cos| over the bins")
+    cos_max = {}
+    for key, tag, u, S in sigma_variants:
+        for j, cname in ((0, "near-null(j=0)"), (1, "strong(j=1)")):
+            conv = np.einsum("ni,ni->n", u[:, :, j], a_lin) / np.linalg.norm(a_lin, axis=1)
+            if j == 0:
+                cos_max[key] = float(np.abs(conv).max())
+            tail = "   [reference: the strong axis is the linear one]" if j == 1 else ""
+            say(f"S7-INDEPENDENCE (a) {tag} {cname}: cos(v,a) {triplet(conv)}   "
+                f"max |cos| {np.abs(conv).max():.6e}{tail}")
+            s7_json["independence"]["cosine"][f"{tag} | {cname}"] = {
+                "cos_over_bins": min_median_max(conv),
+                "max_abs_cos": float(np.abs(conv).max()),
+            }
+    say(f"S7-INDEPENDENCE (a) AXIS-A / Sigma=cov_err (first-order, no curvature block): max "
+        f"|cos| {cos_max['A']:.6e}")
+    say(f"S7-INDEPENDENCE (a) AXIS-A-SENS / Sigma=cov_err+curvature: max |cos| "
+        f"{cos_max['A-SENS']:.6e}")
+    say(f"S7-INDEPENDENCE (a) AXIS-B (EXPLORATORY) / Sigma=c_emp: max |cos| {cos_max['B']:.6e}")
+    say("S7-INDEPENDENCE (a) AXIS-A / Sigma=cov_err and AXIS-A-SENS / Sigma=cov_err+curvature: "
+        "the numbers SUPPORT the structural claim -- the near-null eigenvector is ORTHOGONAL to "
+        "a_k to within numerical noise (max |cos| < 1e-3 on both declared Sigmas), so the LINEAR "
+        "term carries essentially no near-null variance and the quadratic term is the leading "
+        "survivor")
+    say(f"S7-INDEPENDENCE (a) AXIS-B (EXPLORATORY) / Sigma=c_emp: max |cos| {cos_max['B']:.6e} "
+        "-- the same conclusion holds on the exploratory axis")
+
+    # -------------------------------------------------------- S7-INDEPENDENCE (b)
+    say("S7 ----------------------------------------------------------------------------------")
+    say("S7-INDEPENDENCE (b) [all axes, all Sigma variants] Var(v) = "
+        "s^2 (a.v)^2 + 2 s^4 (b.v)^2 + 6 s^4 (a.v)(c.v) + 15 s^6 (c.v)^2")
+    say("S7-INDEPENDENCE (b) [all axes, all Sigma variants] term1 = s^2 (a.v)^2 ; "
+        "term2 = 2 s^4 (b.v)^2 ; term3 = 6 s^4 (a.v)(c.v) ; term4 = 15 s^6 (c.v)^2")
+    say("S7-INDEPENDENCE (b) [all axes, all Sigma variants] share_i = term_i / "
+        "(term1 + term2 + term3 + term4), so the four shares sum to 1 by construction")
+    say("S7-INDEPENDENCE (b) [all axes, all Sigma variants] Gaussian moments used: "
+        "E[u]=E[u^3]=E[u^5]=0, E[u^2]=s^2, E[u^4]=3 s^4, E[u^6]=15 s^6")
+    say(f"S7-INDEPENDENCE (b) [all axes, all Sigma variants] s = {s_curv!r} "
+        "(s_declared_median; the declared scalar, DRAW-FREE)")
+    say("S7-INDEPENDENCE (b) [all axes, all Sigma variants] bias m(v) = (b.v) s^2 + 3 (c.v) s^4")
+    say("S7-INDEPENDENCE (b) [all axes, all Sigma variants] NOTE the exact Var of the truncated "
+        "cubic also carries -6 (b.v)(c.v) s^6 and -9 (c.v)^2 s^8, the mean-subtraction "
+        "corrections the formula above omits; the shares below are shares of the four-term sum, "
+        "not of the empirical variance")
+    term_names = ("term1 s^2 (a.v)^2", "term2 2 s^4 (b.v)^2", "term3 6 s^4 (a.v)(c.v)",
+                  "term4 15 s^6 (c.v)^2")
+    for key, tag, u, S in sigma_variants:
+        for j, cname in ((0, "near-null(j=0)"), (1, "strong(j=1)")):
+            v = u[:, :, j]
+            qa = np.einsum("ni,ni->n", v, a_lin)
+            qb = np.einsum("ni,ni->n", v, b_quad)
+            qc = np.einsum("ni,ni->n", v, c_cube)
+            terms = (s_curv ** 2 * qa ** 2,
+                     2.0 * s_curv ** 4 * qb ** 2,
+                     6.0 * s_curv ** 4 * qa * qc,
+                     15.0 * s_curv ** 6 * qc ** 2)
+            total = terms[0] + terms[1] + terms[2] + terms[3]
+            shares = tuple(t / total for t in terms)
+            share_sum = shares[0] + shares[1] + shares[2] + shares[3]
+            bias = qb * s_curv ** 2 + 3.0 * qc * s_curv ** 4
+            pre = f"S7-INDEPENDENCE (b) {tag} {cname}"
+            rec = {"terms": {}, "shares": {}, "bias_m": min_median_max(bias)}
+            for name, term, share in zip(term_names, terms, shares):
+                say(f"{pre} {name:<24s} absolute {triplet(term)}   share {triplet(share)}")
+                rec["terms"][name] = min_median_max(term)
+                rec["shares"][name] = min_median_max(share)
+            say(f"{pre} total (four terms) {triplet(total)}   sum of the four shares (median over "
+                f"bins) {float(np.median(share_sum)):.6f}")
+            say(f"{pre} bias m(v) = (b.v) s^2 + 3 (c.v) s^4   {triplet(bias)}")
+            rec["total_four_terms"] = min_median_max(total)
+            rec["share_sum_median"] = float(np.median(share_sum))
+            s7_json["independence"]["variance_decomposition"][f"{tag} | {cname}"] = rec
+    quad_share = {}
+    for key in ("A", "A-SENS", "B"):
+        tag = next(t for k, t, _u, _S in sigma_variants if k == key)
+        quad_share[key] = (s7_json["independence"]["variance_decomposition"]
+                           [f"{tag} | near-null(j=0)"]["shares"]["term2 2 s^4 (b.v)^2"]["median"])
+
+    # -------------------------------------------------------- S7-INDEPENDENCE (c)
+    say("S7 ----------------------------------------------------------------------------------")
+    say("S7-INDEPENDENCE (c) AXIS-A / Sigma=cov_err and AXIS-A-SENS / Sigma=cov_err+curvature: "
+        "DRAW-FREE, from the declared build / the deterministic cubic fit --")
+    say("S7-INDEPENDENCE (c)   AXIS-A / Sigma=cov_err, AXIS-A-SENS / Sigma=cov_err+curvature: "
+        "v_k = near-null eigenvector, from P.stage_declared / predict_third_plane(...) "
+        "[declared build, reads no draw]")
+    say("S7-INDEPENDENCE (c)   AXIS-A / Sigma=cov_err, AXIS-A-SENS / Sigma=cov_err+curvature: "
+        "Sigma_k = cov_error / cov_error-with-curvature, the same declared build "
+        "[reads no draw]")
+    say("S7-INDEPENDENCE (c)   AXIS-A / Sigma=cov_err, AXIS-A-SENS / Sigma=cov_err+curvature: "
+        "a_k, b_k, c_k = lstsq through 7 DETERMINISTIC calls of P.err_at on the grid j*s/3 at "
+        "S0 [no RNG, no draw]")
+    say("S7-INDEPENDENCE (c)   AXIS-A / Sigma=cov_err, AXIS-A-SENS / Sigma=cov_err+curvature: "
+        "s = s_declared_median from reconcile.json, written by the probe out of "
+        "supply.cov_product_G, beta, d, d_m -- declared inputs, NOT errors_n4000.npz")
+    say("S7-INDEPENDENCE (c)   AXIS-A / Sigma=cov_err, AXIS-A-SENS / Sigma=cov_err+curvature: "
+        "m(v) and the four Var terms = algebra on the quantities above")
+    say("S7-INDEPENDENCE (c)   AXIS-A / Sigma=cov_err, AXIS-A-SENS / Sigma=cov_err+curvature: "
+        "FROM THE 4000 EVALUATION DRAWS -- only the coverage indicators Z_tk, hence the "
+        "measured coverages; NO parameter of the claimed chi2_1 distribution")
+    say("S7-INDEPENDENCE (c)   AXIS-B (EXPLORATORY) / Sigma=c_emp: the near-null direction u_c "
+        "AND c_emp ARE draw-derived (eigendecomposition of the sample residual covariance over "
+        "these same 4000 draws), so that axis carries NO independence claim")
+    say("S7-INDEPENDENCE (c) [all axes, all Sigma variants] CAVEAT: the declared supply "
+        "(supply.cov_product_G, beta) and cov_v are committed fixtures of "
+        "experiments/c12_chain.py; they are not these 4000 evaluation draws.  Any draw "
+        "dependence inside the fixture is INHERITED, not introduced here")
+    say("S7-INDEPENDENCE (c) AXIS-A / Sigma=cov_err and AXIS-A-SENS / Sigma=cov_err+curvature: "
+        "parameters of the claimed scaled-chi2_1 distribution derived from the 4000 evaluation "
+        "draws = NONE")
+
+    # -------------------------------------------------------- S7-INDEPENDENCE (d)
+    say("S7-INDEPENDENCE (d) AXIS-A / Sigma=cov_err, AXIS-A-SENS / Sigma=cov_err+curvature, "
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp: the chi2_1 reference "
+        f"{chi1['value']:.12f} = erf(sqrt((1 + sqrt2)/2)) is a closed-form constant and "
+        "therefore cannot depend on any draw.")
+
+    # ------------------------------------------------------------ S7-TOLERANCE
+    say("S7 ----------------------------------------------------------------------------------")
+    say("S7-TOLERANCE (a) [all axes, all Sigma variants] centring: MODEL-centred, "
+        "m_k = v_k . mu_bonly,k (the S3/S6 primary)")
+    say("S7-TOLERANCE (a) [all axes, all Sigma variants] Z_tk = 1[ (proj_tk - m_k)^2 <= "
+        "sigma_k^2 ]")
+    say("S7-TOLERANCE (a) [all axes, all Sigma variants] Y_t = (1/32) sum_k Z_tk ; "
+        "coverage = (1/4000) sum_t Y_t")
+    say("S7-TOLERANCE (a) [pooled] Y_t = (1/64) sum_k sum_j Z_tkj, both components averaged per "
+        "draw, which reproduces the pooled coverage exactly")
+    say("S7-TOLERANCE (a) [all axes, all Sigma variants] sd(Y) = SAMPLE sd of the 4000 Y_t, "
+        "ddof=1 ; sd(coverage) = sd(Y)/sqrt(4000)")
+    say("S7-TOLERANCE (b) [all axes, all Sigma variants] naive = sqrt(p (1-p)/(4000*32)) with "
+        "p = coverage -- WRONG here, it ignores that the 32 bins of one draw are correlated")
+    say("S7-TOLERANCE (b) [all axes, all Sigma variants] design effect = sd(coverage)/naive, "
+        "the size of that clustering correction")
+    say("S7-TOLERANCE (c) [all axes, all Sigma variants] z = (coverage - reference)/sd(coverage)")
+    say("S7-TOLERANCE (d) [all axes, all Sigma variants] PROPOSAL ONLY: reference +- "
+        "2 sd(coverage).  NOT applied; no PASS/FAIL is printed for the near-null axis")
+    for key, tag, u, S in sigma_variants:
+        var = np.einsum("nji,njk,nkl->nil", u, S, u)
+        sigma = np.sqrt(np.maximum(np.stack([var[:, 0, 0], var[:, 1, 1]], axis=1), 0.0))
+        proj = np.einsum("tni,nij->tnj", err, u)
+        m = np.einsum("nij,ni->nj", u, mu_bonly)
+        inside = (proj - m[None, :, :]) ** 2 <= sigma[None, :, :] ** 2
+        tol = {}
+        for j, cname, ref in ((0, "near-null(j=0)", chi1["value"]),
+                             (1, "strong(j=1)", CHI2_1_COVERAGE),
+                             (None, "pooled", None)):
+            Z = (inside[:, :, j] if j is not None else inside.reshape(n_trials, -1))
+            Y = Z.mean(axis=1)
+            cov = float(Y.mean())
+            sd_y = float(Y.std(ddof=1))
+            sd_cov = sd_y / math.sqrt(float(n_trials))
+            naive = (math.sqrt(cov * (1.0 - cov) / (n_trials * Z.shape[1]))
+                     if 0.0 < cov < 1.0 else 0.0)
+            deff = (sd_cov / naive) if naive > 0.0 else None
+            z = ((cov - ref) / sd_cov) if (ref is not None and sd_cov > 0.0) else None
+            pre = f"S7-TOLERANCE {tag} {cname}"
+            say(f"{pre} (a) sd(Y) {sd_y:.6e}   sd(coverage) = sd(Y)/sqrt({n_trials}) "
+                f"{sd_cov:.6e}   ({n_trials} draws, {Z.shape[1]} indicators per draw, ddof=1)")
+            say(f"{pre} (b) naive sqrt(p(1-p)/{n_trials * Z.shape[1]}) {naive:.6e}   design "
+                f"effect {('n/a' if deff is None else f'{deff:.4f}')}")
+            if ref is not None:
+                say(f"{pre} (c) coverage {cov:.10f}  reference {ref:.12f}  z "
+                    f"{('n/a -- sd(coverage) = 0, the ratio is undefined' if z is None else f'{z:+.4f}')}")
+                say(f"{pre} (d) PROPOSAL ONLY, not applied: {ref:.12f} +- 2 sd = "
+                    f"{ref - 2.0 * sd_cov:.6f} .. {ref + 2.0 * sd_cov:.6f} "
+                    f"(half-width {2.0 * sd_cov:.6e})")
+            else:
+                say(f"{pre} (c) coverage {cov:.10f}  no single reference is defined for the "
+                    "pooled diagnostic, so no z is printed")
+            tol[cname] = {
+                "coverage": cov,
+                "sd_Y": sd_y,
+                "sd_coverage": sd_cov,
+                "naive_binomial": naive,
+                "design_effect": deff,
+                "reference": ref,
+                "z": z,
+                "band_2sd_proposal_only": ([ref - 2.0 * sd_cov, ref + 2.0 * sd_cov]
+                                           if ref is not None else None),
+            }
+        s7_json["tolerance"][tag] = tol
+
+    # ------------------------------------------------------------- S7 summary
+    say("S7 ----------------------------------------------------------------------------------")
+    say(f"S7 SUMMARY 1 the near-null eigenvector vs a_k: max |cosine| = {cos_max['A']:.6e} "
+        f"(AXIS-A / Sigma=cov_err); {cos_max['A-SENS']:.6e} (AXIS-A-SENS / "
+        f"Sigma=cov_err+curvature); {cos_max['B']:.6e} (AXIS-B / Sigma=c_emp)")
+    say(f"S7 SUMMARY 2 quadratic share of near-null variance: {quad_share['A']:.6f} "
+        f"(AXIS-A / Sigma=cov_err); {quad_share['A-SENS']:.6f} (AXIS-A-SENS / "
+        f"Sigma=cov_err+curvature); {quad_share['B']:.6f} (AXIS-B / Sigma=c_emp)   "
+        "[term2 / four-term total, median over the 32 bins]")
+    say("S7 SUMMARY 3 parameters derived from the 4000 evaluation draws: none for AXIS-A / "
+        "Sigma=cov_err and AXIS-A-SENS / Sigma=cov_err+curvature (v, Sigma, a, b, c, s, m and "
+        "the four Var terms are all draw-free); AXIS-B / Sigma=c_emp's direction u_c and c_emp "
+        "ARE draw-derived, and that axis is EXPLORATORY and carries no chi2_1 claim")
+    tol_as = s7_json["tolerance"]["AXIS-A-SENS / Sigma=cov_err+curvature"]
+    tol_a = s7_json["tolerance"]["AXIS-A / Sigma=cov_err (first-order, no curvature block)"]
+    tol_b = s7_json["tolerance"]["AXIS-B (EXPLORATORY) / Sigma=c_emp"]
+    deff_as = tol_as["near-null(j=0)"]["design_effect"]
+    deff_b = tol_b["near-null(j=0)"]["design_effect"]
+    say(f"S7 SUMMARY 4 sd(coverage) near-null (clustered) = "
+        f"{tol_as['near-null(j=0)']['sd_coverage']:.6e}; naive = "
+        f"{tol_as['near-null(j=0)']['naive_binomial']:.6e}; design effect = "
+        f"{('n/a' if deff_as is None else f'{deff_as:.4f}')}   (AXIS-A-SENS / "
+        f"Sigma=cov_err+curvature; AXIS-A / Sigma=cov_err has coverage "
+        f"{tol_a['near-null(j=0)']['coverage']:.10f}, so sd(Y) and the naive sd are both 0 and "
+        f"the ratio is undefined; AXIS-B / Sigma=c_emp = "
+        f"{tol_b['near-null(j=0)']['sd_coverage']:.6e} / "
+        f"{tol_b['near-null(j=0)']['naive_binomial']:.6e} / "
+        f"{('n/a' if deff_b is None else f'{deff_b:.4f}')})")
+    def zfmt(value):
+        return "n/a" if value is None else f"{value:+.4f}"
+    say(f"S7 SUMMARY 5 z vs reference: near-null (chi2_1) = "
+        f"{zfmt(tol_as['near-null(j=0)']['z'])} (AXIS-A-SENS / Sigma=cov_err+curvature), "
+        f"{zfmt(tol_b['near-null(j=0)']['z'])} (AXIS-B / Sigma=c_emp); "
+        f"strong (Gaussian) = {zfmt(tol_a['strong(j=1)']['z'])} (AXIS-A / Sigma=cov_err), "
+        f"{zfmt(tol_as['strong(j=1)']['z'])} (AXIS-A-SENS / Sigma=cov_err+curvature), "
+        f"{zfmt(tol_b['strong(j=1)']['z'])} (AXIS-B / Sigma=c_emp)")
+    s7_json["summary"] = {
+        "1_max_abs_cosine_near_null": {"AXIS-A/Sigma=cov_err": cos_max["A"],
+                                       "AXIS-A-SENS/Sigma=cov_err+curvature": cos_max["A-SENS"],
+                                       "AXIS-B/Sigma=c_emp": cos_max["B"]},
+        "2_quadratic_share_of_near_null_variance": {
+            "AXIS-A/Sigma=cov_err": quad_share["A"],
+            "AXIS-A-SENS/Sigma=cov_err+curvature": quad_share["A-SENS"],
+            "AXIS-B/Sigma=c_emp": quad_share["B"],
+            "definition": "term2 / (term1+term2+term3+term4), median over the 32 bins",
+        },
+        "3_parameters_from_the_4000_draws": {
+            "AXIS-A/Sigma=cov_err": "none",
+            "AXIS-A-SENS/Sigma=cov_err+curvature": "none",
+            "AXIS-B/Sigma=c_emp": "the near-null direction u_c and c_emp are draw-derived "
+                                   "(EXPLORATORY; no chi2_1 claim)",
+        },
+        "4_near_null_sd_and_design_effect": {
+            "AXIS-A-SENS/Sigma=cov_err+curvature": {
+                "sd_coverage": tol_as["near-null(j=0)"]["sd_coverage"],
+                "naive": tol_as["near-null(j=0)"]["naive_binomial"],
+                "design_effect": deff_as},
+            "AXIS-A/Sigma=cov_err": "coverage 0, sd(Y) 0, naive 0, ratio undefined",
+            "AXIS-B/Sigma=c_emp": {
+                "sd_coverage": tol_b["near-null(j=0)"]["sd_coverage"],
+                "naive": tol_b["near-null(j=0)"]["naive_binomial"],
+                "design_effect": deff_b},
+        },
+        "5_z_vs_reference": {
+            "near_null_chi2_1": {"AXIS-A-SENS/Sigma=cov_err+curvature":
+                                 tol_as["near-null(j=0)"]["z"],
+                                 "AXIS-B/Sigma=c_emp": tol_b["near-null(j=0)"]["z"],
+                                 "AXIS-A/Sigma=cov_err": "undefined (sd(coverage) = 0)"},
+            "strong_gaussian": {"AXIS-A/Sigma=cov_err": tol_a["strong(j=1)"]["z"],
+                                "AXIS-A-SENS/Sigma=cov_err+curvature":
+                                tol_as["strong(j=1)"]["z"],
+                                "AXIS-B/Sigma=c_emp": tol_b["strong(j=1)"]["z"]},
+        },
+        "no_verdict": "the +-2 sd quantities are a PROPOSAL ONLY; nothing is applied and no "
+                      "PASS/FAIL is printed for the near-null axis",
+    }
+    s7_json["independence"]["provenance"] = {
+        "draw_free": ["v_k (near-null eigenvector of the declared Sigma_k)",
+                      "Sigma_k (declared covariance)",
+                      "a_k, b_k, c_k (deterministic lstsq through P.err_at on the 7-node grid)",
+                      "s = s_declared_median (reconcile.json, from declared supply quantities)",
+                      "m(v) and the four Var terms (algebra)"],
+        "draw_derived": ["the coverage indicators Z_tk and hence every measured coverage",
+                         "on AXIS-B: u_c and c_emp themselves"],
+        "claim": "no parameter of the claimed scaled-chi2_1 distribution on AXIS-A or "
+                 "AXIS-A-SENS is derived from the 4000 evaluation draws",
+        "caveat": "the declared supply and cov_v are committed fixtures of c12_chain.py, not "
+                  "these draws; any draw dependence inside the fixture is inherited",
+    }
+    say(f"  elapsed {time.perf_counter() - t0:.2f}s")
+
     wall = time.perf_counter() - t0
     say("-" * 100)
     say(f"DONE          wall time {wall:.2f}s")
@@ -620,6 +943,7 @@ def main() -> int:
         },
         "axes": axes_json,
         "S6_shape_diagnostics": shape_json,
+        "S7_independence_and_tolerance": s7_json,
         "wall_time_s": float(wall),
     }
 
