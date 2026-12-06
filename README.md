@@ -142,6 +142,17 @@ PYTHONPATH=. python3 server/poc_app.py        # from the repo root; serves http:
 ```
 Flags, the `--list-keys` preflight, the headless caveat, dependencies and known-broken items: `docs/kb/WORK/run.md` is the single maintained source.
 
+The viewer's GUI stack is an **optional** extra, `pip install '.[gui]'`
+(`trame`, `trame-vtk`, `vtk`; see `[project.optional-dependencies]` in
+`pyproject.toml`). Nothing in `emfit/` imports it, so without it the solver,
+the CLI and the headless artefact checks are unchanged; what degrades is the
+browser viewer alone. `prototypes/local_view_spike.py` imports each package at
+its own point of use, and the tests do the same with `pytest.importorskip`, so a
+missing extra appears as an explicit skip naming the package
+(`vtk` / `trame` / `trame_vtk` / `trame_server`) rather than as a failure -- and
+a real regression in the viewer still fails the suite wherever the extra *is*
+installed.
+
 ## Status and conventions
 
 These are the rules the project holds itself to. They exist because each one was

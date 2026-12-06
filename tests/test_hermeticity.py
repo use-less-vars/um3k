@@ -11,7 +11,17 @@ import os
 import re
 from pathlib import Path
 
+import pytest
+
 from conftest import _WRITTEN_BY_IMPORT, APPLICATION_KNOBS
+
+# The one allowlisted name whose only writer is an OPTIONAL dependency:
+# `trame_server.core.Server.__init__` sets WSLINK_READY_MSG, so the import is
+# excused rather than blamed as a leak.  Where that extra is not installed no
+# import can write the name, so it is policed by its own test below -- which
+# skips, naming the dependency -- instead of the allowlist being called rotten
+# for a module that cannot be imported here.
+_WRITTEN_BY_OPTIONAL_IMPORT = {"WSLINK_READY_MSG": "trame_server"}
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SOURCE_FILES = [
@@ -73,9 +83,35 @@ def test_the_knob_list_covers_every_name_the_application_reads():
 def test_the_import_allowlist_has_not_rotted():
     """An excused name that nothing writes any more must be deleted, not kept."""
     from emfit._env import pin_threads  # importing emfit pins the four counts
+
+    assert set(_WRITTEN_BY_OPTIONAL_IMPORT) <= set(_WRITTEN_BY_IMPORT), (
+        "the optional-writer map names something that is not in the allowlist"
+    )
+    pin_threads()  # run it explicitly: a cached emfit import writes nothing
+    required = [
+        name for name in _WRITTEN_BY_IMPORT if name not in _WRITTEN_BY_OPTIONAL_IMPORT
+    ]
+    missing = sorted(name for name in required if name not in os.environ)
+    assert missing == [], f"excused but never written; delete these from the allowlist: {missing}"
+
+
+def test_the_wslink_allowlist_entry_has_not_rotted():
+    """The optional half: that import must still write the name it is excused for.
+
+    Skipping here is not a hole in the allowlist ratchet: the names above are
+    still policed unconditionally, and this one is policed in full as soon as
+    the dependency exists.
+    """
+    pytest.importorskip(
+        "trame_server",
+        reason=(
+            "trame_server is an optional GUI dependency (pip install '.[gui]'); "
+            "its import is what writes WSLINK_READY_MSG, so where it is absent "
+            "the allowlisted entry has no writer to verify"
+        ),
+    )
     from trame_server.core import Server  # its __init__ sets WSLINK_READY_MSG
 
-    pin_threads()  # run it explicitly: a cached emfit import writes nothing
     Server()
-    missing = sorted(name for name in _WRITTEN_BY_IMPORT if name not in os.environ)
+    missing = sorted(name for name in _WRITTEN_BY_OPTIONAL_IMPORT if name not in os.environ)
     assert missing == [], f"excused but never written; delete these from the allowlist: {missing}"

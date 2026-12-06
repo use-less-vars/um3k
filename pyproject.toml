@@ -30,6 +30,13 @@ classifiers = [
 
 [project.optional-dependencies]
 viz = ["matplotlib>=3.7", "pyvista>=0.49", "h5py>=3.10"]
+# The interactive viewer (prototypes/local_view_spike.py): `trame` hosts the UI,
+# `trame-vtk` supplies VtkLocalView and the wire serialiser, `vtk` the
+# polydata/array objects.  All three are OPTIONAL -- nothing in emfit/ imports
+# them, and without them the solver, the CLI and the headless artefact checks
+# are unchanged; what degrades is only the browser viewer, whose tests skip with
+# a reason naming the missing package.
+gui = ["trame>=3.0", "trame-vtk>=2.5", "vtk>=9.2"]
 dev = ["pytest>=7", "matplotlib>=3.7"]
 
 [tool.scikit-build]

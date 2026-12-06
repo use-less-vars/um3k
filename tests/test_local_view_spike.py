@@ -26,6 +26,29 @@ pytestmark = pytest.mark.skipif(not NPZ.exists(), reason=f"missing {NPZ}")
 
 
 # --------------------------------------------------------------------------- #
+# optional GUI dependencies
+# --------------------------------------------------------------------------- #
+# The viewer stack is optional (`pip install '.[gui]'`, see pyproject.toml), and
+# it is three separate imports at three separate points of use:
+#   * `vtk`       -- the polydata / packed-array objects in `SpikeScene`;
+#   * `trame`     -- the server and UI that host the viewer (`build_app`);
+#   * `trame_vtk` -- `VtkLocalView`, and the serialiser that measures the wire
+#                    bytes (`SpikeScene.payload`).
+# Each is demanded at its point of use and never at module scope, so the checks
+# that need only numpy (data access, label text, clim arithmetic, the JS source)
+# keep running and keep asserting on a host with no GUI stack at all.
+_GUI_REASON = (
+    "{dep} is an optional GUI dependency (pip install '.[gui]'); the local-view "
+    "spike viewer needs it"
+)
+
+
+def _need(dep: str):
+    """Skip this test, naming `dep`, unless the optional GUI package is here."""
+    return pytest.importorskip(dep, reason=_GUI_REASON.format(dep=dep))
+
+
+# --------------------------------------------------------------------------- #
 # fixtures
 # --------------------------------------------------------------------------- #
 @pytest.fixture(scope="module")
@@ -35,11 +58,14 @@ def volume():
 
 @pytest.fixture(scope="module")
 def scene(volume):
+    _need("vtk")
     return spike.SpikeScene(volume)
 
 
 @pytest.fixture(scope="module")
 def app(volume):
+    _need("trame")
+    _need("trame_vtk")
     return spike.build_app(volume=volume)
 
 
@@ -98,19 +124,26 @@ def test_label_rejects_out_of_range_frames(volume):
 # --------------------------------------------------------------------------- #
 # 3. one global clim, shared by LUT / mapper / JS bootstrap
 # --------------------------------------------------------------------------- #
-def test_clim_is_computed_once_and_is_symbolic_of_the_whole_series(volume, scene):
-    before = spike.CLIM_CALLS
-    clim = spike.compute_clim(scene.ez)          # already cached -> no recompute
-    assert spike.CLIM_CALLS == before
-    assert clim == scene.clim
-
+def test_clim_is_computed_once_and_is_symbolic_of_the_whole_series(volume):
+    # numpy only: the limits themselves are pure arithmetic over the volume.
     ez = np.asarray(volume["ez_ycut"], dtype=np.float64)
+    clim = spike.compute_clim(ez)
+    calls = spike.CLIM_CALLS
+    assert spike.compute_clim(ez) == clim        # memoised -> no recompute
+    assert spike.CLIM_CALLS == calls
     expected = float(np.percentile(np.abs(ez), spike.CLIM_PERCENTILE))
     assert clim[0] == pytest.approx(-expected, rel=1e-9)
     assert clim[1] == pytest.approx(expected, rel=1e-9)
     assert clim[0] < 0 < clim[1]
     assert clim[1] < float(np.abs(ez).max())   # clipped, not the raw max
     assert clim[1] == pytest.approx(25.2712, abs=1e-3)
+
+
+def test_scene_reuses_the_cached_clim_instead_of_recomputing_it(scene):
+    # vtk only: the scene takes the memoised limits, it does not recompute them.
+    before = spike.CLIM_CALLS
+    assert spike.compute_clim(scene.ez) == scene.clim
+    assert spike.CLIM_CALLS == before
 
 
 def test_lut_and_mapper_use_the_same_global_clim(volume, scene):
@@ -272,6 +305,7 @@ def test_injected_script_carries_the_bootstrap_and_fits_in_one_state_var(app):
 # 7. measured payload
 # --------------------------------------------------------------------------- #
 def test_payload_is_one_transfer_and_the_array_dominates(scene):
+    _need("trame_vtk")                           # the wire serialiser measures this
     m = scene.payload()
     assert m["frames"] == 2400
     assert m["arrays"][spike.ARRAY_NAME] == 1364 * 2400 * 4
