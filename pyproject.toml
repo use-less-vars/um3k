@@ -57,7 +57,7 @@ wheel.packages = ["emfit"]
 editable.rebuild = false
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
+pythonpath = [".", "build/cpp"]
 testpaths = ["tests"]
 addopts = "-q"
 # pytest-timeout default. The FDTD/modal studies below need minutes, not 60 s.
