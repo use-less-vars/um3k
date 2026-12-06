@@ -185,3 +185,21 @@ to whatever consumes it and does not weaken by repetition.
 8. The label cannot be `MEASURED`: `-k label`
 9. The overlap refusal fires on a supplied non-empty overlapping set: `-k overlap`
 10. An empty lineage set raises no code, an absent field does: `-k lineage`
+
+## 9. Scope with respect to C13
+
+Lossy propagation is DEFERRED TO C13 and is not implemented here: any lossy case, any
+lossy-metal case, and any bin whose propagating constant is not positive and real belong to
+C13, which will arrive by an independent alpha route with its own gate structure, and nothing
+in this document pre-authorises it or supplies it in part. C12's supplier is not the vehicle
+and does not degrade gracefully into one — it refuses such bins rather than inventing a
+propagation constant for them (`SUPPLIER_BAND_EDGE_UNIDENTIFIABLE`, emfit/gamma_supply.py:298-310,
+raised whenever a supplied `beta` is at or below zero), so a lossy structure's C12 numbers are
+not a weaker answer but no answer. The uncertainty fix this document carries is likewise JOINT
+and not additive: the beta-driven and amplitude-driven errors enter through ONE rank-1
+error-slope vector `a = J_beta (beta s) + J_A (S c)`, which carries the amplitude-beta
+cross-covariance exactly, with `cov_error = a a^T + J_A cov_a_data J_A^T`. Beta's variance is
+NOT added as a separate term and a separate `cov_a_beta` must NOT be added beside it: the
+cross-covariance is already inside the rank-1 outer product, because one scalar perturbs the
+truth's beta and the recovered amplitudes together, so an added cross term double counts it.
+
