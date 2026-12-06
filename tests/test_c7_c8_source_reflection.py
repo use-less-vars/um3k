@@ -661,11 +661,50 @@ def test_a15_import_hygiene():
                  "standard_for_tree_artefact", "format_report"):
         assert name in sr.__all__
 
-    completed = subprocess.run([sys.executable, "-c", "import emfit.studies"],
-                               capture_output=True, text=True,
-                               cwd=str(pathlib.Path(__file__).resolve().parents[1]))
-    assert completed.returncode != 0
-    assert "RuntimeError" in (completed.stderr or "")
+    # A second subprocess used to sit here -- `python -c "import emfit.studies"`,
+    # asserted to exit non-zero with "RuntimeError" on stderr.  What it measured was
+    # the kernel, not this module: `emfit.studies` reaches emfit/evolve.py:324
+    # (`_KERNEL = _load_kernel()`), and the `except` branch at emfit/evolve.py:252-270
+    # raises at emfit/evolve.py:259 when an emfit_core extension file is on disk but
+    # not importable by that interpreter (studies.py:49 -> nearfield.py:119 ->
+    # scatter.py:87 -> evolve.py:324).  Measured on this tree the same command exits 1
+    # with that RuntimeError when build/cpp is off PYTHONPATH and exits 0 when it is on
+    # it, so the assertion held only while the compiled kernel was unreachable from
+    # sys.path -- a statement about the environment, not about C8.  The import edge it
+    # named is carried by the static read below, which is the only way to see an edge
+    # hidden inside `try: import ... except ImportError:` at all: such an edge is
+    # absent from sys.modules whenever the swallowing branch ran, so no probe of
+    # sys.modules can tell "not imported" from "import failed quietly".
+    import ast
+
+    def _imports_the_module_makes(source_path):
+        """Every import target executed by `import emfit.source_reflection`."""
+        targets = []
+
+        def walk(node):
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                      ast.ClassDef, ast.Lambda)):
+                    continue  # runs when called, not when this module is imported
+                if isinstance(child, ast.Import):
+                    targets.extend(alias.name for alias in child.names)
+                elif isinstance(child, ast.ImportFrom):
+                    if child.level:
+                        base = "emfit" if child.module is None else "emfit." + child.module
+                    else:
+                        base = child.module or ""
+                    targets.append(base)
+                    targets.extend(base + "." + alias.name
+                                   for alias in child.names if alias.name != "*")
+                walk(child)
+
+        walk(ast.parse(source_path.read_text()))
+        return targets
+
+    study_edge = [target
+                  for target in _imports_the_module_makes(pathlib.Path(sr.__file__))
+                  if target == "emfit.studies" or target.startswith("emfit.studies.")]
+    assert study_edge == [], study_edge
 
 
 # ---------------------------------------------------------------------------
