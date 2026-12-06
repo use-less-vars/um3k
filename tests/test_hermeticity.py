@@ -105,9 +105,9 @@ def test_the_wslink_allowlist_entry_has_not_rotted():
     pytest.importorskip(
         "trame_server",
         reason=(
-            "trame_server is an optional GUI dependency (pip install '.[gui]'); "
-            "its import is what writes WSLINK_READY_MSG, so where it is absent "
-            "the allowlisted entry has no writer to verify"
+            "trame_server ships with the optional GUI extra `trame` (pip install "
+            "'.[gui]'); its import is what writes WSLINK_READY_MSG, so where it "
+            "is absent the allowlisted entry has no writer to verify"
         ),
     )
     from trame_server.core import Server  # its __init__ sets WSLINK_READY_MSG
