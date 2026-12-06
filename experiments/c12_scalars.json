@@ -1,0 +1,167 @@
+{
+ "a_vs_fd_rel": 1.1250186480889286e-07,
+ "c_emp_not_stored_in_c12_joint_json": true,
+ "curvature_reproduces_both": true,
+ "elapsed_s": 18.975471285986714,
+ "emp_lam_pos_median": 0.0005774480053130018,
+ "emp_lam_ratio_median": 0.0016819888601743542,
+ "emp_lam_ratio_min": 0.0015033123326524435,
+ "fd_eps": [
+  0.001,
+  0.0001,
+  1e-05,
+  1e-06
+ ],
+ "fd_plateau_spread": 3.2104837974335864e-06,
+ "first_order_reproduces_both": false,
+ "fit_grid_du": 0.0033501243758005963,
+ "fit_residual_rel": 2.518754234226949e-05,
+ "lam_neg_ratio_median": 1.4242480883253015e-12,
+ "min_pairwise_bin_angle_deg": 0.37727573540274223,
+ "models": {
+  "Sigma+2nd": {
+   "ang_neg": [
+    0.11254500089675913,
+    0.11444182308401901,
+    0.11864872606776172
+   ],
+   "ang_pos": [
+    0.11254500089675913,
+    0.11444182308401901,
+    0.11864872606776172
+   ],
+   "cov_neg": 0.7674453125,
+   "cov_pool": 0.72509375,
+   "cov_pos": 0.6827421875,
+   "neg": [
+    1.0049712871756322,
+    1.00607655556342,
+    1.0082544690398676
+   ],
+   "pos": [
+    1.008903262737613,
+    1.0096715787366133,
+    1.0100456263267585
+   ]
+  },
+  "Sigma+3rd": {
+   "ang_neg": [
+    0.09452293647137833,
+    0.09912487910655954,
+    0.1071435589102657
+   ],
+   "ang_pos": [
+    0.09452293647137833,
+    0.09912487910655954,
+    0.1071435589102657
+   ],
+   "cov_neg": 0.7673515625,
+   "cov_pool": 0.7248515625,
+   "cov_pos": 0.6823515625,
+   "neg": [
+    1.005084828205729,
+    1.0062646441314773,
+    1.0084002034992339
+   ],
+   "pos": [
+    1.007441036022491,
+    1.0080097682394136,
+    1.008508143592257
+   ]
+  },
+  "Sigma_model": {
+   "ang_neg": [
+    0.08349012207631422,
+    0.0856111578629812,
+    0.09293023512457725
+   ],
+   "ang_pos": [
+    0.08349012207631422,
+    0.0856111578629812,
+    0.09293023512457725
+   ],
+   "cov_neg": 0.1843671875,
+   "cov_pool": 0.43353515625,
+   "cov_pos": 0.682703125,
+   "neg": [
+    1.2835842518166446e-12,
+    1.4242480883253015e-12,
+    1.6093521044977714e-12
+   ],
+   "pos": [
+    1.008792608276673,
+    1.0095354018829383,
+    1.0099173682343485
+   ]
+  }
+ },
+ "n_systematic_scalars": 1,
+ "n_trials": 4000,
+ "pass_ang": true,
+ "pass_neg": false,
+ "pass_pos": true,
+ "s_u": 0.010050373127401788,
+ "script": "experiments/c12_scalars.py",
+ "seed": 20240117,
+ "sigma_beta_rel_diff": 2.220446049250313e-16,
+ "stdout": [
+  "==============================================================================",
+  "experiments/c12_scalars.py -- the systematic scalars and the 2x2 model they imply",
+  "FIXTURE  bins 32  zeta 0.024 m  d_m 0.01 m  s_u 1.005037e-02  SIGMA_V 1.0e-09  N_TRIALS 4000",
+  "(1) SCALARS THE TRUTH DRAWS (c12_nonlinear.py lines)",
+  "    :273 rng=default_rng(SeedSequence([NL_SEED,trial])); :274 draw = chol @ randn(32);",
+  "    :275 beta_true = (beta*D_M+draw)/D_M.  NO other rng call in _trial (:271-287): the",
+  "    trace (:210) and third plane (:204) are NOISELESS -> no data-noise scalar exists",
+  "    (cov_v is only the declared covariance).  :169 _supply_at -> cov_product_g(...,",
+  "    SIGMA_D_REL, SIGMA_REL_DISC, SIGMA_REL_CLASS, CORR_LEN_HZ): the 3 relative terms",
+  "    are ARGUMENTS OF ONE KERNEL, never separate draws.  Per bin u ~ N(0,s_u^2),",
+  "    s_u 1.005037e-02 = sqrt(D_REL^2+CLASS^2+DISC^2), same in every bin (max rel dev",
+  "    2.220e-16) -> N_SYSTEMATIC_SCALARS = 1 common factor",
+  "(2) J_p = de/du by central differences (|v3| per unit u), eps plateau",
+  "    |e(0)| 2.2e-16 (split at declared beta exact); eps plateau spread 3.21e-06 of max|J_p|;  |J_p| bins min 2.2598e+00 med 2.4021e+00 max 2.5476e+00",
+  "    bin  0 |J_p| 2.2598e+00 dir [+0.7493,+0.6623]   bin 10 |J_p| 2.3509e+00 dir [+0.7977,+0.6031]",
+  "    bin 31 |J_p| 2.5476e+00 dir [+0.8775,+0.4797] (bin0 angle 12.81 deg); ONE scalar -> NO cross-scalar angle,",
+  "    across-BIN min pairwise angle 0.38 deg (med 3.99)",
+  "    cubic map e(u)=a u+b u^2+c u^3 (u=j*s_u/3, j=-6..6): residual 2.52e-05 of |a|s_u, max|a-J_p^FD|/max|J_p| 1.13e-07, |b|s_u^2/(|a|s_u) med 3.022e-02",
+  "(3) Sigma_model = s_u^2 J_p J_p^T + J_A cov_a_data J_A^T   (per bin, 2x2)",
+  "    rank 1 by construction (one scalar, one J_p); lam-/lam+ med 2.369e-15;  lam+ min 5.1585e-04 med 5.8284e-04 max 6.5559e-04",
+  "    lam- (data term alone) min 1.2197e-18 med 1.3824e-18 max 1.5721e-18;  trace share scalar 0.999999999999995 data 4.731e-15;  quadratic part of Sigma+3rd = 1.826e-03 of trace",
+  "(4) C_emp RECOMPUTED (c12_joint.json stores only eigenvalue triples, NOT C_emp)",
+  "    N 4000 seed 20240117 18.7s (4.67 ms/trial) jitter 0.0e+00;  C_emp lam+ med 5.774480e-04 (c12_joint 5.774480e-04)  lam-/lam+ med 1.682e-03 min 1.503e-03",
+  "    noise floor at N 4000: 2.2 pct;  angle tol 2.0 deg;  chi2(1) target 0.6827",
+  "    model        lam+ ratio[min,med,max]        lam- ratio[min,med,max]        strong ang  null ang   chi2 strong/null/pool",
+  "    Sigma_model [1.009e+00,1.010e+00,1.010e+00] [1.284e-12,1.424e-12,1.609e-12]     0.09     0.09   0.6827/0.1844/0.4335",
+  "    Sigma+2nd   [1.009e+00,1.010e+00,1.010e+00] [1.005e+00,1.006e+00,1.008e+00]     0.11     0.11   0.6827/0.7674/0.7251",
+  "    Sigma+3rd   [1.007e+00,1.008e+00,1.009e+00] [1.005e+00,1.006e+00,1.008e+00]     0.10     0.10   0.6824/0.7674/0.7249",
+  "(5) DOES THE FIRST-ORDER Sigma_model REPRODUCE BOTH EIGENVALUES AND BOTH AXES?",
+  "    lam+ med ratio 1.0095 PASS;  lam- med ratio 1.424e-12 FAIL (tol 2.2 pct);  lam_min(model)/lam_min(emp) med 1.424e-12",
+  "    axes strong 0.09 deg PASS, null 0.09 deg PASS (tol 2 deg) => first-order FAIL, failing ONLY in the null direction",
+  "    curvature model Sigma+3rd: lam+ med 1.0080, lam- med 1.0063, axes 0.10/0.10 deg, chi2 strong/null/pool 0.682/0.767/0.7249",
+  "    mechanism = SECOND ORDER of the same scalar: e = a u + b u^2 + c u^3 gives",
+  "    Var = s^2 aa^T + 2 s^4 bb^T + ..., the second direction the delta method cannot",
+  "    make (data noise ~1e-18 cannot); curvature model reproduces both: YES",
+  "VERDICTS",
+  "VERDICT N_SYSTEMATIC_SCALARS 1 (one common factor; bins correlated; no data-noise draw)",
+  "VERDICT scalar_directions_distinct no (single scalar -> no pair; across-bin min pairwise angle 0.38 deg)",
+  "VERDICT Sigma_model_lam_pos_ratio min/med/max 1.0088/1.0095/1.0099",
+  "VERDICT Sigma_model_lam_neg_ratio min/med/max 1.284e-12/1.424e-12/1.609e-12",
+  "VERDICT strong_axis_angle_deg min/med/max 0.08/0.09/0.09",
+  "VERDICT null_axis_angle_deg min/med/max 0.08/0.09/0.09",
+  "VERDICT chi2_strong 0.6827 chi2_null 0.1844 pooled 0.4335 (ideal 0.6827)",
+  "VERDICT model_reproduces_both_eigenvalues no",
+  "VERDICT missing_mechanism_if_any second-order curvature of the SAME single scalar (lam_min ratio 1.424e-12); curvature model closes it",
+  "VERDICT ready_to_patch_emfit yes -- patch = second-order term, nothing unexplained if it lands"
+ ],
+ "verdict_lines": [
+  "N_SYSTEMATIC_SCALARS 1 (one common factor; bins correlated; no data-noise draw)",
+  "scalar_directions_distinct no (single scalar -> no pair; across-bin min pairwise angle 0.38 deg)",
+  "Sigma_model_lam_pos_ratio min/med/max 1.0088/1.0095/1.0099",
+  "Sigma_model_lam_neg_ratio min/med/max 1.284e-12/1.424e-12/1.609e-12",
+  "strong_axis_angle_deg min/med/max 0.08/0.09/0.09",
+  "null_axis_angle_deg min/med/max 0.08/0.09/0.09",
+  "chi2_strong 0.6827 chi2_null 0.1844 pooled 0.4335 (ideal 0.6827)",
+  "model_reproduces_both_eigenvalues no",
+  "missing_mechanism_if_any second-order curvature of the SAME single scalar (lam_min ratio 1.424e-12); curvature model closes it",
+  "ready_to_patch_emfit yes -- patch = second-order term, nothing unexplained if it lands"
+ ]
+}
