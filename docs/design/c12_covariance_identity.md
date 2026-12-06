@@ -177,7 +177,16 @@ The eigen-spectra, same run, median over bins: `cov_predicted` `[1.3755815063409
 `[1.3823577699190182e-18, 5.828434208207849e-04]`, condition `4.214930786427758e+14`; `C_emp`
 `[1.4534273703926297e-06, 5.77516052185846e-04]`, condition `397.34666627352414`. Centring `C_emp`
 at the mean error moves its near-null eigenvalue to `9.712485393609276e-07` — the same decade, so
-the uncentred convention is not what creates the contrast. These spectra are what `eigvalsh` returns and nothing more: the `lam_min`
+the uncentred convention is not what creates the contrast. Two numbers in this record carry the
+name "centred" and they are not interchangeable: `9.712485393609276e-07` is the smaller eigenvalue of
+the centred matrix `C_emp - outer(m, m)`, while `9.71305495735481e-07` is that same centred matrix
+evaluated along `v`, the near-null direction of the *uncentred* `C_emp` — the denominator of every
+`mod_over_cent` ratio in section 3.2. The `5.864e-05` relative gap between them is the same identity as in the
+withdrawal above, applied where it is small: `sin^2(theta) * lambda_max` with the `0.01799736771732348` deg tilt
+between the centred and uncentred near-null vectors and `lambda_max = 5.77516052185846e-04` predicts
+`5.698e-11` against an observed `5.696e-11`, `4.5e-04` relative. Centring is therefore not a
+relabelling: it moves the vector, and the eigenvalue of the centred matrix is not the moment of the
+centred matrix along `v`. These spectra are what `eigvalsh` returns and nothing more: the `lam_min`
 column (`1.3755815063409838e-18`, `1.3823577699190182e-18`, `1.4534273703926297e-06`) is **not** a
 variance along `C_emp`'s near-null direction and must not be compared across matrices as if it
 were — the comparison that did so is withdrawn in section 3.2. Evaluated along that one named
@@ -245,25 +254,19 @@ statement from the withdrawn one. The eigenvalue carries no direction informatio
 `7.31e+04`, so a record that quotes `eigvalsh[0]` is quoting a property of the conditioning rather
 than of the quantity.
 
-Two findings belong to this correction, and neither of them is a verdict.
+Two findings belong to this correction. The first corrects this record's own denominator; the second retires the coefficient question the earlier text raised.
 
-1. **The under-prediction is a hard cancellation, not a missing stochastic term.** Along `v` the
-two first-order channels very nearly annihilate: the truth-side phase term is `+1.1966e-02`, the
-estimate-side absorbed-amplitude term is `-1.1922e-02`, and the residual is `4.4113e-05`, whose
-square is the `1.945964e-09` above. The realisation needs `1.205e-03`, so the first-order model
-over-cancels by 27.3x in amplitude, 745x in variance. The data-noise term along `v` is `~1.4e-18`
-and contributes nothing. What the realisation carries is the **deterministic second-order
-(`O(u^2)`) curvature**: the `u^2`-only term `3 * s^4 * q_b^2` with `s = 1.005037e-02` gives
-`1.009` / `1.010` / `1.012` of the empirical value at min / median / max over all 32 bins. The gap
-closes bin by bin, at the 1 % level, and it closes as soon as the curvature term is switched on.
-2. **A coefficient question in the committed curvature block, for the theory engineer.** The
-module's own curvature combination (`emfit/c12_inversion.py`, the `if curvature is not None`
-block) gives `0.673`-`0.675` of the empirical value in every bin — 1.48x low — while the
-`u^2`-only term alone gives `1.010`. The measured `0.674` is numerically indistinguishable from
-`(2/3) * 1.010`, i.e. the combination behaves as if its `bb` coefficient were `2 s^4` where the
-empirical closure wants `3 s^4`. This is recorded as a **coefficient/convention question and
-explicitly NOT as a proven defect**: the third-order term is entangled with it, the block is not
-fitted here, and no coefficient is changed by this record.
+1. **The under-prediction is a hard cancellation plus the committed second-order term, and it closes against the CENTRED moment.** Along `v` the two first-order channels very nearly annihilate: the truth-side phase term is `+1.1966e-02`, the estimate-side absorbed-amplitude term is `-1.1922e-02`, and the residual is `4.4113e-05`, whose square is the `1.945964e-09` above; the data-noise term along `v` is `~1.4e-18` and contributes nothing. So the first-order model over-cancels by `27.3x` in amplitude and `499x` in variance (`2.70` decades) against the CENTRED moment, or `745x` (`2.87` decades) against the uncentred one. Both are true statements about different quantities, and the one that belongs in a record about a covariance is the first.
+
+   The quantity the realisation carries on top of that cancellation is the deterministic second-order (`O(u^2)`) curvature, and the coefficient that closes it is the one already committed (`emfit/c12_inversion.py:944-951`), `2 * s^4 * b b^T` with `s = 1.005037e-02`, which along `v` is `2 * s^4 * q_b^2 + 6 * s^4 * q_a q_c + 15 * s^6 q_c^2`, dominated by the first term, with `q_a = 4.389190482022687e-03`, `q_b = 6.92668637689045`, `q_c = -2.1122317237312673`. Measured against the CENTRED empirical near-null moment `9.713055e-07` that gives `mod/centred = 1.0072989426816643`, `1.0061`-`1.0094` over all 32 bins; measured against the uncentred `1.453427e-06` it gives `0.6732581559975818`. The two quotients are not in conflict, and the reason needs no data: `3 s^4 q_b^2`, the `u^2`-only term, equals `s^4 q_b^2 + 2 s^4 q_b^2`, and with `E[b u^2] = b s^2 = m` the first piece is exactly the bias energy `m^2` and the second exactly the centred variance. The `1.010` of the empirical value that this subsection used to quote was therefore the UNCENTRED second moment agreeing with `3 s^4 q_b^2` by construction, and is withdrawn as evidence of a closure; the closure is `1.0073` against the centred moment.
+
+   The bias is not small and has to be tracked separately. Along `v`, `m = 6.943499e-04` and `m^2 = 4.821e-07`, which is `33.16` per cent of the uncentred near-null moment (`0.3316390484573092`; per-bin ratio first, median over bins, definition recorded inside `artifacts/c12_phase_probe/centred.json`). No covariance contains it, because it is a mean offset and not a fluctuation. It is also `0.70` of the centred near-null spread, `sqrt(9.713055e-07) = 9.8555e-04`, so the near-null prediction error on this fixture is **not** zero-mean -- a shape fact with a direct consequence for any coverage statistic built on a centred matrix, carried in section 5.1.
+
+   One coefficient explains both the mean and the centred variance, which is a stronger closure than either alone: `m_pred = b_proj s^2 = 6.995999375015052e-04` against the measured mean `6.943499015334223e-04`, ratio `1.0076`, sign agreeing in every bin (`32/32`); and that same block along `v`, `9.785677017797382e-07`, against the measured centred `9.71305495735481e-07`, ratio `1.0073`. The residual `0.76` per cent on the mean is not the third-order mean term: `3 * q_c * s^4 = -6.465e-08` with `q_c = -2.1122317237312673`, which is `-9.3e-05` of `m`, two orders below the residual.
+
+2. **The coefficient question this subsection used to record is answered, and the answer is 'not a defect'.** The earlier text asked whether the module's curvature combination should carry `3 s^4` where it carries `2 s^4`, because the combination gives `0.673`-`0.675` of the empirical value in every bin, `1.48x` low. That reading used the uncentred moment. Against the CENTRED moment the same combination gives `1.0072989426816643`, `1.0061`-`1.0094` over the 32 bins -- the closure of item 1 -- while `0.6732581559975818` is the identical ratio computed against the uncentred moment. Those two quotients differ by `1.4964`, which is the centring factor of the DATA and not a property of the models: `1 + m^2 / Var` = `1 + 4.821e-07 / 9.713055e-07` predicts `1.4963` against an observed `1.4964`. The two MODEL variants differ by `1.5006` in every bin — the `u^2`-only `3 s^4 q_b^2` against the committed block along `v` — and that is `3/2` to `4e-04`, because `3 s^4 / 2 s^4` is exactly `3/2` and the `4e-04` is the `6 s^4 q_a q_c` cross term the committed block carries and the `u^2`-only term does not (`q_a > 0`, `q_c < 0`). That `1.4964` and `1.5006` nearly coincide is an accident of this fixture and not a signature of anything: the bias share is `0.3316390484573092`, and `1 / (1 - 0.3316390484573092)` is `1.4962`. `2 s^4` is the variance of `b u^2` about its own mean, `3 s^4 - s^4`; `3 s^4` is its uncentred second moment. The committed coefficient is therefore correct on two independent grounds: the moment derivation of item 1, which uses no data, and the 4000-draw measurement, which closes to 0.7 per cent in every one of the 32 bins. **No coefficient is changed by this record and none should be.** The theory review's provisional retention of `2 s^4` can be retired on that basis, subject to that review confirming the derivation.
+
+   The third-order terms are carried in the same committed block and are not optional: `3 s^4 (a c^T + c a^T)` and `15 s^6 c c^T` in the covariance, `3 * q_c * s^4` in the mean. What the block omits is `d u^4`, which would contribute `12 s^6 b d^T` and `96 s^8 d d^T` to the covariance and `3 s^4 d` to the mean; that omission is the only truncation left, and it is what the acceptance band of section 5 measures. What would overturn the closure is a non-Gaussian or folded `u`, so that `E[u^3] != 0` -- a single symmetric law is what makes every odd moment here vanish -- or a `DeclaredCurvature` defined as `(1/2) d^2e/du^2` rather than as the raw `u^2`/`u^3` coefficients; the docstring and the finite-difference fit both say raw, so neither applies.
 
 **The rule this cost us.** A quadratic form may only be compared with a quadratic form evaluated
 along the *same named direction*, and an eigenvalue must never be compared with an empirical
@@ -323,7 +326,55 @@ error is not isotropic Gaussian; it is consistent with the near-null direction b
 determined than a Gaussian with that covariance would be. It is **not** offered as a coverage
 result: the same fixture's pre-registered coverage band
 (`NONLINEAR_COVERAGE_CALIBRATED_IN_STRONG_SUBSPACE`) is a separate, still-failing claim
-(`docs/design/c12_spectrum_report.md:11-15`), and nothing here moves it.
+(`docs/design/c12_spectrum_report.md:11-15`), and nothing here moves it. Section 5.1 asks the same question along one named direction, where the divisor is a
+variance and not the round-off eigenvalue, and gets a shape answer consistent with the `745x` and
+`499x` of section 3.2 rather than with the `1e12` of the table above.
+
+### 5.1 The same question along a named direction: ±1σ coverage with and without the mean
+
+Section 5's whitening divides by a near-round-off eigenvalue, so it reports the floor. The
+direction-resolved version divides by nothing: bin by bin, it asks in which fraction of draws the
+squared projection of the error onto an eigenvector of `C_emp` falls inside the declared model's own
+variance along that same vector (`experiments/c12_joint.py:156-158`,
+`experiments/c12_scalars.py:111-121`), with the frame's centring as built at
+`experiments/c12_joint.py:269-272` and `experiments/c12_scalars.py:251-254`. Two treatments of the
+error vector are compared, as drawn and with the per-bin mean error subtracted. On the strong
+component they agree; on the near-null one they do not:
+
+| treatment | `j = 0` (near-null) | `j = 1` (strong) | pooled |
+| --- | --- | --- | --- |
+| error as drawn | 0.184375 | 0.682703125 | 0.4335390625 |
+| per-bin mean error subtracted | 0.0230546875 | 0.682671875 | 0.35286328125 |
+
+The strong component is stable at `0.6827` either way, which is what a model with a correct strong
+axis should do. The near-null component is not: `0.184375` becomes `0.0230546875` once the mean is
+removed, an `8.0x` drop (`7.997289054557777`). The larger number is not the better agreement: the
+mean error along `v` is `6.943499e-04`, `15.7x` the model's near-null half-width `4.4113e-05`, and
+leaving it in the compared quantity changes what the interval is measuring. The remaining `0.023`
+against a nominal `0.68` for ±1σ is what a model short by `22.3x` in width (`499x` in variance,
+the square root of section 3.2) must give at this order. This is the same under-prediction seen
+through a coverage fraction, a shape statement about a synthetic fixture and nothing more: it is not
+a calibrated coverage result, the pre-registered band of section 5 is neither recomputed nor moved,
+and the bias-removed row is one of the artefact's unratified correction variants, recorded as a
+measurement question — no committed statistic was changed to produce it.
+
+**The underlying defect is a pairing, and it is not fixed here.** In the statistic as committed the
+frame `Sigma` is centred — the `outer(mean_e, mean_e)` subtraction at
+`experiments/c12_joint.py:269-272` — while the error being tested is not: `errs` enters the
+projection untouched, and `mean_e` is only printed (`experiments/c12_joint.py:275-276`). The test
+thus asks whether `e` falls inside an interval scaled by the variance of `e - Ee`, which is a
+different question whenever the mean is comparable to the spread — and on the near-null axis it is,
+`m / sigma = 0.70` (§3.2, item 1). Correcting that changes the value of a preregistered statistic,
+so it is put to the theory review rather than implemented. Three mutually exclusive options: (1)
+declare the uncentred pairing the intended statistic, in which case the frame must be the uncentred
+one too for self-consistency (`0.1998359375` / `0.6826953125` / `0.441265625`) and the record must
+say that the quantity tested is `e` itself and not the zero-mean fluctuation; (2) mean-subtract the
+error and register the resulting figure as a new preregistered number, keeping the present value in
+the durable record as superseded and never editing it in place; (3) leave it and cite both numbers
+wherever the statistic is quoted, naming the pairing in the same sentence. Until one is chosen, no
+gate threshold may be calibrated against this statistic, and it must not be quoted without naming
+its pairing. Nothing in `emfit/` computes a coverage or Whiting statistic at all, so this is a
+property of the reporting layer in `experiments/` only.
 
 ## 6. What this licenses, and what it does not
 
@@ -342,11 +393,19 @@ Licensed, because each is a statement about arithmetic on a synthetic fixture:
   (`emfit/c12_inversion.py:364-365`) predicts, and its disagreement with `C_emp` is a rotation
   (`relF = 1.0005`), not a magnitude error.
 * Along the empirical near-null direction `v`, `cov_error` under-predicts the realised variance by
-  745x (2.87 decades; per-bin ratio `1.290e-03`-`1.384e-03`) and `cov_predicted` over-predicts it by
-  60-143x, so the two bracket the realisation instead of both falling short (§3.2).
-* The deterministic `u^2` curvature term, `3 * s^4 * q_b^2` with `s = 1.005037e-02`, reproduces the
-  empirical near-null variance to `1.009`-`1.012` of it in all 32 bins, so the shortfall of the
-  first-order covariance is a second-order term and not a stochastic channel (§3.2).
+  745x (2.87 decades) against the uncentred near-null moment and by 499x (2.70 decades) against the
+  same moment centred at the mean error — the squared mean error is 33.16 % of that moment and not
+  the explanation — while `cov_predicted` over-predicts it by 97.8x uncentred and 146x centred, so
+  the two bracket the realisation instead of both falling short (§3.2).
+* The committed second-order term, `2 * s^4 * b b^T` with `s = 1.005037e-02` — which is
+  `2 * s^4 * q_b^2` with `q_b = 6.92668637689045` along `v` — reproduces the CENTRED empirical
+  near-null moment to `1.0073` of it (`1.0061`-`1.0094` over all 32 bins) — and the same
+  coefficient `b` reproduces the near-null mean through `E[b u^2] = b s^2` to `1.0076`, so one
+  coefficient closes both. The `1.0105` (`1.0093`-`1.0122`) that the `u^2`-only term
+  `3 * s^4 * q_b^2` gives is that same model measured against the UNCENTRED moment, and the ratio
+  between `3 s^4 q_b^2` and `2 s^4 q_b^2` is exactly `3/2`. The shortfall of the first-order covariance is
+  therefore a second-order term and not a stochastic channel, and no coefficient is changed
+  (§3.2, items 1 and 2).
 
 Not licensed:
 
@@ -360,9 +419,15 @@ Not licensed:
   along any direction; at `1.4e-18` what is being reported is the floor (section 5, item i). The
   direction-resolved forms of §3.2 are licensed and are the ones to quote.
 * No claim that `cov_error` calibrated the full prediction uncertainty. It is a first-order
-  covariance: along the empirical near-null direction it under-predicts by 745x (§3.2), and
+  covariance: along the empirical near-null direction it under-predicts by 745x against the uncentred moment and 499x against the same moment centred at the mean error (§3.2), and
   `emfit/c12_inversion.py` now says so in the docstrings of `ThirdPlanePrediction` and
   `prediction_uncertainty_covariance`.
+* No claim that the omitted `d u^4` term is negligible in general. The closure of §3.2 covers `a`,
+  `b` and `c` on this fixture and nothing beyond; `12 s^6 b d^T`, `96 s^8 d d^T` and `3 s^4 d` are
+  unmeasured here because no fourth-order coefficient is fitted.
+* No coverage statement from the `experiments/` statistic, in either pairing. Section 5.1 shows the
+  committed pairing and the mean-subtracted pairing differ by a factor of `8.0` on the near-null
+  axis, and which of them is the preregistered quantity is an open question for the theory review.
 
 ## 7. Provenance and reproduction
 
@@ -392,6 +457,21 @@ channels reproduces the committed matrix with worst relative deviation `0.0`, so
 is the committed construction and not a re-derivation; and the Rayleigh identity
 `q - lambda_min = sin^2(theta) * lambda_max` is verified to `6.2e-16` relative worst case over the
 32 bins, so the direction artefact of section 3.2 is explained and not merely asserted.
+
+The centring, curvature and coverage numbers of sections 3.2 and 5.1 come from a third audit-only
+script, `experiments/c12_phase_centred_probe.py`, which writes the report-only artefact
+`artifacts/c12_phase_probe/centred.json` (32 per-bin rows plus a median block for each of N=400,
+N=4000, the `record_check` scalars and eight coverage blocks). It reuses the pre-registered draws
+from the cached error matrix rather than resampling, and it carries its own checks: the committed
+median smaller eigenvalue of the centred `C_emp` is reproduced exactly (`record_check`, rel dev
+`0.0`), and the uncentred median comes back as `1.4534273703926297e-06`, the figure already quoted
+in section 3. Both `bias_share` scalars are per-bin ratio first and median second, and the
+artefact's own note states that they differ from an earlier ad-hoc pair by `1.05e-4` on the
+near-null axis and `8.48e-4` on the strong one, that earlier pair being quoted nowhere in the tree.
+The coverage blocks are the preregistered statistic as the tree computes it, plus unratified
+correction variants (the bias-removed and `cov_predicted` pairings) recorded as a measurement
+question; no committed statistic, fixture or module was changed to produce them, and no committed
+JSON was regenerated.
 
 `cov_predicted` throughout is the **declared-split build** (`_declared_state()`), and saying so
 resolves the one reproduction discrepancy this record has carried: rebuilt through the draws path
