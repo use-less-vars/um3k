@@ -1,5 +1,13 @@
 # C12 spectrum report — what the declared covariance's near-null looks like, and what the third-order map does there
 
+> **Correction (added later).** The claim made in this note that the predicted near-null
+> **direction** is not a readable direction (in *The spectrum contrast* and in *Limits, stated
+> plainly*) is **WITHDRAWN**: the direction is numerically resolvable — 2.3e-14 deg median
+> rotation under a 1e-15 relative perturbation — and it is the near-null **eigenvalue** that is
+> not. The 68 deg model-vs-empirical separation below is therefore a real model discrepancy, not
+> numerical noise. See *Correction (added later): the near-null DIRECTION is resolvable* at the end
+> of this note. That section is an addition; no other text here was changed.
+
 **Status: MODEL/SYNTHETIC, REPORT ONLY.** Nothing in this note is a validation, a gate result,
 or a fix. `request_validation_verdict` is never passed by anything it describes, and the
 pre-registered coverage-band line in `experiments/c12_nonlinear.py`
@@ -131,3 +139,146 @@ declared in source, and no band, tolerance or verdict was moved. One seed (20240
 their own sampling error, which this note does not propagate. The predicted near-null eigenvector
 sits in a 1e-18 gap and is used only for comparison. And nothing here is physical validation: it
 characterises a synthetic model fixture.
+
+## Correction (added later): the near-null DIRECTION is resolvable
+
+*This section was appended to the note. Nothing above it was edited or deleted; the blockquote under
+the title points here. Every number below is traced to a key path in a JSON on disk; the analysis
+lives in `experiments/c12_null_axis_stability.py` / `experiments/c12_null_axis_stability.json`
+(status `MODEL_SYNTHETIC_AXIS_STABILITY_REPORT_NOT_A_VALIDATION`, `no_verdict`: `REPORT_ONLY`).*
+
+### The withdrawn claim
+
+Two statements above are wrong and are withdrawn:
+
+1. In **The spectrum contrast**: that "because the predicted covariance has condition number ≈ 4e14,
+   the predicted near-null **eigenvector** is itself at the edge of float eigenvector accuracy".
+2. In **Limits, stated plainly**: "The predicted near-null eigenvector sits in a 1e-18 gap and is used
+   only for comparison."
+
+Both say the predicted near-null *eigenvector* is numerically unusable. It is not. What is numerically
+unusable is the predicted near-null *eigenvalue*. The two were conflated, and the conflation was
+load-bearing: it was the only stated reason the 68° model-vs-empirical separation reported in this note
+could be dismissed as float arithmetic rather than read as a discrepancy in the model.
+
+The "1e-18 gap" figure is also quantitatively wrong. Condition numbers of the predicted covariance
+across the 32 bins are `spectra.cov_predicted.cond` = min 76092702233870.39, median
+120004422093596.88, max 161427361805089.1, so the ratio `lam_min / lam_max` = 1/cond lies between
+6.19e-15 and 1.31e-14 — a gap near 1e-14, not 1e-18. (The median is also at
+`/summary/cov_predicted_cond_median` = 120004422093596.88.)
+
+### The measurement that settles it
+
+Perturbation definition, `inputs.perturbation_definition`: `Sigma_perturbed = Sigma + delta * ||Sigma||_2 * E,
+E symmetric with ||E||_2 = 1`; 8 draws per delta (`inputs.perturbation_draws_per_delta`), seed 20240117,
+4000 trials, 32 bins.
+
+The angle metric is `angle_metric.primary`: `theta_chord = 2*asin(||v1 -+ v2||/2), resolves to ~eps`.
+
+Rotation of the near-null eigenvector at `delta = 1e-15`, pooled over bins (`chord_deg_pooled_median`):
+
+| matrix | path | median (deg) | max (deg) |
+|---|---|---|---|
+| `cov_predicted` | `/perturbation_sweep/cov_predicted/1e-15/chord_deg_pooled_median` | 2.6227525799453625e-14 | 5.864653056920783e-14 (`/summary/chord_deg_pooled_max_at_delta_1e-15_cov_predicted`) |
+| `cov_error` | `/perturbation_sweep/cov_error/1e-15/chord_deg_pooled_median` | 2.2935305976867488e-14 | 6.001058570880223e-14 (`/summary/chord_deg_pooled_max_at_delta_1e-15_cov_error`) |
+| `empirical` | `/perturbation_sweep/empirical/1e-15/chord_deg_pooled_median` | 2.2935305976867488e-14 | 5.864653056920783e-14 (`/summary/chord_deg_pooled_max_at_delta_1e-15_empirical`) |
+
+2.6e-14 deg is 4.6e-16 rad, i.e. about twice `epsilon_double` = 2.220446049250313e-16
+(`/summary/epsilon_double`). That is not "accurate"; it is *resolved to the representation floor*. A
+64° error would require the direction to be wrong by 1e15 times the perturbation response actually
+measured.
+
+The response is also linear in `delta`, not noise (`/summary/chord_deg_pooled_median_at_delta_<delta>_cov_predicted`):
+
+| delta | median rotation (deg) | deg per unit delta |
+|---|---|---|
+| 1e-16 | 6.3611093629270335e-15 | 63.6 |
+| 1e-14 | 2.611155975256817e-13 | 26.1 |
+| 1e-12 | 2.619084988494126e-11 | 26.2 |
+| 1e-06 | 2.6189619929666327e-05 | 26.2 |
+| 1e-02 | 0.2626632553246998 | 26.3 |
+
+Over eight decades the slope is constant at 26.2 deg per unit relative perturbation (~0.3% spread,
+excluding the 1e-16 row where the perturbation itself is sub-eps and rounding dominates). A quantity
+with a stable, finite, linear slope is resolved; a quantity at a noise floor is not.
+
+### The second angle metric must not be used for this
+
+`angle_metric.secondary` is `theta_acos = acos(|v1.v2|), floor sqrt(2 eps) = 1.207e-06 deg`;
+`/summary/acos_floor_deg` = 1.2074182697257333e-06. The acos pooled median is **exactly 0.0** at every
+delta ≤ 1e-8 for all three matrices (e.g. `acos_deg_pooled_median` = 0.0 and `acos_deg_pooled_max` =
+1.2074182697257333e-06 in `/perturbation_sweep/cov_predicted/1e-15`), and first becomes nonzero only at
+delta = 1e-06. As `angle_metric.why_both` puts it: "acos reports its own floor below sqrt(2 eps); a
+sweep read through acos alone measures the metric, not the axis". Any statement sourced from acos that
+the rotation is zero is an artifact of the metric. Use the chord number.
+
+### Why the condition number does not reach the direction
+
+For a symmetric matrix, a perturbation `dSigma` rotates an eigenvector by at most
+`||dSigma||_2 / gap`. For these 2×2 matrices `gap = lam_max − lam_min`, and since
+`lam_min/lam_max ≤ 1.31e-14` the gap *is* `lam_max` to fourteen digits. Substituting
+`||dSigma||_2 = delta·||Sigma||_2` gives a bound of `delta·||Sigma||_2/lam_max` = O(delta), with no
+condition-number factor in it. The measured slope, 26.2 deg = 0.457 rad per unit `delta`, sits just
+under the `delta` coefficient of that bound — it obeys the bound rather than exceeding it, which is
+what a resolved quantity looks like.
+
+`cond` governs the *eigenvalues*: a perturbation moves `lam_min` by an amount set by `||dSigma||_2`, and
+that amount is large compared with `lam_min` itself. That is the next subsection.
+
+### What is genuinely unresolvable: the near-null eigenvalue
+
+`spectra.<matrix>.lambda_min_over_eps_scale` — `lam_min` in units of `eps·||Sigma||_2`:
+
+| matrix | median | min | max |
+|---|---|---|---|
+| `cov_predicted` | 37.53005782944278 | 27.898613822409118 | 59.18569711887368 |
+| `cov_error` | 10.6849 | 10.3953 | 11.0052 |
+| `empirical` | 1.13343e+13 | 1.01294e+13 | 1.23988e+13 |
+
+`lam_min_rel_drift_median` at `delta = 1e-15`: 0.07498125989061329 (7.50%) for `cov_predicted`
+(`/perturbation_sweep/cov_predicted/1e-15/lambda_min_rel_drift_median`, max 0.1702127659574468),
+0.2376470588235294 (23.76%) for `cov_error`, 2.24747e-13 for `empirical`. At `delta = 1e-06` the
+`cov_predicted` drift is 7.43324e+07.
+
+So a perturbation that rotates the predicted near-null *direction* by 2.6e-14 deg changes the predicted
+near-null *magnitude* by 7.5%, and the same perturbation changes `cov_error`'s near-null magnitude by
+24%. The empirical matrix — the same statistic at 1.1e13 — drifts by 2e-13. The contrast is the whole
+point: **direction resolved, magnitude not**.
+
+### What this does to the numbers above
+
+* **68.1176569735209 deg** — `axis_cross_angles.cov_predicted_vs_empirical.chord_deg.median` — is *not*
+  numerical noise. Both axes entering it are determined to ~1e-14 deg, so the separation is fourteen
+  orders of magnitude above the numerical resolution of either operand. It is a statement about the
+  model's near-null direction, and it stands.
+* **0.10349225906325801 deg** — `axis_cross_angles.cov_error_vs_empirical.chord_deg.median` — the
+  declared systematic's near-null direction agrees with the empirical one to a tenth of a degree, while
+  `cov_predicted` sits 68 deg away. The two matrices inside the model's own path are
+  **68.01390981492953 deg** apart from each other
+  (`axis_cross_angles.cov_predicted_vs_cov_error.chord_deg.median`). They are not interchangeable axes.
+* **The residual in *Open question* is now traced.** The 1.7e-4 deg discrepancy between
+  68.1176569735209 and 68.11749122403282 is
+  `draw_cov_predicted_check.near_null_angle_between_the_two_builds_deg.median` =
+  0.00016682956053280638 deg — the same digits as `axis_cross_angles.recorded_vs_cov_predicted.chord_deg.median`
+  = 0.00016682956053280638. The two code paths build `cov_predicted` by different routes:
+  `draw_cov_predicted_check.matrices_bitwise_equal` = false, `max_rel_dev_elementwise` =
+  0.0048576215724893445, and the two builds' near-null axes differ by 1.67e-4 deg. The residual is a
+  two-build deviation, **not** evidence that the two code paths compare different matrices.
+  `axis_cross_angles.recorded_vs_cov_error.chord_deg.median` = 68.01374406544147 confirms the recorded
+  axis is not `cov_error`'s.
+* **What the 68° in *Open question* is a statement about**: both. A 2×2 orthogonal frame is fixed by one
+  angle, so the strong-vs-strong and near-null-vs-near-null comparisons of `cov_predicted` against the
+  empirical matrix are one geometric quantity computed twice — and the quantity is real.
+
+### What does not change
+
+Nothing downstream moves, and this correction moves no verdict. The status line at the top of this note
+still holds: `NONLINEAR_COVERAGE_CALIBRATED_IN_STRONG_SUBSPACE` still fails and is left failing, and
+`request_validation_verdict` is still never passed. `null_mean_displacement` =
+0.01778550148922898 (`experiments/c12_nonlinear.json` `/aggregate/null_mean_displacement`) is still
+computed exactly as pre-registered, on exactly the axis pre-registered. What changes is only the
+*description* of whether that axis is numerically readable. It is. Whether it is the *right* axis is a
+different question — the statistic axes on `cov_predicted`'s near-null, and `cov_predicted`'s near-null
+is the one that disagrees with the empirical one by 68 deg while `cov_error`'s agrees to 0.1 deg. That
+question is taken up in `docs/design/c12_null_statistic_decision.md`.
+
