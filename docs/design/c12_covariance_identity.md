@@ -403,6 +403,36 @@ governing coverage quantity and its centring convention are formally specified. 
 `emfit/` computes a coverage or Whiting statistic at all, so this is a property of the
 reporting layer in `experiments/` only.
 
+### 5.1a Provenance and status of the six numbers in the table above
+
+The six coverage numbers of section 5.1 are produced by `experiments/c12_phase_centred_probe.py`,
+block `part_c_coverage_chi2_1`, and stored at `artifacts/c12_phase_probe/centred.json:1348-1357`.
+The draws are the cached `artifacts/c12_phase_probe/errors_n4000.npz` -- 4000 trials x 32 bins x 2
+components, seed 20240117 -- and are reused, not resampled. The script citations in the paragraph
+that introduces the table (`experiments/c12_joint.py:156-158`, `experiments/c12_scalars.py:111-121`,
+`experiments/c12_joint.py:269-272`, `experiments/c12_scalars.py:251-254`,
+`experiments/c12_joint.py:275-276`) name scripts that do not emit these six values; the only
+attribution in this record that was already correct is the provenance paragraph that names
+`experiments/c12_phase_centred_probe.py` and the artefact `artifacts/c12_phase_probe/centred.json`.
+The values themselves are unchanged by this correction.
+
+The statistic is zero-centred, `inside = proj ** 2 <= np.maximum(var, 1e-300)[None, :, :]` with
+`var = diag(u^T S u)`. The two rows are therefore **not** two interval definitions: both centre on
+zero, and the second de-means the errors before projecting (`err_b = err - mean_e`). They are one
+interval under two treatments of the sample mean.
+
+The axis is `eigh(c_emp)` with `c_emp = emp - mean_e mean_e^T`, so the direction is estimated from
+the same 4000 draws it is then tested on. Under the governing ruling of section 5.3 that makes every
+number in the table **EXPLORATORY**, not a gate result. Their values are not altered and they are
+not to be represented as tests of the governing interval.
+
+`7.997289054557777` is not a measurement. It is the ratio of the two inside-fractions,
+`0.184375 / 0.0230546875`, which is `23600 / 2951` exactly. Denominators: 128000 for each component
+(4000 x 32), 256000 pooled. Note also that `0.682703125` equals `c12_scalars.json:35` and `:85`
+`cov_pos` exactly, and `0.4335390625` equals `c12_joint.json:506` `chi2_1_coverage_pooled` exactly,
+so neither of those is a unique fingerprint of this artefact; `0.184375` and `0.0230546875` are
+unique to `centred.json`. Discriminate on the nine-digit values, not on the round ones.
+
 ### 5.2 The theory review's ruling on the two questions this record opened
 
 Two questions in this record were referred to the theory review rather than settled here: whether
@@ -445,11 +475,231 @@ The dispositions, stated as the review gave them and not combined:
 | curvature covariance formula | ACCEPT, for the stated cubic Gaussian model |
 | curvature implementation as complete prediction covariance | NOT YET INDEPENDENTLY CERTIFIED |
 | centred vs uncentred coverage pairing | PRESERVE PREREGISTERED RESULT, REPORT BOTH |
-| coverage threshold calibration | **BLOCKED**, pending formal definition |
+| coverage threshold calibration, strong axis | **RESOLVED (reference convention only)**: Gaussian `0.6827 +- 0.05` band retained unchanged (R4); this fixes which reference the axis is read against, it is not an empirical pass |
+| coverage threshold calibration, near-null axis | **STILL BLOCKED**: `0.6827` retired as reference; a band must be preregistered separately against the declared model's exact prediction `0.87977105152403923`, not against the pure-quadratic limit `0.879761659343` (R4, section 5.3) |
 | first-order-plus-disclosure gate baseline | UNCHANGED |
 | physical validation / C12 gate pass | NOT ESTABLISHED |
 
 The closing statement is recorded because it names what is actually open now: "The coefficient question is closed. The remaining statistical issue is not algebra anymore: it is deciding whether the experiment is claiming coverage of the raw error, including bias, or of the centred random fluctuation. Those are different claims, and the report must not blur them."
+
+### 5.3 The governing quantity, and the governed recomputation
+
+The theory review has now formally specified the quantity, which is what R2 made calibration
+contingent on. The rulings are **R4** (the governing quantity) and **R5** (what the first-order
+covariance's near-null degeneracy implies).
+
+**R4 -- the governing quantity is coverage of the RAW prediction error, including bias.** The claim
+to be tested is coverage of `e = truth - prediction`, bias included, by the interval
+`I_k = [m_k - sigma_k, m_k + sigma_k]` with `m_k = v_k^T mu_k`, `mu_k = E[e_k] = b_k s^2`, and
+`sigma_k^2 = v_k^T Sigma_k v_k`. Equivalently the event `|v_k^T (e_k - mu_k)| <= sigma_k`. Three
+sub-rulings attach to it and each is load-bearing:
+
+* The evaluation sample must not be allowed to correct its own bias. The mean is **not** to be
+  estimated from the same 4000 draws and the errors then centred on that empirical mean for the
+  governing test. An empirical-centred coverage is reported as a separate diagnostic and is never
+  the governing number.
+* The axis is fixed independently of the evaluation draws. A direction estimated from the same draws
+  being tested yields an exploratory result, not an independent gate result. The governed axis is
+  therefore the eigenbasis of the model covariance; the empirical eigenbasis is reported alongside
+  it, labelled EXPLORATORY, and the two coverage fractions are never pooled into one number.
+* `0.6827` is the Gaussian central probability within one standard deviation. For a non-Gaussian
+  prediction-error distribution it is a calibration target, not a probability guaranteed by the
+  covariance formula.
+
+`experiments/c12_governed_coverage.py` computes this: one script, one run, its stdout kept verbatim
+in `evidence/logs/c12_governed_coverage.log` and its machine-readable form in
+`artifacts/c12_governed/coverage.json`. The run takes a few seconds -- `3.19 s` wall time in the
+container this record was made in, which is the figure both files report. Both files carry that
+clock, so re-running moves only the wall-clock lines -- the JSON's `wall_time_s` and eight
+`elapsed` / `wall time` lines in the log -- while every reported number is unchanged. Nothing here
+depends on the bytes; the numbers are what is cited. It gates itself first, recomputing the six
+section 5.1 numbers and requiring exact equality, so the setup is provably the same one that
+produced the record. All six reproduce bit-for-bit. The governing numbers, model-centred, with the
+centring convention and the axis provenance named on every row:
+
+| axis | covariance | `j = 0` near-null | `m / sigma` | `j = 1` strong | `m / sigma` |
+| --- | --- | --- | --- | --- | --- |
+| A, draw-free, governed | `cov_error`, first-order | 0.0000000000 | ~5.92e5 | 0.6834843750 | -8.645892e-03 |
+| A-sens | `cov_error` + declared curvature | 0.8855234375 | 0.7070291 | 0.6835078125 | -- |
+| B, EXPLORATORY | `c_emp`, draw-derived | 0.8843984375 | -- | 0.6809531250 | -- |
+
+The A-sens row is a SENSITIVITY figure, not a governed result: its covariance includes the
+curvature block, which is not certified. The gate baseline is the `cov_error` first-order row and is
+unchanged. Every near-null number quoted on that axis inherits the label -- the measured
+`0.8855234375`, the shape table below, and the exact prediction computed in this section -- and the
+governed first-order `0.0000000000` is a degenerate-interval statement, not a calibration.
+
+The three centring conventions on the near-null axis, so that no figure is quoted without its
+convention:
+
+| covariance | zero-centred | empirical-centred (diagnostic) | model-centred (governing) |
+| --- | --- | --- | --- |
+| `cov_error`, first-order | 0.0013359375 | 0.0000000000 | 0.0000000000 |
+| `cov_error` + curvature | 0.7666953125 | 0.8851562500 | 0.8855234375 |
+| `c_emp`, EXPLORATORY | 0.7663984375 | 0.8839765625 | 0.8843984375 |
+
+The strong axis moves by only `3.015625e-03` over every cell the artefact records -- three
+covariance choices crossed with the recorded treatments of the mean, from `0.6804921875` to
+`0.6835078125` -- and all twelve lie inside the preregistered `0.6827 +- 0.05` band. That is what
+a model with a correct strong axis should look like; no verdict is issued from it here.
+
+**Why the near-null intervals look wrong and are not.** The apparent over-coverage is a shape
+effect, not a mis-scale, and the variance reconciliation says so before any coverage is computed:
+
+| quantity | value |
+| --- | --- |
+| `cov_error` near-null eigenvalue | 1.382358e-18 |
+| implied first-order `sigma` | 1.181473e-09 |
+| analytic `Var` along `cov_error`'s OWN near-null eigenvector, four-term closed form | 9.780751e-07 |
+| `cov_error` + curvature near-null eigenvalue | 9.779300e-07 |
+| `c_emp` near-null eigenvalue | 9.712485e-07 |
+| ratio, curvature model / empirical | 1.006879 |
+| quadratic share of that variance | 0.999930 |
+
+The near-null channel is a pure `u^2` channel, and a Gaussian `u` through a quadratic gives a
+scaled `chi2` with one degree of freedom. The measured projection matches that distribution on every
+statistic to within `0.7 %` of its reference except the skewness, which departs by `+2.15 %`
+(`2.889313` against `sqrt(8)`); one qualitative departure is that `0.0084609375` of the draws carry
+the opposite sign, where the pure-quadratic idealisation predicts none. The strong axis is an
+in-dataset control and exhibits none of this:
+
+| statistic | near-null, measured (median over bins) | pure-quadratic limit (scaled `chi2_1`) | strong axis (control) |
+| --- | --- | --- | --- |
+| skewness | +2.889313 | `sqrt(8)` = 2.828427 | -0.03111930 |
+| excess kurtosis | +12.04472 | 12 | +0.008443369 |
+| `mean / sd` | 0.7070291 | `1/sqrt(2)` = 0.7071068 | -8.659773e-03 |
+| fraction negative | 0.0084609375 | one-sided | 0.4931406250 |
+| central `+-1 sd` mass | 0.8855234375 | `erf(sqrt((1 + sqrt(2))/2))` = 0.879761659343 | 0.6835078125 |
+
+The pure-quadratic limit is a closed-form constant, and it is an approximation to the declared model
+rather than the model's exact reference; the exact prediction is computed below in this section. The
+model is fixed independently of the draws, and structurally rather than by coincidence: the
+near-null eigenvector is orthogonal to the linear coefficient vector, `max |cos| = 3.242070e-09` on
+the first-order covariance and `5.062369e-04` with curvature, while the strong axis is collinear
+with it at `|cos| = 1.000000`. The four-term
+decomposition `Var(v) = s^2 (a.v)^2 + 2 s^4 (b.v)^2 + 6 s^4 (a.v)(c.v) + 15 s^6 (c.v)^2` gives the
+quadratic share as `0.999930`, `0.999624` and `0.999072` on the three axes, summing to 1 per bin.
+Every parameter of the claimed distribution -- direction, covariance, `a`, `b`, `c`, `s`, `m` and
+the four variance terms -- comes from the declared build or the deterministic cubic fit; none comes
+from the 4000 evaluation draws, which supply only the coverage indicators. The exploratory axis is
+the exception and carries no such claim, because its direction is draw-derived.
+
+**The declared model's own prediction, computed exactly.** `0.879761659343` is the pure-quadratic
+limit of this model family, not the prediction of the model the record declares. The declared
+distribution is the full cubic, and the central `+-1 sigma` mass of its projection along a fixed
+direction needs no approximation: solve the cubic for the roots of `(F(u) - m) = +- sigma`, cut the
+line at those roots, and take the exact measure of each piece under the Gaussian `u` (`Phi`
+differences -- no quadrature and no Monte Carlo). Driven with the curvature terms zeroed, the same
+routine reproduces `erf(sqrt((1 + sqrt(2))/2))` to `1.110223e-16`, which is the check that the
+measure, the centring and the `+-1 sigma` definition are the intended ones; an independent dense
+midpoint Riemann sum over the same indicator agrees to `8.828549e-06`, which is that sum's own
+`O(1/n)` error and not a discrepancy.
+
+| covariance | near-null `p_k`, median over 32 bins | min | max |
+| --- | --- | --- | --- |
+| A-sens, `cov_error` + declared curvature | 0.87977105152403923 | 0.87976688563855787 | 0.87977673756682861 |
+| A, `cov_error` first-order, governed | 8.1761644962763391e-07 | 7.648717419428408e-07 | 8.6944417243550731e-07 |
+| B, `c_emp`, EXPLORATORY | 0.87926512521681399 | 0.87915393941267239 | 0.87933221933011474 |
+| strong axis, `cov_error` + curvature (control) | 0.68282237367693588 | 0.68280659047122838 | 0.68283967809684576 |
+
+Four things follow, and none of them is a calibration.
+
+* The gap between the exact prediction and the `chi2_1` limit is `+9.392181e-06`, `0.163 %` of the
+  measured discrepancy. It is a real correction and it is not the explanation: `0.8855234375` sits
+  `5.752386e-03` above the exact prediction, and `99.837 %` of the gap survives it.
+* The governed first-order row predicts `8.176164e-07` rather than exactly zero, while that
+  direction's eigenvalue is `1.382358e-18`. The governed `0.0000000000` and the exact prediction
+  agree in the only sense available to them: both are zero to the resolution of the interval. That
+  is a statement about a degenerate interval and is not a calibration of anything.
+* The strong-axis control predicts `0.68282237367693588`, which is `+1.223737e-04` from the Gaussian
+  `0.6827`; as an approximation to the model, the Gaussian figure is good to four decimals there. The
+  measured `0.6835078125` sits `+6.854388e-04` above the model, which is the size of the control
+  axis's own discrepancy, and is why that axis is a control rather than a test.
+* Across the whole admissible model family the exact reference spans `0.87926512521681399` to
+  `0.87977105152403923`, a width of `5.059263e-04`. The measurement is at least `5.752e-03` above
+  every point of that span, so no admissible choice of reference closes the near-null gap. The
+  reference was never the weak link on this axis.
+
+**R4 on the near-null reference.** The near-null axis is compared against the declared model's exact
+prediction `0.87977105152403923`, **not** against the pure-quadratic limit `0.879761659343` and
+**not** against `0.6827`. The existing `0.6827 +- 0.05` band is retired as an instrument for that
+axis and retained, unchanged, for the Gaussian strong-axis test. The two axes are never pooled. The
+measured near-null agreement is `0.0057524` from that reference (`0.0057618` from the limit), which
+is encouraging and is **not a gate pass**: a near-null acceptance band must be preregistered against
+the exact prediction, with its statistical tolerance justified and fixed independently of the
+observed result. The old `+-0.05` band is not to be transplanted, because nothing in a Gaussian
+band's confidence or sampling properties survives the change of reference. **That band does not yet
+exist, and until it does the near-null coverage is not a gate result.**
+
+What the sampling properties imply, stated as a proposal and not applied:
+
+| axis | reference | `sd(coverage)`, clustered | naive binomial | design effect | `z` |
+| --- | --- | --- | --- | --- | --- |
+| near-null, + curvature | 0.87977105152403923 | 5.016261e-03 | 8.899249e-04 | 5.6367 | +1.1467 |
+| near-null, `c_emp`, EXPLORATORY | 0.87977105152403923 | 5.031425e-03 | 8.937187e-04 | 5.6298 | +0.9197 |
+| strong, first-order | 0.6827 | 7.318112e-03 | 1.300041e-03 | 5.6291 | +0.1072 |
+| strong, + curvature | 0.6827 | 7.317844e-03 | 1.300015e-03 | 5.6290 | +0.1104 |
+| strong, `c_emp`, EXPLORATORY | 0.6827 | 7.333398e-03 | 1.302809e-03 | 5.6289 | -0.2382 |
+
+The strong rows keep the Gaussian `0.6827` for continuity with the retired band; the declared model's
+exact strong-axis prediction is `0.68282237367693588`, `1.223737e-04` above it, which is `0.017` of
+that axis's clustered `sd` and shifts no `z` in this block by more than `0.02`. Both near-null rows
+are read against the exact prediction, as R4 requires.
+
+The naive binomial over `4000 x 32 = 128000` indicators is wrong here because all 32 bins of a draw
+share one perturbation; the clustered figure uses the per-draw cluster mean
+`Y_t = (1/32) sum_k Z_tk` and `sd(Y)/sqrt(4000)`, which understates nothing. The design effect is
+`~5.6`, so a `+-2 sd` near-null band would have a half-width near `1.003252e-02` -- a fifth of the
+inherited `0.05`. A `+-0.05` band would accept almost anything and is not a credible instrument.
+
+That band would still not be a preregistered instrument. `sd(Y)` is estimated from the same 4000
+draws whose coverage it is used to judge, so `z = +1.15` is measured against a scale the evaluation
+sample itself supplies: the tolerance and the thing being tolerated move together. A prospective
+near-null band needs a variance of `Y` computed without those draws -- either a model-side
+simulation of the same clustered design, drawing from the declared model rather than from the
+evaluation sample, or an independent pilot locked before the run it will judge. Until one of those
+exists, the `+-2 sd` width above is quoted for order of magnitude only, and no `z` on this axis is a
+gate statistic.
+
+**R5 -- the first-order near-null degeneracy is missing variance, and must be reported as such.**
+An eigenvalue of `1.382358e-18` at the numerical floor with implied `sigma = 1.181473e-09` does not
+establish that the prediction error has negligible variance in that direction. It establishes that
+the first-order covariance model assigns effectively zero variance there, while the empirical
+near-null projection has substantial nonzero variance, and the draw-free form below shows that
+the omitted `2 s^4 b b^T` block supplies essentially all of it: the four-term closed form gives
+`9.780751e-07` along that direction. The record must say: the
+first-order covariance model is **degenerate or effectively null in this direction**; the empirical
+and curvature-included variance along it is `9.7e-07` to `9.8e-07`; and the resulting `+-1 sigma`
+coverage is **not a meaningful calibration test**. It must not be computed as a coverage failure
+against a near-zero `sigma` and then described as ordinary undercoverage. The predictive interval is
+degenerate because the covariance model is deficient in that direction.
+
+A sharper form of the same finding needs no draws at all: along `cov_error`'s **own** near-null
+eigenvector, the four-term closed form evaluates the variance to `9.780751e-07`, while `cov_error`
+itself assigns that direction `1.382358e-18`. That is not an internal contradiction.
+`cov_error` is deliberately first-order, and that direction is
+its eigenvector by construction, so a vanishing variance along it is what the retained algebra should
+give. What the number shows is that the first-order TRUNCATION OMITS THE NONLINEAR VARIANCE. The
+discarded `O(s^4)` block, dominated by `2 s^4 b b^T`, evaluates to `9.780751e-07` along that
+direction against the `1.382358e-18` the retained first-order block assigns it, a factor of
+`7.075e+11`. It is dropped by construction, and it is dropped precisely where the model's own algebra
+reports the channel null. The statement is about the truncation rather than about the algebra, and
+it needs no draws.
+
+**Two findings, neither of which passes C12.** They are distinct and must be recorded separately:
+
+1. *Distributional calibration:* the near-null empirical projection is compared with the declared
+   model's exact draw-free prediction `0.87977105152403923`, provisionally `0.8855234375` against
+   that figure -- `0.0057524` high, of which `0.163 %` is what the model being cubic rather than
+   quadratic explains -- with `z = +1.15`, where the tolerance `z` is read against is not yet
+   preregistered.
+2. *First-order covariance adequacy:* the first-order covariance fails to represent the observed
+   near-null variance. Its numerical-floor eigenvalue is a missing-variance finding, not a
+   successful null prediction.
+
+Neither finding alone passes C12, and no acceptance-band change, gate-pass claim or
+physical-validation claim follows from either. The disposition table of section 5.2 is superseded
+for the strong axis only; its calibration row remains open for the near-null axis.
 
 ## 6. What this licenses, and what it does not
 

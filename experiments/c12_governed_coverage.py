@@ -903,6 +903,253 @@ def main() -> int:
     }
     say(f"  elapsed {time.perf_counter() - t0:.2f}s")
 
+    # ------------------------------------------ S8: exact coverage of the DECLARED cubic model
+    say("-" * 100)
+    say("S8 EXACT      the DECLARED CUBIC MODEL's own predicted coverage of the interval tested above")
+    say(f"              e_k(u) = a_k u + b_k u^2 + c_k u^3, ONE shared u ~ N(0, s^2), s = {s_curv!r}")
+    say("              unit direction v: alpha = a_k.v, beta = b_k.v, gamma = c_k.v, so "
+        "f_k(u) = alpha u + beta u^2 + gamma u^3 and m_k = beta_k s^2")
+    say("              Var[f_k] = s^2 alpha^2 + 2 s^4 beta^2 + 6 s^4 alpha gamma + 15 s^6 gamma^2; "
+        "sigma_k = sqrt(v^T Sigma_k v) from the SAME Sigma the governed tables use")
+    say("              p_k = P(|f_k(u) - m_k| <= sigma_k), u = s z, z ~ N(0,1), taken as an EXACT "
+        "1-D measure: no Monte Carlo, no random numbers, no quadrature")
+
+    SQRT2 = math.sqrt(2.0)
+    Z_LIMIT = 40.0   # 2*Phi(-40) < 1e-300, so roots and mass beyond |z| > 40 are dropped, which is
+                     # exact to machine precision (stated here, not silently truncated)
+    s8_s_readback = float(json.loads((CACHE / "reconcile.json").read_text())["s_declared_median"])
+    assert s_curv == s8_s_readback, (s_curv, s8_s_readback)
+
+    def s8_phi(z_val):
+        """Standard normal CDF, Phi(z) = 0.5 * (1 + erf(z / sqrt 2))."""
+        return 0.5 * (1.0 + math.erf(float(z_val) / SQRT2))
+
+    def s8_roots(c3, c2, c1, c0, sigma_k):
+        """Real roots in |z| <= Z_LIMIT of c3 z^3 + c2 z^2 + c1 z + c0, and the degeneration flag.
+
+        The cubic is normalised by its leading coefficient when |c3| > 1e-14 * max(|c2|, |c1|,
+        sigma, 1e-300); otherwise the leading term is dropped and the lower coefficients are
+        solved instead (DEGENERATE path, counted by the caller).
+        """
+        big = max(abs(c2), abs(c1), abs(c0), abs(sigma_k), 1e-300)
+        degenerate = int(abs(c3) <= 1e-14 * big)
+        coefs = np.array([c3, c2, c1, c0], dtype=float)
+        if degenerate:
+            coefs = coefs[1:]
+        scale = float(np.max(np.abs(coefs))) if coefs.size else 0.0
+        if scale <= 0.0:
+            return np.array([]), degenerate
+        rr = np.roots(coefs / scale)
+        rr = rr[np.abs(rr.imag) <= 1e-9 * (1.0 + np.abs(rr.real))].real
+        return rr[np.abs(rr) <= Z_LIMIT], degenerate
+
+    def s8_exact(alf, bet, gam, sigma):
+        """p_k = P(|F_k(z)| <= sigma_k) with F_k(z) = f_k(s z) - m_k, EXACTLY.
+
+        F_k(z) = gamma s^3 z^3 + beta s^2 z^2 + alpha s z - beta s^2 is continuous, so between two
+        consecutive roots of F +- sigma it is entirely inside or entirely outside the band: cut
+        [-Z_LIMIT, Z_LIMIT] at those roots, test the midpoint of each piece, and add
+        Phi(z_b) - Phi(z_a) over the pieces that are inside.  Exact to floating point.
+        sigma = 0 yields an empty kept set with no special case (|F| <= 0 fails at every midpoint);
+        an all-zero cubic is the ordinary case F = 0, which keeps the whole line, p = 1.
+        """
+        n_k = int(alf.size)
+        p = np.empty(n_k, dtype=float)
+        n_degenerate = 0
+        for k in range(n_k):
+            c3 = gam[k] * s_curv ** 3
+            c2 = bet[k] * s_curv ** 2
+            c1 = alf[k] * s_curv
+            c0 = -bet[k] * s_curv ** 2
+            cuts = []
+            deg_any = 0
+            for shift in (sigma[k], -sigma[k]):
+                rr, deg = s8_roots(c3, c2, c1, c0 + shift, sigma[k])
+                cuts.extend(float(v) for v in rr)
+                deg_any = deg_any or deg
+            n_degenerate += int(bool(deg_any))
+            edges = np.unique(np.concatenate(([-Z_LIMIT], np.asarray(cuts, dtype=float),
+                                              [Z_LIMIT])))
+            total = 0.0
+            for z_a, z_b in zip(edges[:-1], edges[1:]):
+                z_mid = 0.5 * (z_a + z_b)
+                f_mid = c3 * z_mid ** 3 + c2 * z_mid ** 2 + c1 * z_mid + c0
+                if abs(f_mid) <= sigma[k]:
+                    total += s8_phi(z_b) - s8_phi(z_a)
+            p[k] = total
+        return p, n_degenerate
+
+    n_bins = int(coef.shape[1])
+    s8_blocks = (
+        ("A_sens", u_mc, cov_err_c, w_mc, 0, True,
+         "SENSITIVITY, not the primary governed number",
+         "near-null (j=0) eigenvector of cov_error WITH the declared curvature block"),
+        ("A", u_m, cov_err, w_m, 0, True,
+         "primary governed axis (first-order cov_error); sigma is DEGENERATE, no conclusion drawn",
+         "near-null (j=0) eigenvector of the first-order cov_error"),
+        ("B", u_c, c_emp, _w_c, 0, False,
+         "EXPLORATORY -- axis and covariance are draw-derived (c_emp)",
+         "near-null (j=0) eigenvector of the empirical residual covariance c_emp"),
+        ("strong", u_m, cov_err, w_m, 1, True,
+         "STRONG CONTROL (j=1, linear-dominated); expected p ~ 0.6827",
+         "strong (j=1) eigenvector of the first-order cov_error"),
+    )
+
+    s8_state = {}
+    for name, u_dir, S_dir, w_dir, j, _gov, _label, _dirstr in s8_blocks:
+        alf = np.einsum("kn,kn->k", np.asarray(coef[0], dtype=float), u_dir[:, :, j])
+        bet = np.einsum("kn,kn->k", np.asarray(coef[1], dtype=float), u_dir[:, :, j])
+        gam = np.einsum("kn,kn->k", np.asarray(coef[2], dtype=float), u_dir[:, :, j])
+        _hist, _proj, sig = components(u_dir, S_dir, err, centre=None)
+        s8_state[name] = {
+            "alf": alf, "bet": bet, "gam": gam,
+            "sigma": np.asarray(sig[:, j], dtype=float),
+            "m": bet * s_curv ** 2,
+            "eigenvalue": float(np.median(np.asarray(w_dir, dtype=float)[:, j])),
+        }
+
+    say(f"              s used = s_curv = {s_curv!r}; reconcile.json read-back identical "
+        f"({s_curv == s8_s_readback}); s_curv is the only s in scope")
+
+    s8_p, s8_degenerate = {}, {}
+    for name, st in s8_state.items():
+        s8_p[name], s8_degenerate[name] = s8_exact(st["alf"], st["bet"], st["gam"], st["sigma"])
+
+    quad_ref = math.erf(math.sqrt((1.0 + math.sqrt(2.0)) / 2.0))
+    s8_quad, quad_dev = {}, 0.0
+    for name, st in s8_state.items():
+        sigma_quad = math.sqrt(2.0) * s_curv ** 2 * np.abs(st["bet"])
+        p_q, _dq = s8_exact(np.zeros(n_bins), st["bet"], np.zeros(n_bins), sigma_quad)
+        dev_q = float(np.max(np.abs(p_q - quad_ref)))
+        quad_dev = max(quad_dev, dev_q)
+        s8_quad[name] = {"p_median": float(np.median(p_q)), "max_abs_deviation": dev_q,
+                         "p_per_bin": [float(v) for v in p_q]}
+    say(f"              S8.1 pure-quadratic limit (alpha = gamma = 0, sigma = sqrt(2) s^2 |beta|): "
+        f"reference erf(sqrt((1+sqrt(2))/2)) = {quad_ref!r}; max |p - reference| over every bin of "
+        f"every block = {quad_dev:.6e}"
+        f"{'  PASSES 1e-12' if quad_dev <= 1e-12 else '  FAILS 1e-12'}")
+
+    # independent check of the measure: dense midpoint Riemann sum of the SAME indicator
+    n_cells = 2_000_000
+    sel_bins = sorted({0, 8, 16, 24, n_bins - 1})
+    h_cell = 2.0 * Z_LIMIT / n_cells
+    z_cells = -Z_LIMIT + (np.arange(n_cells, dtype=float) + 0.5) * h_cell
+    wts = np.exp(-0.5 * z_cells ** 2)
+    wts /= wts.sum()
+    zs_cells = s_curv * z_cells
+    del z_cells
+    ver_by_block, ver_dev = {}, 0.0
+    for name, st in s8_state.items():
+        dev_b = 0.0
+        for k in sel_bins:
+            f_k = (st["alf"][k] * zs_cells + st["bet"][k] * zs_cells ** 2
+                   + st["gam"][k] * zs_cells ** 3)
+            inside = np.abs(f_k - st["bet"][k] * s_curv ** 2) <= st["sigma"][k]
+            dev_b = max(dev_b, abs(float(wts[inside].sum()) - float(s8_p[name][k])))
+        ver_by_block[name] = dev_b
+        ver_dev = max(ver_dev, dev_b)
+    del zs_cells, wts
+    say(f"              verification vs a dense midpoint Riemann sum on [-{Z_LIMIT:g}, {Z_LIMIT:g}]"
+        f" (bins {sel_bins} of every block, N = {n_cells:,} cells, weights normalised to 1): "
+        f"max |exact - midpoint| = {ver_dev:.6e}  (non-zero by construction: Riemann error alone)")
+
+    bad = []
+    for name in s8_state:
+        p_n = s8_p[name]
+        if (not np.all(np.isfinite(p_n))) or np.any(p_n < 0.0) or np.any(p_n > 1.0):
+            bad.append(name)
+    if bad:
+        say(f"S8.3 FAILURE  p_k outside [0,1] or nan for {bad}; nothing written")
+        return 1
+    say("              S8.3 all p_k finite and inside [0,1] on every block")
+
+    for name, _u, _S, _w, _j, _gov, _label, _dirstr in s8_blocks:
+        st = s8_state[name]
+        p_n = s8_p[name]
+        ratio = np.full(n_bins, np.nan)
+        nz = st["sigma"] > 0.0
+        ratio[nz] = st["m"][nz] / st["sigma"][nz]
+        say(f"  {name:7s} median {np.median(p_n):.17g}  mean {p_n.mean():.17g}  min "
+            f"{p_n.min():.17g}  max {p_n.max():.17g}  sigma_med {np.median(st['sigma']):.17g}  "
+            f"m/sigma_med {np.nanmedian(ratio):.17g}  eigenvalue_med {st['eigenvalue']:.17g}  "
+            f"quadratic_path_bins {s8_degenerate[name]}")
+    med_as = float(np.median(s8_p["A_sens"]))
+    say("              S8 BRIDGE     median(A_sens) - 0.879761659343 = "
+        f"{med_as - 0.879761659343:+.17g}; measured 0.8855234375 - median(A_sens) = "
+        f"{0.8855234375 - med_as:+.17g}")
+
+    s8_cubic = {}
+    for name, _u, _S, _w, j, governed, label, dirstr in s8_blocks:
+        st = s8_state[name]
+        p_n = s8_p[name]
+        ratio = np.full(n_bins, np.nan)
+        nz = st["sigma"] > 0.0
+        ratio[nz] = st["m"][nz] / st["sigma"][nz]
+        s8_cubic[name] = {
+            "draw_free": True,
+            "governed": bool(governed),
+            "label": label,
+            "direction": dirstr,
+            "eigenvalue_index": int(j),
+            "eigenvalue_median": st["eigenvalue"],
+            "s": s_curv,
+            "degenerate_sigma": bool(float(np.median(st["sigma"])) < 1e-12),
+            "sigma_median": float(np.median(st["sigma"])),
+            "m_median": float(np.median(st["m"])),
+            "m_over_sigma_median": float(np.nanmedian(ratio)),
+            "quadratic_degeneration_bins": int(s8_degenerate[name]),
+            "p": {"n_bins": n_bins, "median": float(np.median(p_n)), "mean": float(p_n.mean()),
+                  "min": float(p_n.min()), "max": float(p_n.max())},
+            "p_per_bin": [float(v) for v in p_n],
+        }
+
+    s8_json = {
+        "what_this_is": "the DECLARED CUBIC MODEL's own predicted coverage p_k = "
+                        "P(|f_k(u) - m_k| <= sigma_k) of the very interval the governed tables "
+                        "evaluate, on four directions; a draw-free 1-D measure over the shared u",
+        "provenance": {
+            "draw_free": True,
+            "method": "exact 1-D measure: for each bin the two cubics F(z) -+ sigma are solved for "
+                      "their real roots, [-40, 40] is cut at those roots, one midpoint per piece "
+                      "decides the indicator, and the kept pieces are summed as normal-CDF "
+                      "differences Phi(z_b) - Phi(z_a); no Monte Carlo, no random numbers, no "
+                      "quadrature nodes, no interpolation of the cubic",
+            "truncation": "|z| > 40 carries normal mass < 1e-300, so dropping those roots is exact "
+                          "to machine precision",
+            "coefficients": "coef (3, n_bins, 2) = (a, b, c) x bin x component from main(): "
+                            "lstsq of c12_phase_path_probe.err_at on the 7-node grid",
+            "s": {"value": s_curv,
+                  "source": "artifacts/c12_phase_probe/reconcile.json['s_declared_median']"},
+            "sigma": "sigma_k = sqrt(v^T Sigma_k v) via components(u, S, err)[2] -- the same "
+                     "covariance objects and code path as the governed tables",
+            "m": "m_k = beta_k s^2 = E[f_k] (E[u^3] = 0)",
+            "var_closed_form": "s^2 alpha^2 + 2 s^4 beta^2 + 6 s^4 alpha gamma + 15 s^6 gamma^2",
+            "aggregation": "median (headline), mean, min, max over the bins",
+        },
+        "cubic": s8_cubic,
+        "pure_quadratic_limit": {
+            "definition": "alpha = gamma = 0 for every bin, beta kept, sigma = sqrt(2) s^2 |beta|",
+            "reference": quad_ref,
+            "reference_closed_form": "erf(sqrt((1+sqrt(2))/2))",
+            "max_abs_deviation": quad_dev,
+            "tolerance": 1e-12,
+            "tolerance_met": bool(quad_dev <= 1e-12),
+            "by_block": s8_quad,
+        },
+        "verification": {
+            "method": "dense midpoint Riemann sum of the same indicator on [-40, 40], weights "
+                      "exp(-z^2/2) normalised to 1; independent of the root finding",
+            "bins_checked": [int(v) for v in sel_bins],
+            "n_cells": int(n_cells),
+            "max_abs_difference_vs_midpoint_sum": ver_dev,
+            "by_block": ver_by_block,
+        },
+    }
+    say(f"  elapsed {time.perf_counter() - t0:.2f}s")
+    say("S8 JSON       the new top-level key, verbatim:")
+    for line in json.dumps({"s8_exact_model_coverage": s8_json}, indent=2).splitlines():
+        say(line)
+
     wall = time.perf_counter() - t0
     say("-" * 100)
     say(f"DONE          wall time {wall:.2f}s")
@@ -945,11 +1192,28 @@ def main() -> int:
         "S6_shape_diagnostics": shape_json,
         "S7_independence_and_tolerance": s7_json,
         "wall_time_s": float(wall),
+        "s8_exact_model_coverage": s8_json,
     }
+
+    # the new key is appended and nothing else moves: assert that before and after writing
+    s8_old_keys = ["script", "what_this_is", "sources", "component_convention",
+                   "reproduction_gate", "declared_channels_primary", "preregistered_band",
+                   "axes", "S6_shape_diagnostics", "S7_independence_and_tolerance",
+                   "wall_time_s"]
+    want_keys = s8_old_keys + ["s8_exact_model_coverage"]
+    assert list(payload) == want_keys, list(payload)
+    say(f"S8 ARTEFACT   top-level keys = the {len(s8_old_keys)} existing keys in their original "
+        f"order + s8_exact_model_coverage: OK ({len(want_keys)} keys)")
 
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / "coverage.json"
     path.write_text(json.dumps(payload, indent=2, sort_keys=False) + "\n")
+    reloaded = json.loads(path.read_text())
+    assert list(reloaded) == want_keys, list(reloaded)
+    assert all(reloaded[k] == payload[k] for k in s8_old_keys), "an existing key changed"
+    new_bytes = len(json.dumps(s8_json, indent=2).encode("utf-8"))
+    say(f"S8 ARTEFACT   reload OK: parses, {len(reloaded)} keys, existing keys byte-identical; "
+        f"s8_exact_model_coverage = {new_bytes} bytes of JSON, file {path.stat().st_size} bytes")
     say(f"WROTE         {path}")
     return 0
 
