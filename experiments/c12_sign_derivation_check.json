@@ -1,0 +1,277 @@
+{
+  "script": "experiments/c12_sign_derivation_check.py",
+  "engine": "exact rational arithmetic (fractions.Fraction), exact Gauss-Jordan solve, dual numbers through the phasors; sympy is not installed and the container has no network, so there is no closed-form symbolic reduction here (the design note carries it)",
+  "draws_per_identity": 8,
+  "seed": 20240517,
+  "verdict": "DERIVED UNDER RESTRICTION",
+  "gated_pass": true,
+  "identity": "dA_hat/du = -(S @ c)/s_k at u = 0 (emfit/c12_inversion.py:901-918)",
+  "reviewer_identity": {
+    "text": "dG/du = -(c/s_k)",
+    "status": "FALSE",
+    "actual": "dG_truth/du = +G for the truth's product G(1+u); dG_dec/du = 0 for the declared product; -(c/s_k) = -G is neither"
+  },
+  "restrictions": [
+    "pivot component only (Im G): Re G is exactly 0.0 and does not enter M, so that half of the identity is 0 == 0 (C0, C3)",
+    "the declared block must be rank one with a positive pivot component (c = s_k G); otherwise :865-871 and :462-465 refuse",
+    "M invertible: x = beta d not in pi Z (|cos x| < 1), the conditioning gate",
+    "beta > 0 and d_m > 0 so magnitude = |beta| d_m > 0 (:872-878)",
+    "an exact derivative identity at u = 0; for finite u the linearisation leaves an O(u^2) term, which the FD fixtures measure the first-order part of"
+  ],
+  "checks": [
+    {
+      "name": "C0 block[0,0] == 0, so pivot == argmax(diag) == 1",
+      "gated": true,
+      "expectation": "zero",
+      "status": "PASS",
+      "draws": 8,
+      "max_abs_residual": "0",
+      "sample_residuals": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "note": "dM/dRe G is an explicit zero 4x4 (:260) and Re G is 0.0 in every supply, so the pivot is always the Im component and the Re half of any identity here is 0 == 0"
+    },
+    {
+      "name": "C1 c == s_k * G (pivot-column factorisation, :863)",
+      "gated": true,
+      "expectation": "zero",
+      "status": "PASS",
+      "draws": 8,
+      "max_abs_residual": "0",
+      "sample_residuals": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "note": "with block = s_k^2 G G^T the factor is s_k G exactly; from_supply (:454-465) checks the SIGN of the pivot component of G because this factorisation carries it"
+    },
+    {
+      "name": "C1b s_k == ||c|| / (|beta| d_m)   (:900)",
+      "gated": true,
+      "expectation": "zero",
+      "status": "PASS",
+      "draws": 8,
+      "max_abs_residual": "0",
+      "sample_residuals": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "note": "magnitude = |beta| d_m == Im G (:872), so the declared scalar is ||c||/Im G"
+    },
+    {
+      "name": "C_A  dA_hat/du + (S @ c)/s_k == 0   [production claim, :901-918]",
+      "gated": true,
+      "expectation": "zero",
+      "status": "PASS",
+      "draws": 8,
+      "max_abs_residual": "0",
+      "sample_residuals": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "note": "dA_hat/du from the exact dual-number derivative of the data (truth phase x(1+u), estimator at x); (S c)/s_k from the code's S (:263-264), c (:863), s_k (:900)"
+    },
+    {
+      "name": "C_B.1  S is the PLAIN Jacobian dA_hat/dG:  M S + (dM/dG) A == 0",
+      "gated": true,
+      "expectation": "zero",
+      "status": "PASS",
+      "draws": 8,
+      "max_abs_residual": "0",
+      "sample_residuals": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "note": "so the 'NEGATED map derivative' wording is a statement about the sign of -M^-1 (dM/dG) A, i.e. S is exactly dA_hat/dG with no sign trick"
+    },
+    {
+      "name": "C_B.2  the DECLARATION does not move: dG_dec/du == 0, so S dG_dec/du == 0",
+      "gated": true,
+      "expectation": "zero",
+      "status": "PASS",
+      "draws": 8,
+      "max_abs_residual": "0",
+      "sample_residuals": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "note": "the estimator holds beta (hence Im G = beta d_m, hence M) fixed at the declared value: the declared G is INVARIANT under u, so the S*(dG_dec/du) term of the decomposition vanishes identically.  TAUTOLOGICAL: the residual is the literal 0 * s_k -- u never enters build_point's declaration, so no draw could make this fail.  Reported for the record; NOT evidence, and it must not be cited as one"
+    },
+    {
+      "name": "C_B.3  the data term alone equals -(S @ c)/s_k",
+      "gated": true,
+      "expectation": "zero",
+      "status": "PASS",
+      "draws": 8,
+      "max_abs_residual": "0",
+      "sample_residuals": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "note": "dA_hat/du = (dA_hat/dG)(dG_dec/du) + (dA_hat/dv)(dv/du) = 0 + M^-1 v'(0), and M^-1 v'(0) = -(S c)/s_k exactly"
+    },
+    {
+      "name": "C_C  dG/du = -(c/s_k):  FALSE, the actual derivatives are +G (truth) and 0 (declaration)",
+      "gated": false,
+      "expectation": "nonzero",
+      "status": "PASS",
+      "draws": 8,
+      "max_abs_residual": "9/2",
+      "sample_residuals": [
+        "7/4",
+        "7/8",
+        "2",
+        "1"
+      ],
+      "note": "with G_truth(u) = G (1+u) the plain derivative is +G, so the reviewer's value -(c/s_k) = -G is the NEGATIVE of the truth's derivative",
+      "-(c/s_k) equals": "-7/8  (= -Im G = -7/8)",
+      "|dG_truth/du - (-(c/s_k))| = |2G|": "7/4",
+      "|dG_dec/du  - (-(c/s_k))| = |G|": "7/8",
+      "dG/du is": "+G for the truth's product (G_truth = G(1+u)); 0 for the declared product; never -(c/s_k) = -G"
+    },
+    {
+      "name": "C_D.1  (dA_hat/du - S @ G) + 2 (S @ c)/s_k == 0",
+      "gated": true,
+      "expectation": "zero",
+      "status": "PASS",
+      "draws": 8,
+      "max_abs_residual": "0",
+      "sample_residuals": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "note": "the naive one-term chain's residual is exactly -2 (S c)/s_k: same magnitude, opposite sign"
+    },
+    {
+      "name": "C_D.2  dA_hat/du != S @ G (the naive rule is not accidentally right)",
+      "gated": true,
+      "expectation": "nonzero",
+      "status": "PASS",
+      "draws": 8,
+      "max_abs_residual": "6575/252",
+      "sample_residuals": [
+        "27/10",
+        "49/10",
+        "-27/10",
+        "-49/10"
+      ],
+      "note": "non-zero at every draw and every component where the production term is non-zero"
+    },
+    {
+      "name": "C_D.3  measured factor (S @ G)/(dA_hat/du) == -1 wherever non-zero",
+      "gated": true,
+      "expectation": "zero",
+      "status": "PASS",
+      "draws": 8,
+      "max_abs_residual": "0",
+      "sample_residuals": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "note": "the naive rule is wrong by a PURE SIGN (factor -1), not by a magnitude"
+    },
+    {
+      "name": "C5  (d/d_m) Im G == x   (the code's dx/dIm G composed with Im G = beta d_m)",
+      "gated": true,
+      "expectation": "zero",
+      "status": "PASS",
+      "draws": 8,
+      "max_abs_residual": "0",
+      "sample_residuals": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "note": "x = beta d while Im G = beta d_m, so dx/dIm G = d/d_m (:261); this is the link that lets the G-scaling reproduce the phase scaling"
+    },
+    {
+      "name": "C6  dual-number data rate == x (dM/dx) A  (two routes agree before the solve)",
+      "gated": true,
+      "expectation": "zero",
+      "status": "PASS",
+      "draws": 8,
+      "max_abs_residual": "0",
+      "sample_residuals": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "note": "the derivative taken through the phasors equals the phase derivative scaled by x: the data derivative does not depend on how it is computed"
+    },
+    {
+      "name": "C3  S[:,0] == 0 and c[0] == 0",
+      "gated": true,
+      "expectation": "zero",
+      "status": "PASS",
+      "draws": 8,
+      "max_abs_residual": "0",
+      "sample_residuals": [
+        "0",
+        "0",
+        "0",
+        "0"
+      ],
+      "note": "S's Re column is COMPUTED through an explicit zero 4x4 (:260, :263), not skipped; the Re half of C_A is therefore 0 == 0 and proves nothing"
+    },
+    {
+      "name": "mirror M == c12_inversion.real_layout_matrix",
+      "gated": true,
+      "expectation": "zero",
+      "status": "PASS",
+      "draws": 1,
+      "max_abs_residual": "0.000e+00 (float64)",
+      "sample_residuals": [],
+      "note": "float comparison: verifies this exact model against the production code, not the identity"
+    },
+    {
+      "name": "mirror dM/dx == c12_inversion.real_layout_derivative",
+      "gated": true,
+      "expectation": "zero",
+      "status": "PASS",
+      "draws": 1,
+      "max_abs_residual": "0.000e+00 (float64)",
+      "sample_residuals": [],
+      "note": "float comparison: verifies this exact model against the production code, not the identity"
+    },
+    {
+      "name": "mirror dM/dx == float central difference of M",
+      "gated": true,
+      "expectation": "zero",
+      "status": "PASS",
+      "draws": 1,
+      "max_abs_residual": "2.184e-11 (float64)",
+      "sample_residuals": [],
+      "note": "float comparison: verifies this exact model against the production code, not the identity"
+    },
+    {
+      "name": "mirror S == c12_inversion.amplitude_sensitivity",
+      "gated": true,
+      "expectation": "zero",
+      "status": "PASS",
+      "draws": 1,
+      "max_abs_residual": "0.000e+00 (float64)",
+      "sample_residuals": [],
+      "note": "float comparison: verifies this exact model against the production code, not the identity"
+    }
+  ]
+}
