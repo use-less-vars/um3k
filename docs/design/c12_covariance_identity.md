@@ -28,8 +28,10 @@ MAGNITUDE claim this record originally opened with is **WITHDRAWN**: the gap is 
 but 2.87, and it was a direction artefact of comparing `eigvalsh(cov_error)[0]` with an empirical
 variance measured along a different vector. Section 3.2 states the reason, the corrected numbers
 and the rule; the withdrawn sentence stays visible there so that this record is not mistaken for
-one that never made the claim. What remains open along that axis is the 745x under-prediction of
-the first-order covariance and the curvature-coefficient question (§3.2, findings 1 and 2). (ii) The `4.8576215724893445e-03` element deviation between the two
+one that never made the claim. What remains open along that axis is the 745x under-prediction
+of the first-order covariance; the curvature-coefficient question that stood beside it (§3.2,
+item 2) is **closed** by the theory review, which accepted the committed coefficient (§5.2).
+(ii) The `4.8576215724893445e-03` element deviation between the two
 builds of `cov_predicted` is currently *unexplained in kind* — it is measured, reported, and
 consistent with the trial-dependent amplitude path, but the fixture does not isolate which
 factor moves it. (iii) The near-null **eigenvalue** of both declared matrices is at the round-off
@@ -264,7 +266,31 @@ Two findings belong to this correction. The first corrects this record's own den
 
    One coefficient explains both the mean and the centred variance, which is a stronger closure than either alone: `m_pred = b_proj s^2 = 6.995999375015052e-04` against the measured mean `6.943499015334223e-04`, ratio `1.0076`, sign agreeing in every bin (`32/32`); and that same block along `v`, `9.785677017797382e-07`, against the measured centred `9.71305495735481e-07`, ratio `1.0073`. The residual `0.76` per cent on the mean is not the third-order mean term: `3 * q_c * s^4 = -6.465e-08` with `q_c = -2.1122317237312673`, which is `-9.3e-05` of `m`, two orders below the residual.
 
-2. **The coefficient question this subsection used to record is answered, and the answer is 'not a defect'.** The earlier text asked whether the module's curvature combination should carry `3 s^4` where it carries `2 s^4`, because the combination gives `0.673`-`0.675` of the empirical value in every bin, `1.48x` low. That reading used the uncentred moment. Against the CENTRED moment the same combination gives `1.0072989426816643`, `1.0061`-`1.0094` over the 32 bins -- the closure of item 1 -- while `0.6732581559975818` is the identical ratio computed against the uncentred moment. Those two quotients differ by `1.4964`, which is the centring factor of the DATA and not a property of the models: `1 + m^2 / Var` = `1 + 4.821e-07 / 9.713055e-07` predicts `1.4963` against an observed `1.4964`. The two MODEL variants differ by `1.5006` in every bin — the `u^2`-only `3 s^4 q_b^2` against the committed block along `v` — and that is `3/2` to `4e-04`, because `3 s^4 / 2 s^4` is exactly `3/2` and the `4e-04` is the `6 s^4 q_a q_c` cross term the committed block carries and the `u^2`-only term does not (`q_a > 0`, `q_c < 0`). That `1.4964` and `1.5006` nearly coincide is an accident of this fixture and not a signature of anything: the bias share is `0.3316390484573092`, and `1 / (1 - 0.3316390484573092)` is `1.4962`. `2 s^4` is the variance of `b u^2` about its own mean, `3 s^4 - s^4`; `3 s^4` is its uncentred second moment. The committed coefficient is therefore correct on two independent grounds: the moment derivation of item 1, which uses no data, and the 4000-draw measurement, which closes to 0.7 per cent in every one of the 32 bins. **No coefficient is changed by this record and none should be.** The theory review's provisional retention of `2 s^4` can be retired on that basis, subject to that review confirming the derivation.
+2. **The coefficient question this subsection used to record is answered, and the answer is
+   'not a defect'.** The earlier text asked whether the module's curvature combination should
+   carry `3 s^4` where it carries `2 s^4`, because the combination gives `0.673`-`0.675` of the
+   empirical value in every bin, `1.48x` low. That reading used the uncentred moment. Against
+   the CENTRED moment the same combination gives `1.0072989426816643`, `1.0061`-`1.0094` over
+   the 32 bins -- the closure of item 1 -- while `0.6732581559975818` is the identical ratio
+   computed against the uncentred moment. Those two quotients differ by `1.4964`, which is the
+   centring factor of the DATA and not a property of the models: `1 + m^2 / Var` =
+   `1 + 4.821e-07 / 9.713055e-07` predicts `1.4963` against an observed `1.4964`. The two MODEL
+   variants differ by `1.5006` in every bin — the `u^2`-only `3 s^4 q_b^2` against the
+   committed block along `v` — and that is `3/2` to `4e-04`, because `3 s^4 / 2 s^4` is exactly
+   `3/2` and the `4e-04` is the `6 s^4 q_a q_c` cross term the committed block carries and the
+   `u^2`-only term does not (`q_a > 0`, `q_c < 0`). That `1.4964` and `1.5006` nearly coincide
+   is an accident of this fixture and not a signature of anything: the bias share is
+   `0.3316390484573092`, and `1 / (1 - 0.3316390484573092)` is `1.4962`. `2 s^4` is the
+   variance of `b u^2` about its own mean, `3 s^4 - s^4`; `3 s^4` is its uncentred second
+   moment. The committed coefficient is therefore correct on two independent grounds: the
+   moment derivation of item 1, which uses no data, and the 4000-draw measurement, which closes
+   to 0.7 per cent in every one of the 32 bins. **No coefficient is changed by this record and
+   none should be.** The theory review has confirmed the derivation and **retired its
+   provisional retention**: `2 s^4 b b^T` is **accepted** as the centred quadratic
+   contribution, under the stated single-Gaussian-input model (section 5.2, ruling R1). That
+   acceptance covers this coefficient and this formula for the declared cubic-Gaussian model;
+   it does not independently certify every other term in the covariance implementation, and
+   section 6 keeps that limit.
 
    The third-order terms are carried in the same committed block and are not optional: `3 s^4 (a c^T + c a^T)` and `15 s^6 c c^T` in the covariance, `3 * q_c * s^4` in the mean. What the block omits is `d u^4`, which would contribute `12 s^6 b d^T` and `96 s^8 d d^T` to the covariance and `3 s^4 d` to the mean; that omission is the only truncation left, and it is what the acceptance band of section 5 measures. What would overturn the closure is a non-Gaussian or folded `u`, so that `E[u^3] != 0` -- a single symmetric law is what makes every odd moment here vanish -- or a `DeclaredCurvature` defined as `(1/2) d^2e/du^2` rather than as the raw `u^2`/`u^3` coefficients; the docstring and the finite-difference fit both say raw, so neither applies.
 
@@ -358,23 +384,72 @@ a calibrated coverage result, the pre-registered band of section 5 is neither re
 and the bias-removed row is one of the artefact's unratified correction variants, recorded as a
 measurement question — no committed statistic was changed to produce it.
 
-**The underlying defect is a pairing, and it is not fixed here.** In the statistic as committed the
+**The underlying defect is a pairing, and the theory review has now ruled on it.** In the statistic as committed the
 frame `Sigma` is centred — the `outer(mean_e, mean_e)` subtraction at
 `experiments/c12_joint.py:269-272` — while the error being tested is not: `errs` enters the
 projection untouched, and `mean_e` is only printed (`experiments/c12_joint.py:275-276`). The test
 thus asks whether `e` falls inside an interval scaled by the variance of `e - Ee`, which is a
 different question whenever the mean is comparable to the spread — and on the near-null axis it is,
-`m / sigma = 0.70` (§3.2, item 1). Correcting that changes the value of a preregistered statistic,
-so it is put to the theory review rather than implemented. Three mutually exclusive options: (1)
-declare the uncentred pairing the intended statistic, in which case the frame must be the uncentred
-one too for self-consistency (`0.1998359375` / `0.6826953125` / `0.441265625`) and the record must
-say that the quantity tested is `e` itself and not the zero-mean fluctuation; (2) mean-subtract the
-error and register the resulting figure as a new preregistered number, keeping the present value in
-the durable record as superseded and never editing it in place; (3) leave it and cite both numbers
-wherever the statistic is quoted, naming the pairing in the same sentence. Until one is chosen, no
-gate threshold may be calibrated against this statistic, and it must not be quoted without naming
-its pairing. Nothing in `emfit/` computes a coverage or Whiting statistic at all, so this is a
-property of the reporting layer in `experiments/` only.
+`m / sigma = 0.70` (§3.2, item 1). Correcting that changes the value of a preregistered
+statistic, so it was put to the theory review rather than implemented, and the review has ruled
+(section 5.2). The preregistered pairing is **preserved unchanged** as the historical
+preregistered result, with its exact pairing disclosed; the mean-subtracted figure
+(`0.0230546875` / `0.682671875` / `0.35286328125`) is reported **alongside** it and explicitly
+labelled a *diagnostic, not a replacement preregistered result*. Every quoted figure must name
+the centring convention of both the errors and the covariance. Neither interpretation passes
+the near-null criterion; the strong axis is a control and its stability does not rescue the
+near-null result. No gate threshold may be calibrated against either interpretation until the
+governing coverage quantity and its centring convention are formally specified. Nothing in
+`emfit/` computes a coverage or Whiting statistic at all, so this is a property of the
+reporting layer in `experiments/` only.
+
+### 5.2 The theory review's ruling on the two questions this record opened
+
+Two questions in this record were referred to the theory review rather than settled here: whether
+the committed curvature block carries the right coefficient (`2 s^4` where an uncentred second
+moment would give a `3 s^4` combination, §3.2, item 2), and which of the two treatment pairings is
+the preregistered coverage quantity (§5.1). Both have been ruled on, and the rulings are recorded
+here because the sections above refer to them.
+
+* **R1 — the coefficient: ACCEPT.** `2 * s^4 * b b^T` *is* the centred quadratic contribution,
+  for the stated centred covariance under the stated single-Gaussian-input model, and the
+  provisional retention of `2 s^4` that this record once carried is retired. The closed form
+  the review accepts is
+  `Cov(e) = s^2 a a^T + 2 s^4 b b^T + 3 s^4 (a c^T + c a^T) + 15 s^6 c c^T`, with
+  `Var(u^2) = 3 s^4 - s^4 = 2 s^4`; no independence between phase and amplitude is needed for
+  it, because all components share the same scalar input. The acceptance covers this
+  coefficient and this formula for the declared model; it does not independently certify any
+  other term of the covariance implementation, and section 6 keeps that limit.
+* **R2 — the preregistered pairing is preserved, and calibration is blocked.** The committed
+  pairing stands unchanged as the historical preregistered result, quoted with its pairing
+  disclosed. The mean-subtracted figures of section 5.1 (`0.0230546875` / `0.682671875` /
+  `0.35286328125`) are reported beside it and labelled a diagnostic, not a replacement
+  preregistered result. No gate threshold may be calibrated against either pairing until the
+  governing coverage quantity and its centring convention are formally specified; that ruling
+  blocks calibration, not the reporting of measurements already made.
+* **R3 — the distinction the record must not blur.** If the intended claim is coverage of the
+  raw prediction error `e`, a centred covariance alone is insufficient to describe its
+  distribution when the bias is nonzero: the mean must be included in the prediction interval
+  or other coverage construction. If the intended claim is coverage of the centred fluctuation
+  `e - Ee`, the errors must be centred consistently. Those are different claims, and reporting
+  them under one name is what this section exists to prevent. Separately, every reported
+  coverage figure must name the centring convention of both the errors and the covariance: a
+  figure that names only one of the two is not reportable, for the committed figure and for the
+  diagnostic alike.
+
+The dispositions, stated as the review gave them and not combined:
+
+| question | disposition |
+| --- | --- |
+| quadratic covariance coefficient `2 s^4` | ACCEPT |
+| curvature covariance formula | ACCEPT, for the stated cubic Gaussian model |
+| curvature implementation as complete prediction covariance | NOT YET INDEPENDENTLY CERTIFIED |
+| centred vs uncentred coverage pairing | PRESERVE PREREGISTERED RESULT, REPORT BOTH |
+| coverage threshold calibration | **BLOCKED**, pending formal definition |
+| first-order-plus-disclosure gate baseline | UNCHANGED |
+| physical validation / C12 gate pass | NOT ESTABLISHED |
+
+The closing statement is recorded because it names what is actually open now: "The coefficient question is closed. The remaining statistical issue is not algebra anymore: it is deciding whether the experiment is claiming coverage of the raw error, including bias, or of the centred random fluctuation. Those are different claims, and the report must not blur them."
 
 ## 6. What this licenses, and what it does not
 
@@ -425,9 +500,12 @@ Not licensed:
 * No claim that the omitted `d u^4` term is negligible in general. The closure of §3.2 covers `a`,
   `b` and `c` on this fixture and nothing beyond; `12 s^6 b d^T`, `96 s^8 d d^T` and `3 s^4 d` are
   unmeasured here because no fourth-order coefficient is fitted.
-* No coverage statement from the `experiments/` statistic, in either pairing. Section 5.1 shows the
-  committed pairing and the mean-subtracted pairing differ by a factor of `8.0` on the near-null
-  axis, and which of them is the preregistered quantity is an open question for the theory review.
+* No coverage statement from the `experiments/` statistic, in either pairing. Section 5.1 shows
+  the committed pairing and the mean-subtracted pairing differ by a factor of `8.0` on the
+  near-null axis; the theory review has since ruled that the preregistered pairing is preserved
+  and both figures reported (§5.2), and until the governing coverage quantity is formally
+  specified no gate threshold may be calibrated against either. Neither pairing passes the
+  near-null criterion.
 
 ## 7. Provenance and reproduction
 
@@ -493,7 +571,7 @@ committed median and not the bin-0 value.
 
 ## 8. Standing constraints from the theory review
 
-Three constraints govern what may be done with this record. They are conditions on the next steps,
+Five constraints govern what may be done with this record. They are conditions on the next steps,
 not commentary on the numbers above.
 
 1. `null_mean_displacement` is left unchanged. Nothing in this record adjusts it and nothing should:
@@ -505,3 +583,10 @@ not commentary on the numbers above.
    preregistered, and is prospective only. It cannot be applied retroactively to certify the
    magnitude claim: in particular, the near-null magnitude finding of this record may not be
    declared admissible by choosing `k` after seeing the data.
+
+4. No gate threshold may be calibrated against the `experiments/` coverage statistic until the
+   governing coverage quantity and the centring convention are formally specified (section 5.2,
+   ruling R2). That ruling blocks calibration, not the wording of what may be said about the
+   fixture.
+5. Every reported coverage figure must name the centring convention of both the errors and the
+   covariance (section 5.2, ruling R3). A figure that names only one of them is not reportable.
