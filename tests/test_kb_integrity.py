@@ -1233,3 +1233,99 @@ def test_A12_citations_resolve():
     print(_a12_report(checked, failures))
     print("A12 ok: %d citations checked, %d failing <= %d; docs/kb/ %d checked, 0 failing" % (checked, len(failures), _A12_KNOWN_STALE, kb_checked))
 
+
+# ---------------------------------------------------------------------------
+# A13: the L0 invariant set carries its EXTENDED Epistemics rules (14-16), and
+# the extension is pinned by its own header budget rather than by a default.
+#
+# DOCTRINE.  A13 measures that the three appended rules are really THERE, really
+# APPENDED and really EVIDENCED.  "There" is the file's own grammar - a bare
+# integer and a space at line start, which is what rules 1-13 use; a rule
+# written ``14.`` or ``14)`` would be invisible to a reader who greps the
+# established shape, so the shape is asserted rather than tolerated.
+# "Appended" is a POSITION: all three must sit after the ``## Epistemics``
+# heading and after rule 13, because a rule dropped into ``## Physics`` still
+# passes a containment-only scan.  "Evidenced" is at least one landed commit sha
+# on the rule line itself, so a rule resting on nothing cannot ride along.
+# The cap is asserted twice on purpose - the file strictly under 4096 B, and the
+# header ``byte_budget`` EXACTLY 4096 - so raising the budget stays a recorded
+# decision instead of a silent fall into ``budgets.per_file_core_default`` in A3.
+# ---------------------------------------------------------------------------
+_A13_PATH = KB + "/CORE/00_invariants.md"
+_A13_BUDGET = 4096
+_A13_RULES = ("14", "15", "16")
+_A13_SHAS = ("941e1e7", "706171d", "8b1934f", "dbc32bc")
+_A13_HEADING = "## Epistemics"
+_A13_PREVIOUS_RULE = "13"
+
+
+def test_A13_invariants_extended():
+    """Rules 14-16 are present in the file's own grammar, appended to Epistemics,
+    and each names a landed commit; the header budget is exactly the 4096 B this
+    arm also enforces on the bytes, so the raise cannot hide behind a default."""
+    target = REPO / _A13_PATH
+    assert target.is_file(), (
+        "A13 FAIL: %s is missing, so the extended invariant set cannot be checked" % _A13_PATH
+    )
+    raw = target.read_bytes()
+    size = len(raw)
+    head, _probs = front_matter(target)
+    budget = head.get("byte_budget")
+    assert str(budget) == str(_A13_BUDGET), (
+        "A13 FAIL: %s header byte_budget is %r, expected exactly %d: the raised cap must be pinned "
+        "in the header, not inherited from budgets.per_file_core_default in A3"
+        % (_A13_PATH, budget, _A13_BUDGET)
+    )
+    assert size < _A13_BUDGET, (
+        "A13 FAIL: %s is %d B, not strictly under the %d B header budget (%d B of headroom left): "
+        "delete bytes rather than raise the cap again"
+        % (_A13_PATH, size, _A13_BUDGET, _A13_BUDGET - size)
+    )
+    lines = raw.decode("utf-8").split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+
+    def rule_starts(rule):
+        return [i for i, line in enumerate(lines) if line.startswith(rule + " ")]
+
+    headings = [i for i, line in enumerate(lines) if line.startswith(_A13_HEADING)]
+    assert headings, (
+        "A13 FAIL: %s has no %r heading, so 'appended' has no anchor to be appended after"
+        % (_A13_PATH, _A13_HEADING)
+    )
+    previous = rule_starts(_A13_PREVIOUS_RULE)
+    assert len(previous) == 1, (
+        "A13 FAIL: rule %s must appear exactly once as a line start '%s ', found %d at line(s) %s"
+        % (_A13_PREVIOUS_RULE, _A13_PREVIOUS_RULE, len(previous), [i + 1 for i in previous] or ["none"])
+    )
+    floor = max(headings[0], previous[0])
+    placed: list = []
+    for rule in _A13_RULES:
+        hits = rule_starts(rule)
+        assert len(hits) == 1, (
+            "A13 FAIL: rule %s must appear EXACTLY ONCE as a line start '%s ' (the file's own "
+            "grammar: bare integer + space, no trailing dot), found %d at line(s) %s"
+            % (rule, rule, len(hits), [i + 1 for i in hits] or ["none"])
+        )
+        index = hits[0]
+        assert index > floor, (
+            "A13 FAIL: rule %s is at line %d, which is not after the %r heading (line %d) and rule "
+            "%s (line %d): the extension must be appended to Epistemics, not dropped into an earlier "
+            "section" % (rule, index + 1, _A13_HEADING, headings[0] + 1, _A13_PREVIOUS_RULE, previous[0] + 1)
+        )
+        line = lines[index]
+        assert any(sha in line for sha in _A13_SHAS), (
+            "A13 FAIL: rule %s (line %d) cites none of the landed commits %s, so it rests on no "
+            "evidence: %r" % (rule, index + 1, ", ".join(_A13_SHAS), line[:100])
+        )
+        placed.append(index)
+    assert placed == sorted(placed), (
+        "A13 FAIL: rules %s are out of order (lines %s): the appended set must read %s"
+        % (", ".join(_A13_RULES), [i + 1 for i in placed], ", ".join(_A13_RULES))
+    )
+    print(
+        "A13 ok: %s is %d/%d B; rules %s appended at line(s) %s after %r and rule %s, each citing a "
+        "landed commit"
+        % (_A13_PATH, size, _A13_BUDGET, "/".join(_A13_RULES), [i + 1 for i in placed],
+           _A13_HEADING, _A13_PREVIOUS_RULE)
+    )

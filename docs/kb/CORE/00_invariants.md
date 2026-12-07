@@ -3,7 +3,7 @@ status: current
 layer: core
 pinned_commit: 956b854bc03d77ae92f47b9f38c7d5369c2affed
 pinned_at: 2026-12-03
-byte_budget: 2560
+byte_budget: 4096
 last_verified: 2026-12-03
 reads_when: every session, before any code and before any other kb file - this is the whole invariant set
 supersedes: null
@@ -27,3 +27,6 @@ core_handoff_id: gen13->gen14
 11 Claims of absence are the cheapest to make and the costliest to act on. Three ghosts refuted.
 12 DR-47: no @state.change listener runs in the suite. A green suite says nothing about the UI; any claim resting on a listener test is unverified.
 13 Gate design: no acceptance test may be built from the estimator's own constants, and a null case must declare its truth independently of it. A test that passes for every value of a parameter does not test that parameter (se_mapping_v1.md:818; prereg_pulse_reflection_v6.md:848-852).
+14 Grep is not completeness: a sweep keyed on a syntactic marker clears the file where that marker is CORRECT in another context -- s^4 belongs in the variance key (experiments/c12_governed_coverage.py:607-608 at 563fe53^) and not in the mean block (:609 there) -- so a sweep must be keyed on the SEMANTIC predicate. The predicate here is "any term in a mean must carry an even count of cubic factors"; it was never applied. A grep not demonstrated to separate the intended case from its near-miss is not a sweep. (941e1e7)
+15 Frozen artefacts are frozen by commitment, not by coincidence: once a defect in a frozen artefact is proven, the artefact is SUPERSEDED -- new commit, old bytes preserved under the _superseded name, the doc recording both -- and never patched in place, because patching destroys the audit trail that superseding preserves. (563fe53, 941e1e7)
+16 A distance to a bound is an EDGE distance unless the text says centre: say which, every time. Both are valid; conflating them errs by the BAND WIDTH, not by the residue, which is why the error survives review. "Residue is 0.0017 to the nearest band edge" was the distance to the CENTRE; the edge is 0.0483 -- 3088x the largest residue, 27.6x the centre distance. (bands stored per branch, 8b1934f)
