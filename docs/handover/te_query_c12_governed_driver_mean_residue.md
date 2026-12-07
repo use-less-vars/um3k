@@ -273,6 +273,93 @@ What the check *does not* cover, stated so that the pass is not read as more tha
 
 The last row is the point. The `s^4` sweeps that produced F3 classified sites by exponent and by unit system, and correctly cleared the governed driver twice: once because its `s^4` was a `u`-derivative curvature term (`te_conformance_c12_s3_return.md:46-49`), and once because the path probe's site was diagnostic-only (section 10.2). **Neither sweep was looking for a term whose defect is not its exponent but its moment.** `3 c_k s^4` is correct arithmetic for `c_k E[u^4]`; it is the *attachment* of a fourth moment to a first-order mean that the four rulings in section 3 retire. No string-keyed sweep can find that, which is why it survived all of them.
 
+### 10.5 The sweeps this record rests on: what was counted, what was classified, and what was not seen
+
+Section 10 records what was checked. This subsection records something narrower and more useful to a reader deciding how far to trust it: the two text sweeps the checks above depended on, the classification those sweeps produced site by site, the five things a sweep of this kind cannot see, and what would move the classification. It adds no new claim about the driver's behaviour, and it re-runs nothing.
+
+#### 10.5.1 Two sweeps, and what each one counted
+
+The form this document is about was searched for twice - once over Python, once over prose - and both sweeps were counted rather than estimated. [MEASURED] The counts below were taken this session with `find` over the working tree, excluding `build/`, `.venv/` and `node_modules/`.
+
+| directory | `.py` files swept |
+|---|---|
+| `experiments/` | 30 |
+| `emfit/` | 55 |
+| `scripts/` | 5 |
+| `tools/` | 69 |
+| `tests/` | 140 |
+| `src/` | 0 |
+| repository root | 0 |
+| **swept** | **299** |
+
+The two zero rows are worth stating, because they rule out the two places a package would normally hide. They do **not** make 299 the whole Python surface, and the difference is large enough to record: 612 further `.py` files sit outside those five directories in the same working tree, at `.scratch/` (362), `probes/` (151), `evidence/` (20), `artifacts/` (20), `temp/` (18), `logs/` (10), `infra/` (9), `solvefs/` (6), `server/` (6), `kicad_support_project/` (3), `viz/` (2), `examples/` (2), `docker/` (2) and `prototypes/` (1). 299 + 612 = 911. [MEASURED] The swept set is the Python the repository ships; the unswept 612 are scratch space and run records that happen to carry Python - and `artifacts/` and `evidence/` are exactly where code adjacent to this record lives (10.5.3, blind spot 5).
+
+| directory | `.md` files |
+|---|---|
+| `docs/` | 242 |
+| `reports/` | 189 |
+| **swept as text** | **431** |
+| `evidence/` | 27 |
+| `artifacts/` | 22 |
+| `temp/` | 15 |
+| `probes/` | 14 |
+| `tools/` | 11 |
+| repository root | 5 |
+| `solves/` | 3 |
+| `kicad_support_project/` | 2 |
+| `docker/`, `emfit/`, `experiments/`, `schemas/`, `viz/` | 1 each |
+| **total** | **666** |
+
+The figure used earlier in this work for the prose sweep was 431, and it reconciles only as `docs/` plus `reports/`: 242 + 189. **The other 235 `.md` files were counted and not swept**, which is recorded here rather than rounded into the 431. [MEASURED] Five of the unswept files are at the repository root - `README.md`, `RESUME.md`, `RUN.md`, `decisions.md` and the untracked `AUDIT_R7.md` - which is where a reader would look first for a statement of intent about the driver; a further 27 are under `evidence/`, which is where the run records and their logs are.
+
+#### 10.5.2 Site by site: the classification this document stands on
+
+Sixteen sites carry the form. They do not carry the same thing, and the right-hand column is what this document asserts about each, with the label for the grounds of the assertion.
+
+| # | site | what is there | classification |
+|---|---|---|---|
+| 1 | `experiments/c12_governed_coverage.py:319` | `mu_stated = mu_bonly + 3.0 * third * s_curv ** 4` | **defective, open** - this query [CODE] |
+| 2 | `:693` | `bias = qb * s_curv ** 2 + 3.0 * qc * s_curv ** 4`, stored as `bias_m` at `:695` | **defective, open** - the same term at its second computational site [CODE] |
+| 3 | `:609` | the published `"bias"` estimator string `m(v) = (b.v) s^2 + 3 (c.v) s^4` | **defective, open** - the labelling half of the same defect, and the half that reaches a reader who never opens the driver [CODE] |
+| 4 | `:607-608` | the `"variance_decomposition"` string `Var(v) = s^2 (a.v)^2 + 2 s^4 (b.v)^2 + 6 s^4 (a.v)(c.v) + 15 s^6 (c.v)^2` | **correct-even, and must not be "corrected"**: these are the coefficients of a *variance*, where a second moment belongs [CODE, ALGEBRA] |
+| 5 | `:320-321`, `:356-357` | the `mu_variants` label strings and `rec[f"model_centred[{name}]"]` | the mechanism by which the defect becomes an artefact key - neither correct nor defective in itself; see the correction under 11.1 [CODE] |
+| 6 | `:673`, `:702` | the S7 print statements, which reproduce the `:609` string literally | narrative copies. A change at `:609` does **not** reach them; they are separate literals [CODE] |
+| 7 | `:1171` | the provenance string `"mu_stated": "mu_k = b_k s^2 + 3 c_k s^4 (probe's stated prediction)"` | accurate **as provenance** - it says what the probe said, which is the fact that makes the variant traceable. Defective only if read as the declared law; it should be left standing by any correction (11.1) **[SUPERSEDED, annotated in place and not deleted: the reading above treats this string as a neutral historical note that a correction should leave alone. It is not neutral, and it is not accurate in the tense it is written in - the corrected classification follows.]** **Corrected classification: a stale citation of the same kind as `:319`.** The string records what the probe stated **before** `25887e1` (2026-12-07 03:00:17, section 7), and that historical fact is worth keeping - it is what makes the variant traceable. But it is written in the present tense, naming the probe's "stated prediction", and the probe no longer states it: `experiments/c12_phase_centred_probe.py:43` returns `qb * s ** 2`, and `:82` calls it under the comment "E[b u^2]; E[u^3]=0 so no cubic mean". In the present tense it asserts something false about the current tree, so it is **annotated** - not left standing, and not deleted. It is **not** a defect of the same severity as rows 1 and 2: nothing computes from it, and it moves no number. It is a provenance string that has gone stale [CODE] |
+| 8 | `artifacts/c12_governed/coverage.json:134`, `:140`, `:195`, `:201`, `:256`, `:262` | the three `model_centred[mu_stated b_k*s^2+3c_k*s^4]` keys and the three `empirical_mean_minus_prediction[...]` keys | **artefact offsets, not source offsets.** Recorded explicitly because this document uses `:NNN` for both, and 11.1 cites these six numbers [MEASURED] |
+| 9 | `artifacts/c12_governed/coverage.json:595-596` | the record's own copy of both estimator strings | artefact copy of rows 3 and 4; the same classification applies, at an artefact offset [MEASURED] |
+| 10 | `experiments/c12_error_channel.py:247-248` | `2.0 * s ** 4` and `+ 3.0 * s ** 4 * (` | **open, F3(a)** - a different defect: an exponent, in `a_error` units, on a curvature cross term. Not this query [CODE] |
+| 11 | `tests/test_c12_error_channel.py:534-540` | the expected block, `3.0 * s ** 3 * (` at `:536` | **correct** - and it disagrees with the module it tests, which is F3(a)'s disagreement, not this query's [CODE] |
+| 12 | `emfit/c12_inversion.py:948`, `:953-957` | the `Var` comment at `:948`; `3.0 * s_curv ** 3 * (...)` at `:955` | **correct** - the reviewed exponent, carried in the module rather than in a document [CODE] |
+| 13 | `experiments/c12_curvature_certificate.py:7-9` | `2.0 * s**4 * outer(b_k, b_k)` / `+ 3.0 * s**3 * (...)` at `:8`, annotated "the reviewed ruling" / `+ 15.0 * s**6 * ...` | **correct**, and self-documenting as a ruling [CODE] |
+| 14 | `experiments/c12_phase_path_probe.py:318-320` | the curvature diagnostic; `:319` now reads `** 3` | **closed** at `cef350c`, adjudicated in `te_conformance_c12_s3_return.md` section 10. Its `:318` and `:320` are the variance's `s^4` and `s^6` and are correct-even; the companion finite-difference row at `:322` was not touched by that commit and is outside this query [CODE] |
+| 15 | `experiments/c12_phase_centred_probe.py:84-86` | the `s^4` cross term at `:84-85`, and `fd = 3.0 * s_curv ** 4 * qb ** 2` at `:86` | **correct-even, deliberately.** `te_conformance_c12_s3_return.md:261` records that this file is untouched because its block is in `u`-derivative units, where `s^4` is the right form. Its `:43` already returns the corrected mean `qb * s ** 2` [CODE, per the earlier ruling] |
+| 16 | `experiments/_patch_c12_error_channel.py:337-341` | the cov_error curvature block of the replacement text: `2.0 * s_curv ** 4` at `:338`, `3.0 * s_curv ** 4 * (...)` at `:339`, `15.0 * s_curv ** 6` at `:340` | **superseded, and inert.** The script is tracked, targets `emfit/c12_inversion.py`, and its replacement text carries the pre-`563fe53` exponent. Measured this session: eight of its nine `OLD` anchors no longer occur in that module (count 0 each, the first among them), so it fails closed on `_replace`'s `assert text.count(old) == 1` before its final `write_text` and writes nothing [MEASURED, CODE] |
+
+Three notes on the table, because two of them are traps the table alone would not flag:
+
+1. **Rows 3 and 4 are adjacent, and the document's own shorthand straddles both.** `:607-608` is correct and `:609` is defective, but they are two keys of one dict literal, and the table in section 8 cites the span `:608-609` for "the estimator it belongs to". A correction driven off that span lands on the correct line as readily as on the wrong one. This is recorded rather than repaired: the span appears in a section that is not being rewritten here, and a reader who acts on it needs to know it is a two-key span before it is a citation.
+2. **Rows 8 and 9 are artefact offsets.** `:134`, `:140`, `:195`, `:201`, `:256`, `:262` and `:595-596` are lines of `artifacts/c12_governed/coverage.json` (1598 lines), not of any source file; the driver is 1222 lines and has no line 134 that is relevant here. Every other row but this one and row 9 is a source line. If a later edit renumbers the artefact, these offsets move and 11.1's citation of them moves with them.
+3. **Row 16 is the only row where the form survives in executable-looking text that nothing imports.** It is inert today for a reason that is not a design decision - the anchors no longer match - which means the exponent it would write is one `AssertionError` away from being live again if the anchors were ever refreshed. Nothing in the suite references the script.
+
+#### 10.5.3 Five blind spots
+
+A sweep of this kind cannot see five things, and each one bounds a claim above:
+
+1. **A file is not a site.** The sweep finds files that contain the form; it cannot tell whether a given occurrence is a mean term, a variance coefficient, a finite difference, or prose. The classification in 10.5.2 is hand work on top of a mechanical sweep, and the last paragraph of section 10 states the consequence: the defect here is not an exponent, so no string-keyed sweep could ever have found it.
+2. **Non-text artefacts are unreadable to it.** `*.npz`, `*.png`, `*.pdf` and the JSON records' byte layout are opaque to a text search. `artifacts/c12_phase_probe/errors_n4000.npz` is 2 048 514 bytes of arrays (section 9); if a stored array were computed from the retired term, no sweep of source or prose would show it.
+3. **235 of the 666 `.md` files were not swept** - everything outside `docs/` and `reports/`, including the five root files and all 27 under `evidence/` (10.5.1). A statement about intent made in a run note or a root-level file is outside the swept set by construction.
+4. **The working tree is not the repository.** The sweeps read files on disk. `git status` lists roughly forty untracked entries at the time of this query, and several of them are Python: `artifacts/preflight_ringdown.py`, `artifacts/probe_beta.py`, `experiments/_patch_c12.py`, `experiments/_patch_c12b.py`. A site that exists only in an untracked file has no commit that recorded it and no history to date it; a site that exists only in a commit and not on disk is invisible to the sweep for the opposite reason.
+5. **The 612 unswept Python files under `artifacts/`, `evidence/`, `temp/`, `probes/`, `.scratch/` and the rest** (10.5.1). Twenty of them are under `artifacts/` and twenty under `evidence/` - i.e. exactly the directories whose contents this document treats as evidence. Nothing in this record was derived from them, and no claim here excludes a site in them.
+
+#### 10.5.4 What would move these classifications
+
+Four things, none of which this query does:
+
+1. **Retiring the term is three source sites, not one.** `:319` and `:693` compute it and `:609` publishes it; the printed literals at `:673` and `:702` reproduce it independently and would survive a change at `:609`; and the artefact keys at row 8 carry it (11.1). A ruling that names only `:319` leaves the file inconsistent with itself, and the next sweep re-finds the term in three places. The provenance string at `:1171` is a fourth site of a different kind: nothing computes from it, so it is neither retired nor left standing but **annotated** as the stale citation it is (row 7, 11.1).
+2. **Every `:NNN` here is an offset at this commit.** The driver is 1222 lines and the artefact 1598. Any earlier edit renumbers every later citation, and the two pairs most exposed are the adjacent keys of rows 3 and 4 and the artefact offsets of row 8. The durable restatement of a citation is the quoted line, not the number.
+3. **A regeneration moves row 8 and fails the pin.** `coverage.json` is byte-pinned at `tests/test_c12_nearnull_tolerance.py:320-322`; after a regeneration the six artefact offsets must be re-derived from the new file rather than trusted, even though the keys themselves do not change.
+4. **Correcting F3(a) would move the same family of numbers** and is a separate ruling, at `experiments/c12_error_channel.py:248` with its expectation at `tests/test_c12_error_channel.py:536` already correct. Nothing in rows 10 and 11 is new, and this document proposes nothing there.
+
 ## 11. Items put to the TE, and what this document could not verify
 
 ### 11.0 A recommendation from the author of this query - a recommendation, and not a ruling
