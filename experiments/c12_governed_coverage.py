@@ -37,8 +37,8 @@ CENTRING CONVENTIONS, named explicitly wherever a number appears:
   zero_centred       |proj| <= sigma                (historical; the published claim)
   empirical_centred  |proj - mean_t(proj)| <= sigma (diagnostic; NOT a governing test)
   model_centred      |proj - m| <= sigma,  m = v . mu_k   (THE GOVERNING TEST)
-  with  mu_k = b_k s^2                  ("mu_bonly", the c12_nonlinear.py:777 precedent) and
-        mu_k = b_k s^2 + 3 c_k s^4      ("mu_stated", the probe's stated prediction).
+  with  mu_k = b_k s^2                  (the c12_nonlinear.py:777 precedent; E[u^3] = 0, so the cubic term enters the variance, never the mean)
+        retired: "mu_stated" mu_k = b_k s^2 + 3 c_k s^4 was never a mean and is annotated at payload["sources"].
 
 THE BAND.  experiments/c12_joint.py:85-86 defines CHI2_1_COVERAGE = 0.6827 and
 COVERAGE_TOL = 0.05, enforced at :340.  Every band comparison printed here is labelled
@@ -400,15 +400,14 @@ def main(args: argparse.Namespace | None = None) -> int:
         "published ones")
     say(f"S2 GATE       elapsed {time.perf_counter() - t0:.2f}s")
 
-    # ------------------------------------------------------------- the two predicted means
+    # ------------------------------------------------------------- the one predicted mean
     second = np.asarray(coef[1], dtype=float)
     third = np.asarray(coef[2], dtype=float)
     mu_bonly = second * s_curv ** 2                        # c12_nonlinear.py:777 precedent
-    mu_stated = mu_bonly + 3.0 * third * s_curv ** 4       # the probe's stated prediction
-    mu_variants = (("mu_bonly  b_k*s^2", mu_bonly),
-                   ("mu_stated b_k*s^2+3c_k*s^4", mu_stated))
-    say(f"S3 PRED MEAN  |mu_bonly| median {np.median(np.hypot(mu_bonly[:, 0], mu_bonly[:, 1])):.6e}, "
-        f"|mu_stated| median {np.median(np.hypot(mu_stated[:, 0], mu_stated[:, 1])):.6e}")
+    # a 1-tuple rather than an inlined mu_bonly: the label is the JSON key shape
+    # (model_centred[<label>]) and it documents which centring law the numbers use
+    mu_variants = (("mu_bonly  b_k*s^2", mu_bonly),)
+    say(f"S3 PRED MEAN  |mu_bonly| median {np.median(np.hypot(mu_bonly[:, 0], mu_bonly[:, 1])):.6e}")
 
     axes_json = {}
 
@@ -694,7 +693,7 @@ def main(args: argparse.Namespace | None = None) -> int:
             "cosine": "cos_k = (v_k . a_k)/|a_k|, v_k = near-null unit eigenvector of Sigma_k",
             "variance_decomposition": "Var(v) = s^2 (a.v)^2 + 2 s^4 (b.v)^2 + "
                                       "6 s^4 (a.v)(c.v) + 15 s^6 (c.v)^2",
-            "bias": "m(v) = (b.v) s^2 + 3 (c.v) s^4",
+            "bias": "m(v) = (b.v) s^2",
             "shares": "share_i = term_i / (term1+term2+term3+term4), summing to 1",
             "moment_reduction": "per bin, then min / median / max over the 32 bins",
             "cluster_mean": "Y_t = (1/32) sum_k Z_tk (pooled: (1/64) over both components)",
@@ -758,7 +757,7 @@ def main(args: argparse.Namespace | None = None) -> int:
         "E[u]=E[u^3]=E[u^5]=0, E[u^2]=s^2, E[u^4]=3 s^4, E[u^6]=15 s^6")
     say(f"S7-INDEPENDENCE (b) [all axes, all Sigma variants] s = {s_curv!r} "
         "(s_declared_median; the declared scalar, DRAW-FREE)")
-    say("S7-INDEPENDENCE (b) [all axes, all Sigma variants] bias m(v) = (b.v) s^2 + 3 (c.v) s^4")
+    say("S7-INDEPENDENCE (b) [all axes, all Sigma variants] bias m(v) = (b.v) s^2")
     say("S7-INDEPENDENCE (b) [all axes, all Sigma variants] NOTE the exact Var of the truncated "
         "cubic also carries -6 (b.v)(c.v) s^6 and -9 (c.v)^2 s^8, the mean-subtraction "
         "corrections the formula above omits; the shares below are shares of the four-term sum, "
@@ -778,7 +777,7 @@ def main(args: argparse.Namespace | None = None) -> int:
             total = terms[0] + terms[1] + terms[2] + terms[3]
             shares = tuple(t / total for t in terms)
             share_sum = shares[0] + shares[1] + shares[2] + shares[3]
-            bias = qb * s_curv ** 2 + 3.0 * qc * s_curv ** 4
+            bias = qb * s_curv ** 2
             pre = f"S7-INDEPENDENCE (b) {tag} {cname}"
             rec = {"terms": {}, "shares": {}, "bias_m": min_median_max(bias)}
             for name, term, share in zip(term_names, terms, shares):
@@ -787,7 +786,7 @@ def main(args: argparse.Namespace | None = None) -> int:
                 rec["shares"][name] = min_median_max(share)
             say(f"{pre} total (four terms) {triplet(total)}   sum of the four shares (median over "
                 f"bins) {float(np.median(share_sum)):.6f}")
-            say(f"{pre} bias m(v) = (b.v) s^2 + 3 (c.v) s^4   {triplet(bias)}")
+            say(f"{pre} bias m(v) = (b.v) s^2   {triplet(bias)}")
             rec["total_four_terms"] = min_median_max(total)
             rec["share_sum_median"] = float(np.median(share_sum))
             s7_json["independence"]["variance_decomposition"][f"{tag} | {cname}"] = rec
@@ -1255,7 +1254,7 @@ def main(args: argparse.Namespace | None = None) -> int:
             "cubic_map": "e(u) = a u + b u^2 + c u^3 fitted per bin from "
                          "c12_phase_path_probe.err_at on the 7-node grid",
             "mu_bonly": "mu_k = b_k s^2 (experiments/c12_nonlinear.py:777)",
-            "mu_stated": "mu_k = b_k s^2 + 3 c_k s^4 (probe's stated prediction)",
+            "mu_stated": "RETIRED: no mean, E[u^3]=0; 3 c_k s^4 quartic moment not E[e]; superseded by mu_k=b_k s^2; never reinstate; docs/design/c12_covariance_identity.md:267",
             "covariance_primary": "cov_error from c12_phase_path_probe.stage_declared",
             "curvature_covariance": "emfit/c12_inversion.py:943-951 via DeclaredCurvature",
         },

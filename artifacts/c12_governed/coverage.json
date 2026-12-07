@@ -18,7 +18,7 @@
     ],
     "cubic_map": "e(u) = a u + b u^2 + c u^3 fitted per bin from c12_phase_path_probe.err_at on the 7-node grid",
     "mu_bonly": "mu_k = b_k s^2 (experiments/c12_nonlinear.py:777)",
-    "mu_stated": "mu_k = b_k s^2 + 3 c_k s^4 (probe's stated prediction)",
+    "mu_stated": "RETIRED: no mean, E[u^3]=0; 3 c_k s^4 quartic moment not E[e]; superseded by mu_k=b_k s^2; never reinstate; docs/design/c12_covariance_identity.md:267",
     "covariance_primary": "cov_error from c12_phase_path_probe.stage_declared",
     "curvature_covariance": "emfit/c12_inversion.py:943-951 via DeclaredCurvature"
   },
@@ -131,25 +131,6 @@
         "prediction_norm": 0.004116615159818203,
         "cosine_empirical_mean_vs_prediction": 0.7968725554784769
       },
-      "model_centred[mu_stated b_k*s^2+3c_k*s^4]": {
-        "near_null": 0.0,
-        "strong": 0.683484375,
-        "pooled_diagnostic": 0.3417421875,
-        "would_be_preregistered_band[branch=strong]": "PASS"
-      },
-      "empirical_mean_minus_prediction[mu_stated b_k*s^2+3c_k*s^4]": {
-        "rms_abs": 0.00033088828766244323,
-        "rms_sigma": 0.01708608573565456,
-        "rms_over_sigma": 0.019365950328339907,
-        "max_abs": 0.0004956380562002944,
-        "per_component_rms": {
-          "near_null": 4.508243144475889e-06,
-          "strong": 0.00046792498711665083
-        },
-        "empirical_mean_norm": 0.0041902743709442405,
-        "prediction_norm": 0.004115939745751483,
-        "cosine_empirical_mean_vs_prediction": 0.7970174552556806
-      },
       "cov_error_includes_declared_curvature": false,
       "error_channel": "JOINT_ERROR_WITH_DECLARED_SYSTEMATIC",
       "draws_used_for": "coverage measurement only"
@@ -192,25 +173,6 @@
         "prediction_norm": 0.004116615159818203,
         "cosine_empirical_mean_vs_prediction": 0.7968725554784768
       },
-      "model_centred[mu_stated b_k*s^2+3c_k*s^4]": {
-        "near_null": 0.885296875,
-        "strong": 0.6831015625,
-        "pooled_diagnostic": 0.78419921875,
-        "would_be_preregistered_band[branch=strong]": "PASS"
-      },
-      "empirical_mean_minus_prediction[mu_stated b_k*s^2+3c_k*s^4]": {
-        "rms_abs": 0.0003308882876624432,
-        "rms_sigma": 0.017087430442070783,
-        "rms_over_sigma": 0.01936442631232409,
-        "max_abs": 0.0004956388254053163,
-        "per_component_rms": {
-          "near_null": 4.401723115508474e-06,
-          "strong": 0.0004679260012630009
-        },
-        "empirical_mean_norm": 0.00419027437094424,
-        "prediction_norm": 0.004115939745751483,
-        "cosine_empirical_mean_vs_prediction": 0.7970174552556806
-      },
       "cov_error_includes_declared_curvature": true,
       "error_channel": "JOINT_ERROR_WITH_DECLARED_SYSTEMATIC",
       "note": "SENSITIVITY, not the primary governed number; the primary Sigma is cov_error (axis A) because that is the covariance the published zero-centred numbers use"
@@ -252,25 +214,6 @@
         "empirical_mean_norm": 0.00419027437094424,
         "prediction_norm": 0.004116615159818203,
         "cosine_empirical_mean_vs_prediction": 0.7968725554784767
-      },
-      "model_centred[mu_stated b_k*s^2+3c_k*s^4]": {
-        "near_null": 0.8843828125,
-        "strong": 0.6809453125,
-        "pooled_diagnostic": 0.7826640625,
-        "would_be_preregistered_band[branch=strong]": "PASS"
-      },
-      "empirical_mean_minus_prediction[mu_stated b_k*s^2+3c_k*s^4]": {
-        "rms_abs": 0.00033088828766244323,
-        "rms_sigma": 0.017019576979164387,
-        "rms_over_sigma": 0.019441628194844178,
-        "max_abs": 0.0004956310757759079,
-        "per_component_rms": {
-          "near_null": 5.214434535984784e-06,
-          "strong": 0.00046791765033693425
-        },
-        "empirical_mean_norm": 0.00419027437094424,
-        "prediction_norm": 0.004115939745751483,
-        "cosine_empirical_mean_vs_prediction": 0.7970174552556806
       },
       "tag": "EXPLORATORY",
       "cov_error_includes_declared_curvature": null,
@@ -593,7 +536,7 @@
     "estimators": {
       "cosine": "cos_k = (v_k . a_k)/|a_k|, v_k = near-null unit eigenvector of Sigma_k",
       "variance_decomposition": "Var(v) = s^2 (a.v)^2 + 2 s^4 (b.v)^2 + 6 s^4 (a.v)(c.v) + 15 s^6 (c.v)^2",
-      "bias": "m(v) = (b.v) s^2 + 3 (c.v) s^4",
+      "bias": "m(v) = (b.v) s^2",
       "shares": "share_i = term_i / (term1+term2+term3+term4), summing to 1",
       "moment_reduction": "per bin, then min / median / max over the 32 bins",
       "cluster_mean": "Y_t = (1/32) sum_k Z_tk (pooled: (1/64) over both components)",
@@ -701,9 +644,9 @@
             }
           },
           "bias_m": {
-            "min": 0.0006878905043051001,
-            "median": 0.0006992234899230087,
-            "max": 0.0007012739897870263
+            "min": 0.0006879364135816994,
+            "median": 0.000699287781906489,
+            "max": 0.0007013515703925508
           },
           "total_four_terms": {
             "min": 9.465477950701265e-07,
@@ -758,9 +701,9 @@
             }
           },
           "bias_m": {
-            "min": -0.000235356643514302,
-            "median": -0.00020853172464778652,
-            "max": -0.0001679157020094063
+            "min": -0.00023559595299314415,
+            "median": -0.00020873139600992643,
+            "max": -0.00016808126194657903
           },
           "total_four_terms": {
             "min": 0.0005151567356775301,
@@ -815,9 +758,9 @@
             }
           },
           "bias_m": {
-            "min": 0.0006878488034955235,
-            "median": 0.000699174047169216,
-            "max": 0.0007012278982437536
+            "min": 0.0006878946716758321,
+            "median": 0.0006992382918278847,
+            "max": 0.0007013054332675613
           },
           "total_four_terms": {
             "min": 9.465161140175589e-07,
@@ -872,9 +815,9 @@
             }
           },
           "bias_m": {
-            "min": -0.00023548134901542635,
-            "median": -0.00020869744256315085,
-            "max": -0.00016808644330883283
+            "min": -0.0002357206734594277,
+            "median": -0.000208897129156896,
+            "max": -0.00016825201463639195
           },
           "total_four_terms": {
             "min": 0.0005151567673585828,
@@ -929,9 +872,9 @@
             }
           },
           "bias_m": {
-            "min": 0.0006881619527450738,
-            "median": 0.0006995347540837715,
-            "max": 0.0007016107729741903
+            "min": 0.0006882081304935989,
+            "median": 0.0006995993447835815,
+            "max": 0.0007016886874019358
           },
           "total_four_terms": {
             "min": 9.483146015883816e-07,
@@ -986,9 +929,9 @@
             }
           },
           "bias_m": {
-            "min": -0.0002343226351692327,
-            "median": -0.00020748517118487794,
-            "max": -0.00016679974726756532
+            "min": -0.00023456182030561631,
+            "median": -0.00020768474611701022,
+            "max": -0.00016696523252375346
           },
           "total_four_terms": {
             "min": 0.0005151549688710119,
@@ -1175,7 +1118,7 @@
       "no_verdict": "the +-2 sd quantities are a PROPOSAL ONLY; nothing is applied and no PASS/FAIL is printed for the near-null axis"
     }
   },
-  "wall_time_s": 2.023026841983665,
+  "wall_time_s": 3.487774298992008,
   "s8_exact_model_coverage": {
     "what_this_is": "the DECLARED CUBIC MODEL's own predicted coverage p_k = P(|f_k(u) - m_k| <= sigma_k) of the very interval the governed tables evaluate, on four directions; a draw-free 1-D measure over the shared u",
     "provenance": {

@@ -20,7 +20,7 @@
     ],
     "n_leaves": 1072,
     "curvature_cross_term_exponent": 3,
-    "status": "CURRENT -- the s^3 artefact"
+    "status": "CURRENT -- the s^3 artefact [SUPERSEDED by the mean-law fix, annotated in place and not deleted: this status no longer describes the canonical record. The canonical content is now artifacts/c12_governed/coverage.json == artifacts/c12_governed/coverage_v3_mean_bonly.json, sha256 c3d34c2ec3dd2a767bfa0ae19a4ce3ae26b1b3108224c1e56d4402c5b7eeb78e, 56468 B; the s^3 bytes this field calls CURRENT are the PRESERVED PRE-FIX record, on disk unchanged under artifacts/c12_governed/coverage_v2_curvature_s3.json (e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81, 58734 B -- so artefact.sha256 and artefact.bytes above remain TRUE of the path artefact.path names; only the word CURRENT is stale.]"
   },
   "supersedes": {
     "path": "artifacts/c12_governed/coverage_v1_curvature_s4_superseded.json",
@@ -42,10 +42,10 @@
   "code": {
     "driver": {
       "path": "experiments/c12_governed_coverage.py",
-      "sha256": "a56288013b69de35c89bef0f07e7631f60480dff82cb27cef14bd50a69fb614f",
+      "sha256": "a56288013b69de35c89bef0f07e7631f60480dff82cb27cef14bd50a69fb614f [SUPERSEDED by the mean-law fix, annotated in place and not deleted: this digest names no file on disk. The driver now on disk is experiments/c12_governed_coverage.py sha256 6b5947079f1a66bf30afbba369dc49fb91cbeeaf86d496d86276f2ad09d4d713 (1308 lines), and that edit is NOT text-only: it retired the spurious mean term 3 c_k s^4. See code.driver.note.]",
       "produced_artefact_sha256": "6a5e1a355b2397f5d7725ec3787512a0c33171689f86762004717340a1d94fe1",
       "modified_by_this_regeneration": false,
-      "note": "the driver WAS edited after the artefact was produced. The edit was a text-only relabel of the S8 BRIDGE say(...) line at :1078 (the printed number is now marked HISTORICAL(pre-s3)); no arithmetic was changed. sha256 a5628801... is the on-disk driver now; produced_artefact_sha256 6a5e1a35... is the pre-edit driver that produced the committed artefact bytes. The on-disk driver reproduces the artefact content modulo wall_time_s (see reproducibility_limits.measurements). Its only write is OUT/'coverage.json' (:1209-:1210) and it writes unconditionally."
+      "note": "the driver WAS edited after the artefact was produced. The edit was a text-only relabel of the S8 BRIDGE say(...) line at :1078 (the printed number is now marked HISTORICAL(pre-s3)); no arithmetic was changed. sha256 a5628801... is the on-disk driver now; produced_artefact_sha256 6a5e1a35... is the pre-edit driver that produced the committed artefact bytes. The on-disk driver reproduces the artefact content modulo wall_time_s (see reproducibility_limits.measurements). Its only write is OUT/'coverage.json' (:1209-:1210) and it writes unconditionally. [SUPERSEDED by the mean-law fix, annotated in place and not deleted: the on-disk driver is now sha256 6b5947079f1a66bf30afbba369dc49fb91cbeeaf86d496d86276f2ad09d4d713 (1308 lines) and this edit is NOT text-only -- it retired the spurious mean term 3 c_k s^4 from the centring variant and from the S7 bias computation, so a5628801... describes no file on disk and 6a5e1a35... is no longer the producer of the canonical bytes. The canonical content is now c3d34c2ec3dd2a767bfa0ae19a4ce3ae26b1b3108224c1e56d4402c5b7eeb78e, byte-identical to artifacts/c12_governed/coverage_v3_mean_bonly.json; the pre-fix bytes e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81 are preserved unchanged under artifacts/c12_governed/coverage_v2_curvature_s3.json. Measured in this session: running 6b594707... with an explicit --output writes a 56469 B file whose 1033 leaves differ from the canonical artefact in exactly one leaf, wall_time_s, so the canonical CONTENT is reproducible from the on-disk driver while the file sha256 is not.]"
     },
     "libraries": [
       {
@@ -2062,9 +2062,9 @@
   },
   "canonical_repointing": {
     "canonical_path": "artifacts/c12_governed/coverage.json",
-    "canonical_sha256_now": "e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81",
+    "canonical_sha256_now": "e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81 [SUPERSEDED by the mean-law fix, annotated in place and not deleted: the canonical name artifacts/c12_governed/coverage.json now hashes to c3d34c2ec3dd2a767bfa0ae19a4ce3ae26b1b3108224c1e56d4402c5b7eeb78e, byte-identical to artifacts/c12_governed/coverage_v3_mean_bonly.json (56468 B). The value in this field is the PRE-FIX canonical digest: those bytes survive unchanged under artifacts/c12_governed/coverage_v2_curvature_s3.json and the sibling canonical_repointing.canonical_bytes (58734, an int, left unedited so this record stays machine-readable) describes THEM, not the current canonical size. See canonical_repointing.note.]",
     "canonical_bytes": 58734,
-    "canonical_bytes_identical_to": "artifacts/c12_governed/coverage_v2_curvature_s3.json",
+    "canonical_bytes_identical_to": "artifacts/c12_governed/coverage_v2_curvature_s3.json [SUPERSEDED by the mean-law fix, annotated in place and not deleted: the canonical content is c3d34c2ec3dd2a767bfa0ae19a4ce3ae26b1b3108224c1e56d4402c5b7eeb78e, byte-identical to artifacts/c12_governed/coverage_v3_mean_bonly.json; the path this field names now holds the pre-fix bytes e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81 instead.]",
     "superseded_copy_path": "artifacts/c12_governed/coverage_v1_curvature_s4_superseded.json",
     "superseded_sha256": "0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b",
     "nearnull_band": {
@@ -2075,14 +2075,14 @@
       "still_names_sha256": "0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b",
       "still_carries_p_primary": 0.8797710515240392
     },
-    "note": "The canonical name artifacts/c12_governed/coverage.json now holds the bytes of the regenerated s^3 artefact (e46e1594...), which are byte-identical to coverage_v2_curvature_s3.json. The pre-regeneration bytes (0cd75e9a...) are preserved verbatim under the separate name coverage_v1_curvature_s4_superseded.json, so no record was overwritten and the historical numbers remain reproducible from the repository. artifacts/c12_governed/nearnull_band.json was derived from those SUPERSEDED bytes and therefore still names 0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b in source_artefact.sha256 and still carries p_primary = 0.8797710515240392; the band was INTENTIONALLY NOT regenerated, because it is the pre-declared frozen artefact and re-deriving it after the observation changed would make it a fitted acceptance region. It is applied unchanged to the regenerated observation 0.8853046875, which sits inside it (evidenced by the sensitivity numbers in block nearnull_band_reevaluation above). This section supersedes the caveat below that coverage.json still holds the old bytes; every other caveat in that list still stands."
+    "note": "The canonical name artifacts/c12_governed/coverage.json now holds the bytes of the regenerated s^3 artefact (e46e1594...), which are byte-identical to coverage_v2_curvature_s3.json. The pre-regeneration bytes (0cd75e9a...) are preserved verbatim under the separate name coverage_v1_curvature_s4_superseded.json, so no record was overwritten and the historical numbers remain reproducible from the repository. artifacts/c12_governed/nearnull_band.json was derived from those SUPERSEDED bytes and therefore still names 0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b in source_artefact.sha256 and still carries p_primary = 0.8797710515240392; the band was INTENTIONALLY NOT regenerated, because it is the pre-declared frozen artefact and re-deriving it after the observation changed would make it a fitted acceptance region. It is applied unchanged to the regenerated observation 0.8853046875, which sits inside it (evidenced by the sensitivity numbers in block nearnull_band_reevaluation above). This section supersedes the caveat below that coverage.json still holds the old bytes; every other caveat in that list still stands. [SUPERSEDED by the mean-law fix, annotated in place and not deleted: the canonical name artifacts/c12_governed/coverage.json now holds c3d34c2ec3dd2a767bfa0ae19a4ce3ae26b1b3108224c1e56d4402c5b7eeb78e, byte-identical to artifacts/c12_governed/coverage_v3_mean_bonly.json, NOT the s^3 bytes e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81 this note describes; those pre-fix bytes are preserved unchanged under artifacts/c12_governed/coverage_v2_curvature_s3.json. Everything this note says about artifacts/c12_governed/nearnull_band.json still stands verbatim -- the band was not regenerated, still names 0cd75e9a... and still carries p_primary = 0.8797710515240392 -- and so does its supersession of the caveat below.]"
   },
   "reproducibility_limits": {
     "what_this_is": "What this artefact reproduces exactly, and what it cannot, measured in this session rather than asserted.",
     "claim_1_file_sha_not_reproducible": "The driver embeds the wall-clock field \"wall_time_s\": float(wall) INSIDE the artefact, at experiments/c12_governed_coverage.py:1194. The artefact's FILE sha256 is therefore not reproducible across runs: two runs of the same unchanged driver produce different file hashes, and byte-identical regeneration of this artefact is impossible by construction. This is a property of the driver's output format, not of any edit made to the driver's text.",
     "claim_2_content_is_reproducible": "The CONTENT is reproducible. Two independent re-runs of the current driver and the committed artefact are deep-equal once the single top-level key wall_time_s is removed, compared with exact float equality over every key and with identical key order. The measured values are in 'measurements' below.",
     "claim_3_log_byte_count": "evidence/logs/c12_governed_coverage_s3.log was produced by a verification re-run of the driver, so its closing 'file <N> bytes' line describes THAT run's transient output, not the committed artefact. The committed artefact is the frozen e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81 (58734 bytes) from the original regeneration. The log's byte count must NOT be read as describing the committed file: it does not match it, and the measured sizes of two runs differ from each other (58735 and 58734 bytes) because the digit count of wall_time_s varies. The measurement content of the log's run and of the committed artefact is identical modulo wall_time_s.",
-    "claim_4_driver_sha_and_producer": "The current driver sha256 is a56288013b69de35c89bef0f07e7631f60480dff82cb27cef14bd50a69fb614f. The committed artefact bytes were produced by driver sha256 6a5e1a355b2397f5d7725ec3787512a0c33171689f86762004717340a1d94fe1. The two differ only because the S8 BRIDGE console label was clarified afterwards so that the number it prints is marked historical (HISTORICAL(pre-s3)); that is a text-only change to the string argument of one say(...) call. Proof that it is commentary-only is measured, not argued: the current driver (a5628801...) reproduces the committed artefact's content modulo wall_time_s (see 'measurements'). The artefact was produced by driver sha 6a5e1a35... over the recorded inputs, including errors_n4000.npz sha256 ddbcf29325bcb9ee13563b17cd8be2766d0bd07132563e26689ca59eb87c5991 (re-verified in this session), and a5628801... reproduces that content modulo wall_time_s.",
+    "claim_4_driver_sha_and_producer": "The current driver sha256 is a56288013b69de35c89bef0f07e7631f60480dff82cb27cef14bd50a69fb614f. The committed artefact bytes were produced by driver sha256 6a5e1a355b2397f5d7725ec3787512a0c33171689f86762004717340a1d94fe1. The two differ only because the S8 BRIDGE console label was clarified afterwards so that the number it prints is marked historical (HISTORICAL(pre-s3)); that is a text-only change to the string argument of one say(...) call. Proof that it is commentary-only is measured, not argued: the current driver (a5628801...) reproduces the committed artefact's content modulo wall_time_s (see 'measurements'). The artefact was produced by driver sha 6a5e1a35... over the recorded inputs, including errors_n4000.npz sha256 ddbcf29325bcb9ee13563b17cd8be2766d0bd07132563e26689ca59eb87c5991 (re-verified in this session), and a5628801... reproduces that content modulo wall_time_s. [SUPERSEDED by the mean-law fix, annotated in place and not deleted: the current driver sha256 is now 6b5947079f1a66bf30afbba369dc49fb91cbeeaf86d496d86276f2ad09d4d713 and it changed ARITHMETIC as well as text, so the a5628801... / 6a5e1a35... pair no longer describes either the on-disk driver or the producer of the canonical bytes. The committed canonical artefact is now c3d34c2ec3dd2a767bfa0ae19a4ce3ae26b1b3108224c1e56d4402c5b7eeb78e (56468 B, byte-identical to artifacts/c12_governed/coverage_v3_mean_bonly.json), and the pre-fix bytes e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81 are preserved unchanged under artifacts/c12_governed/coverage_v2_curvature_s3.json. The reproducibility claim itself was re-measured, not inherited: the on-disk driver regenerates a file differing from the canonical artefact in exactly one of 1033 leaves, wall_time_s, over the same recorded inputs.]",
     "measurements": {
       "run_a": {
         "artefact_copy": "/tmp/rep_a.json",
@@ -2099,7 +2099,7 @@
         "command": "python -B experiments/c12_governed_coverage.py > /tmp/rep_b.log 2>&1"
       },
       "committed_artefact": {
-        "path": "artifacts/c12_governed/coverage.json (== artifacts/c12_governed/coverage_v2_curvature_s3.json)",
+        "path": "artifacts/c12_governed/coverage.json (== artifacts/c12_governed/coverage_v2_curvature_s3.json) [SUPERSEDED by the mean-law fix, annotated in place and not deleted: the canonical content is c3d34c2ec3dd2a767bfa0ae19a4ce3ae26b1b3108224c1e56d4402c5b7eeb78e, byte-identical to artifacts/c12_governed/coverage_v3_mean_bonly.json, NOT to artifacts/c12_governed/coverage_v2_curvature_s3.json, which now holds the pre-fix bytes e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81.]",
         "sha256": "e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81",
         "bytes": 58734,
         "wall_time_s": 2.023026841983665
@@ -2120,9 +2120,98 @@
   },
   "caveats": [
     "p_primary is NOT bit-identical between the two artefact versions (rel 2.83e-06); the briefing assumed it was invariant. Reported as measured.",
-    "artifacts/c12_governed/coverage.json NOW holds the CURRENT s^3 bytes (e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81), byte-identical to coverage_v2_curvature_s3.json; the superseded s^4 bytes are preserved at coverage_v1_curvature_s4_superseded.json (0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b).",
+    "artifacts/c12_governed/coverage.json NOW holds the CURRENT s^3 bytes (e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81), byte-identical to coverage_v2_curvature_s3.json; the superseded s^4 bytes are preserved at coverage_v1_curvature_s4_superseded.json (0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b). [SUPERSEDED by the mean-law fix, annotated in place and not deleted: artifacts/c12_governed/coverage.json now holds the post-mean-fix bytes c3d34c2ec3dd2a767bfa0ae19a4ce3ae26b1b3108224c1e56d4402c5b7eeb78e (56468 B), byte-identical to artifacts/c12_governed/coverage_v3_mean_bonly.json; the pre-fix bytes e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81 (58734 B) are preserved UNCHANGED under artifacts/c12_governed/coverage_v2_curvature_s3.json, where tests/test_c12_nearnull_tolerance.py::test_9 now pins them, so the preservation is asserted and not assumed. The s^4 bytes 0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b remain where this caveat says they are.]",
     "artifacts/c12_governed/nearnull_band.json was not regenerated and its source_artefact.sha256 still names the superseded artefact.",
     "The repository commit 563fe536... cannot be verified: .git has no HEAD in this container.",
-    "experiments/c12_governed_coverage.py WAS modified after the artefact was produced (a text-only relabel of the S8 BRIDGE say(...) line; see code.driver). The committed artefact bytes were produced by the pre-edit driver 6a5e1a355b2397f5d7725ec3787512a0c33171689f86762004717340a1d94fe1, and the on-disk driver a56288013b69de35c89bef0f07e7631f60480dff82cb27cef14bd50a69fb614f reproduces that content modulo wall_time_s."
-  ]
+    "experiments/c12_governed_coverage.py WAS modified after the artefact was produced (a text-only relabel of the S8 BRIDGE say(...) line; see code.driver). The committed artefact bytes were produced by the pre-edit driver 6a5e1a355b2397f5d7725ec3787512a0c33171689f86762004717340a1d94fe1, and the on-disk driver a56288013b69de35c89bef0f07e7631f60480dff82cb27cef14bd50a69fb614f reproduces that content modulo wall_time_s. [SUPERSEDED by the mean-law fix, annotated in place and not deleted: the on-disk driver is now 6b5947079f1a66bf30afbba369dc49fb91cbeeaf86d496d86276f2ad09d4d713 (1308 lines) and the edit was NOT a text-only relabel: the retired mean term 3 c_k s^4 changed the S7 bias numbers, so 6a5e1a35... no longer produced the canonical bytes and a5628801... is not the on-disk state. The canonical content is now c3d34c2ec3dd2a767bfa0ae19a4ce3ae26b1b3108224c1e56d4402c5b7eeb78e, byte-identical to artifacts/c12_governed/coverage_v3_mean_bonly.json; the pre-fix bytes e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81 are preserved unchanged under artifacts/c12_governed/coverage_v2_curvature_s3.json. The content still reproduces from the on-disk driver modulo wall_time_s -- one differing leaf out of 1033, measured this session -- and the file sha256 does not.]"
+  ],
+  "supersession_mean_fix": {
+    "what_changed": "The mean term 3 c_k s^4 was RETIRED from experiments/c12_governed_coverage.py, in BOTH places it appeared: the centring variant (the mu_stated prediction, one record per axis block) and the S7 bias computation. The declared mean of e(u) = a u + b u^2 + c u^3 over the declared scalar is now b_k s^2 alone; the artefact's S7_independence_and_tolerance.estimators.bias label reads 'm(v) = (b.v) s^2' and sources.mu_stated reads 'RETIRED: no mean, E[u^3]=0; 3 c_k s^4 quartic moment not E[e]; superseded by mu_k=b_k s^2; never reinstate; docs/design/c12_covariance_identity.md:267'.",
+    "why": "Under the declared law u = s z with z ~ N(0, 1), E[u^3] = 0 exactly, so the mean of e is b_k s^2 alone and 3 c_k s^4 is an E[u^4]-weighted quantity (the Gaussian fourth-moment weight 3 on the cubic coefficient), not E[e]; adding it to the centring mean counted the quartic moment as if it were a mean. The driver now agrees with experiments/c12_phase_centred_probe.py:31-43, whose predicted_mean returns qb * s ** 2 (and keeps qc as an unused parameter so the vanishing stays visible), and with docs/design/c12_covariance_identity.md:267 and :295, which already state that q_c contributes exactly zero to E[e(u)].",
+    "artefact_digests": {
+      "before": {
+        "sha256": "e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81",
+        "bytes": 58734,
+        "canonical_name_at_the_time": "artifacts/c12_governed/coverage.json",
+        "preserved_now_at": "artifacts/c12_governed/coverage_v2_curvature_s3.json",
+        "preserved_unchanged": true
+      },
+      "after": {
+        "sha256": "c3d34c2ec3dd2a767bfa0ae19a4ce3ae26b1b3108224c1e56d4402c5b7eeb78e",
+        "bytes": 56468,
+        "canonical_name": "artifacts/c12_governed/coverage.json",
+        "byte_identical_companion": "artifacts/c12_governed/coverage_v3_mean_bonly.json",
+        "byte_identical_companion_sha256": "c3d34c2ec3dd2a767bfa0ae19a4ce3ae26b1b3108224c1e56d4402c5b7eeb78e"
+      }
+    },
+    "leaf_diff_before_vs_after": {
+      "n_leaves_before": 1072,
+      "n_leaves_after": 1033,
+      "keys_only_in_before": 39,
+      "keys_only_in_after": 0,
+      "n_changed": 21,
+      "n_numeric_changed": 18
+    },
+    "records_removed": {
+      "n_mu_stated_records": 6,
+      "n_leaves": 39,
+      "where": "axes.<axis>.empirical_mean_minus_prediction[mu_stated b_k*s^2+3c_k*s^4] and axes.<axis>.model_centred[mu_stated b_k*s^2+3c_k*s^4], for each of the three axis blocks (A_model_covariance_eigenbasis_GOVERNED, A_sensitivity_covariance_with_declared_curvature, B_empirical_residual_covariance_eigenbasis_EXPLORATORY)",
+      "why_removed": "the state they scored against was the retired mu_k = b_k s^2 + 3 c_k s^4; with the term gone the mu_bonly variant already present in each block is the only declared mean, so the second variant had nothing left to differ from and was dropped rather than left to duplicate the first."
+    },
+    "coverage_numbers_unmoved": {
+      "p_primary": {
+        "key": "s8_exact_model_coverage.cubic.A_sens.p.median",
+        "value": 0.8797735417416143,
+        "bit_identical_before_and_after": true
+      },
+      "observed_near_null_coverage": {
+        "key": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.near-null(j=0).coverage",
+        "value": 0.8853046875,
+        "bit_identical_before_and_after": true
+      },
+      "n_coverage_leaves_changed": 0,
+      "note": "NO coverage number moved. The retired term is a MEAN used for centring and for the bias diagnostic; the coverage arms read the covariance/observation pair, which the fix did not touch. Measured as a full leaf diff of the two artefacts, not assumed."
+    },
+    "numeric_leaves_that_moved": {
+      "n_leaves": 18,
+      "paths": "S7_independence_and_tolerance.independence.variance_decomposition.<axis>.bias_m.{min,median,max}, for 3 axes x 2 branches (near-null(j=0), strong(j=1))",
+      "why_they_move": "bias_m is the bias of the DECLARED mean, so retiring a term from that mean moves it; it is the only numeric quantity in the artefact built from the retired term.",
+      "are_the_only_numeric_change": true,
+      "non_numeric_changes": [
+        "S7_independence_and_tolerance.estimators.bias (label string)",
+        "sources.mu_stated (annotated string)",
+        "wall_time_s (timing, differs on every run)",
+        "39 leaves removed (the six mu_stated records above)"
+      ]
+    },
+    "reproducibility_after_the_fix": {
+      "what_was_run": "python3 experiments/c12_governed_coverage.py --output /tmp/repro.json, in this session",
+      "driver_sha256": "6b5947079f1a66bf30afbba369dc49fb91cbeeaf86d496d86276f2ad09d4d713",
+      "n_leaves_regenerated": 1033,
+      "n_leaves_canonical": 1033,
+      "differing_leaves": [
+        "wall_time_s"
+      ],
+      "n_differing_leaves": 1,
+      "content_reproducible_modulo_wall_time_s": true,
+      "file_sha256_reproducible": false,
+      "regenerated_bytes": 56469,
+      "canonical_bytes": 56468,
+      "why_bytes_differ": "wall_time_s is the only differing leaf and its decimal rendering is one character longer in the regenerated file",
+      "canonical_artefact_untouched_by_the_run": true
+    },
+    "annotated_claims": [
+      "artefact.status",
+      "code.driver.sha256",
+      "code.driver.note",
+      "canonical_repointing.canonical_sha256_now",
+      "canonical_repointing.canonical_bytes_identical_to",
+      "canonical_repointing.note",
+      "reproducibility_limits.claim_4_driver_sha_and_producer",
+      "reproducibility_limits.measurements.committed_artefact.path",
+      "caveats[1]",
+      "caveats[4]"
+    ],
+    "annotated_in_place": "TEN strings were APPENDED to, never rewritten: each still opens with its original pre-fix claim and then carries a bracket beginning '[SUPERSEDED by the mean-law fix, annotated in place and not deleted: ...]'.  Nothing above them was edited.  Which ten: exactly the paths in annotated_claims above, in file order.  The count is MEASURED, not asserted -- searching this file's own text for that bracket opening returns ELEVEN hits: ten are the annotated claims and the eleventh is this field, which quotes the bracket rather than being annotated.  This list supersedes the earlier version of this field that said 'those seven strings': the seven first-round annotations plus artefact.status, canonical_repointing.canonical_sha256_now and code.driver.sha256, which were annotated afterwards and are now indexed too."
+  }
 }
