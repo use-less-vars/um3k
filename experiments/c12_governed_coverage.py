@@ -52,6 +52,7 @@ fixture is written.  The only output is ``artifacts/c12_governed/coverage.json``
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import pathlib
@@ -95,7 +96,19 @@ GATE_BLOCKS = (
 )
 
 
+#: verbosity, set once from --log-level at the top of ``main``.  "normal" and "verbose" print
+#: every line: this driver has no diagnostic it holds back, so a distinct verbose level would
+#: be filler output and is deliberately identical to normal.  "quiet" prints only the terminal
+#: DONE and WROTE lines; refusals and assertion failures go to stderr and are never suppressed.
+LOG_LEVEL = "normal"
+
+#: the only prefixes ``quiet`` lets through this funnel
+_QUIET_KEEP = ("DONE", "WROTE")
+
+
 def say(line: str = "") -> None:
+    if LOG_LEVEL == "quiet" and not line.startswith(_QUIET_KEEP):
+        return
     print(line, flush=True)
 
 
@@ -238,7 +251,66 @@ def scaled_chi2_two_dof() -> dict:
     }
 
 
-def main() -> int:
+def _repo_path(text: str) -> pathlib.Path:
+    """A CLI path: absolute as given, relative resolved against the repository root."""
+    p = pathlib.Path(text)
+    return p if p.is_absolute() else ROOT / p
+
+
+def _refuse(message: str) -> int:
+    """Report a refusal on stderr -- deliberately NOT through ``say``, which ``quiet`` gags."""
+    print(message, file=sys.stderr, flush=True)
+    return 2
+
+
+def _fail(message: str) -> int:
+    """Report a FAILED CHECK on stderr -- the reasoning of ``_refuse``: a level that may suppress
+    progress chatter must never be able to suppress why a run produced nothing."""
+    print(message, file=sys.stderr, flush=True)
+    return 1
+
+
+def parse_args(argv=None) -> argparse.Namespace:
+    """The four flags; every default reproduces the pre-CLI behaviour byte for byte."""
+    parser = argparse.ArgumentParser(
+        description="Model-centred (governing) coverage on two axes, gated on the six "
+                    "published zero-centred numbers; see the module docstring.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument(
+        "--output", default=str(OUT / "coverage.json"), metavar="PATH",
+        help="where the JSON is written; a relative path resolves against the repository root "
+             "(verifying non-destructively means passing a scratch path here)",
+    )
+    parser.add_argument(
+        "--seed", type=int, default=20240117, metavar="N",
+        help="VERIFICATION FLAG, NOT A KNOB: the 4000 error draws are preregistered in "
+             "artifacts/c12_phase_probe/errors_n4000.npz with seed 20240117 and are never "
+             "resampled, so this asserts the seed stored in that .npz and aborts on any "
+             "mismatch rather than changing the draws",
+    )
+    parser.add_argument(
+        "--n-trials", type=int, default=4000, metavar="N",
+        help="VERIFICATION FLAG, NOT A KNOB: the trial count is a property of "
+             "errors_n4000.npz, so this asserts the array length on disk and aborts on any "
+             "mismatch rather than truncating or padding the draws",
+    )
+    parser.add_argument(
+        "--log-level", choices=("quiet", "normal", "verbose"), default="normal",
+        help="quiet prints ONLY the terminal DONE and WROTE lines (plus refusals and "
+             "assertion failures, which go to stderr); normal prints every line; verbose is "
+             "IDENTICAL to normal -- this driver holds no extra diagnostic back, and printing "
+             "filler to justify the level would be worse than saying so",
+    )
+    return parser.parse_args(argv)
+
+
+def main(args: argparse.Namespace | None = None) -> int:
+    global LOG_LEVEL
+    if args is None:
+        args = parse_args([])
+    LOG_LEVEL = args.log_level
+    out_path = _repo_path(args.output)
     t0 = time.perf_counter()
     say("=" * 100)
     say("C12 GOVERNED COVERAGE -- model-centred coverage, two axes")
@@ -263,6 +335,21 @@ def main() -> int:
     err = np.asarray(blob["errors"], dtype=float)
     n_trials = int(err.shape[0])
     seed = int(blob["seed"])
+    if args.n_trials != n_trials:
+        return _refuse(
+            f"--n-trials {args.n_trials} != {n_trials}, the length of the 'errors' array in "
+            f"{CACHE / 'errors_n4000.npz'}.  The trial count is a property of that file, not a "
+            f"free parameter of this driver: nothing is truncated or padded, and a different "
+            f"count means generating a new .npz, not passing a flag."
+        )
+    if args.seed != seed:
+        return _refuse(
+            f"--seed {args.seed} != {seed}, the seed stored in {CACHE / 'errors_n4000.npz'}.  "
+            f"The 4000 error draws are PREREGISTERED in that .npz (seed {seed}, reused from "
+            f"the phase probe, no resampling -- centred.json:1389) and this driver samples "
+            f"nothing, so the seed cannot be changed without generating a new .npz.  This "
+            f"flag exists to ASSERT the expected seed, not to set it."
+        )
     say(f"S1 DRAWS      {n_trials} trials, seed {seed} (cached artifacts/c12_phase_probe/"
         f"errors_n4000.npz); e shape {err.shape}")
 
@@ -305,9 +392,10 @@ def main() -> int:
                 "match": bool(same),
             })
     if not gate_ok:
-        say("S2 GATE       MISMATCH -- the published numbers are NOT reproduced.  Nothing was "
-            "written and no output directory was created.")
-        return 1
+        return _fail(
+            "S2 GATE       MISMATCH -- the published numbers are NOT reproduced.  Nothing was "
+            "written and no output directory was created."
+        )
     say("S2 GATE       all six reproduce bit-for-bit; the six inputs used below are the "
         "published ones")
     say(f"S2 GATE       elapsed {time.perf_counter() - t0:.2f}s")
@@ -1059,8 +1147,7 @@ def main() -> int:
         if (not np.all(np.isfinite(p_n))) or np.any(p_n < 0.0) or np.any(p_n > 1.0):
             bad.append(name)
     if bad:
-        say(f"S8.3 FAILURE  p_k outside [0,1] or nan for {bad}; nothing written")
-        return 1
+        return _fail(f"S8.3 FAILURE  p_k outside [0,1] or nan for {bad}; nothing written")
     say("              S8.3 all p_k finite and inside [0,1] on every block")
 
     for name, _u, _S, _w, _j, _gov, _label, _dirstr in s8_blocks:
@@ -1205,8 +1292,8 @@ def main() -> int:
     say(f"S8 ARTEFACT   top-level keys = the {len(s8_old_keys)} existing keys in their original "
         f"order + s8_exact_model_coverage: OK ({len(want_keys)} keys)")
 
-    OUT.mkdir(parents=True, exist_ok=True)
-    path = OUT / "coverage.json"
+    path = out_path
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2, sort_keys=False) + "\n")
     reloaded = json.loads(path.read_text())
     assert list(reloaded) == want_keys, list(reloaded)
@@ -1219,4 +1306,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(parse_args()))
