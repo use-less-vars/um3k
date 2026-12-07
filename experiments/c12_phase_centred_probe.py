@@ -28,6 +28,21 @@ N = int(nl.N_FREQ)
 CLAIMED_CENTRED_LAM_MIN = 9.712485393609276e-07
 
 
+def predicted_mean(qb: float, qc: float, s: float) -> float:
+    """The declared mean E[e(u)] = q_b s^2, for e(u) = q_a u + q_b u^2 + q_c u^3.
+
+    The declared law of the shared scalar is ``u = s z`` with ``z ~ N(0, 1)``, so
+    ``E[u^2] = s^2`` and ``E[u^3] = s^3 E[z^3] = 0`` exactly: the cubic coefficient
+    contributes nothing to the mean, and only the quadratic term survives.
+
+    ``qc`` is a PARAMETER the return value does not use, deliberately: it keeps the
+    vanishing of the cubic mean visible at the call site and testable from outside
+    (``tests/test_c12_phase_centred_mean.py``), so a reinstated cubic term cannot be
+    written without changing this signature or the call.
+    """
+    return qb * s ** 2
+
+
 def main() -> int:
     freq, supply, cov_v = chain._freq_axis(), chain._supply(), chain._cov_v(N)
     beta = np.asarray(supply.beta, dtype=float)
@@ -64,7 +79,7 @@ def main() -> int:
             v = u_null[k]
             qa, qb, qc = float(v @ coef[0][k]), float(v @ coef[1][k]), float(v @ coef[2][k])
             s2 = s_curv ** 2
-            m_pred = qb * s2 + 3.0 * qc * s_curv ** 4          # stated prediction
+            m_pred = predicted_mean(qb, qc, s_curv)             # E[b u^2]; E[u^3]=0 so no cubic mean
             m_pred_b = qb * s2                                  # E[b u^2 + c u^3]
             mod = (2.0 * s_curv ** 4 * qb ** 2 + 6.0 * s_curv ** 4 * qa * qc
                    + 15.0 * s_curv ** 6 * qc ** 2)              # :934-944 projected
