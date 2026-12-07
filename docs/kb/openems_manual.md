@@ -1,10 +1,10 @@
 ---
 status: current
 layer: root
-pinned_commit: d12c6f434880db3c0b50e9c40997dc41619a25c3
-pinned_at: 2026-12-03
+pinned_commit: ac89c4fb98e9240ea90b60831c5289a76ee62e6a
+pinned_at: 2026-12-07
 byte_budget: 20480
-last_verified: 2026-12-03
+last_verified: 2026-12-07
 reads_when: when you are about to drive openEMS from Python on the host box, or to cite an openEMS API call, port class or solver step run
 supersedes: null
 superseded_by: null

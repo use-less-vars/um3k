@@ -1,10 +1,10 @@
 ---
 status: current
 layer: core
-pinned_commit: 956b854bc03d77ae92f47b9f38c7d5369c2affed
-pinned_at: 2026-12-03
+pinned_commit: ac89c4fb98e9240ea90b60831c5289a76ee62e6a
+pinned_at: 2026-12-07
 byte_budget: 4096
-last_verified: 2026-12-03
+last_verified: 2026-12-07
 reads_when: every session, before any code and before any other kb file - this is the whole invariant set
 supersedes: null
 superseded_by: null

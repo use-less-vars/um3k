@@ -1,10 +1,10 @@
 ---
 status: current
 layer: work
-pinned_commit: 956b854bc03d77ae92f47b9f38c7d5369c2affed
-pinned_at: 2026-12-03
+pinned_commit: ac89c4fb98e9240ea90b60831c5289a76ee62e6a
+pinned_at: 2026-12-07
 byte_budget: 10240
-last_verified: 2026-12-03
+last_verified: 2026-12-07
 reads_when: when you are about to move code out of server/poc_app.py, when a report says the P2 split is done, or when you are adding a simulation input or output format
 supersedes: null
 superseded_by: null

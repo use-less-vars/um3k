@@ -1,10 +1,10 @@
 ---
 status: current
 layer: root
-pinned_commit: 956b854bc03d77ae92f47b9f38c7d5369c2affed
-pinned_at: 2026-12-03
+pinned_commit: ac89c4fb98e9240ea90b60831c5289a76ee62e6a
+pinned_at: 2026-12-07
 byte_budget: 6144
-last_verified: 2026-12-03
+last_verified: 2026-12-07
 reads_when: before you run the gate or scripts/repin_kb.py, or commit anything under docs/kb, on a host that has git
 supersedes: null
 superseded_by: null
