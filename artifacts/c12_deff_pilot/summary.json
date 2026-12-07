@@ -1,0 +1,324 @@
+{
+  "script": "experiments/c12_deff_pilot.py",
+  "shared_path": "experiments/c12_deff_core.py -> experiments/c12_governed_coverage.py",
+  "generated_utc": "2026-12-07T23:14:18.478978+00:00",
+  "what_this_is": "Design-effect pilot for the C12 model-centred coverage statistic, on draws that the governed evaluation never used. Purpose: supply a deff and its Monte-Carlo uncertainty that can be PREDECLARED before the numbers it will be applied to.",
+  "complete": true,
+  "n_trials_scheduled": 20000,
+  "n_trials_accrued": 20000,
+  "chunk_size": 2000,
+  "n_chunks_this_run": 10,
+  "seed_root": 20261207,
+  "seed_root_note": "distinct from NL_SEED 20240117=20240117 (the preregistered root of the 4000 evaluation draws)",
+  "draw_generator": {
+    "call": "experiments.c12_nonlinear._trial(t, freq, beta_declared, chol, cov_v, supply)",
+    "rng": "np.random.default_rng(SeedSequence([seed_root, t]))",
+    "seed_monkeypatch": "c12_nonlinear.NL_SEED is set to seed_root for the draw loop and restored afterwards; no source change, default behaviour of _trial is untouched",
+    "draw_dependent_object_discarded": "_trial's second return value (cov_predicted, built at the drawn beta_true) is discarded and never used; every denominator here is the DRAW-FREE declared covariance"
+  },
+  "declared_inputs": {
+    "s_declared_median": {
+      "value": 0.010050373127401788,
+      "bound_at": "artifacts/c12_phase_probe/reconcile.json['s_declared_median'] (read by c12_deff_core.s_declared_median)"
+    },
+    "cubic_map": {
+      "grid": "u_j = j*s/3, j=-3..3",
+      "fit": "np.linalg.lstsq on [u, u^2, u^3] through 7 deterministic calls of c12_phase_path_probe.err_at (no RNG)"
+    },
+    "mu_bonly": "coef[1] * s^2 (c12_nonlinear.py:777 precedent), the model centre",
+    "cov_err": "c12_phase_path_probe.stage_declared(...).cov_error (AXIS-A Sigma)",
+    "cov_err_curvature": "c12_governed_coverage.stage_declared_with_curvature(...) (AXIS-A-SENS Sigma)",
+    "fixtures": "c12_chain._freq_axis / _supply (cov_product_G, beta) / _cov_v",
+    "chi2_1_reference": "c12_governed_coverage.scaled_chi2_one_dof()",
+    "gaussian_reference": "c12_governed_coverage.CHI2_1_COVERAGE"
+  },
+  "estimator_in_words": "Per bin k and component j the projection of the draw's interleaved (Re, Im) error on the axis direction is compared with the model's predicted mean m_kj and the declared half-width sigma_kj; the indicator is 1 when the projection is within sigma. Y_t is the mean of the 32 (component) or 64 (pooled) indicators of draw t; coverage is the mean of Y_t; sd(coverage) is the sample sd of Y_t divided by sqrt(n); the naive binomial sd pretends the indicators of one draw are independent; the design effect is sd(coverage)/naive.",
+  "mc_uncertainty_method": "delta method, plug-in sample moments, first order: Var(s2) ~= (mu4 - s2^2)/n so relsd(Var Y) = sqrt(mu4 - s2^2)/(s2 sqrt(n)); deff = sqrt(f) with f = s2 K/(p(1-p)) and Var(log f) = Var(s2)/s2^2 + ((1-2p)/(p(1-p)))^2 Var(p) - 2/s2 ((1-2p)/(p(1-p))) Cov(s2,p), Var(p) = s2/n, Cov(s2,p) = mu3/n, so relsd(deff) = 0.5 sqrt(Var(log f)). No bootstrap is run.",
+  "git": {
+    "head_sha": null,
+    "status_clean": null,
+    "status_porcelain_top": null,
+    "source": null,
+    "git_error": "FileNotFoundError(2, 'No such file or directory')",
+    "head_error": "FileNotFoundError(2, 'No such file or directory')",
+    "status_note": "git binary unavailable in this environment; cleanliness not measurable from the filesystem alone"
+  },
+  "provenance_hashes": {
+    "experiments/c12_governed_coverage.py": "cf258d3982ff2a5b4b55130ca34b1792e58129ec0f04f33be1720c2a807ec94c",
+    "experiments/c12_deff_core.py": "62502e5fe63d610b7076300ed038a669237f8e129739273c6744120fcc58818c",
+    "experiments/c12_deff_pilot.py": "0c4cf54be229c7b655294c9286151d12d75037c40f96fd9c37986d810f73310a",
+    "artifacts/c12_phase_probe/reconcile.json": "a508edd7f0d9b5e6b7d4297822ba7c2709bb33fa8431df5e7b2ab7243a014265"
+  },
+  "timing": {
+    "elapsed_s_this_run": 108.80588856397662,
+    "trials_this_run": 20000,
+    "per_trial_s": 0.0054402944281988315,
+    "projected_s_to_fill_n_trials_from_zero": 108.80588856397662,
+    "state_npz_bytes": 10241042,
+    "state_write_note": "state.npz is rewritten whole on every chunk (the full (n_trials, 32, 2) array), so a full run rewrites 0.10 GB cumulatively"
+  },
+  "axes": {
+    "AXIS-A / Sigma=cov_err (first-order, no curvature block)": {
+      "prospective": true,
+      "prospective_flag": "PROSPECTIVE -- direction and covariance are draw-free declared objects; a deff measured here CAN be predeclared",
+      "eigenvectors_of": "cov_error from P.stage_declared (first-order declared covariance, no curvature block) -- DRAW-FREE",
+      "note": "governed axis: the published zero-centred numbers use this covariance",
+      "n_trials": 20000,
+      "components": {
+        "near-null(j=0)": {
+          "coverage": 1.5625e-06,
+          "sd_Y": 0.0002209708691207961,
+          "sd_coverage": 1.5624999999999999e-06,
+          "naive_binomial": 1.5624987792963982e-06,
+          "design_effect": 1.0000007812509155,
+          "reference": 0.8797616593431027,
+          "z": -563046.4619795857,
+          "band_2sd_proposal_only": [
+            0.8797585343431027,
+            0.8797647843431027
+          ],
+          "cross_check_max_abs_diff_vs_GOV_components": 0.0,
+          "p_coverage": 1.5625e-06,
+          "var_Y": 4.8828125e-08,
+          "indicators_per_draw": 32,
+          "mu3": 1.5256500320434568e-09,
+          "mu4": 4.767417979238629e-11,
+          "excess_kurtosis": 19993.0002999925,
+          "var_of_var_Y": 2.3835897803297638e-15,
+          "rel_mc_uncertainty_of_Var_Y": 0.9998749996872733,
+          "var_of_log_f": 5.000453333159349e-05,
+          "rel_mc_uncertainty_of_deff": 0.0035356941797755038,
+          "deff_from_delta_method": 1.0000007812509155,
+          "method": "delta method, plug-in moments, first order (formula in c12_deff_core.mc_uncertainty docstring)"
+        },
+        "strong(j=1)": {
+          "coverage": 0.684128125,
+          "sd_Y": 0.46262985480766616,
+          "sd_coverage": 0.0032712870751384865,
+          "naive_binomial": 0.0005810777077766584,
+          "design_effect": 5.6296895085774485,
+          "reference": 0.6827,
+          "z": 0.4365636421375657,
+          "band_2sd_proposal_only": [
+            0.676157425849723,
+            0.6892425741502769
+          ],
+          "cross_check_max_abs_diff_vs_GOV_components": 0.0,
+          "p_coverage": 0.684128125,
+          "var_Y": 0.2140263825593623,
+          "indicators_per_draw": 32,
+          "mu3": -0.07846101753973626,
+          "mu4": 0.07496077273467822,
+          "excess_kurtosis": -1.3635624644948896,
+          "var_of_var_Y": 1.4576740151615856e-06,
+          "rel_mc_uncertainty_of_Var_Y": 0.005641088261608351,
+          "var_of_log_f": 4.2657390573073105e-07,
+          "rel_mc_uncertainty_of_deff": 0.00032656312779106396,
+          "deff_from_delta_method": 5.629689508577449,
+          "method": "delta method, plug-in moments, first order (formula in c12_deff_core.mc_uncertainty docstring)"
+        },
+        "pooled": {
+          "coverage": 0.34206484375,
+          "sd_Y": 0.23131548723359086,
+          "sd_coverage": 0.0016356474961634236,
+          "naive_binomial": 0.00041931537059336385,
+          "design_effect": 3.9007573079156512,
+          "reference": null,
+          "z": null,
+          "band_2sd_proposal_only": null,
+          "cross_check_max_abs_diff_vs_GOV_components": 0.0,
+          "p_coverage": 0.34206484375,
+          "var_Y": 0.05350685463411354,
+          "indicators_per_draw": 64,
+          "mu3": -0.009807688156427284,
+          "mu4": 0.004685093206146355,
+          "excess_kurtosis": -1.363562619948898,
+          "var_of_var_Y": 9.110548566550985e-08,
+          "rel_mc_uncertainty_of_Var_Y": 0.005641087572672055,
+          "var_of_log_f": 6.281804231814667e-05,
+          "rel_mc_uncertainty_of_deff": 0.00396289169414667,
+          "deff_from_delta_method": 3.9007573079156512,
+          "method": "delta method, plug-in moments, first order (formula in c12_deff_core.mc_uncertainty docstring)"
+        }
+      }
+    },
+    "AXIS-A-SENS / Sigma=cov_err+curvature": {
+      "prospective": true,
+      "prospective_flag": "PROSPECTIVE -- direction and covariance are draw-free declared objects; a deff measured here CAN be predeclared",
+      "eigenvectors_of": "cov_error WITH the declared s^4 curvature block (DeclaredCurvature, emfit/c12_inversion.py:943-951) -- DRAW-FREE",
+      "note": "sensitivity, not the primary governed number",
+      "n_trials": 20000,
+      "components": {
+        "near-null(j=0)": {
+          "coverage": 0.881434375,
+          "sd_Y": 0.3218081051320582,
+          "sd_coverage": 0.0022755269337967174,
+          "naive_binomial": 0.00040409586109060993,
+          "design_effect": 5.631156250042558,
+          "reference": 0.8797616593431027,
+          "z": 0.7350893685562223,
+          "band_2sd_proposal_only": [
+            0.8752106054755092,
+            0.8843127132106962
+          ],
+          "cross_check_max_abs_diff_vs_GOV_components": 0.0,
+          "p_coverage": 0.881434375,
+          "var_Y": 0.10356045652868581,
+          "indicators_per_draw": 32,
+          "mu3": -0.07862496066031624,
+          "mu4": 0.07059437654069484,
+          "excess_kurtosis": 3.5823685427056393,
+          "var_of_var_Y": 2.9934804192132507e-06,
+          "rel_mc_uncertainty_of_Var_Y": 0.01670683773594758,
+          "var_of_log_f": 8.262568291317416e-07,
+          "rel_mc_uncertainty_of_deff": 0.00045449335229784757,
+          "deff_from_delta_method": 5.631156250042558,
+          "method": "delta method, plug-in moments, first order (formula in c12_deff_core.mc_uncertainty docstring)"
+        },
+        "strong(j=1)": {
+          "coverage": 0.683746875,
+          "sd_Y": 0.4627683350614874,
+          "sd_coverage": 0.0032722662784038605,
+          "naive_binomial": 0.0005812662442995335,
+          "design_effect": 5.629548095205787,
+          "reference": 0.6827,
+          "z": 0.3199235364521268,
+          "band_2sd_proposal_only": [
+            0.6761554674431922,
+            0.6892445325568077
+          ],
+          "cross_check_max_abs_diff_vs_GOV_components": 0.0,
+          "p_coverage": 0.683746875,
+          "var_Y": 0.2141545319355811,
+          "indicators_per_draw": 32,
+          "mu3": -0.07834921274832769,
+          "mu4": 0.07491722443251654,
+          "excess_kurtosis": -1.3664699038192516,
+          "var_of_var_Y": 1.452753044198436e-06,
+          "rel_mc_uncertainty_of_Var_Y": 0.005628188412716602,
+          "var_of_log_f": 4.2681094293241977e-07,
+          "rel_mc_uncertainty_of_deff": 0.00032665384695898644,
+          "deff_from_delta_method": 5.629548095205788,
+          "method": "delta method, plug-in moments, first order (formula in c12_deff_core.mc_uncertainty docstring)"
+        },
+        "pooled": {
+          "coverage": 0.782590625,
+          "sd_Y": 0.34635994532766523,
+          "sd_coverage": 0.002449134660725939,
+          "naive_binomial": 0.0003645872437836696,
+          "design_effect": 6.7175544468010795,
+          "reference": null,
+          "z": null,
+          "band_2sd_proposal_only": null,
+          "cross_check_max_abs_diff_vs_GOV_components": 0.0,
+          "p_coverage": 0.782590625,
+          "var_Y": 0.11996521172738325,
+          "indicators_per_draw": 64,
+          "mu3": -0.0538345629805091,
+          "mu4": 0.04679127406956029,
+          "excess_kurtosis": 0.2512788656188967,
+          "var_of_var_Y": 1.6199811022382198e-06,
+          "rel_mc_uncertainty_of_Var_Y": 0.010609615604768386,
+          "var_of_log_f": 2.9684571878996045e-05,
+          "rel_mc_uncertainty_of_deff": 0.0027241774849941424,
+          "deff_from_delta_method": 6.71755444680108,
+          "method": "delta method, plug-in moments, first order (formula in c12_deff_core.mc_uncertainty docstring)"
+        }
+      }
+    },
+    "AXIS-B (EXPLORATORY) / Sigma=c_emp": {
+      "prospective": false,
+      "prospective_flag": "DESCRIPTIVE-ONLY / NON-PROSPECTIVE -- the direction AND the covariance are computed from the very draws being measured, so this deff can NEVER be a predeclared input",
+      "eigenvectors_of": "c_emp = empirical residual covariance of the draws handed in, and the direction is its near-null eigenvector -- BOTH DRAW-DERIVED",
+      "note": "EXPLORATORY: this axis can never be a predeclared input, its deff is DESCRIPTIVE-ONLY",
+      "n_trials": 20000,
+      "components": {
+        "near-null(j=0)": {
+          "coverage": 0.879265625,
+          "sd_Y": 0.32427074358337754,
+          "sd_coverage": 0.002292940417282104,
+          "naive_binomial": 0.0004072729154337101,
+          "design_effect": 5.629985030652782,
+          "reference": 0.8797616593431027,
+          "z": -0.21633110889579998,
+          "band_2sd_proposal_only": [
+            0.8751757785085384,
+            0.8843475401776669
+          ],
+          "cross_check_max_abs_diff_vs_GOV_components": 0.0,
+          "p_coverage": 0.879265625,
+          "var_Y": 0.10515151514411658,
+          "indicators_per_draw": 32,
+          "mu3": -0.07940281412340547,
+          "mu4": 0.07120991007257767,
+          "excess_kurtosis": 3.4403484855741464,
+          "var_of_var_Y": 3.007653446773714e-06,
+          "rel_mc_uncertainty_of_Var_Y": 0.016492950745051877,
+          "var_of_log_f": 8.832396454972651e-07,
+          "rel_mc_uncertainty_of_deff": 0.00046990415126312333,
+          "deff_from_delta_method": 5.629985030652781,
+          "method": "delta method, plug-in moments, first order (formula in c12_deff_core.mc_uncertainty docstring)"
+        },
+        "strong(j=1)": {
+          "coverage": 0.6815625,
+          "sd_Y": 0.463586249207494,
+          "sd_coverage": 0.0032780498047945573,
+          "naive_binomial": 0.0005823377705874267,
+          "design_effect": 5.629121053727738,
+          "reference": 0.6827,
+          "z": -0.3470050999030819,
+          "band_2sd_proposal_only": [
+            0.6761439003904108,
+            0.6892560996095891
+          ],
+          "cross_check_max_abs_diff_vs_GOV_components": 0.0,
+          "p_coverage": 0.6815625,
+          "var_Y": 0.21491221045427272,
+          "indicators_per_draw": 32,
+          "mu3": -0.07766040509033202,
+          "mu4": 0.07464350606793402,
+          "excess_kurtosis": -1.3838939791375249,
+          "var_of_var_Y": 1.4228123932796203e-06,
+          "rel_mc_uncertainty_of_Var_Y": 0.005550252340490814,
+          "var_of_log_f": 4.2616413823966075e-07,
+          "rel_mc_uncertainty_of_deff": 0.000326406241606859,
+          "deff_from_delta_method": 5.629121053727738,
+          "method": "delta method, plug-in moments, first order (formula in c12_deff_core.mc_uncertainty docstring)"
+        },
+        "pooled": {
+          "coverage": 0.7804140625,
+          "sd_Y": 0.3480833232625383,
+          "sd_coverage": 0.0024613207829688997,
+          "naive_binomial": 0.00036589781867714415,
+          "design_effect": 6.726798186082344,
+          "reference": null,
+          "z": null,
+          "band_2sd_proposal_only": null,
+          "cross_check_max_abs_diff_vs_GOV_components": 0.0,
+          "p_coverage": 0.7804140625,
+          "var_Y": 0.12116199993349276,
+          "indicators_per_draw": 64,
+          "mu3": -0.05408309845527935,
+          "mu4": 0.04710911471677518,
+          "excess_kurtosis": 0.2090174326623231,
+          "var_of_var_Y": 1.621444224444574e-06,
+          "rel_mc_uncertainty_of_Var_Y": 0.010509560962909732,
+          "var_of_log_f": 2.9253218789980463e-05,
+          "rel_mc_uncertainty_of_deff": 0.0027043122411243704,
+          "deff_from_delta_method": 6.726798186082344,
+          "method": "delta method, plug-in moments, first order (formula in c12_deff_core.mc_uncertainty docstring)"
+        }
+      }
+    }
+  },
+  "prospective_split": {
+    "prospective": [
+      "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+      "AXIS-A-SENS / Sigma=cov_err+curvature"
+    ],
+    "descriptive_only_NON_prospective": [
+      "AXIS-B (EXPLORATORY) / Sigma=c_emp"
+    ],
+    "note": "AXIS-A and AXIS-A-SENS are prospective (draw-free declared covariances). AXIS-B's c_emp and its direction come from the evaluation draws, so its deff can never be a predeclared input; it is emitted flagged."
+  }
+}
