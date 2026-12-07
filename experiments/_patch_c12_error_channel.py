@@ -7,6 +7,14 @@ is unchanged.  Run: python3 experiments/_patch_c12d.py
 
 from __future__ import annotations
 
+raise RuntimeError(
+    "_patch_c12_error_channel.py is DEPRECATED (see 563fe53). "
+    "It contains an obsolete s4 exponent and would silently revert "
+    "the s4->s3 fix if its anchors matched. It currently does not "
+    "(8/9 anchors stale), but a single anchor refresh would. This "
+    "abort exists so that refresh fails loudly. Do not 'fix' the anchors."
+)
+
 import pathlib
 
 TARGET = pathlib.Path(__file__).resolve().parents[1] / "emfit" / "c12_inversion.py"
