@@ -513,7 +513,7 @@ def test_no_double_counting():
 # ---------------------------------------------------------------------------
 
 def test_curvature_is_declared_and_additive():
-    """``delta = 2 s^4 bb^T + 3 s^4 (a c^T + c a^T) + 15 s^6 cc^T``, exactly."""
+    """``delta = 2 s^4 bb^T + 3 s^3 (a c^T + c a^T) + 15 s^6 cc^T``, exactly."""
     f = _fixture()
     split, carrier = f["split"], f["carrier"]
     systematic = f["systematic"]
@@ -533,7 +533,7 @@ def test_curvature_is_declared_and_additive():
     s = S_U
     expected = (
         2.0 * s ** 4 * np.einsum("ni,nj->nij", second, second)
-        + 3.0 * s ** 4 * (
+        + 3.0 * s ** 3 * (
             np.einsum("ni,nj->nij", a, third) + np.einsum("ni,nj->nij", third, a)
         )
         + 15.0 * s ** 6 * np.einsum("ni,nj->nij", third, third)
@@ -548,7 +548,7 @@ def test_curvature_is_declared_and_additive():
     # one decade above that floor and nine decades below the O(1) an additive-term defect
     # would produce.
     assert deviation <= 1.0e-5, (
-        "curvature increment != 2 s^4 bb^T + 3 s^4 (ac^T + ca^T) + 15 s^6 cc^T: "
+        "curvature increment != 2 s^4 bb^T + 3 s^3 (ac^T + ca^T) + 15 s^6 cc^T: "
         f"{deviation:.3e}"
     )
     print(

@@ -5,7 +5,7 @@ WHAT THIS FILE IS
 ``emfit/c12_inversion.py:944-952`` adds a declared-curvature block to ``cov_error``:
 
     2.0 * s**4 * outer(b_k, b_k)
-  + 3.0 * s**4 * (outer(a_error, c_k) + outer(c_k, a_error))
+  + 3.0 * s**3 * (outer(a_error, c_k) + outer(c_k, a_error))   # the reviewed ruling
   + 15.0 * s**6 * outer(c_k, c_k)
 
 with ``a_error`` the module's own first-order error sensitivity, ``b_k = second`` and
@@ -24,8 +24,10 @@ So in u-derivative units the cross term is ``6 s**4 sym(A c^T)`` with ``A = de/d
 carries one factor of ``s`` (``a_error ~ s * de/du``), because ``outer(a_error, a_error)``
 is used as the ``s**2 A A^T`` term.  Substituting ``a_error = s * A`` turns the same
 physical term into ``6 s**3 sym(a_error c^T) = 3 s**3 (outer(a_error, c) + outer(c,
-a_error))``.  The code writes ``s**4`` there, i.e. it is short by exactly one factor of
-``s``; ``2`` and ``15`` are right.
+a_error))``.  The code WROTE ``s**4`` there, i.e. it was short by exactly one factor of
+``s`` (``2`` and ``15`` were right); a review ruling then changed that one line to
+``s**3``.  This file certifies that convention and still computes BOTH exponents, so the
+difference the ruling removes stays on the record as numbers.
 
 This file certifies that reading four ways, and never prints a verdict token:
 
@@ -44,6 +46,19 @@ This file certifies that reading four ways, and never prints a verdict token:
 
 Nothing on disk is written and no existing file is touched.  Deterministic: no RNG.
 
+IMPORTABLE MACHINERY
+--------------------
+``main()`` is only the report; importing this module has no side effects and gives:
+
+    build_fixture()                     the real fixture of ``c12_nonlinear.py``
+    forward_err(fix, u)                 the per-bin error map ``e(u)``
+    moment_variance(sigma_u, ...)        20-node Gauss-Hermite moments ``(var, mean, ...)``
+    curvature_block(a, b, c, s, exp=3)  the declared-curvature block, exponent as given
+    closed_form_variance(a, b, c, s)    ``a a^T`` + :func:`curvature_block`
+
+so ``tests/test_c12_curvature_certification.py`` can pin the convention without
+scraping this file's stdout.
+
 HOW TO RUN
 ----------
     PYTHONDONTWRITEBYTECODE=1 python -B experiments/c12_curvature_certificate.py
@@ -54,6 +69,7 @@ from __future__ import annotations
 import math
 import pathlib
 import sys
+from typing import NamedTuple
 
 import numpy as np
 
@@ -131,22 +147,104 @@ def _say(text=""):
     print(text, flush=True)
 
 
+def _outer_batch(left, right):
+    """Outer product on stacked rows too: ``(..., k) x (..., l) -> (..., k, l)``."""
+    return np.einsum(
+        "...k,...l->...kl",
+        np.asarray(left, dtype=float),
+        np.asarray(right, dtype=float),
+    )
+
+
+def _sym_batch(outer_left_right):
+    """``X + X^T`` on the last two axes, for 2-D and for stacked 3-D input."""
+    return outer_left_right + np.swapaxes(outer_left_right, -1, -2)
+
+
+def _expansion_and_units():
+    _say("=" * 78)
+    _say("EXPANSION AND UNITS -- what u, s, a_error, second and third are")
+    _say("=" * 78)
+    _say("  u        the declared systematic's single scalar, dimensionless, shared by")
+    _say("           every bin: it is ONE physical nuisance, not one per bin.")
+    _say("  s        sigma_u, the declared prior width of u, so u = s z, z ~ N(0,1).")
+    _say("  e(u)     the per-bin error map, Taylor-expanded about u = 0:")
+    _say("               e(u) = a_error z + b (s z)^2 + c (s z)^3 + O(u^4)")
+    _say("  a_error  the module's own first-order sensitivity, which ALREADY carries")
+    _say("           one factor of s: de_truth/du = J_beta beta s, and sens @ factor")
+    _say("           is itself a 1-sigma amplitude motion, so outer(a_error, a_error)")
+    _say("           is the s^2 A A^T term with A = de/du.")
+    _say("  second   e''(0)/2   -- per unit u, not per unit z")
+    _say("  third    e'''(0)/6  -- per unit u, not per unit z")
+    _say("")
+    _say("  Moments of z: E[z^2] = 1, E[z^4] = 3, E[z^6] = 15, odd moments vanish.")
+    _say("  With e = a z + b s^2 z^2 + c s^3 z^3:")
+    _say("      E[e]     = b s^2")
+    _say("      E[e e^T] = a a^T + 3 b b^T s^4 + 15 c c^T s^6 + 3 s^3 sym(a c^T)")
+    _say("      Var[e]   = a a^T + 2 b b^T s^4 + 15 c c^T s^6 + 3 s^3 sym(a c^T)")
+    _say("  the 2 being 3 - 1 from centring, the 15 being E[z^6].")
+    _say("")
+    _say("  In u-derivative units (A = de/du) the same cross term reads 6 s^4 sym(A")
+    _say("  c^T); substituting A = a_error / s turns it into 6 s^3 sym(a_error c^T)")
+    _say("  = 3 s^3 (outer(a_error, c) + outer(c, a_error)).")
+    _say("  So the cross term carries s**3, not s**4: the old s**4 was short by")
+    _say(f"  exactly one factor of s = {S_U:.12e}.")
+    _say("")
+
+
 # --------------------------------------------------------------------- L1: synthetic
 
 
-def _synthetic_var(sigma_u):
-    """Quadrature moments of ``e(u) = A u + b u^2 + c u^3`` with ``u = sigma_u * z``."""
+class Moments(NamedTuple):
+    """Quadrature moments of a cubic error map under ``u = sigma_u * z``."""
+
+    var: np.ndarray
+    mean: np.ndarray
+    second_moment: np.ndarray
+
+
+def moment_variance(sigma_u, linear=None, quadratic=None, cubic=None):
+    """20-node Gauss-Hermite moments of ``e(u) = A u + b u^2 + c u^3``, ``u = s z``."""
+    linear = LINEAR if linear is None else np.asarray(linear, dtype=float)
+    quadratic = QUADRATIC if quadratic is None else np.asarray(quadratic, dtype=float)
+    cubic = CUBIC if cubic is None else np.asarray(cubic, dtype=float)
     z, w = _nodes()
-    u = sigma_u * z
+    u = float(sigma_u) * z
     g = (
-        LINEAR[None, :] * u[:, None]
-        + QUADRATIC[None, :] * (u ** 2)[:, None]
-        + CUBIC[None, :] * (u ** 3)[:, None]
+        linear[None, :] * u[:, None]
+        + quadratic[None, :] * (u ** 2)[:, None]
+        + cubic[None, :] * (u ** 3)[:, None]
     )
     mean = w @ g
     second_moment = np.einsum("i,ij,ik->jk", w, g, g)
-    var = second_moment - np.outer(mean, mean)
-    return z, w, u, g, mean, second_moment, var
+    return Moments(
+        var=second_moment - np.outer(mean, mean),
+        mean=mean,
+        second_moment=second_moment,
+    )
+
+
+def curvature_block(a_error, second, third, sigma_u, exponent=3):
+    """The declared-curvature block of ``cov_error``, in ``a_error`` units.
+
+    ``a_error`` already carries ONE factor of ``sigma_u``; ``second`` and ``third`` are
+    Taylor coefficients PER UNIT ``u``.  The cross term is ``3 sigma_u**exponent`` times
+    ``sym(a_error third^T)``: ``exponent=3`` is the reviewed convention, ``exponent=4``
+    the old code (short by one factor of ``sigma_u``).  Accepts one row ``(2,)`` or ``n``
+    rows ``(n, 2)`` and returns ``(2, 2)`` or ``(n, 2, 2)``.
+    """
+    sigma_u = float(sigma_u)
+    quad = 2.0 * sigma_u ** 4 * _outer_batch(second, second)
+    cross = 3.0 * sigma_u ** float(exponent) * _sym_batch(_outer_batch(a_error, third))
+    sext = 15.0 * sigma_u ** 6 * _outer_batch(third, third)
+    return quad + cross + sext
+
+
+def closed_form_variance(a_error, second, third, sigma_u, exponent=3):
+    """``Var[e]`` in ``a_error`` units: ``a a^T`` plus :func:`curvature_block`."""
+    return _outer_batch(a_error, a_error) + curvature_block(
+        a_error, second, third, sigma_u, exponent
+    )
 
 
 def _synthetic_variants(sigma_u):
@@ -170,7 +268,7 @@ def _synthetic_variants(sigma_u):
 
 
 def _report_synthetic(label, sigma_u):
-    z, w, u, g, mean, second_moment, var_ref = _synthetic_var(sigma_u)
+    var_ref = moment_variance(sigma_u).var
     variants = _synthetic_variants(sigma_u)
     _say(f"  [{label}]  sigma_u = {float(sigma_u):.12e}")
     _say(f"    ||Var_ref||_F                     = {_frob(var_ref):.12e}")
@@ -226,7 +324,10 @@ def leg1():
     _say("    (the two variants coincide at sigma_u = 1, so only sigma_u != 1 separates them)")
     _say("")
 
-    z, w, u, g, mean, second_moment, _ = _synthetic_var(S_U)
+    z, w = _nodes()
+    u = S_U * z
+    _moments = moment_variance(S_U)
+    mean, second_moment = _moments.mean, _moments.second_moment
     s = S_U
     _say("  moment identities at sigma_u = the fixture's, against their closed forms:")
     _say(f"    E[z^4]  = {float(w @ z ** 4):.12e}   closed form 3")
@@ -257,7 +358,7 @@ def leg1():
 # ----------------------------------------------------------------------- L2 / L3 fixture
 
 
-def _fixture():
+def build_fixture():
     """The production fixture of experiments/c12_nonlinear.py:706-722, reused verbatim."""
     freq = chain._freq_axis()
     supply = chain._supply()
@@ -303,7 +404,7 @@ def _fixture():
     }
 
 
-def _err(fix, u):
+def forward_err(fix, u):
     return nl._production_err_at(fix["freq"], fix["supply"], fix["cov_v"], fix["beta"], float(u))
 
 
@@ -325,11 +426,11 @@ def leg2(fix):
     rows = []
     for k in FD_STEPS:
         h = S_U / float(k)
-        e_0 = _err(fix, 0.0)
-        e_p = _err(fix, h)
-        e_m = _err(fix, -h)
-        e_2p = _err(fix, 2.0 * h)
-        e_2m = _err(fix, -2.0 * h)
+        e_0 = forward_err(fix, 0.0)
+        e_p = forward_err(fix, h)
+        e_m = forward_err(fix, -h)
+        e_2p = forward_err(fix, 2.0 * h)
+        e_2m = forward_err(fix, -2.0 * h)
         d2 = (e_p - 2.0 * e_0 + e_m) / h ** 2
         d3 = (e_2p - 2.0 * e_p + 2.0 * e_m - e_2m) / (2.0 * h ** 3)
         per_bin2 = np.abs(d2 - target2).max(axis=1)
@@ -409,10 +510,10 @@ def leg3(fix):
     _say("=" * 78)
     a_error = _rebuild_a_error(fix["split"], fix["systematic"])
     h = S_U / float(STENCIL_K)
-    g_2p = _err(fix, 2.0 * h)
-    g_p = _err(fix, h)
-    g_m = _err(fix, -h)
-    g_2m = _err(fix, -2.0 * h)
+    g_2p = forward_err(fix, 2.0 * h)
+    g_p = forward_err(fix, h)
+    g_m = forward_err(fix, -h)
+    g_2m = forward_err(fix, -2.0 * h)
     de_du = (-g_2p + 8.0 * g_p - 8.0 * g_m + g_2m) / (12.0 * h)
     s_de_du = S_U * de_du
     _say(f"  stencil: h = s/{STENCIL_K} = {h:.6e}, O(h^4) symmetric 5-point in u")
@@ -441,31 +542,38 @@ def leg4(fix, a_error):
         fix["pred_plain"].cov_error, dtype=float
     )
     z, w = _nodes()
-    evals = np.stack([_err(fix, S_U * float(zi)) for zi in z], axis=0)   # (nodes, n, 2)
+    evals = np.stack([forward_err(fix, S_U * float(zi)) for zi in z], axis=0)   # (nodes, n, 2)
     mean = np.einsum("i,ink->nk", w, evals)
     second_moment = np.einsum("i,ink,inl->nkl", w, evals, evals)
     var_quad = second_moment - np.einsum("nk,nl->nkl", mean, mean)
     empirical = var_quad - np.einsum("nk,nl->nkl", a_error, a_error)
 
+    b_k = np.asarray(fix["second"], dtype=float)
     c_k = np.asarray(fix["third"], dtype=float)
-    cross_code = 3.0 * S_U ** 4 * (
-        np.einsum("nk,nl->nkl", a_error, c_k) + np.einsum("nk,nl->nkl", c_k, a_error)
-    )
-    cross_fix = 3.0 * S_U ** 3 * (
-        np.einsum("nk,nl->nkl", a_error, c_k) + np.einsum("nk,nl->nkl", c_k, a_error)
-    )
-    block_fix = block_code - cross_code + cross_fix
+    cross_s4 = 3.0 * S_U ** 4 * _sym_batch(_outer_batch(a_error, c_k))
+    cross_s3 = 3.0 * S_U ** 3 * _sym_batch(_outer_batch(a_error, c_k))
+    block_s4 = curvature_block(a_error, b_k, c_k, S_U, 4)
+    block_s3 = curvature_block(a_error, b_k, c_k, S_U, 3)
+    block_fix = block_s3
 
     _say(f"  20-node Gauss-Hermite over u = s z, s = {S_U:.12e}, {NODE_COUNT} calls of "
          "_production_err_at")
     _say(f"  ||Var_quad||_F (all bins)          = {_frob(var_quad):.12e}")
     _say(f"  ||empirical curvature||_F          = {_frob(empirical):.12e}")
-    _say(f"  ||block as coded (s^4 cross)||_F   = {_frob(block_code):.12e}")
-    _say(f"  ||block with s^3 cross||_F         = {_frob(block_fix):.12e}")
+    _say(f"  ||block from public cov_error||_F  = {_frob(block_code):.12e}")
+    _say(f"  ||block with s^3 cross (ruling)||_F = {_frob(block_fix):.12e}")
+    _say(f"  ||block with s^4 cross (old)||_F   = {_frob(block_s4):.12e}")
+    _say(f"  max|public block - analytic s^3|   = {_max_abs(block_code - block_s3):.6e}")
+    _say(f"  max|public block - analytic s^4|   = {_max_abs(block_code - block_s4):.6e}")
     _say(f"  ||cross_s4||_F / ||cross_s3||_F    = "
-         f"{_frob(cross_code) / _frob(cross_fix):.12e}   (= s = {S_U:.12e})")
+         f"{_frob(cross_s4) / _frob(cross_s3):.12e}   (= s = {S_U:.12e})")
     _say("")
-    for tag, block in (("as coded  (3 s^4)", block_code), ("with s^3  (3 s^3)", block_fix)):
+    variants = (
+        ("public cov_error", block_code),
+        ("with s^3  (3 s^3)", block_s3),
+        ("with s^4  (3 s^4)", block_s4),
+    )
+    for tag, block in variants:
         _say(f"  {tag}:")
         _say(f"    max|block - empirical curvature| = {_max_abs(block - empirical):.6e}")
         _say(f"    rel (over max|empirical|)        = "
@@ -474,27 +582,24 @@ def leg4(fix, a_error):
              f"{_frob(block - empirical) / _frob(empirical):.6e}")
     _say("")
     _say("  per-bin Frobenius relative error of the curvature block:")
-    _say("    bin   ||empirical||       rel(as coded)    rel(with s^3)")
-    per_bin_code = np.linalg.norm(block_code - empirical, axis=(1, 2)) / np.linalg.norm(
-        empirical, axis=(1, 2)
-    )
-    per_bin_fix = np.linalg.norm(block_fix - empirical, axis=(1, 2)) / np.linalg.norm(
-        empirical, axis=(1, 2)
-    )
+    _say("    bin   ||empirical||      rel(public)    rel(s^3)     rel(s^4)")
     norms = np.linalg.norm(empirical, axis=(1, 2))
+    per_bin_code = np.linalg.norm(block_code - empirical, axis=(1, 2)) / norms
+    per_bin_fix = np.linalg.norm(block_fix - empirical, axis=(1, 2)) / norms
+    per_bin_alt = np.linalg.norm(block_s4 - empirical, axis=(1, 2)) / norms
     for k in range(0, fix["n"], 4):
-        _say(f"    {k:3d}   {norms[k]:.6e}   {per_bin_code[k]:.6e}   {per_bin_fix[k]:.6e}")
-    _say(f"    median over bins: rel(as coded) = {float(np.median(per_bin_code)):.6e}"
-         f"   rel(with s^3) = {float(np.median(per_bin_fix)):.6e}")
+        _say(f"    {k:3d}   {norms[k]:.6e}  {per_bin_code[k]:.6e}  "
+             f"{per_bin_fix[k]:.6e}  {per_bin_alt[k]:.6e}")
+    _say(f"    median over bins: rel(public) = {float(np.median(per_bin_code)):.6e}"
+         f"   rel(s^3) = {float(np.median(per_bin_fix)):.6e}"
+         f"   rel(s^4) = {float(np.median(per_bin_alt)):.6e}")
     _say("")
-    _say("  cross-check: Var_quad against aa^T + the corrected block")
-    total = np.einsum("nk,nl->nkl", a_error, a_error) + block_fix
-    _say(f"    max|Var_quad - (aa^T + block with s^3)| = {_max_abs(var_quad - total):.6e}")
-    _say(f"    rel (over max|Var_quad|)               = {_rel_error(total, var_quad):.6e}")
-    total_code = np.einsum("nk,nl->nkl", a_error, a_error) + block_code
-    _say(f"    max|Var_quad - (aa^T + block as coded)| = {_max_abs(var_quad - total_code):.6e}")
-    _say(f"    rel (over max|Var_quad|)               = "
-         f"{_rel_error(total_code, var_quad):.6e}")
+    _say("  cross-check: Var_quad against aa^T + the curvature block")
+    aa_t = _outer_batch(a_error, a_error)
+    for tag, block in variants:
+        total = aa_t + block
+        _say(f"    max|Var_quad - (aa^T + {tag})| = "
+             f"{_max_abs(var_quad - total):.6e}   rel = {_rel_error(total, var_quad):.6e}")
     _say("")
 
 
@@ -506,11 +611,13 @@ def main():
     _say(f"  s = sigma_u = sqrt({SIGMA_D_REL}^2 + {SIGMA_REL_CLASS}^2 + "
          f"{SIGMA_REL_DISC}^2) = {S_U:.15e}")
     _say(f"  1/s = {1.0 / S_U:.15e}")
-    _say(f"  c12_inversion.py:944-952 cross term exponent as written: s**4")
-    _say(f"  the moments require (in a_error units): s**3   -- factor s = {S_U:.12e} apart")
+    _say("  c12_inversion.py:944-952 cross term exponent, as reviewed: s**3")
+    _say("  (the file previously wrote s**4, one factor of s short; both variants")
+    _say("   are computed below so the difference the ruling removes stays visible)")
     _say("")
+    _expansion_and_units()
     leg1()
-    fix = _fixture()
+    fix = build_fixture()
     leg2(fix)
     a_error, s_de_du = leg3(fix)
     leg4(fix, a_error)

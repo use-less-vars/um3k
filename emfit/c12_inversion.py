@@ -941,12 +941,18 @@ def predict_third_plane(
                 np.outer(a_error, a_error)
                 + jacobian @ split.cov_a_data[k] @ jacobian.T
             )
+            # Units: a_error already carries ONE factor of s (de_truth/du =
+            # J_beta*beta*s; sens@factor is already a 1-sigma amplitude motion);
+            # second/third are Taylor coefficients per unit u (e''(0)/2, e'''(0)/6).
+            # With e = a_error*z + b*(s*z)^2 + c*(s*z)^3, z ~ N(0,1):
+            # Var = a a^T + 2 s^4 b b^T + 15 s^6 c c^T + 3 s^3 (a c^T + c a^T),
+            # the 2 being 3-1 from centring and the 15 being E[z^6].
             if curvature is not None:
                 b_k = second[k]
                 c_k = third[k]
                 cov_error[k] += (
                     2.0 * s_curv ** 4 * np.outer(b_k, b_k)
-                    + 3.0 * s_curv ** 4 * (np.outer(a_error, c_k) + np.outer(c_k, a_error))
+                    + 3.0 * s_curv ** 3 * (np.outer(a_error, c_k) + np.outer(c_k, a_error))
                     + 15.0 * s_curv ** 6 * np.outer(c_k, c_k)
                 )
                 includes_curvature = True
