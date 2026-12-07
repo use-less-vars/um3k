@@ -476,7 +476,7 @@ The dispositions, stated as the review gave them and not combined:
 | curvature implementation as complete prediction covariance | NOT YET INDEPENDENTLY CERTIFIED |
 | centred vs uncentred coverage pairing | PRESERVE PREREGISTERED RESULT, REPORT BOTH |
 | coverage threshold calibration, strong axis | **RESOLVED (reference convention only)**: Gaussian `0.6827 +- 0.05` band retained unchanged (R4); this fixes which reference the axis is read against, it is not an empirical pass |
-| coverage threshold calibration, near-null axis | **STILL BLOCKED**: `0.6827` retired as reference; a band must be preregistered separately against the declared model's exact prediction `0.87977105152403923`, not against the pure-quadratic limit `0.879761659343` (R4, section 5.3) |
+| coverage threshold calibration, near-null axis | **STILL BLOCKED**: `0.6827` retired as reference; a band must be preregistered separately against the declared model's exact prediction `0.87977105152403923`, not against the pure-quadratic limit `0.879761659343` (R4, section 5.3); the prediction itself is the HISTORICAL s^4 value, superseded by the s^3 curvature correction, commit 563fe536, current `0.8797735417416143` |
 | first-order-plus-disclosure gate baseline | UNCHANGED |
 | physical validation / C12 gate pass | NOT ESTABLISHED |
 
@@ -528,6 +528,8 @@ curvature block, which is not certified. The gate baseline is the `cov_error` fi
 unchanged. Every near-null number quoted on that axis inherits the label -- the measured
 `0.8855234375`, the shape table below, and the exact prediction computed in this section -- and the
 governed first-order `0.0000000000` is a degenerate-interval statement, not a calibration.
+
+`[series superseded by the s^3 curvature correction, commit 563fe536; current observation 0.8853046875 in artifacts/c12_governed/coverage.json]` The observation `0.8855234375` and the exact prediction `0.87977105152403923` quoted in this section (including the shape and sampling-properties tables below) are the HISTORICAL s^4 record.
 
 The three centring conventions on the near-null axis, so that no figure is quoted without its
 convention:

@@ -1075,8 +1075,8 @@ def main() -> int:
             f"quadratic_path_bins {s8_degenerate[name]}")
     med_as = float(np.median(s8_p["A_sens"]))
     say("              S8 BRIDGE     median(A_sens) - 0.879761659343 = "
-        f"{med_as - 0.879761659343:+.17g}; measured 0.8855234375 - median(A_sens) = "
-        f"{0.8855234375 - med_as:+.17g}")
+        f"{med_as - 0.879761659343:+.17g}; HISTORICAL(pre-s3) observation 0.8855234375 "
+        f"- median(A_sens) = {0.8855234375 - med_as:+.17g}")
 
     s8_cubic = {}
     for name, _u, _S, _w, j, governed, label, dirstr in s8_blocks:

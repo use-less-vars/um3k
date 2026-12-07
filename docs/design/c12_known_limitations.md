@@ -27,6 +27,8 @@ That factor is a variance-scale finding and says nothing about coverage probabil
 offered as an explanation of the coverage residual (L10).
 CONSEQUENCE: quoting 0.8855234375 as "the C12 near-null coverage" quotes a sensitivity.
 
+`[series superseded by the s^3 curvature correction, commit 563fe536; current observation 0.8853046875 in artifacts/c12_governed/coverage.json]` The rules on this page are unchanged, but its two numbers are the HISTORICAL s^4 record: `0.8855234375` (observation) and `0.8797710515240392` (p_primary) were both repointed by that correction. Occurrences below carry that historical reading unless annotated otherwise.
+
 ### L2. The governed near-null axis is degenerate, so its 0.0 asserts nothing
 
 `sigma_median` `1.181472556522794e-09` against `m_median` `0.000699287781906489`; coverage `0.0`
@@ -44,7 +46,8 @@ CONSEQUENCE: L1's axis rests on uncertified code; "curvature-corrected result" o
 ### L4. No band is in force on the near-null axis
 
 `0.6827` is retired there; a band must be pre-registered against `0.8797710515240392`, the
-declared model's exact prediction, not the pure-quadratic limit `0.879761659343`
+declared model's exact prediction `[superseded by the s^3 curvature correction, commit 563fe536;
+current value 0.8797735417416143]`, not the pure-quadratic limit `0.879761659343`
 (`docs/design/c12_covariance_identity.md:479`).
 CONSEQUENCE: the band at `docs/design/c12_null_statistic_decision.md:200-234` is a proposal only,
 so a near-null PASS or FAIL has no admissible reference to stand on today.
@@ -53,6 +56,8 @@ so a near-null PASS or FAIL has no admissible reference to stand on today.
 
 Coverage `0.8855234375` sits `5.7523859759607276e-03` above the exact prediction
 `0.8797710515240392` for the same pairing (`evidence/logs/c12_governed_coverage.log:304`).
+`[superseded by the s^3 curvature correction, commit 563fe536: current observation 0.8853046875
+against current prediction 0.8797735417416143, artifacts/c12_governed/coverage.json]`
 The 32 bins are not independent across draws: each of the 4000 draws perturbs all 32 bins of a
 block together, so the per-bin indicators are not 128000 independent trials and the naive
 binomial width `0.0008899248525954647` is not this coverage's sampling uncertainty. The record's

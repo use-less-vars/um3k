@@ -1,0 +1,732 @@
+====================================================================================================
+C12 GOVERNED COVERAGE -- model-centred coverage, two axes
+====================================================================================================
+S0 REPO       /workspace
+S0 CUBIC MAP  s (s_declared_median, reconcile.json) = 0.010050373127401788
+S0 CUBIC MAP  7-node grid u_j = j*s/3, u in [-0.010050373127401788, 0.010050373127401788]; fitting e(u) = a u + b u^2 + c u^3 through c12_phase_path_probe.err_at
+S0 CUBIC MAP  coef shape (3, 32, 2) = (a, b, c) per bin, each a 2-vector
+S1 DRAWS      4000 trials, seed 20240117 (cached artifacts/c12_phase_probe/errors_n4000.npz); e shape (4000, 32, 2)
+S1 DECLARED   P.stage_declared -> cov_error_includes_declared_curvature=False, error_channel=JOINT_ERROR_WITH_DECLARED_SYSTEMATIC
+S1 DECLARED   => cov_err is the FIRST-ORDER declared covariance (data noise + rank-one declared-scalar terms); the s^4 curvature block is NOT in it (see S4)
+----------------------------------------------------------------------------------------------------
+S2 GATE       recomputing the six published zero-centred numbers (exact equality)
+   part_c[0] zero_centred, draws as stored (e = err)
+     neg    computed 0.184375               published 0.184375               MATCH
+   part_c[0] zero_centred, draws as stored (e = err)
+     pos    computed 0.682703125            published 0.682703125            MATCH
+   part_c[0] zero_centred, draws as stored (e = err)
+     pooled computed 0.4335390625           published 0.4335390625           MATCH
+   part_c[1] zero_centred, ensemble mean subtracted (e = err - mean_t(err))
+     neg    computed 0.0230546875           published 0.0230546875           MATCH
+   part_c[1] zero_centred, ensemble mean subtracted (e = err - mean_t(err))
+     pos    computed 0.682671875            published 0.682671875            MATCH
+   part_c[1] zero_centred, ensemble mean subtracted (e = err - mean_t(err))
+     pooled computed 0.35286328125          published 0.35286328125          MATCH
+S2 GATE       all six reproduce bit-for-bit; the six inputs used below are the published ones
+S2 GATE       elapsed 0.17s
+S3 PRED MEAN  |mu_bonly| median 7.297761e-04, |mu_stated| median 7.296574e-04
+----------------------------------------------------------------------------------------------------
+S3 AXIS A     MODEL covariance eigenbasis -- THE GOVERNED AXIS (draw-free)
+              eigenvectors/values of cov_error from P.stage_declared; no evaluated draw enters the axis, the centre or the half-width
+              cov_error eigenvalues: median near-null 1.382358e-18, median strong 5.828434e-04
+  half-widths (median sigma): near-null 1.181473e-09, strong 2.414210e-02
+  zero-centred        |proj| <= sigma            near-null(j=0) 0.0013359375   strong(j=1) 0.6827187500   would be FAIL (near-null) / PASS (strong) vs |c-0.6827|<=0.05
+                                                 pooled        0.3420273437   (diagnostic only, not a headline; would be FAIL)
+  empirical-centred   |proj-mean_t| <= sigma     near-null(j=0) 0.0000000000   strong(j=1) 0.6826718750
+                                                 pooled        0.3413359375   (diagnostic only, not a headline; would be FAIL)
+                      ^ DIAGNOSTIC ONLY -- the centre moves with the sample, it is NOT a governing test
+  MODEL-centred       |proj-m| <= sigma  [mu_bonly  b_k*s^2] near-null(j=0) 0.0000000000   strong(j=1) 0.6834843750   would be FAIL (near-null) / PASS (strong) vs |c-0.6827|<=0.05
+                                                 pooled        0.3417421875   (diagnostic only, not a headline; would be FAIL)
+    mean_t(proj) - m: rms 3.310311e-04  max 4.958774e-04  (rms sigma 1.708609e-02, ratio 0.019374)
+    |mean_t(proj)| 4.190274e-03   |m| 4.116615e-03   cos(mean_t(proj), m) 0.796873
+  MODEL-centred       |proj-m| <= sigma  [mu_stated b_k*s^2+3c_k*s^4] near-null(j=0) 0.0000000000   strong(j=1) 0.6834843750   would be FAIL (near-null) / PASS (strong) vs |c-0.6827|<=0.05
+                                                 pooled        0.3417421875   (diagnostic only, not a headline; would be FAIL)
+    mean_t(proj) - m: rms 3.308883e-04  max 4.956381e-04  (rms sigma 1.708609e-02, ratio 0.019366)
+    |mean_t(proj)| 4.190274e-03   |m| 4.115940e-03   cos(mean_t(proj), m) 0.797017
+  elapsed 0.21s
+----------------------------------------------------------------------------------------------------
+S4 SENSITIVITY Axis A again, Sigma = cov_error WITH the declared curvature block
+              (DeclaredCurvature, emfit/c12_inversion.py:943-951; mu is a curvature-order object, cov_err is not)
+              cov_error_includes_declared_curvature=True, error_channel=JOINT_ERROR_WITH_DECLARED_SYSTEMATIC
+              eigenvalues: median near-null 9.780425e-07, median strong 5.819720e-04
+  half-widths (median sigma): near-null 9.889602e-04, strong 2.412405e-02
+  zero-centred        |proj| <= sigma            near-null(j=0) 0.7667187500   strong(j=1) 0.6823593750   would be FAIL (near-null) / PASS (strong) vs |c-0.6827|<=0.05
+                                                 pooled        0.7245390625   (diagnostic only, not a headline; would be PASS)
+  empirical-centred   |proj-mean_t| <= sigma     near-null(j=0) 0.8849453125   strong(j=1) 0.6823437500
+                                                 pooled        0.7836445312   (diagnostic only, not a headline; would be FAIL)
+                      ^ DIAGNOSTIC ONLY -- the centre moves with the sample, it is NOT a governing test
+  MODEL-centred       |proj-m| <= sigma  [mu_bonly  b_k*s^2] near-null(j=0) 0.8853046875   strong(j=1) 0.6831015625   would be FAIL (near-null) / PASS (strong) vs |c-0.6827|<=0.05
+                                                 pooled        0.7842031250   (diagnostic only, not a headline; would be FAIL)
+    mean_t(proj) - m: rms 3.310311e-04  max 4.958781e-04  (rms sigma 1.708743e-02, ratio 0.019373)
+    |mean_t(proj)| 4.190274e-03   |m| 4.116615e-03   cos(mean_t(proj), m) 0.796873
+  MODEL-centred       |proj-m| <= sigma  [mu_stated b_k*s^2+3c_k*s^4] near-null(j=0) 0.8852968750   strong(j=1) 0.6831015625   would be FAIL (near-null) / PASS (strong) vs |c-0.6827|<=0.05
+                                                 pooled        0.7841992187   (diagnostic only, not a headline; would be FAIL)
+    mean_t(proj) - m: rms 3.308883e-04  max 4.956388e-04  (rms sigma 1.708743e-02, ratio 0.019364)
+    |mean_t(proj)| 4.190274e-03   |m| 4.115940e-03   cos(mean_t(proj), m) 0.797017
+  elapsed 0.26s
+----------------------------------------------------------------------------------------------------
+S5 AXIS B     EXPLORATORY ONLY -- eigenbasis of the residual empirical covariance c_emp
+              c_emp = mean_t(e e^T) - mean_t(e) mean_t(e)^T: DRAWN, therefore not a declaration and not a governing object; every number here is EXPLORATORY
+              c_emp eigenvalues: median near-null 9.712485e-07, median strong 5.774480e-04
+  half-widths (median sigma): near-null 9.855193e-04, strong 2.403010e-02
+  zero-centred        |proj| <= sigma            near-null(j=0) 0.7663984375   strong(j=1) 0.6808437500   would be FAIL (near-null) / PASS (strong) vs |c-0.6827|<=0.05
+                                                 pooled        0.7236210938   (diagnostic only, not a headline; would be PASS)
+  empirical-centred   |proj-mean_t| <= sigma     near-null(j=0) 0.8839765625   strong(j=1) 0.6804921875
+                                                 pooled        0.7822343750   (diagnostic only, not a headline; would be FAIL)
+                      ^ DIAGNOSTIC ONLY -- the centre moves with the sample, it is NOT a governing test
+  MODEL-centred       |proj-m| <= sigma  [mu_bonly  b_k*s^2] near-null(j=0) 0.8843984375   strong(j=1) 0.6809531250   would be FAIL (near-null) / PASS (strong) vs |c-0.6827|<=0.05
+                                                 pooled        0.7826757813   (diagnostic only, not a headline; would be FAIL)
+    mean_t(proj) - m: rms 3.310311e-04  max 4.958703e-04  (rms sigma 1.701958e-02, ratio 0.019450)
+    |mean_t(proj)| 4.190274e-03   |m| 4.116615e-03   cos(mean_t(proj), m) 0.796873
+  MODEL-centred       |proj-m| <= sigma  [mu_stated b_k*s^2+3c_k*s^4] near-null(j=0) 0.8843828125   strong(j=1) 0.6809453125   would be FAIL (near-null) / PASS (strong) vs |c-0.6827|<=0.05
+                                                 pooled        0.7826640625   (diagnostic only, not a headline; would be FAIL)
+    mean_t(proj) - m: rms 3.308883e-04  max 4.956311e-04  (rms sigma 1.701958e-02, ratio 0.019442)
+    |mean_t(proj)| 4.190274e-03   |m| 4.115940e-03   cos(mean_t(proj), m) 0.797017
+  elapsed 0.29s
+----------------------------------------------------------------------------------------------------
+S6 SHAPE      ADDITIVE distribution-shape diagnostics; NO existing statistic is changed
+S6 ESTIMATOR  n = 4000 draws per bin; every moment is formed PER BIN and then reduced
+S6 ESTIMATOR  to min / median / max over the 32 bins:
+S6 ESTIMATOR    mean            = (1/n) sum x
+S6 ESTIMATOR    sd              = sqrt((1/(n-1)) sum (x-mean)^2)      [sample sd, ddof=1]
+S6 ESTIMATOR    skewness        = adjusted Fisher-Pearson G1 = g1*sqrt(n(n-1))/(n-2), g1 = m3/m2^1.5
+S6 ESTIMATOR    excess kurtosis = unbiased Fisher G2 = ((n-1)/((n-2)(n-3)))((n+1)g2+6), g2 = m4/m2^2 - 3
+S6 ESTIMATOR    with m_k = (1/n) sum (x-mean)^k; no scipy, no uncorrected bias
+S6 REFERENCE  scaled chi2_1: P(|X - E[X]| <= sd[X]) = P(1 - sqrt2 <= chi2_1 <= 1 + sqrt2) = erf(sqrt((1 + sqrt2)/2))   [the lower bound is negative] 
+S6 REFERENCE  scaled chi2_1 central +-1 sigma mass = 0.879761659343   (closed form, no data)
+S6 REFERENCE  scaled chi2_2: P(|X - E[X]| <= sd[X]) = P(0 <= chi2_2 <= 4) = 1 - exp(-2)
+S6 REFERENCE  scaled chi2_2 central +-1 sigma mass = 0.864664716763   (closed form, no data)
+S6 REFERENCE  Gaussian reference used for the comparison: 0.6827 (experiments/c12_joint.py:85)
+S6 ----------------------------------------------------------------------------------
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block)
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0)  1 moments over bins   mean           min  6.837013e-04  median  6.948213e-04  max  6.967254e-04
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0)  1 moments over bins   sd             min  9.709850e-04  median  9.862973e-04  max  9.894213e-04
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0)  1 moments over bins   skewness(G1)   min  2.879502e+00  median  2.887992e+00  max  2.892860e+00
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0)  1 moments over bins   exkurtosis(G2) min  1.193413e+01  median  1.203753e+01  max  1.209739e+01
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0)  2 m/sigma per bin      min  5.566168e+05  median  5.919033e+05  max  6.327119e+05
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0)  4 measured model-centred coverage 0.0000000000 | Gaussian 0.6827 | chi2_1 0.879761659343 | measured skew (median)  2.887992e+00
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0)  4 closer to GAUSSIAN by 1.970617e-01   (|c-0.6827| = 6.827000e-01 vs |c-chi2_1| = 8.797617e-01)
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0)  6 fraction proj < 0     pooled 0.0000000000  per-bin min 0.000000  median 0.000000  max 0.000000
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1)  1 moments over bins   mean           min  2.541654e-04  median  2.593325e-04  max  2.747347e-04
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1)  1 moments over bins   sd             min  2.261589e-02  median  2.403308e-02  max  2.548512e-02
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1)  1 moments over bins   skewness(G1)   min -3.389191e-02  median -3.103232e-02  max -2.189167e-02
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1)  1 moments over bins   exkurtosis(G2) min  6.945504e-03  median  8.437975e-03  max  1.023250e-02
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1)  2 m/sigma per bin      min -9.201378e-03  median -8.645892e-03  max -7.400455e-03
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1)  4 measured model-centred coverage 0.6834843750 | Gaussian 0.6827 | chi2_1 0.879761659343 | measured skew (median) -3.103232e-02
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1)  4 closer to GAUSSIAN by 1.954929e-01   (|c-0.6827| = 7.843750e-04 vs |c-chi2_1| = 1.962773e-01)
+S6 AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1)  6 fraction proj < 0     pooled 0.4931406250  per-bin min 0.491750  median 0.493250  max 0.494500
+S6 ----------------------------------------------------------------------------------
+S6 AXIS-A-SENS / Sigma=cov_err+curvature
+S6 AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0)  1 moments over bins   mean           min  6.837695e-04  median  6.948828e-04  max  6.967808e-04
+S6 AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0)  1 moments over bins   sd             min  9.712129e-04  median  9.865211e-04  max  9.896288e-04
+S6 AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0)  1 moments over bins   skewness(G1)   min  2.880171e+00  median  2.888665e+00  max  2.893497e+00
+S6 AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0)  1 moments over bins   exkurtosis(G2) min  1.193759e+01  median  1.204118e+01  max  1.210143e+01
+S6 AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0)  2 m/sigma per bin      min  7.070299e-01  median  7.070439e-01  max  7.070627e-01
+S6 AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0)  4 measured model-centred coverage 0.8853046875 | Gaussian 0.6827 | chi2_1 0.879761659343 | measured skew (median)  2.888665e+00
+S6 AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0)  4 closer to chi2_1 by 1.970617e-01   (|c-0.6827| = 2.026047e-01 vs |c-chi2_1| = 5.543028e-03)
+S6 AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0)  6 fraction proj < 0     pooled 0.0044453125  per-bin min 0.002000  median 0.004625  max 0.007000
+S6 AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1)  1 moments over bins   mean           min  2.540312e-04  median  2.591753e-04  max  2.745649e-04
+S6 AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1)  1 moments over bins   sd             min  2.261588e-02  median  2.403307e-02  max  2.548511e-02
+S6 AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1)  1 moments over bins   skewness(G1)   min -3.392403e-02  median -3.107360e-02  max -2.193694e-02
+S6 AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1)  1 moments over bins   exkurtosis(G2) min  6.948147e-03  median  8.440703e-03  max  1.023462e-02
+S6 AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1)  2 m/sigma per bin      min -9.214035e-03  median -8.659233e-03  max -7.412941e-03
+S6 AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1)  4 measured model-centred coverage 0.6831015625 | Gaussian 0.6827 | chi2_1 0.879761659343 | measured skew (median) -3.107360e-02
+S6 AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1)  4 closer to GAUSSIAN by 1.962585e-01   (|c-0.6827| = 4.015625e-04 vs |c-chi2_1| = 1.966601e-01)
+S6 AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1)  6 fraction proj < 0     pooled 0.4931406250  per-bin min 0.491750  median 0.493250  max 0.494500
+S6 ----------------------------------------------------------------------------------
+S6 AXIS-B (EXPLORATORY) / Sigma=c_emp
+S6 AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0)  1 moments over bins   mean           min  6.832548e-04  median  6.944319e-04  max  6.963451e-04
+S6 AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0)  1 moments over bins   sd             min  9.702932e-04  median  9.856426e-04  max  9.887585e-04
+S6 AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0)  1 moments over bins   skewness(G1)   min  2.875207e+00  median  2.883523e+00  max  2.888531e+00
+S6 AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0)  1 moments over bins   exkurtosis(G2) min  1.191323e+01  median  1.201368e+01  max  1.207248e+01
+S6 AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0)  4 measured model-centred coverage 0.8843984375 | Gaussian 0.6827 | chi2_1 0.879761659343 | measured skew (median)  2.883523e+00
+S6 AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0)  4 closer to chi2_1 by 1.970617e-01   (|c-0.6827| = 2.016984e-01 vs |c-chi2_1| = 4.636778e-03)
+S6 AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0)  6 fraction proj < 0     pooled 0.0250468750  per-bin min 0.023000  median 0.024750  max 0.028750
+S6 AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1)  1 moments over bins   mean           min  2.551804e-04  median  2.603708e-04  max  2.758432e-04
+S6 AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1)  1 moments over bins   sd             min  2.261592e-02  median  2.403310e-02  max  2.548514e-02
+S6 AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1)  1 moments over bins   skewness(G1)   min -3.364908e-02  median -3.077165e-02  max -2.159585e-02
+S6 AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1)  1 moments over bins   exkurtosis(G2) min  6.929184e-03  median  8.421140e-03  max  1.021881e-02
+S6 AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1)  4 measured model-centred coverage 0.6809531250 | Gaussian 0.6827 | chi2_1 0.879761659343 | measured skew (median) -3.077165e-02
+S6 AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1)  4 closer to GAUSSIAN by 1.970617e-01   (|c-0.6827| = 1.746875e-03 vs |c-chi2_1| = 1.988085e-01)
+S6 AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1)  6 fraction proj < 0     pooled 0.4931406250  per-bin min 0.491750  median 0.493250  max 0.494500
+S6 ----------------------------------------------------------------------------------
+S6 CONTROL    5 an in-dataset Gaussian-like control: the STRONG axis (j=1) of each Sigma
+S6 CONTROL    is the only candidate -- it is dominated by the LINEAR term a u of the fit,
+S6 CONTROL    so a Gaussian u gives a Gaussian projection.  No other exact Gaussian
+S6 CONTROL    direction exists in this dataset (there is no stored linear-only channel).
+S6 CONTROL    AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1): skew(median) -3.103232e-02, exkurt(median)  8.437975e-03, coverage 0.6834843750 -> distinguishes (Gaussian vs chi2_1)
+S6 CONTROL    AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1): skew(median) -3.107360e-02, exkurt(median)  8.440703e-03, coverage 0.6831015625 -> distinguishes (Gaussian vs chi2_1)
+S6 CONTROL    AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1): skew(median) -3.077165e-02, exkurt(median)  8.421140e-03, coverage 0.6809531250 -> distinguishes (Gaussian vs chi2_1)
+  elapsed 0.36s
+----------------------------------------------------------------------------------------------------
+S7 ADDITIVE   S7-INDEPENDENCE: were the parameters of the claimed scaled-chi2_1 model
+S7 ADDITIVE   of the near-null projection fixed INDEPENDENTLY of the 4000 evaluation
+S7 ADDITIVE   draws?  S7-TOLERANCE: the CLUSTERED sampling sd of the coverage
+S7 ADDITIVE   statistic.  No existing statistic changes, the preregistered band is
+S7 ADDITIVE   untouched, no verdict is issued -- in particular NONE for near-null.
+S7 ----------------------------------------------------------------------------------
+S7-INDEPENDENCE (a) [all axes, all Sigma variants] ESTIMATOR  cos_k = (v_k . a_k)/|a_k|
+S7-INDEPENDENCE (a) [all axes, all Sigma variants] v_k = column 0 of u = near-null unit eigenvector of Sigma_k
+S7-INDEPENDENCE (a) [all axes, all Sigma variants] |v_k| = 1 by construction (np.linalg.eigh), so v needs no further normalisation
+S7-INDEPENDENCE (a) [all axes, all Sigma variants] a_k = coef[0,k,:], the LINEAR coefficient of e(u) = a u + b u^2 + c u^3, same 2-component basis as v_k
+S7-INDEPENDENCE (a) [all axes, all Sigma variants] reduction: min / median / max over the 32 bins, plus max |cos| over the bins
+S7-INDEPENDENCE (a) AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0): cos(v,a) min -3.242070e-09  median -2.435321e-09  max -1.707804e-09   max |cos| 3.242070e-09
+S7-INDEPENDENCE (a) AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1): cos(v,a) min -1.000000e+00  median -1.000000e+00  max -1.000000e+00   max |cos| 1.000000e+00   [reference: the strong axis is the linear one]
+S7-INDEPENDENCE (a) AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0): cos(v,a) min -2.502818e-04  median -2.370139e-04  max -1.779505e-04   max |cos| 2.502818e-04
+S7-INDEPENDENCE (a) AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1): cos(v,a) min -1.000000e+00  median -1.000000e+00  max -1.000000e+00   max |cos| 1.000000e+00   [reference: the strong axis is the linear one]
+S7-INDEPENDENCE (a) AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0): cos(v,a) min  1.457222e-03  median  1.494232e-03  max  1.621963e-03   max |cos| 1.621963e-03
+S7-INDEPENDENCE (a) AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1): cos(v,a) min -9.999989e-01  median -9.999989e-01  max -9.999987e-01   max |cos| 9.999989e-01   [reference: the strong axis is the linear one]
+S7-INDEPENDENCE (a) AXIS-A / Sigma=cov_err (first-order, no curvature block): max |cos| 3.242070e-09
+S7-INDEPENDENCE (a) AXIS-A-SENS / Sigma=cov_err+curvature: max |cos| 2.502818e-04
+S7-INDEPENDENCE (a) AXIS-B (EXPLORATORY) / Sigma=c_emp: max |cos| 1.621963e-03
+S7-INDEPENDENCE (a) AXIS-A / Sigma=cov_err and AXIS-A-SENS / Sigma=cov_err+curvature: the numbers SUPPORT the structural claim -- the near-null eigenvector is ORTHOGONAL to a_k to within numerical noise (max |cos| < 1e-3 on both declared Sigmas), so the LINEAR term carries essentially no near-null variance and the quadratic term is the leading survivor
+S7-INDEPENDENCE (a) AXIS-B (EXPLORATORY) / Sigma=c_emp: max |cos| 1.621963e-03 -- the same conclusion holds on the exploratory axis
+S7 ----------------------------------------------------------------------------------
+S7-INDEPENDENCE (b) [all axes, all Sigma variants] Var(v) = s^2 (a.v)^2 + 2 s^4 (b.v)^2 + 6 s^4 (a.v)(c.v) + 15 s^6 (c.v)^2
+S7-INDEPENDENCE (b) [all axes, all Sigma variants] term1 = s^2 (a.v)^2 ; term2 = 2 s^4 (b.v)^2 ; term3 = 6 s^4 (a.v)(c.v) ; term4 = 15 s^6 (c.v)^2
+S7-INDEPENDENCE (b) [all axes, all Sigma variants] share_i = term_i / (term1 + term2 + term3 + term4), so the four shares sum to 1 by construction
+S7-INDEPENDENCE (b) [all axes, all Sigma variants] Gaussian moments used: E[u]=E[u^3]=E[u^5]=0, E[u^2]=s^2, E[u^4]=3 s^4, E[u^6]=15 s^6
+S7-INDEPENDENCE (b) [all axes, all Sigma variants] s = 0.010050373127401788 (s_declared_median; the declared scalar, DRAW-FREE)
+S7-INDEPENDENCE (b) [all axes, all Sigma variants] bias m(v) = (b.v) s^2 + 3 (c.v) s^4
+S7-INDEPENDENCE (b) [all axes, all Sigma variants] NOTE the exact Var of the truncated cubic also carries -6 (b.v)(c.v) s^6 and -9 (c.v)^2 s^8, the mean-subtraction corrections the formula above omits; the shares below are shares of the four-term sum, not of the empirical variance
+S7-INDEPENDENCE (b) AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0) term1 s^2 (a.v)^2        absolute min  1.504519e-21  median  3.457351e-21  max  6.890878e-21   share min  1.589480e-15  median  3.534804e-15  max  7.012523e-15
+S7-INDEPENDENCE (b) AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0) term2 2 s^4 (b.v)^2      absolute min  9.465130e-07  median  9.780069e-07  max  9.837881e-07   share min  9.998812e-01  median  9.999303e-01  max  9.999633e-01
+S7-INDEPENDENCE (b) AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0) term3 6 s^4 (a.v)(c.v)   absolute min  3.543620e-16  median  7.523069e-16  max  1.389585e-15   share min  3.743731e-10  median  7.691616e-10  max  1.414115e-09
+S7-INDEPENDENCE (b) AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0) term4 15 s^6 (c.v)^2     absolute min  3.477645e-11  median  6.820844e-11  max  1.167573e-10   share min  3.674030e-05  median  6.973668e-05  max  1.188185e-04
+S7-INDEPENDENCE (b) AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0) total (four terms) min  9.465478e-07  median  9.780751e-07  max  9.838874e-07   sum of the four shares (median over bins) 1.000000
+S7-INDEPENDENCE (b) AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0) bias m(v) = (b.v) s^2 + 3 (c.v) s^4   min  6.878905e-04  median  6.992235e-04  max  7.012740e-04
+S7-INDEPENDENCE (b) AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1) term1 s^2 (a.v)^2        absolute min  5.158481e-04  median  5.828434e-04  max  6.555863e-04   share min  1.001342e+00  median  1.001497e+00  max  1.001692e+00
+S7-INDEPENDENCE (b) AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1) term2 2 s^4 (b.v)^2      absolute min  5.650262e-08  median  8.714005e-08  max  1.110109e-07   share min  1.096804e-04  median  1.497285e-04  max  1.696172e-04
+S7-INDEPENDENCE (b) AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1) term3 6 s^4 (a.v)(c.v)   absolute min -1.219334e-06  median -9.592764e-07  max -7.482797e-07   share min -1.863061e-03  median -1.648295e-03  max -1.452528e-03
+S7-INDEPENDENCE (b) AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1) term4 15 s^6 (c.v)^2     absolute min  4.522670e-10  median  6.578569e-10  max  9.449399e-10   share min  8.779211e-07  median  1.130357e-06  max  1.443805e-06
+S7-INDEPENDENCE (b) AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1) total (four terms) min  5.151567e-04  median  5.819719e-04  max  6.544789e-04   sum of the four shares (median over bins) 1.000000
+S7-INDEPENDENCE (b) AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1) bias m(v) = (b.v) s^2 + 3 (c.v) s^4   min -2.353566e-04  median -2.085317e-04  max -1.679157e-04
+S7-INDEPENDENCE (b) AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0) term1 s^2 (a.v)^2        absolute min  2.076005e-11  median  3.217253e-11  max  3.405697e-11   share min  2.112697e-05  median  3.341711e-05  max  3.521740e-05
+S7-INDEPENDENCE (b) AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0) term2 2 s^4 (b.v)^2      absolute min  9.463982e-07  median  9.778685e-07  max  9.836586e-07   share min  9.997826e-01  median  9.998221e-01  max  9.998754e-01
+S7-INDEPENDENCE (b) AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0) term3 6 s^4 (a.v)(c.v)   absolute min  5.145832e-11  median  7.315046e-11  max  7.824229e-11   share min  5.436603e-05  median  7.479247e-05  max  7.952990e-05
+S7-INDEPENDENCE (b) AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0) term4 15 s^6 (c.v)^2     absolute min  3.471422e-11  median  6.810807e-11  max  1.166392e-10   share min  3.667578e-05  median  6.963638e-05  max  1.187007e-04
+S7-INDEPENDENCE (b) AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0) total (four terms) min  9.465161e-07  median  9.780425e-07  max  9.838617e-07   sum of the four shares (median over bins) 1.000000
+S7-INDEPENDENCE (b) AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0) bias m(v) = (b.v) s^2 + 3 (c.v) s^4   min  6.878488e-04  median  6.991740e-04  max  7.012279e-04
+S7-INDEPENDENCE (b) AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1) term1 s^2 (a.v)^2        absolute min  5.158480e-04  median  5.828434e-04  max  6.555863e-04   share min  1.001342e+00  median  1.001497e+00  max  1.001692e+00
+S7-INDEPENDENCE (b) AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1) term2 2 s^4 (b.v)^2      absolute min  5.661748e-08  median  8.727848e-08  max  1.111285e-07   share min  1.099034e-04  median  1.499663e-04  max  1.697969e-04
+S7-INDEPENDENCE (b) AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1) term3 6 s^4 (a.v)(c.v)   absolute min -1.219410e-06  median -9.593496e-07  max -7.483312e-07   share min -1.863177e-03  median -1.648420e-03  max -1.452628e-03
+S7-INDEPENDENCE (b) AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1) term4 15 s^6 (c.v)^2     absolute min  4.523292e-10  median  6.579573e-10  max  9.450581e-10   share min  8.780419e-07  median  1.130530e-06  max  1.443985e-06
+S7-INDEPENDENCE (b) AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1) total (four terms) min  5.151568e-04  median  5.819720e-04  max  6.544789e-04   sum of the four shares (median over bins) 1.000000
+S7-INDEPENDENCE (b) AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1) bias m(v) = (b.v) s^2 + 3 (c.v) s^4   min -2.354813e-04  median -2.086974e-04  max -1.680864e-04
+S7-INDEPENDENCE (b) AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0) term1 s^2 (a.v)^2        absolute min  1.276059e-09  median  1.324529e-09  max  1.426417e-09   share min  1.304821e-03  median  1.362113e-03  max  1.448995e-03
+S7-INDEPENDENCE (b) AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0) term2 2 s^4 (b.v)^2      absolute min  9.472609e-07  median  9.788786e-07  max  9.847340e-07   share min  9.988888e-01  median  9.990716e-01  max  9.991096e-01
+S7-INDEPENDENCE (b) AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0) term3 6 s^4 (a.v)(c.v)   absolute min -6.348763e-10  median -4.643522e-10  max -3.385184e-10   share min -6.449254e-04  median -4.739283e-04  max -3.569685e-04
+S7-INDEPENDENCE (b) AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0) term4 15 s^6 (c.v)^2     absolute min  3.518438e-11  median  6.884371e-11  max  1.177391e-10   share min  3.710201e-05  median  7.026312e-05  max  1.196027e-04
+S7-INDEPENDENCE (b) AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0) total (four terms) min  9.483146e-07  median  9.797882e-07  max  9.856377e-07   sum of the four shares (median over bins) 1.000000
+S7-INDEPENDENCE (b) AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0) bias m(v) = (b.v) s^2 + 3 (c.v) s^4   min  6.881620e-04  median  6.995348e-04  max  7.016108e-04
+S7-INDEPENDENCE (b) AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1) term1 s^2 (a.v)^2        absolute min  5.158467e-04  median  5.828421e-04  max  6.555849e-04   share min  1.001343e+00  median  1.001498e+00  max  1.001693e+00
+S7-INDEPENDENCE (b) AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1) term2 2 s^4 (b.v)^2      absolute min  5.575478e-08  median  8.626837e-08  max  1.100385e-07   share min  1.082291e-04  median  1.482311e-04  max  1.681319e-04
+S7-INDEPENDENCE (b) AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1) term3 6 s^4 (a.v)(c.v)   absolute min -1.218699e-06  median -9.588121e-07  max -7.479412e-07   share min -1.862096e-03  median -1.647502e-03  max -1.451876e-03
+S7-INDEPENDENCE (b) AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1) term4 15 s^6 (c.v)^2     absolute min  4.518591e-10  median  6.572217e-10  max  9.439582e-10   share min  8.771323e-07  median  1.129269e-06  max  1.442309e-06
+S7-INDEPENDENCE (b) AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1) total (four terms) min  5.151550e-04  median  5.819702e-04  max  6.544771e-04   sum of the four shares (median over bins) 1.000000
+S7-INDEPENDENCE (b) AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1) bias m(v) = (b.v) s^2 + 3 (c.v) s^4   min -2.343226e-04  median -2.074852e-04  max -1.667997e-04
+S7 ----------------------------------------------------------------------------------
+S7-INDEPENDENCE (c) AXIS-A / Sigma=cov_err and AXIS-A-SENS / Sigma=cov_err+curvature: DRAW-FREE, from the declared build / the deterministic cubic fit --
+S7-INDEPENDENCE (c)   AXIS-A / Sigma=cov_err, AXIS-A-SENS / Sigma=cov_err+curvature: v_k = near-null eigenvector, from P.stage_declared / predict_third_plane(...) [declared build, reads no draw]
+S7-INDEPENDENCE (c)   AXIS-A / Sigma=cov_err, AXIS-A-SENS / Sigma=cov_err+curvature: Sigma_k = cov_error / cov_error-with-curvature, the same declared build [reads no draw]
+S7-INDEPENDENCE (c)   AXIS-A / Sigma=cov_err, AXIS-A-SENS / Sigma=cov_err+curvature: a_k, b_k, c_k = lstsq through 7 DETERMINISTIC calls of P.err_at on the grid j*s/3 at S0 [no RNG, no draw]
+S7-INDEPENDENCE (c)   AXIS-A / Sigma=cov_err, AXIS-A-SENS / Sigma=cov_err+curvature: s = s_declared_median from reconcile.json, written by the probe out of supply.cov_product_G, beta, d, d_m -- declared inputs, NOT errors_n4000.npz
+S7-INDEPENDENCE (c)   AXIS-A / Sigma=cov_err, AXIS-A-SENS / Sigma=cov_err+curvature: m(v) and the four Var terms = algebra on the quantities above
+S7-INDEPENDENCE (c)   AXIS-A / Sigma=cov_err, AXIS-A-SENS / Sigma=cov_err+curvature: FROM THE 4000 EVALUATION DRAWS -- only the coverage indicators Z_tk, hence the measured coverages; NO parameter of the claimed chi2_1 distribution
+S7-INDEPENDENCE (c)   AXIS-B (EXPLORATORY) / Sigma=c_emp: the near-null direction u_c AND c_emp ARE draw-derived (eigendecomposition of the sample residual covariance over these same 4000 draws), so that axis carries NO independence claim
+S7-INDEPENDENCE (c) [all axes, all Sigma variants] CAVEAT: the declared supply (supply.cov_product_G, beta) and cov_v are committed fixtures of experiments/c12_chain.py; they are not these 4000 evaluation draws.  Any draw dependence inside the fixture is INHERITED, not introduced here
+S7-INDEPENDENCE (c) AXIS-A / Sigma=cov_err and AXIS-A-SENS / Sigma=cov_err+curvature: parameters of the claimed scaled-chi2_1 distribution derived from the 4000 evaluation draws = NONE
+S7-INDEPENDENCE (d) AXIS-A / Sigma=cov_err, AXIS-A-SENS / Sigma=cov_err+curvature, AXIS-B (EXPLORATORY) / Sigma=c_emp: the chi2_1 reference 0.879761659343 = erf(sqrt((1 + sqrt2)/2)) is a closed-form constant and therefore cannot depend on any draw.
+S7 ----------------------------------------------------------------------------------
+S7-TOLERANCE (a) [all axes, all Sigma variants] centring: MODEL-centred, m_k = v_k . mu_bonly,k (the S3/S6 primary)
+S7-TOLERANCE (a) [all axes, all Sigma variants] Z_tk = 1[ (proj_tk - m_k)^2 <= sigma_k^2 ]
+S7-TOLERANCE (a) [all axes, all Sigma variants] Y_t = (1/32) sum_k Z_tk ; coverage = (1/4000) sum_t Y_t
+S7-TOLERANCE (a) [pooled] Y_t = (1/64) sum_k sum_j Z_tkj, both components averaged per draw, which reproduces the pooled coverage exactly
+S7-TOLERANCE (a) [all axes, all Sigma variants] sd(Y) = SAMPLE sd of the 4000 Y_t, ddof=1 ; sd(coverage) = sd(Y)/sqrt(4000)
+S7-TOLERANCE (b) [all axes, all Sigma variants] naive = sqrt(p (1-p)/(4000*32)) with p = coverage -- WRONG here, it ignores that the 32 bins of one draw are correlated
+S7-TOLERANCE (b) [all axes, all Sigma variants] design effect = sd(coverage)/naive, the size of that clustering correction
+S7-TOLERANCE (c) [all axes, all Sigma variants] z = (coverage - reference)/sd(coverage)
+S7-TOLERANCE (d) [all axes, all Sigma variants] PROPOSAL ONLY: reference +- 2 sd(coverage).  NOT applied; no PASS/FAIL is printed for the near-null axis
+S7-TOLERANCE AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0) (a) sd(Y) 0.000000e+00   sd(coverage) = sd(Y)/sqrt(4000) 0.000000e+00   (4000 draws, 32 indicators per draw, ddof=1)
+S7-TOLERANCE AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0) (b) naive sqrt(p(1-p)/128000) 0.000000e+00   design effect n/a
+S7-TOLERANCE AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0) (c) coverage 0.0000000000  reference 0.879761659343  z n/a -- sd(coverage) = 0, the ratio is undefined
+S7-TOLERANCE AXIS-A / Sigma=cov_err (first-order, no curvature block) near-null(j=0) (d) PROPOSAL ONLY, not applied: 0.879761659343 +- 2 sd = 0.879762 .. 0.879762 (half-width 0.000000e+00)
+S7-TOLERANCE AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1) (a) sd(Y) 4.628381e-01   sd(coverage) = sd(Y)/sqrt(4000) 7.318112e-03   (4000 draws, 32 indicators per draw, ddof=1)
+S7-TOLERANCE AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1) (b) naive sqrt(p(1-p)/128000) 1.300041e-03   design effect 5.6291
+S7-TOLERANCE AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1) (c) coverage 0.6834843750  reference 0.682700000000  z +0.1072
+S7-TOLERANCE AXIS-A / Sigma=cov_err (first-order, no curvature block) strong(j=1) (d) PROPOSAL ONLY, not applied: 0.682700000000 +- 2 sd = 0.668064 .. 0.697336 (half-width 1.463622e-02)
+S7-TOLERANCE AXIS-A / Sigma=cov_err (first-order, no curvature block) pooled (a) sd(Y) 2.314190e-01   sd(coverage) = sd(Y)/sqrt(4000) 3.659056e-03   (4000 draws, 64 indicators per draw, ddof=1)
+S7-TOLERANCE AXIS-A / Sigma=cov_err (first-order, no curvature block) pooled (b) naive sqrt(p(1-p)/256000) 9.374051e-04   design effect 3.9034
+S7-TOLERANCE AXIS-A / Sigma=cov_err (first-order, no curvature block) pooled (c) coverage 0.3417421875  no single reference is defined for the pooled diagnostic, so no z is printed
+S7-TOLERANCE AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0) (a) sd(Y) 3.174588e-01   sd(coverage) = sd(Y)/sqrt(4000) 5.019464e-03   (4000 draws, 32 indicators per draw, ddof=1)
+S7-TOLERANCE AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0) (b) naive sqrt(p(1-p)/128000) 8.906647e-04   design effect 5.6356
+S7-TOLERANCE AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0) (c) coverage 0.8853046875  reference 0.879761659343  z +1.1043
+S7-TOLERANCE AXIS-A-SENS / Sigma=cov_err+curvature near-null(j=0) (d) PROPOSAL ONLY, not applied: 0.879761659343 +- 2 sd = 0.869723 .. 0.889801 (half-width 1.003893e-02)
+S7-TOLERANCE AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1) (a) sd(Y) 4.630105e-01   sd(coverage) = sd(Y)/sqrt(4000) 7.320839e-03   (4000 draws, 32 indicators per draw, ddof=1)
+S7-TOLERANCE AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1) (b) naive sqrt(p(1-p)/128000) 1.300462e-03   design effect 5.6294
+S7-TOLERANCE AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1) (c) coverage 0.6831015625  reference 0.682700000000  z +0.0549
+S7-TOLERANCE AXIS-A-SENS / Sigma=cov_err+curvature strong(j=1) (d) PROPOSAL ONLY, not applied: 0.682700000000 +- 2 sd = 0.668058 .. 0.697342 (half-width 1.464168e-02)
+S7-TOLERANCE AXIS-A-SENS / Sigma=cov_err+curvature pooled (a) sd(Y) 3.434731e-01   sd(coverage) = sd(Y)/sqrt(4000) 5.430787e-03   (4000 draws, 64 indicators per draw, ddof=1)
+S7-TOLERANCE AXIS-A-SENS / Sigma=cov_err+curvature pooled (b) naive sqrt(p(1-p)/256000) 8.130493e-04   design effect 6.6795
+S7-TOLERANCE AXIS-A-SENS / Sigma=cov_err+curvature pooled (c) coverage 0.7842031250  no single reference is defined for the pooled diagnostic, so no z is printed
+S7-TOLERANCE AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0) (a) sd(Y) 3.182153e-01   sd(coverage) = sd(Y)/sqrt(4000) 5.031425e-03   (4000 draws, 32 indicators per draw, ddof=1)
+S7-TOLERANCE AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0) (b) naive sqrt(p(1-p)/128000) 8.937187e-04   design effect 5.6298
+S7-TOLERANCE AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0) (c) coverage 0.8843984375  reference 0.879761659343  z +0.9216
+S7-TOLERANCE AXIS-B (EXPLORATORY) / Sigma=c_emp near-null(j=0) (d) PROPOSAL ONLY, not applied: 0.879761659343 +- 2 sd = 0.869699 .. 0.889825 (half-width 1.006285e-02)
+S7-TOLERANCE AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1) (a) sd(Y) 4.638048e-01   sd(coverage) = sd(Y)/sqrt(4000) 7.333398e-03   (4000 draws, 32 indicators per draw, ddof=1)
+S7-TOLERANCE AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1) (b) naive sqrt(p(1-p)/128000) 1.302809e-03   design effect 5.6289
+S7-TOLERANCE AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1) (c) coverage 0.6809531250  reference 0.682700000000  z -0.2382
+S7-TOLERANCE AXIS-B (EXPLORATORY) / Sigma=c_emp strong(j=1) (d) PROPOSAL ONLY, not applied: 0.682700000000 +- 2 sd = 0.668033 .. 0.697367 (half-width 1.466680e-02)
+S7-TOLERANCE AXIS-B (EXPLORATORY) / Sigma=c_emp pooled (a) sd(Y) 3.441852e-01   sd(coverage) = sd(Y)/sqrt(4000) 5.442045e-03   (4000 draws, 64 indicators per draw, ddof=1)
+S7-TOLERANCE AXIS-B (EXPLORATORY) / Sigma=c_emp pooled (b) naive sqrt(p(1-p)/256000) 8.151265e-04   design effect 6.6763
+S7-TOLERANCE AXIS-B (EXPLORATORY) / Sigma=c_emp pooled (c) coverage 0.7826757813  no single reference is defined for the pooled diagnostic, so no z is printed
+S7 ----------------------------------------------------------------------------------
+S7 SUMMARY 1 the near-null eigenvector vs a_k: max |cosine| = 3.242070e-09 (AXIS-A / Sigma=cov_err); 2.502818e-04 (AXIS-A-SENS / Sigma=cov_err+curvature); 1.621963e-03 (AXIS-B / Sigma=c_emp)
+S7 SUMMARY 2 quadratic share of near-null variance: 0.999930 (AXIS-A / Sigma=cov_err); 0.999822 (AXIS-A-SENS / Sigma=cov_err+curvature); 0.999072 (AXIS-B / Sigma=c_emp)   [term2 / four-term total, median over the 32 bins]
+S7 SUMMARY 3 parameters derived from the 4000 evaluation draws: none for AXIS-A / Sigma=cov_err and AXIS-A-SENS / Sigma=cov_err+curvature (v, Sigma, a, b, c, s, m and the four Var terms are all draw-free); AXIS-B / Sigma=c_emp's direction u_c and c_emp ARE draw-derived, and that axis is EXPLORATORY and carries no chi2_1 claim
+S7 SUMMARY 4 sd(coverage) near-null (clustered) = 5.019464e-03; naive = 8.906647e-04; design effect = 5.6356   (AXIS-A-SENS / Sigma=cov_err+curvature; AXIS-A / Sigma=cov_err has coverage 0.0000000000, so sd(Y) and the naive sd are both 0 and the ratio is undefined; AXIS-B / Sigma=c_emp = 5.031425e-03 / 8.937187e-04 / 5.6298)
+S7 SUMMARY 5 z vs reference: near-null (chi2_1) = +1.1043 (AXIS-A-SENS / Sigma=cov_err+curvature), +0.9216 (AXIS-B / Sigma=c_emp); strong (Gaussian) = +0.1072 (AXIS-A / Sigma=cov_err), +0.0549 (AXIS-A-SENS / Sigma=cov_err+curvature), -0.2382 (AXIS-B / Sigma=c_emp)
+  elapsed 0.39s
+----------------------------------------------------------------------------------------------------
+S8 EXACT      the DECLARED CUBIC MODEL's own predicted coverage of the interval tested above
+              e_k(u) = a_k u + b_k u^2 + c_k u^3, ONE shared u ~ N(0, s^2), s = 0.010050373127401788
+              unit direction v: alpha = a_k.v, beta = b_k.v, gamma = c_k.v, so f_k(u) = alpha u + beta u^2 + gamma u^3 and m_k = beta_k s^2
+              Var[f_k] = s^2 alpha^2 + 2 s^4 beta^2 + 6 s^4 alpha gamma + 15 s^6 gamma^2; sigma_k = sqrt(v^T Sigma_k v) from the SAME Sigma the governed tables use
+              p_k = P(|f_k(u) - m_k| <= sigma_k), u = s z, z ~ N(0,1), taken as an EXACT 1-D measure: no Monte Carlo, no random numbers, no quadrature
+              s used = s_curv = 0.010050373127401788; reconcile.json read-back identical (True); s_curv is the only s in scope
+              S8.1 pure-quadratic limit (alpha = gamma = 0, sigma = sqrt(2) s^2 |beta|): reference erf(sqrt((1+sqrt(2))/2)) = 0.8797616593431027; max |p - reference| over every bin of every block = 1.110223e-16  PASSES 1e-12
+              verification vs a dense midpoint Riemann sum on [-40, 40] (bins [0, 8, 16, 24, 31] of every block, N = 2,000,000 cells, weights normalised to 1): max |exact - midpoint| = 8.828549e-06  (non-zero by construction: Riemann error alone)
+              S8.3 all p_k finite and inside [0,1] on every block
+  A_sens  median 0.87977354174161426  mean 0.87977358077478773  min 0.87976900142031234  max 0.87977830120260581  sigma_med 0.00098896024960689732  m/sigma_med 0.70704387993311291  eigenvalue_med 9.7804245624388668e-07  quadratic_path_bins 0
+  A       median 8.1761644962763391e-07  mean 8.161974165560304e-07  min 7.648717419428408e-07  max 8.6944417243550731e-07  sigma_med 1.181472556522794e-09  m/sigma_med 591903.34563084273  eigenvalue_med 1.3823577699190182e-18  quadratic_path_bins 0
+  B       median 0.87926512521681399  mean 0.87925441457090558  min 0.87915393941267239  max 0.87933221933011474  sigma_med 0.00098551934450374283  m/sigma_med 0.70981180112696107  eigenvalue_med 9.7124853936092763e-07  quadratic_path_bins 0
+  strong  median 0.68282237367693588  mean 0.68282264289024297  min 0.68280659047122838  max 0.68283967809684576  sigma_med 0.024142104458808211  m/sigma_med -0.008645891967229551  eigenvalue_med 0.00058284342082078489  quadratic_path_bins 0
+              S8 BRIDGE     median(A_sens) - 0.879761659343 = +1.1882398614271317e-05; HISTORICAL(pre-s3) observation 0.8855234375 - median(A_sens) = +0.0057498957583856924
+  elapsed 2.31s
+S8 JSON       the new top-level key, verbatim:
+{
+  "s8_exact_model_coverage": {
+    "what_this_is": "the DECLARED CUBIC MODEL's own predicted coverage p_k = P(|f_k(u) - m_k| <= sigma_k) of the very interval the governed tables evaluate, on four directions; a draw-free 1-D measure over the shared u",
+    "provenance": {
+      "draw_free": true,
+      "method": "exact 1-D measure: for each bin the two cubics F(z) -+ sigma are solved for their real roots, [-40, 40] is cut at those roots, one midpoint per piece decides the indicator, and the kept pieces are summed as normal-CDF differences Phi(z_b) - Phi(z_a); no Monte Carlo, no random numbers, no quadrature nodes, no interpolation of the cubic",
+      "truncation": "|z| > 40 carries normal mass < 1e-300, so dropping those roots is exact to machine precision",
+      "coefficients": "coef (3, n_bins, 2) = (a, b, c) x bin x component from main(): lstsq of c12_phase_path_probe.err_at on the 7-node grid",
+      "s": {
+        "value": 0.010050373127401788,
+        "source": "artifacts/c12_phase_probe/reconcile.json['s_declared_median']"
+      },
+      "sigma": "sigma_k = sqrt(v^T Sigma_k v) via components(u, S, err)[2] -- the same covariance objects and code path as the governed tables",
+      "m": "m_k = beta_k s^2 = E[f_k] (E[u^3] = 0)",
+      "var_closed_form": "s^2 alpha^2 + 2 s^4 beta^2 + 6 s^4 alpha gamma + 15 s^6 gamma^2",
+      "aggregation": "median (headline), mean, min, max over the bins"
+    },
+    "cubic": {
+      "A_sens": {
+        "draw_free": true,
+        "governed": true,
+        "label": "SENSITIVITY, not the primary governed number",
+        "direction": "near-null (j=0) eigenvector of cov_error WITH the declared curvature block",
+        "eigenvalue_index": 0,
+        "eigenvalue_median": 9.780424562438867e-07,
+        "s": 0.010050373127401788,
+        "degenerate_sigma": false,
+        "sigma_median": 0.0009889602496068973,
+        "m_median": 0.0006992382918278847,
+        "m_over_sigma_median": 0.7070438799331129,
+        "quadratic_degeneration_bins": 0,
+        "p": {
+          "n_bins": 32,
+          "median": 0.8797735417416143,
+          "mean": 0.8797735807747877,
+          "min": 0.8797690014203123,
+          "max": 0.8797783012026058
+        },
+        "p_per_bin": [
+          0.8797690014203123,
+          0.8797692760282241,
+          0.8797695538497974,
+          0.8797698347371935,
+          0.879770118540697,
+          0.8797704051087987,
+          0.87977069428832,
+          0.8797709859245393,
+          0.8797712798612747,
+          0.8797715759409959,
+          0.879771874004921,
+          0.8797721738931117,
+          0.8797724754445488,
+          0.8797727784972323,
+          0.8797730828882405,
+          0.8797733884538133,
+          0.8797736950294153,
+          0.8797740024498002,
+          0.8797743105490685,
+          0.8797746191607221,
+          0.8797749281177011,
+          0.8797752372524279,
+          0.8797755463968664,
+          0.8797758553825092,
+          0.8797761640404602,
+          0.8797764722014101,
+          0.879776779695675,
+          0.879777086353208,
+          0.8797773920036045,
+          0.8797776964761104,
+          0.8797779995996031,
+          0.8797783012026058
+        ]
+      },
+      "A": {
+        "draw_free": true,
+        "governed": true,
+        "label": "primary governed axis (first-order cov_error); sigma is DEGENERATE, no conclusion drawn",
+        "direction": "near-null (j=0) eigenvector of the first-order cov_error",
+        "eigenvalue_index": 0,
+        "eigenvalue_median": 1.3823577699190182e-18,
+        "s": 0.010050373127401788,
+        "degenerate_sigma": false,
+        "sigma_median": 1.181472556522794e-09,
+        "m_median": 0.000699287781906489,
+        "m_over_sigma_median": 591903.3456308427,
+        "quadratic_degeneration_bins": 0,
+        "p": {
+          "n_bins": 32,
+          "median": 8.176164496276339e-07,
+          "mean": 8.161974165560304e-07,
+          "min": 7.648717419428408e-07,
+          "max": 8.694441724355073e-07
+        },
+        "p_per_bin": [
+          7.769221724851505e-07,
+          7.670633017653472e-07,
+          7.916215055137066e-07,
+          7.648717419428408e-07,
+          7.894676217201635e-07,
+          7.800394646872988e-07,
+          7.958649035910703e-07,
+          8.032048464667874e-07,
+          8.023502622855894e-07,
+          7.933266709114761e-07,
+          8.007969679035831e-07,
+          8.000967350318966e-07,
+          8.075628777359789e-07,
+          8.149853512606775e-07,
+          8.063976392191918e-07,
+          8.218475979759887e-07,
+          8.213763414977038e-07,
+          8.050106631296572e-07,
+          8.205769660984963e-07,
+          8.202475479945903e-07,
+          8.278108629689029e-07,
+          8.35341360250208e-07,
+          8.273755169319053e-07,
+          8.34992651965738e-07,
+          8.271187827979531e-07,
+          8.539278889552193e-07,
+          8.463169975381213e-07,
+          8.425192166705564e-07,
+          8.539975502874775e-07,
+          8.653705193539807e-07,
+          8.504706304202081e-07,
+          8.694441724355073e-07
+        ]
+      },
+      "B": {
+        "draw_free": true,
+        "governed": false,
+        "label": "EXPLORATORY -- axis and covariance are draw-derived (c_emp)",
+        "direction": "near-null (j=0) eigenvector of the empirical residual covariance c_emp",
+        "eigenvalue_index": 0,
+        "eigenvalue_median": 9.712485393609276e-07,
+        "s": 0.010050373127401788,
+        "degenerate_sigma": false,
+        "sigma_median": 0.0009855193445037428,
+        "m_median": 0.0006995993447835815,
+        "m_over_sigma_median": 0.7098118011269611,
+        "quadratic_degeneration_bins": 0,
+        "p": {
+          "n_bins": 32,
+          "median": 0.879265125216814,
+          "mean": 0.8792544145709056,
+          "min": 0.8791539394126724,
+          "max": 0.8793322193301147
+        },
+        "p_per_bin": [
+          0.8793322193301147,
+          0.879266969643621,
+          0.8792654407889663,
+          0.8792401491309846,
+          0.8792301904842044,
+          0.8791932955260443,
+          0.8791646669406444,
+          0.8791539394126724,
+          0.8791702620753346,
+          0.8792150472568006,
+          0.8792222394904525,
+          0.8792224974741514,
+          0.8792423677574105,
+          0.879248409526744,
+          0.8792429943215392,
+          0.8792458628442619,
+          0.8792710265472918,
+          0.8792984721523246,
+          0.8792678480206848,
+          0.8792957038058116,
+          0.8793133324003484,
+          0.8793033450370733,
+          0.8793026445400982,
+          0.8793026821698462,
+          0.8792779093427968,
+          0.8792662211362321,
+          0.8792648096446618,
+          0.8792620781636783,
+          0.8792767785485334,
+          0.8792655527850346,
+          0.8792485599430724,
+          0.8792677500275412
+        ]
+      },
+      "strong": {
+        "draw_free": true,
+        "governed": true,
+        "label": "STRONG CONTROL (j=1, linear-dominated); expected p ~ 0.6827",
+        "direction": "strong (j=1) eigenvector of the first-order cov_error",
+        "eigenvalue_index": 1,
+        "eigenvalue_median": 0.0005828434208207849,
+        "s": 0.010050373127401788,
+        "degenerate_sigma": false,
+        "sigma_median": 0.02414210445880821,
+        "m_median": -0.00020873139600992643,
+        "m_over_sigma_median": -0.008645891967229551,
+        "quadratic_degeneration_bins": 0,
+        "p": {
+          "n_bins": 32,
+          "median": 0.6828223736769359,
+          "mean": 0.682822642890243,
+          "min": 0.6828065904712284,
+          "max": 0.6828396780968458
+        },
+        "p_per_bin": [
+          0.6828065904712284,
+          0.6828075543269977,
+          0.6828085262009219,
+          0.6828095059800454,
+          0.6828104935502652,
+          0.6828114887964563,
+          0.6828124916027066,
+          0.6828135018523862,
+          0.6828145194283363,
+          0.6828155442130062,
+          0.6828165760885654,
+          0.6828176149370386,
+          0.6828186606404648,
+          0.6828197130809881,
+          0.682820772140981,
+          0.6828218377031665,
+          0.6828229096507052,
+          0.6828239878673112,
+          0.6828250722373583,
+          0.6828261626459617,
+          0.6828272589790723,
+          0.6828283611235175,
+          0.6828294689671651,
+          0.6828305823989216,
+          0.6828317013088389,
+          0.6828328255881642,
+          0.6828339551293964,
+          0.6828350898263615,
+          0.6828362295742527,
+          0.6828373742696653,
+          0.682838523810684,
+          0.6828396780968458
+        ]
+      }
+    },
+    "pure_quadratic_limit": {
+      "definition": "alpha = gamma = 0 for every bin, beta kept, sigma = sqrt(2) s^2 |beta|",
+      "reference": 0.8797616593431027,
+      "reference_closed_form": "erf(sqrt((1+sqrt(2))/2))",
+      "max_abs_deviation": 1.1102230246251565e-16,
+      "tolerance": 1e-12,
+      "tolerance_met": true,
+      "by_block": {
+        "A_sens": {
+          "p_median": 0.8797616593431026,
+          "max_abs_deviation": 1.1102230246251565e-16,
+          "p_per_bin": [
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026
+          ]
+        },
+        "A": {
+          "p_median": 0.8797616593431026,
+          "max_abs_deviation": 1.1102230246251565e-16,
+          "p_per_bin": [
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026
+          ]
+        },
+        "B": {
+          "p_median": 0.8797616593431026,
+          "max_abs_deviation": 1.1102230246251565e-16,
+          "p_per_bin": [
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026
+          ]
+        },
+        "strong": {
+          "p_median": 0.8797616593431026,
+          "max_abs_deviation": 1.1102230246251565e-16,
+          "p_per_bin": [
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026
+          ]
+        }
+      }
+    },
+    "verification": {
+      "method": "dense midpoint Riemann sum of the same indicator on [-40, 40], weights exp(-z^2/2) normalised to 1; independent of the root finding",
+      "bins_checked": [
+        0,
+        8,
+        16,
+        24,
+        31
+      ],
+      "n_cells": 2000000,
+      "max_abs_difference_vs_midpoint_sum": 8.828548864656172e-06,
+      "by_block": {
+        "A_sens": 3.6420643081402915e-06,
+        "A": 8.828548864656172e-06,
+        "B": 3.1838486984625547e-06,
+        "strong": 6.7245042639774155e-06
+      }
+    }
+  }
+}
+----------------------------------------------------------------------------------------------------
+DONE          wall time 2.31s
+S8 ARTEFACT   top-level keys = the 11 existing keys in their original order + s8_exact_model_coverage: OK (12 keys)
+S8 ARTEFACT   reload OK: parses, 12 keys, existing keys byte-identical; s8_exact_model_coverage = 13442 bytes of JSON, file 58735 bytes
+WROTE         /workspace/artifacts/c12_governed/coverage.json

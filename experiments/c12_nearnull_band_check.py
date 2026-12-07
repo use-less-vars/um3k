@@ -63,7 +63,9 @@ LOG_PATH = "evidence/logs/c12_nearnull_band_check.log"
 #: The declared model's exact prediction: S8 cubic median over the 32 near-null bins.
 #: Provenance: docs/design/c12_known_limitations.md L4 (lines 44-46).
 P_PRIMARY_KEY = ("s8_exact_model_coverage", "cubic", "A_sens", "p", "median")
-P_PRIMARY_EXPECTED = 0.8797710515240392
+#: Repointed with the canonical artefact: the s^3 cross-term correction moved this from
+#: 0.8797710515240392 (the superseded bytes) to the value below.
+P_PRIMARY_EXPECTED = 0.8797735417416143
 
 #: The recorded coverage of the curvature pairing.  SENSITIVITY row, not a gate result.
 OBSERVED_ROW_KEY = (
@@ -73,7 +75,10 @@ OBSERVED_ROW_KEY = (
     "near-null(j=0)",
 )
 OBSERVED_FIELD = "coverage"
-OBSERVED_EXPECTED = 0.8855234375
+#: Repointed with the canonical artefact: was 0.8855234375 in the superseded bytes.  The FROZEN
+#: artefact ``artifacts/c12_governed/nearnull_band.json`` was NOT regenerated -- it predates the
+#: repointing and is applied unchanged to the observation below.
+OBSERVED_EXPECTED = 0.8853046875
 SD_COVERAGE_FIELD = "sd_coverage"
 NAIVE_FIELD = "naive_binomial"
 

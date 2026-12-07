@@ -1,0 +1,2128 @@
+{
+  "what_this_is": "Provenance record for artifacts/c12_governed/coverage_v2_curvature_s3.json, the governed c12 coverage artefact regenerated after the declared-curvature cross term in emfit/c12_inversion.py was corrected from s^4 to s^3. The superseded artefact is preserved byte-for-byte at artifacts/c12_governed/coverage_v1_curvature_s4_superseded.json; artifacts/c12_governed/coverage.json was temporarily overwritten by the script (it always writes that fixed path) and then restored bit-for-bit from the v1 copy.",
+  "artefact": {
+    "path": "artifacts/c12_governed/coverage_v2_curvature_s3.json",
+    "sha256": "e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81",
+    "bytes": 58734,
+    "json_top_level_keys": [
+      "script",
+      "what_this_is",
+      "sources",
+      "component_convention",
+      "reproduction_gate",
+      "declared_channels_primary",
+      "preregistered_band",
+      "axes",
+      "S6_shape_diagnostics",
+      "S7_independence_and_tolerance",
+      "wall_time_s",
+      "s8_exact_model_coverage"
+    ],
+    "n_leaves": 1072,
+    "curvature_cross_term_exponent": 3,
+    "status": "CURRENT -- the s^3 artefact"
+  },
+  "supersedes": {
+    "path": "artifacts/c12_governed/coverage_v1_curvature_s4_superseded.json",
+    "sha256": "0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b",
+    "bytes": 58726,
+    "identical_bytes_to": "artifacts/c12_governed/coverage.json (pre-regeneration)",
+    "coverage_json_sha256_restored": "0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b",
+    "coverage_json_restored_bit_identical": true,
+    "n_leaves": 1072
+  },
+  "supersession_reason": {
+    "summary": "The declared-curvature covariance block in emfit/c12_inversion.py added the a-c cross term with one factor of s too many (3 s^4 instead of 3 s^3). With e = a z + b (s z)^2 + c (s z)^3 the cross term is a*c*s^3*E[z z^3] = 3 s^3 a c^T, and the working tree now reads 3.0 * s_curv ** 3.",
+    "file": "emfit/c12_inversion.py",
+    "line_region": "943-957 (cov_error curvature block; currently 3.0 * s_curv ** 3 * (outer(a_error, c_k) + outer(c_k, a_error)))",
+    "old_exponent": 4,
+    "new_exponent": 3,
+    "effect_on_artefact": "the declared-curvature channel is 3-4 % smaller in every curvature-carrying number; the near-null coverage moves by about -2.2e-4."
+  },
+  "code": {
+    "driver": {
+      "path": "experiments/c12_governed_coverage.py",
+      "sha256": "a56288013b69de35c89bef0f07e7631f60480dff82cb27cef14bd50a69fb614f",
+      "produced_artefact_sha256": "6a5e1a355b2397f5d7725ec3787512a0c33171689f86762004717340a1d94fe1",
+      "modified_by_this_regeneration": false,
+      "note": "the driver WAS edited after the artefact was produced. The edit was a text-only relabel of the S8 BRIDGE say(...) line at :1078 (the printed number is now marked HISTORICAL(pre-s3)); no arithmetic was changed. sha256 a5628801... is the on-disk driver now; produced_artefact_sha256 6a5e1a35... is the pre-edit driver that produced the committed artefact bytes. The on-disk driver reproduces the artefact content modulo wall_time_s (see reproducibility_limits.measurements). Its only write is OUT/'coverage.json' (:1209-:1210) and it writes unconditionally."
+    },
+    "libraries": [
+      {
+        "path": "emfit/c12_inversion.py",
+        "sha256": "a4de9cfb5b6f94aab06ae4d26e2073fd125c64a0cbaf7595f9426cf3edeed633",
+        "carries_the_s3_correction": true
+      },
+      {
+        "path": "experiments/c12_chain.py",
+        "sha256": "27af6fd56a53b3429383cd39d33bc00307ab501c04095ebee48f1be72321084b"
+      },
+      {
+        "path": "experiments/c12_nonlinear.py",
+        "sha256": "7e1e7bb4021b23f7aa9b95317976a45e95564cb63c310eec1aca8daa9f20fe8e"
+      },
+      {
+        "path": "experiments/c12_phase_path_probe.py",
+        "sha256": "ca56617ef6fb9f3d9c60f0e0083c4a406f68d4fd93b1a2f946618c1ecd11286f"
+      }
+    ],
+    "repository_commit": {
+      "sha": "563fe53630155e4cde8334e73bf0fe36592c685e",
+      "verification": "UNVERIFIED -- supplied by briefing",
+      "why": ".git exists but has no objects/HEAD in this container, so the commit cannot be resolved locally"
+    }
+  },
+  "inputs": {
+    "artefacts": [
+      {
+        "path": "artifacts/c12_phase_probe/errors_n4000.npz",
+        "sha256": "ddbcf29325bcb9ee13563b17cd8be2766d0bd07132563e26689ca59eb87c5991",
+        "bytes": 2048514,
+        "read_at_line": 262,
+        "content": "draws: shape (4000, 32, 2) float64, seed stored inside"
+      },
+      {
+        "path": "artifacts/c12_phase_probe/reconcile.json",
+        "sha256": "a508edd7f0d9b5e6b7d4297822ba7c2709bb33fa8431df5e7b2ab7243a014265",
+        "bytes": 32717,
+        "read_at_lines": [
+          252,
+          920
+        ],
+        "content": "s_curv = reconcile.json['s_declared_median']"
+      }
+    ],
+    "seed": {
+      "value": 20240117,
+      "source": "errors_n4000.npz['seed'] (read at :265, not hard-coded)"
+    },
+    "seed_note": "the driver does not verify the input hashes: it contains no hashlib/sha256 use"
+  },
+  "configuration": {
+    "module_constants_lines_63_96_verbatim": {
+      "ROOT": "pathlib.Path(__file__).resolve().parents[1]",
+      "CACHE": "ROOT / \"artifacts\" / \"c12_phase_probe\"",
+      "OUT": "ROOT / \"artifacts\" / \"c12_governed\"",
+      "N": "int(nl.N_FREQ)",
+      "CHI2_1_COVERAGE": 0.6827,
+      "COVERAGE_TOL": 0.05
+    },
+    "gate_blocks": [
+      {
+        "label": "part_c[0] zero_centred, draws as stored (e = err)",
+        "mode": "as_stored",
+        "targets": {
+          "neg": 0.184375,
+          "pos": 0.682703125,
+          "pooled": 0.4335390625
+        }
+      },
+      {
+        "label": "part_c[1] zero_centred, ensemble mean subtracted (e = err - mean_t(err))",
+        "mode": "mean_subtracted",
+        "targets": {
+          "neg": 0.0230546875,
+          "pos": 0.682671875,
+          "pooled": 0.35286328125
+        }
+      }
+    ],
+    "artefact_sources_block": {
+      "draws": "artifacts/c12_phase_probe/errors_n4000.npz",
+      "n_trials": 4000,
+      "seed": 20240117,
+      "s_curv": 0.010050373127401788,
+      "s_curv_source": "artifacts/c12_phase_probe/reconcile.json['s_declared_median']",
+      "cubic_grid": [
+        -0.010050373127401788,
+        -0.0067002487516011925,
+        -0.0033501243758005963,
+        0.0,
+        0.0033501243758005963,
+        0.0067002487516011925,
+        0.010050373127401788
+      ],
+      "cubic_map": "e(u) = a u + b u^2 + c u^3 fitted per bin from c12_phase_path_probe.err_at on the 7-node grid",
+      "mu_bonly": "mu_k = b_k s^2 (experiments/c12_nonlinear.py:777)",
+      "mu_stated": "mu_k = b_k s^2 + 3 c_k s^4 (probe's stated prediction)",
+      "covariance_primary": "cov_error from c12_phase_path_probe.stage_declared",
+      "curvature_covariance": "emfit/c12_inversion.py:943-951 via DeclaredCurvature"
+    },
+    "n_trials": 4000,
+    "s_curv": 0.010050373127401788
+  },
+  "environment": {
+    "python": "3.12.15",
+    "numpy": "2.5.4",
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.41",
+    "machine": "x86_64",
+    "container_id": "04475b67fb0c05f2fe42c14510013c477a38627b93778853c56a92675c7cf71b"
+  },
+  "run": {
+    "command": "python3 experiments/c12_governed_coverage.py > evidence/logs/c12_governed_coverage_s3.log 2>&1",
+    "working_directory": "/workspace",
+    "exit_code": 0,
+    "wall_time_s_measured_outside": 2.35,
+    "wall_time_s_self_reported": 2.023026841983665,
+    "console_log": {
+      "path": "evidence/logs/c12_governed_coverage_s3.log",
+      "sha256": "ea774f51f09d7134fd045b9d653d4f016d8dff965dbb01afc1f56d5375adf080",
+      "bytes": 58642,
+      "lines": 732
+    },
+    "historical_log_untouched": {
+      "path": "evidence/logs/c12_governed_coverage.log",
+      "sha256": "525de18c1cf5e1946626a5257b5506f64f3a99ab1ae5a76b80015c64774557fd",
+      "bytes": 58616,
+      "unchanged_vs_pre_run_baseline": true
+    }
+  },
+  "verification": {
+    "named_quantities": {
+      "p_primary__s8_exact_model_coverage.cubic.A_sens.p.median": {
+        "superseded": 0.8797710515240392,
+        "regenerated": 0.8797735417416143,
+        "bit_identical": false,
+        "abs_delta": 2.490217575035203e-06,
+        "rel_delta": 2.8305291140477576e-06,
+        "expected_unchanged_by_briefing": true,
+        "measured": "CHANGED -- the p_primary is built from the declared curvature channel too, so it is not invariant"
+      },
+      "observation__S7_tolerance[A_AXIS-A-SENS / Sigma=cov_err+curvature].near-null(j=0).coverage": {
+        "superseded": 0.8855234375,
+        "regenerated": 0.8853046875,
+        "abs_delta": 0.00021874999999993427,
+        "rel_delta": 0.00024702903473397254,
+        "note": "coverage is an average over the 32 bins, not a single binomial count, so it is not expressible as an integer draw count"
+      },
+      "sources.n_trials": {
+        "superseded": 4000,
+        "regenerated": 4000
+      }
+    },
+    "leaf_diff": {
+      "n_leaves_superseded": 1072,
+      "n_leaves_regenerated": 1072,
+      "keys_only_in_superseded": [],
+      "keys_only_in_regenerated": [],
+      "n_identical": 861,
+      "n_changed": 211,
+      "n_changed_paths_mentioning_curv": 166,
+      "n_changed_paths_not_mentioning_curv": 45,
+      "changed_by_top_level_family": {
+        "S6_shape_diagnostics": 44,
+        "S7_independence_and_tolerance": 96,
+        "axes": 29,
+        "s8_exact_model_coverage": 41,
+        "wall_time_s": 1
+      }
+    },
+    "changed_leaves": [
+      {
+        "path": "S6_shape_diagnostics.control.rows[1].strong_coverage",
+        "old": 0.6835078125,
+        "new": 0.6831015625,
+        "abs_delta": 0.0004062500000000524,
+        "rel_delta": 0.0005943604338831934
+      },
+      {
+        "path": "S6_shape_diagnostics.control.rows[1].strong_exkurt_median",
+        "old": 0.00844336919282769,
+        "new": 0.008440702604733948,
+        "abs_delta": 2.6665880937422337e-06,
+        "rel_delta": 0.0003158203831720867
+      },
+      {
+        "path": "S6_shape_diagnostics.control.rows[1].strong_skew_median",
+        "old": -0.031119299626404688,
+        "new": -0.031073604105621253,
+        "abs_delta": 4.5695520783435584e-05,
+        "rel_delta": 0.0014683981108836713
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).abs_distance_to_chi2_1",
+        "old": 0.005761778156897268,
+        "new": 0.005543028156897334,
+        "abs_delta": 0.00021874999999993427,
+        "rel_delta": 0.037965710244861575
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).abs_distance_to_gaussian",
+        "old": 0.20282343749999998,
+        "new": 0.20260468750000005,
+        "abs_delta": 0.00021874999999993427,
+        "rel_delta": 0.001078524270647638
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).fraction_proj_negative.per_bin_max",
+        "old": 0.0105,
+        "new": 0.007,
+        "abs_delta": 0.0035000000000000005,
+        "rel_delta": 0.33333333333333337
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).fraction_proj_negative.per_bin_median",
+        "old": 0.008625,
+        "new": 0.004625,
+        "abs_delta": 0.004000000000000001,
+        "rel_delta": 0.46376811594202905
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).fraction_proj_negative.per_bin_min",
+        "old": 0.0055,
+        "new": 0.002,
+        "abs_delta": 0.0034999999999999996,
+        "rel_delta": 0.6363636363636364
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).fraction_proj_negative.pooled",
+        "old": 0.0084609375,
+        "new": 0.0044453125,
+        "abs_delta": 0.004015625,
+        "rel_delta": 0.47460757156048017
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).m_over_sigma_over_bins.max",
+        "old": 0.7070549261354583,
+        "new": 0.7070627200836473,
+        "abs_delta": 7.793948189060984e-06,
+        "rel_delta": 1.1023115603847461e-05
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).m_over_sigma_over_bins.median",
+        "old": 0.7070290947149216,
+        "new": 0.7070438799331129,
+        "abs_delta": 1.4785218191315508e-05,
+        "rel_delta": 2.0911753564083522e-05
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).m_over_sigma_over_bins.min",
+        "old": 0.7070047299271619,
+        "new": 0.7070299124972678,
+        "abs_delta": 2.518257010586389e-05,
+        "rel_delta": 3.561867274701017e-05
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).measured_model_centred_coverage",
+        "old": 0.8855234375,
+        "new": 0.8853046875,
+        "abs_delta": 0.00021874999999993427,
+        "rel_delta": 0.00024702903473397254
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).moments_over_bins.excess_kurtosis.max",
+        "old": 12.106069993136986,
+        "new": 12.101427914591781,
+        "abs_delta": 0.004642078545204598,
+        "rel_delta": 0.00038345049614253214
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).moments_over_bins.excess_kurtosis.median",
+        "old": 12.044718692281464,
+        "new": 12.041177248064482,
+        "abs_delta": 0.0035414442169816596,
+        "rel_delta": 0.0002940246515886751
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).moments_over_bins.excess_kurtosis.min",
+        "old": 11.940775207002538,
+        "new": 11.937594110893672,
+        "abs_delta": 0.0031810961088662992,
+        "rel_delta": 0.00026640616322806074
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).moments_over_bins.mean.max",
+        "old": 0.0006968564913166721,
+        "new": 0.000696780840155753,
+        "abs_delta": 7.565116091901025e-08,
+        "rel_delta": 0.00010856060302469385
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).moments_over_bins.mean.median",
+        "old": 0.0006949508957138007,
+        "new": 0.0006948828335224355,
+        "abs_delta": 6.806219136521689e-08,
+        "rel_delta": 9.793813028373548e-05
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).moments_over_bins.mean.min",
+        "old": 0.0006838241336925284,
+        "new": 0.0006837694842929024,
+        "abs_delta": 5.4649399625962027e-08,
+        "rel_delta": 7.991733098225857e-05
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).moments_over_bins.sd.max",
+        "old": 0.0009899580417747657,
+        "new": 0.0009896288374879338,
+        "abs_delta": 3.292042868318929e-07,
+        "rel_delta": 0.0003325436765397711
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).moments_over_bins.sd.median",
+        "old": 0.00098680692804265,
+        "new": 0.0009865210720168154,
+        "abs_delta": 2.8585602583446057e-07,
+        "rel_delta": 0.0002896777654383329
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).moments_over_bins.sd.min",
+        "old": 0.0009714189936319113,
+        "new": 0.0009712128733461895,
+        "abs_delta": 2.061202857218036e-07,
+        "rel_delta": 0.0002121847391012682
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).moments_over_bins.skewness.max",
+        "old": 2.8940093928954074,
+        "new": 2.893496896720503,
+        "abs_delta": 0.0005124961749043422,
+        "rel_delta": 0.00017708863563555973
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).moments_over_bins.skewness.median",
+        "old": 2.88931251263805,
+        "new": 2.8886652574008886,
+        "abs_delta": 0.0006472552371614704,
+        "rel_delta": 0.00022401704015413072
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.near-null(j=0).moments_over_bins.skewness.min",
+        "old": 2.8807747568702196,
+        "new": 2.8801705554117008,
+        "abs_delta": 0.0006042014585188049,
+        "rel_delta": 0.00020973575149458467
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).abs_distance_to_chi2_1",
+        "old": 0.19625384684310265,
+        "new": 0.1966600968431027,
+        "abs_delta": 0.0004062500000000524,
+        "rel_delta": 0.002070023118195658
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).abs_distance_to_gaussian",
+        "old": 0.0008078125000000602,
+        "new": 0.0004015625000000078,
+        "abs_delta": 0.0004062500000000524,
+        "rel_delta": 0.5029013539652112
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).closer_by",
+        "old": 0.1954460343431026,
+        "new": 0.1962585343431027,
+        "abs_delta": 0.0008125000000001048,
+        "rel_delta": 0.0041571577685417405
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).m_over_sigma_over_bins.max",
+        "old": -0.007413646420933177,
+        "new": -0.0074129413879692645,
+        "abs_delta": 7.050329639121319e-07,
+        "rel_delta": 9.509935109953456e-05
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).m_over_sigma_over_bins.median",
+        "old": -0.008659772699458002,
+        "new": -0.008659232846936291,
+        "abs_delta": 5.398525217102657e-07,
+        "rel_delta": 6.234026462889194e-05
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).m_over_sigma_over_bins.min",
+        "old": -0.009214408169875959,
+        "new": -0.00921403455753623,
+        "abs_delta": 3.7361233972896257e-07,
+        "rel_delta": 4.054653677600132e-05
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).measured_model_centred_coverage",
+        "old": 0.6835078125,
+        "new": 0.6831015625,
+        "abs_delta": 0.0004062500000000524,
+        "rel_delta": 0.0005943604338831934
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).moments_over_bins.excess_kurtosis.max",
+        "old": 0.0102363232114677,
+        "new": 0.010234621121176006,
+        "abs_delta": 1.7020902916935199e-06,
+        "rel_delta": 0.00016627945958043577
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).moments_over_bins.excess_kurtosis.median",
+        "old": 0.00844336919282769,
+        "new": 0.008440702604733948,
+        "abs_delta": 2.6665880937422337e-06,
+        "rel_delta": 0.0003158203831720867
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).moments_over_bins.excess_kurtosis.min",
+        "old": 0.0069505660623733825,
+        "new": 0.006948147422712345,
+        "abs_delta": 2.418639661037371e-06,
+        "rel_delta": 0.0003479773646251033
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).moments_over_bins.mean.max",
+        "old": 0.0002744288104820882,
+        "new": 0.0002745649471304933,
+        "abs_delta": 1.361366484051293e-07,
+        "rel_delta": 0.0004960727270798518
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).moments_over_bins.mean.median",
+        "old": 0.0002589814828506717,
+        "new": 0.00025917526489549676,
+        "abs_delta": 1.937820448250603e-07,
+        "rel_delta": 0.0007482467190011215
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).moments_over_bins.mean.min",
+        "old": 0.00025381379995106993,
+        "new": 0.00025403117449457986,
+        "abs_delta": 2.1737454350992348e-07,
+        "rel_delta": 0.0008564331157400772
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).moments_over_bins.sd.max",
+        "old": 0.025485093380083847,
+        "new": 0.025485108329988525,
+        "abs_delta": 1.4949904678790427e-08,
+        "rel_delta": 5.866136904357398e-07
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).moments_over_bins.sd.median",
+        "old": 0.02403305565180741,
+        "new": 0.024033067387299205,
+        "abs_delta": 1.1735491793618547e-08,
+        "rel_delta": 4.883062713141089e-07
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).moments_over_bins.sd.min",
+        "old": 0.022615869480402676,
+        "new": 0.022615878332942197,
+        "abs_delta": 8.852539520876057e-09,
+        "rel_delta": 3.914304302360361e-07
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).moments_over_bins.skewness.max",
+        "old": -0.021973252464065826,
+        "new": -0.021936941653953462,
+        "abs_delta": 3.631081011236381e-05,
+        "rel_delta": 0.00165250047400789
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).moments_over_bins.skewness.median",
+        "old": -0.031119299626404688,
+        "new": -0.031073604105621253,
+        "abs_delta": 4.5695520783435584e-05,
+        "rel_delta": 0.0014683981108836713
+      },
+      {
+        "path": "S6_shape_diagnostics.reports.AXIS-A-SENS / Sigma=cov_err+curvature.components.strong(j=1).moments_over_bins.skewness.min",
+        "old": -0.03397601185819931,
+        "new": -0.033924025820107645,
+        "abs_delta": 5.198603809166563e-05,
+        "rel_delta": 0.0015300806436209205
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.cosine.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).cos_over_bins.max",
+        "old": -0.00044730854051450283,
+        "new": -0.0001779505244300719,
+        "abs_delta": 0.0002693580160844309,
+        "rel_delta": 0.6021749903871949
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.cosine.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).cos_over_bins.median",
+        "old": -0.0004993373735422599,
+        "new": -0.00023701393418972005,
+        "abs_delta": 0.0002623234393525399,
+        "rel_delta": 0.5253430911682778
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.cosine.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).cos_over_bins.min",
+        "old": -0.0005062368795173233,
+        "new": -0.0002502818491846906,
+        "abs_delta": 0.0002559550303326327,
+        "rel_delta": 0.5056032870949182
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.cosine.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).max_abs_cos",
+        "old": 0.0005062368795173233,
+        "new": 0.0002502818491846906,
+        "abs_delta": 0.0002559550303326327,
+        "rel_delta": 0.5056032870949182
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.cosine.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).cos_over_bins.max",
+        "old": -0.9999998718621026,
+        "new": -0.9999999686794974,
+        "abs_delta": 9.681739476796736e-08,
+        "rel_delta": 9.681740717394635e-08
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.cosine.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).cos_over_bins.median",
+        "old": -0.9999998753307369,
+        "new": -0.9999999719115062,
+        "abs_delta": 9.658076938201532e-08,
+        "rel_delta": 9.658078142267018e-08
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.cosine.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).cos_over_bins.min",
+        "old": -0.9999998999575298,
+        "new": -0.9999999841668054,
+        "abs_delta": 8.420927555263802e-08,
+        "rel_delta": 8.42092839771428e-08
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.cosine.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).max_abs_cos",
+        "old": 0.9999998999575298,
+        "new": 0.9999999841668054,
+        "abs_delta": 8.420927555263802e-08,
+        "rel_delta": 8.42092839771428e-08
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).bias_m.max",
+        "old": 0.0007011583547290052,
+        "new": 0.0007012278982437536,
+        "abs_delta": 6.954351474840106e-08,
+        "rel_delta": 9.918374968986761e-05
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).bias_m.median",
+        "old": 0.0006991192746505411,
+        "new": 0.000699174047169216,
+        "abs_delta": 5.477251867488063e-08,
+        "rel_delta": 7.834502732349783e-05
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).bias_m.min",
+        "old": 0.000687815325646532,
+        "new": 0.0006878488034955235,
+        "abs_delta": 3.3477848991473116e-08,
+        "rel_delta": 4.8672729064308996e-05
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).shares.term1 s^2 (a.v)^2.max",
+        "old": 0.0001678937890766729,
+        "new": 3.521740303934084e-05,
+        "abs_delta": 0.00013267638603733207,
+        "rel_delta": 0.7902399890250976
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).shares.term1 s^2 (a.v)^2.median",
+        "old": 0.00014858322685611824,
+        "new": 3.341711310588321e-05,
+        "abs_delta": 0.00011516611375023502,
+        "rel_delta": 0.7750949833776127
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).shares.term1 s^2 (a.v)^2.min",
+        "old": 0.0001090432579587697,
+        "new": 2.1126971020684592e-05,
+        "abs_delta": 8.79162869380851e-05,
+        "rel_delta": 0.806251469222674
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).shares.term2 2 s^4 (b.v)^2.max",
+        "old": 0.9997564355436865,
+        "new": 0.9998753794300905,
+        "abs_delta": 0.00011894388640398823,
+        "rel_delta": 0.0001189728639649159
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).shares.term2 2 s^4 (b.v)^2.median",
+        "old": 0.9996244485762739,
+        "new": 0.9998220948483287,
+        "abs_delta": 0.0001976462720548744,
+        "rel_delta": 0.00019772052628001875
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).shares.term2 2 s^4 (b.v)^2.min",
+        "old": 0.9994951412047764,
+        "new": 0.9997825921515618,
+        "abs_delta": 0.00028745094678539473,
+        "rel_delta": 0.00028759614222727053
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).shares.term3 6 s^4 (a.v)(c.v).max",
+        "old": 0.000218491241017023,
+        "new": 7.952989570731626e-05,
+        "abs_delta": 0.00013896134530970675,
+        "rel_delta": 0.636004192492458
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).shares.term3 6 s^4 (a.v)(c.v).median",
+        "old": 0.00015744818247912063,
+        "new": 7.479246632470006e-05,
+        "abs_delta": 8.265571615442057e-05,
+        "rel_delta": 0.5249709133059166
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).shares.term3 6 s^4 (a.v)(c.v).min",
+        "old": 9.789890157912173e-05,
+        "new": 5.4366030356286604e-05,
+        "abs_delta": 4.353287122283513e-05,
+        "rel_delta": 0.444671702344402
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).shares.term4 15 s^6 (c.v)^2.max",
+        "old": 0.00011847376512976586,
+        "new": 0.00011870068508943521,
+        "abs_delta": 2.269199596693504e-07,
+        "rel_delta": 0.0019153604126685938
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).shares.term4 15 s^6 (c.v)^2.median",
+        "old": 6.952001439087881e-05,
+        "new": 6.963638272952491e-05,
+        "abs_delta": 1.1636833864609342e-07,
+        "rel_delta": 0.0016738825454179023
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).shares.term4 15 s^6 (c.v)^2.min",
+        "old": 3.6622296775493316e-05,
+        "new": 3.667578250363631e-05,
+        "abs_delta": 5.3485728142997266e-08,
+        "rel_delta": 0.0014604689725191816
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).terms.term1 s^2 (a.v)^2.max",
+        "old": 1.6498940706041793e-10,
+        "new": 3.405697027556998e-11,
+        "abs_delta": 1.3093243678484796e-10,
+        "rel_delta": 0.7935808675092786
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).terms.term1 s^2 (a.v)^2.median",
+        "old": 1.4532720379099154e-10,
+        "new": 3.217253181822007e-11,
+        "abs_delta": 1.1315467197277146e-10,
+        "rel_delta": 0.778620031357031
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).terms.term1 s^2 (a.v)^2.min",
+        "old": 1.03213423289058e-10,
+        "new": 2.0760050330759478e-11,
+        "abs_delta": 8.245337295829852e-11,
+        "rel_delta": 0.798862883632692
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).terms.term2 2 s^4 (b.v)^2.max",
+        "old": 9.834633533797466e-07,
+        "new": 9.836586214612037e-07,
+        "abs_delta": 1.952680814570431e-10,
+        "rel_delta": 0.0001985514567329728
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).terms.term2 2 s^4 (b.v)^2.median",
+        "old": 9.777151207620738e-07,
+        "new": 9.778684580140905e-07,
+        "abs_delta": 1.533372520167e-10,
+        "rel_delta": 0.000156832239535359
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).terms.term2 2 s^4 (b.v)^2.min",
+        "old": 9.463059532460671e-07,
+        "new": 9.463981586400015e-07,
+        "abs_delta": 9.220539393437826e-11,
+        "rel_delta": 9.743719102483779e-05
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).terms.term3 6 s^4 (a.v)(c.v).max",
+        "old": 2.1471157748921214e-10,
+        "new": 7.82422902344503e-11,
+        "abs_delta": 1.3646928725476184e-10,
+        "rel_delta": 0.6355935196909376
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).terms.term3 6 s^4 (a.v)(c.v).median",
+        "old": 1.5399842589810758e-10,
+        "new": 7.315046129890836e-11,
+        "abs_delta": 8.084796459919922e-11,
+        "rel_delta": 0.5249921492878891
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).terms.term3 6 s^4 (a.v)(c.v).min",
+        "old": 9.266488325248243e-11,
+        "new": 5.1458323787393035e-11,
+        "abs_delta": 4.12065594650894e-11,
+        "rel_delta": 0.44468366029032363
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).terms.term4 15 s^6 (c.v)^2.max",
+        "old": 1.164242963868586e-10,
+        "new": 1.166391620615976e-10,
+        "abs_delta": 2.1486567473900856e-13,
+        "rel_delta": 0.0018455398177803508
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).terms.term4 15 s^6 (c.v)^2.median",
+        "old": 6.799703591104093e-11,
+        "new": 6.810806978812663e-11,
+        "abs_delta": 1.1103387708569391e-13,
+        "rel_delta": 0.0016329223119513202
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).terms.term4 15 s^6 (c.v)^2.min",
+        "old": 3.466434046143152e-11,
+        "new": 3.4714219133895016e-11,
+        "abs_delta": 4.9878672463493695e-14,
+        "rel_delta": 0.0014389044129943867
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).total_four_terms.max",
+        "old": 9.839199779101923e-07,
+        "new": 9.83861741284474e-07,
+        "abs_delta": 5.823662571840073e-11,
+        "rel_delta": 5.918837611377e-05
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).total_four_terms.median",
+        "old": 9.78082443427674e-07,
+        "new": 9.780424576661948e-07,
+        "abs_delta": 3.9985761479328273e-11,
+        "rel_delta": 4.088179043394217e-05
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0).total_four_terms.min",
+        "old": 9.465364958930701e-07,
+        "new": 9.465161140175589e-07,
+        "abs_delta": 2.0381875511282057e-11,
+        "rel_delta": 2.1533111084165306e-05
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).bias_m.max",
+        "old": -0.00016822338333356558,
+        "new": -0.00016808644330883283,
+        "abs_delta": 1.3694002473275024e-07,
+        "rel_delta": 0.0008140368004679563
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).bias_m.median",
+        "old": -0.0002088808455353252,
+        "new": -0.00020869744256315085,
+        "abs_delta": 1.8340297217435495e-07,
+        "rel_delta": 0.0008780267606841838
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).bias_m.min",
+        "old": -0.00023570818852573368,
+        "new": -0.00023548134901542635,
+        "abs_delta": 2.2683951030733453e-07,
+        "rel_delta": 0.0009623743312700784
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).shares.term1 s^2 (a.v)^2.max",
+        "old": 1.0016918206288263,
+        "new": 1.001691936189295,
+        "abs_delta": 1.1556046874972026e-07,
+        "rel_delta": 1.1536529136993004e-07
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).shares.term1 s^2 (a.v)^2.median",
+        "old": 1.0014971989876624,
+        "new": 1.0014973236322953,
+        "abs_delta": 1.2464463283734517e-07,
+        "rel_delta": 1.2445829400555386e-07
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).shares.term1 s^2 (a.v)^2.min",
+        "old": 1.00134174754428,
+        "new": 1.0013418465847452,
+        "abs_delta": 9.904046516240328e-08,
+        "rel_delta": 9.89077559237823e-08
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).shares.term2 2 s^4 (b.v)^2.max",
+        "old": 0.0001701238815284468,
+        "new": 0.00016979686826882318,
+        "abs_delta": 3.2701325962362243e-07,
+        "rel_delta": 0.0019222066689616518
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).shares.term2 2 s^4 (b.v)^2.median",
+        "old": 0.00015022980209676633,
+        "new": 0.00014996632262019214,
+        "abs_delta": 2.6347947657418816e-07,
+        "rel_delta": 0.0017538429319401967
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).shares.term2 2 s^4 (b.v)^2.min",
+        "old": 0.0001100823906221841,
+        "new": 0.0001099034011505081,
+        "abs_delta": 1.7898947167600506e-07,
+        "rel_delta": 0.0016259591626268208
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).shares.term3 6 s^4 (a.v)(c.v).max",
+        "old": -0.0014527080736399538,
+        "new": -0.0014526280277762614,
+        "abs_delta": 8.004586369235976e-08,
+        "rel_delta": 5.510113500766481e-05
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).shares.term3 6 s^4 (a.v)(c.v).median",
+        "old": -0.0016485595104230445,
+        "new": -0.0016484204847271237,
+        "abs_delta": 1.390256959207803e-07,
+        "rel_delta": 8.433162105570837e-05
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).shares.term3 6 s^4 (a.v)(c.v).min",
+        "old": -0.0018633888242973109,
+        "new": -0.0018631770430550497,
+        "abs_delta": 2.1178124226116542e-07,
+        "rel_delta": 0.00011365381153932203
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).shares.term4 15 s^6 (c.v)^2.max",
+        "old": 1.4443139425924687e-06,
+        "new": 1.4439854910938678e-06,
+        "abs_delta": 3.284514986008584e-10,
+        "rel_delta": 0.0002274100449458412
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).shares.term4 15 s^6 (c.v)^2.median",
+        "old": 1.1307206638967694e-06,
+        "new": 1.1305298115308807e-06,
+        "abs_delta": 1.9085236588866382e-10,
+        "rel_delta": 0.0001687882533524548
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).shares.term4 15 s^6 (c.v)^2.min",
+        "old": 8.78138737513199e-07,
+        "new": 8.780418804519322e-07,
+        "abs_delta": 9.685706126678135e-11,
+        "rel_delta": 0.00011029813072712275
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).terms.term1 s^2 (a.v)^2.max",
+        "old": 0.000655586117227374,
+        "new": 0.0006555862614567307,
+        "abs_delta": 1.442293567563424e-10,
+        "rel_delta": 2.2000062686855217e-07
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).terms.term1 s^2 (a.v)^2.median",
+        "old": 0.0005828432682110527,
+        "new": 0.0005828433807971356,
+        "abs_delta": 1.1258608281772275e-10,
+        "rel_delta": 1.93166995242629e-07
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).terms.term1 s^2 (a.v)^2.min",
+        "old": 0.0005158479572768826,
+        "new": 0.0005158480287074714,
+        "abs_delta": 7.143058876595693e-11,
+        "rel_delta": 1.3847217529566836e-07
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).terms.term2 2 s^4 (b.v)^2.max",
+        "old": 1.1134248342855502e-07,
+        "new": 1.1112847179233226e-07,
+        "abs_delta": 2.140116362227567e-10,
+        "rel_delta": 0.0019221022347690067
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).terms.term2 2 s^4 (b.v)^2.median",
+        "old": 8.743181597244544e-08,
+        "new": 8.727847872042906e-08,
+        "abs_delta": 1.5333725201638236e-10,
+        "rel_delta": 0.0017537923730728336
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).terms.term2 2 s^4 (b.v)^2.min",
+        "old": 5.670968625234355e-08,
+        "new": 5.6617480858409305e-08,
+        "abs_delta": 9.220539393424591e-11,
+        "rel_delta": 0.0016259196625415203
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).terms.term3 6 s^4 (a.v)(c.v).max",
+        "old": -7.483723655231575e-07,
+        "new": -7.483311589636925e-07,
+        "abs_delta": 4.1206559465023094e-11,
+        "rel_delta": 5.506157277228859e-05
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).terms.term3 6 s^4 (a.v)(c.v).median",
+        "old": -9.594304218613105e-07,
+        "new": -9.593495738967114e-07,
+        "abs_delta": 8.084796459909546e-11,
+        "rel_delta": 8.426662606992292e-05
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).terms.term3 6 s^4 (a.v)(c.v).min",
+        "old": -1.2195485867490374e-06,
+        "new": -1.2194101079971535e-06,
+        "abs_delta": 1.38478751883868e-10,
+        "rel_delta": 0.00011354918810820991
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).terms.term4 15 s^6 (c.v)^2.max",
+        "old": 9.45272937426148e-10,
+        "new": 9.450580717514085e-10,
+        "abs_delta": 2.148656747394997e-13,
+        "rel_delta": 0.00022730543341751669
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).terms.term4 15 s^6 (c.v)^2.median",
+        "old": 6.580683363310344e-10,
+        "new": 6.57957302453949e-10,
+        "abs_delta": 1.1103387708543541e-13,
+        "rel_delta": 0.0001687269709776478
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).terms.term4 15 s^6 (c.v)^2.min",
+        "old": 4.523790954115322e-10,
+        "new": 4.5232921673906865e-10,
+        "abs_delta": 4.987867246357124e-14,
+        "rel_delta": 0.00011025857067554434
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).total_four_terms.max",
+        "old": 0.0006544788563969909,
+        "new": 0.0006544789248785976,
+        "abs_delta": 6.848160677853238e-11,
+        "rel_delta": 1.0463532337092508e-07
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).total_four_terms.median",
+        "old": 0.0005819719276735002,
+        "new": 0.0005819719676592618,
+        "abs_delta": 3.998576155513772e-11,
+        "rel_delta": 6.870737170259295e-08
+      },
+      {
+        "path": "S7_independence_and_tolerance.independence.variance_decomposition.AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1).total_four_terms.min",
+        "old": 0.0005151567469767073,
+        "new": 0.0005151567673585828,
+        "abs_delta": 2.038187554929266e-11,
+        "rel_delta": 3.9564415430657695e-08
+      },
+      {
+        "path": "S7_independence_and_tolerance.summary.1_max_abs_cosine_near_null.AXIS-A-SENS/Sigma=cov_err+curvature",
+        "old": 0.0005062368795173233,
+        "new": 0.0002502818491846906,
+        "abs_delta": 0.0002559550303326327,
+        "rel_delta": 0.5056032870949182
+      },
+      {
+        "path": "S7_independence_and_tolerance.summary.2_quadratic_share_of_near_null_variance.AXIS-A-SENS/Sigma=cov_err+curvature",
+        "old": 0.9996244485762739,
+        "new": 0.9998220948483287,
+        "abs_delta": 0.0001976462720548744,
+        "rel_delta": 0.00019772052628001875
+      },
+      {
+        "path": "S7_independence_and_tolerance.summary.4_near_null_sd_and_design_effect.AXIS-A-SENS/Sigma=cov_err+curvature.design_effect",
+        "old": 5.636723777003649,
+        "new": 5.6356387800458,
+        "abs_delta": 0.001084996957849249,
+        "rel_delta": 0.0001924871611193281
+      },
+      {
+        "path": "S7_independence_and_tolerance.summary.4_near_null_sd_and_design_effect.AXIS-A-SENS/Sigma=cov_err+curvature.naive",
+        "old": 0.0008899248525954647,
+        "new": 0.000890664682407748,
+        "abs_delta": 7.398298122833751e-07,
+        "rel_delta": 0.0008313396464045953
+      },
+      {
+        "path": "S7_independence_and_tolerance.summary.4_near_null_sd_and_design_effect.AXIS-A-SENS/Sigma=cov_err+curvature.sd_coverage",
+        "old": 0.005016260576371323,
+        "new": 0.005019464424194281,
+        "abs_delta": 3.203847822957906e-06,
+        "rel_delta": 0.0006386924630768513
+      },
+      {
+        "path": "S7_independence_and_tolerance.summary.5_z_vs_reference.near_null_chi2_1.AXIS-A-SENS/Sigma=cov_err+curvature",
+        "old": 1.1486201861278187,
+        "new": 1.104306692598403,
+        "abs_delta": 0.044313493529415604,
+        "rel_delta": 0.03857976210465484
+      },
+      {
+        "path": "S7_independence_and_tolerance.summary.5_z_vs_reference.strong_gaussian.AXIS-A-SENS/Sigma=cov_err+curvature",
+        "old": 0.11038940696070938,
+        "new": 0.05485197851807651,
+        "abs_delta": 0.055537428442632875,
+        "rel_delta": 0.5031046906738087
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.near-null(j=0).band_2sd_proposal_only[0]",
+        "old": 0.86972913819036,
+        "new": 0.8697227304947142,
+        "abs_delta": 6.407695645860301e-06,
+        "rel_delta": 7.36746116060082e-06
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.near-null(j=0).band_2sd_proposal_only[1]",
+        "old": 0.8897941804958454,
+        "new": 0.8898005881914912,
+        "abs_delta": 6.407695645860301e-06,
+        "rel_delta": 7.201323391764102e-06
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.near-null(j=0).coverage",
+        "old": 0.8855234375,
+        "new": 0.8853046875,
+        "abs_delta": 0.00021874999999993427,
+        "rel_delta": 0.00024702903473397254
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.near-null(j=0).design_effect",
+        "old": 5.636723777003649,
+        "new": 5.6356387800458,
+        "abs_delta": 0.001084996957849249,
+        "rel_delta": 0.0001924871611193281
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.near-null(j=0).naive_binomial",
+        "old": 0.0008899248525954647,
+        "new": 0.000890664682407748,
+        "abs_delta": 7.398298122833751e-07,
+        "rel_delta": 0.0008313396464045953
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.near-null(j=0).sd_Y",
+        "old": 0.31725617516484783,
+        "new": 0.3174588042927902,
+        "abs_delta": 0.00020262912794238863,
+        "rel_delta": 0.0006386924630768859
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.near-null(j=0).sd_coverage",
+        "old": 0.005016260576371323,
+        "new": 0.005019464424194281,
+        "abs_delta": 3.203847822957906e-06,
+        "rel_delta": 0.0006386924630768513
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.near-null(j=0).z",
+        "old": 1.1486201861278187,
+        "new": 1.104306692598403,
+        "abs_delta": 0.044313493529415604,
+        "rel_delta": 0.03857976210465484
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.pooled.coverage",
+        "old": 0.784515625,
+        "new": 0.784203125,
+        "abs_delta": 0.00031250000000004885,
+        "rel_delta": 0.00039833495986781503
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.pooled.design_effect",
+        "old": 6.679428320686867,
+        "new": 6.6795294050305944,
+        "abs_delta": 0.00010108434372746444,
+        "rel_delta": 1.513368193717956e-05
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.pooled.naive_binomial",
+        "old": 0.000812622248329394,
+        "new": 0.0008130492944682324,
+        "abs_delta": 4.2704613883841076e-07,
+        "rel_delta": 0.0005255161789088857
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.pooled.sd_Y",
+        "old": 0.3432875062098486,
+        "new": 0.3434731072824748,
+        "abs_delta": 0.00018560107262621806,
+        "rel_delta": 0.0005406578138406288
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.pooled.sd_coverage",
+        "old": 0.0054278520595115905,
+        "new": 0.0054307866701399365,
+        "abs_delta": 2.9346106283460738e-06,
+        "rel_delta": 0.0005406578138406624
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.strong(j=1).band_2sd_proposal_only[0]",
+        "old": 0.6680643112642577,
+        "new": 0.6680583221298874,
+        "abs_delta": 5.989134370332216e-06,
+        "rel_delta": 8.964906924901083e-06
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.strong(j=1).band_2sd_proposal_only[1]",
+        "old": 0.6973356887357423,
+        "new": 0.6973416778701126,
+        "abs_delta": 5.989134370332216e-06,
+        "rel_delta": 8.588595804110378e-06
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.strong(j=1).coverage",
+        "old": 0.6835078125,
+        "new": 0.6831015625,
+        "abs_delta": 0.0004062500000000524,
+        "rel_delta": 0.0005943604338831934
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.strong(j=1).design_effect",
+        "old": 5.629047523443428,
+        "new": 5.629413478660289,
+        "abs_delta": 0.00036595521686066945,
+        "rel_delta": 6.50119252567272e-05
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.strong(j=1).naive_binomial",
+        "old": 0.00130001467164637,
+        "new": 0.0013004621108056486,
+        "abs_delta": 4.4743915927859465e-07,
+        "rel_delta": 0.0003441800843000848
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.strong(j=1).sd_Y",
+        "old": 0.46282111530215675,
+        "new": 0.46301050836038987,
+        "abs_delta": 0.0001893930582331227,
+        "rel_delta": 0.00040921438536674327
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.strong(j=1).sd_coverage",
+        "old": 0.00731784436787112,
+        "new": 0.007320838935056328,
+        "abs_delta": 2.9945671852077416e-06,
+        "rel_delta": 0.00040921438536672646
+      },
+      {
+        "path": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.strong(j=1).z",
+        "old": 0.11038940696070938,
+        "new": 0.05485197851807651,
+        "abs_delta": 0.055537428442632875,
+        "rel_delta": 0.5031046906738087
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_centred[diagnostic_NOT_a_governing_test].near_null",
+        "old": 0.88515625,
+        "new": 0.8849453125,
+        "abs_delta": 0.000210937500000008,
+        "rel_delta": 0.00023830538393646093
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_centred[diagnostic_NOT_a_governing_test].pooled_diagnostic",
+        "old": 0.7839296875,
+        "new": 0.78364453125,
+        "abs_delta": 0.0002851562500000293,
+        "rel_delta": 0.0003637523295098188
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_centred[diagnostic_NOT_a_governing_test].strong",
+        "old": 0.682703125,
+        "new": 0.68234375,
+        "abs_delta": 0.0003593749999999396,
+        "rel_delta": 0.0005264001098573258
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_mean_minus_prediction[mu_bonly  b_k*s^2].cosine_empirical_mean_vs_prediction",
+        "old": 0.7968725554784767,
+        "new": 0.7968725554784768,
+        "abs_delta": 1.1102230246251565e-16,
+        "rel_delta": 1.3932253244165634e-16
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_mean_minus_prediction[mu_bonly  b_k*s^2].empirical_mean_norm",
+        "old": 0.0041902743709442405,
+        "new": 0.00419027437094424,
+        "abs_delta": 8.673617379884035e-19,
+        "rel_delta": 2.0699402024907295e-16
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_mean_minus_prediction[mu_bonly  b_k*s^2].max_abs",
+        "old": 0.0004958795361124428,
+        "new": 0.0004958781498493178,
+        "abs_delta": 1.386263125016489e-09,
+        "rel_delta": 2.795564293466121e-06
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_mean_minus_prediction[mu_bonly  b_k*s^2].per_component_rms.near_null",
+        "old": 4.343257414695468e-06,
+        "new": 4.466038327849275e-06,
+        "abs_delta": 1.2278091315380723e-07,
+        "rel_delta": 0.028269315269773422
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_mean_minus_prediction[mu_bonly  b_k*s^2].per_component_rms.strong",
+        "old": 0.00046812845753917197,
+        "new": 0.000468127302284997,
+        "abs_delta": 1.1552541749832237e-09,
+        "rel_delta": 2.4678144564337976e-06
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_mean_minus_prediction[mu_bonly  b_k*s^2].rms_abs",
+        "old": 0.000331031053409627,
+        "new": 0.00033103105340962706,
+        "abs_delta": 5.421010862427522e-20,
+        "rel_delta": 1.6376139962070001e-16
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_mean_minus_prediction[mu_bonly  b_k*s^2].rms_over_sigma",
+        "old": 0.019356905728169175,
+        "new": 0.019372781327881748,
+        "abs_delta": 1.587559971257327e-05,
+        "rel_delta": 0.0008201517295954111
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_mean_minus_prediction[mu_bonly  b_k*s^2].rms_sigma",
+        "old": 0.017101444727702187,
+        "new": 0.017087430442070783,
+        "abs_delta": 1.4014285631403639e-05,
+        "rel_delta": 0.0008194796319577762
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_mean_minus_prediction[mu_stated b_k*s^2+3c_k*s^4].empirical_mean_norm",
+        "old": 0.0041902743709442405,
+        "new": 0.00419027437094424,
+        "abs_delta": 8.673617379884035e-19,
+        "rel_delta": 2.0699402024907295e-16
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_mean_minus_prediction[mu_stated b_k*s^2+3c_k*s^4].max_abs",
+        "old": 0.0004956401844639303,
+        "new": 0.0004956388254053163,
+        "abs_delta": 1.3590586140201436e-09,
+        "rel_delta": 2.7420266891597194e-06
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_mean_minus_prediction[mu_stated b_k*s^2+3c_k*s^4].per_component_rms.near_null",
+        "old": 4.2790639095594836e-06,
+        "new": 4.401723115508474e-06,
+        "abs_delta": 1.2265920594899013e-07,
+        "rel_delta": 0.028664962370617532
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_mean_minus_prediction[mu_stated b_k*s^2+3c_k*s^4].per_component_rms.strong",
+        "old": 0.0004679271390253245,
+        "new": 0.0004679260012630009,
+        "abs_delta": 1.137762323591418e-09,
+        "rel_delta": 2.431494625341322e-06
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_mean_minus_prediction[mu_stated b_k*s^2+3c_k*s^4].rms_abs",
+        "old": 0.0003308882876624431,
+        "new": 0.0003308882876624432,
+        "abs_delta": 5.421010862427522e-20,
+        "rel_delta": 1.6383205645398323e-16
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_mean_minus_prediction[mu_stated b_k*s^2+3c_k*s^4].rms_over_sigma",
+        "old": 0.019348557559376593,
+        "new": 0.01936442631232409,
+        "abs_delta": 1.5868752947498233e-05,
+        "rel_delta": 0.0008201517295953674
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.empirical_mean_minus_prediction[mu_stated b_k*s^2+3c_k*s^4].rms_sigma",
+        "old": 0.017101444727702187,
+        "new": 0.017087430442070783,
+        "abs_delta": 1.4014285631403639e-05,
+        "rel_delta": 0.0008194796319577762
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.half_width_median.near_null",
+        "old": 0.0009889033879654876,
+        "new": 0.0009889602496068973,
+        "abs_delta": 5.6861641409711866e-08,
+        "rel_delta": 5.749969319722496e-05
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.half_width_median.strong",
+        "old": 0.02414372606390111,
+        "new": 0.02412404964962837,
+        "abs_delta": 1.9676414272740833e-05,
+        "rel_delta": 0.0008149700763114749
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.model_centred[mu_bonly  b_k*s^2].near_null",
+        "old": 0.8855234375,
+        "new": 0.8853046875,
+        "abs_delta": 0.00021874999999993427,
+        "rel_delta": 0.00024702903473397254
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.model_centred[mu_bonly  b_k*s^2].pooled_diagnostic",
+        "old": 0.784515625,
+        "new": 0.784203125,
+        "abs_delta": 0.00031250000000004885,
+        "rel_delta": 0.00039833495986781503
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.model_centred[mu_bonly  b_k*s^2].strong",
+        "old": 0.6835078125,
+        "new": 0.6831015625,
+        "abs_delta": 0.0004062500000000524,
+        "rel_delta": 0.0005943604338831934
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.model_centred[mu_stated b_k*s^2+3c_k*s^4].near_null",
+        "old": 0.8855078125,
+        "new": 0.885296875,
+        "abs_delta": 0.000210937500000008,
+        "rel_delta": 0.00023821077242049514
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.model_centred[mu_stated b_k*s^2+3c_k*s^4].pooled_diagnostic",
+        "old": 0.78450390625,
+        "new": 0.78419921875,
+        "abs_delta": 0.00030468750000001155,
+        "rel_delta": 0.00038838238735667424
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.model_centred[mu_stated b_k*s^2+3c_k*s^4].strong",
+        "old": 0.6835,
+        "new": 0.6831015625,
+        "abs_delta": 0.0003984375000000151,
+        "rel_delta": 0.0005829370885150184
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.zero_centred.near_null",
+        "old": 0.7666953125,
+        "new": 0.76671875,
+        "abs_delta": 2.3437500000000888e-05,
+        "rel_delta": 3.056950997075633e-05
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.zero_centred.pooled_diagnostic",
+        "old": 0.72471484375,
+        "new": 0.7245390625,
+        "abs_delta": 0.00017578124999995115,
+        "rel_delta": 0.00024255229697018493
+      },
+      {
+        "path": "axes.A_sensitivity_covariance_with_declared_curvature.zero_centred.strong",
+        "old": 0.682734375,
+        "new": 0.682359375,
+        "abs_delta": 0.0003750000000000142,
+        "rel_delta": 0.0005492619292825474
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.eigenvalue_median",
+        "old": 9.779299913214613e-07,
+        "new": 9.780424562438867e-07,
+        "abs_delta": 1.124649224253484e-10,
+        "rel_delta": 0.00011500304052785653
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.m_median",
+        "old": 0.0006991834669221218,
+        "new": 0.0006992382918278847,
+        "abs_delta": 5.482490576292926e-08,
+        "rel_delta": 7.841276053662166e-05
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.m_over_sigma_median",
+        "old": 0.7070290947149217,
+        "new": 0.7070438799331129,
+        "abs_delta": 1.4785218191204486e-05,
+        "rel_delta": 2.0911753563926493e-05
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p.max",
+        "old": 0.8797767375668286,
+        "new": 0.8797783012026058,
+        "abs_delta": 1.5636357771908749e-06,
+        "rel_delta": 1.7773097541944268e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p.mean",
+        "old": 0.8797713201134203,
+        "new": 0.8797735807747877,
+        "abs_delta": 2.260661367436967e-06,
+        "rel_delta": 2.5696011176467106e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p.median",
+        "old": 0.8797710515240392,
+        "new": 0.8797735417416143,
+        "abs_delta": 2.490217575035203e-06,
+        "rel_delta": 2.8305291140477576e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p.min",
+        "old": 0.8797668856385579,
+        "new": 0.8797690014203123,
+        "abs_delta": 2.115781754463697e-06,
+        "rel_delta": 2.404934521862581e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[0]",
+        "old": 0.8797668856385579,
+        "new": 0.8797690014203123,
+        "abs_delta": 2.115781754463697e-06,
+        "rel_delta": 2.404934521862581e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[10]",
+        "old": 0.8797694110913659,
+        "new": 0.879771874004921,
+        "abs_delta": 2.4629135551013093e-06,
+        "rel_delta": 2.7994989642183987e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[11]",
+        "old": 0.8797696955193905,
+        "new": 0.8797721738931117,
+        "abs_delta": 2.4783737211375723e-06,
+        "rel_delta": 2.8170710286564396e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[12]",
+        "old": 0.8797699859611242,
+        "new": 0.8797724754445488,
+        "abs_delta": 2.4894834246280695e-06,
+        "rel_delta": 2.829698062395682e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[13]",
+        "old": 0.8797702824758771,
+        "new": 0.8797727784972323,
+        "abs_delta": 2.4960213552693844e-06,
+        "rel_delta": 2.8371285152358217e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[14]",
+        "old": 0.8797705851246795,
+        "new": 0.8797730828882405,
+        "abs_delta": 2.4977635609824134e-06,
+        "rel_delta": 2.839107834718564e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[15]",
+        "old": 0.8797708939703801,
+        "new": 0.8797733884538133,
+        "abs_delta": 2.4944834331463994e-06,
+        "rel_delta": 2.835378449369778e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[16]",
+        "old": 0.8797712090776983,
+        "new": 0.8797736950294153,
+        "abs_delta": 2.4859517169240064e-06,
+        "rel_delta": 2.825679780462622e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[17]",
+        "old": 0.8797715305132976,
+        "new": 0.8797740024498002,
+        "abs_delta": 2.4719365026015794e-06,
+        "rel_delta": 2.80974823220222e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[18]",
+        "old": 0.8797718583458353,
+        "new": 0.8797743105490685,
+        "abs_delta": 2.4522032332496835e-06,
+        "rel_delta": 2.7873172004619075e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[19]",
+        "old": 0.8797721926460325,
+        "new": 0.8797746191607221,
+        "abs_delta": 2.426514689624071e-06,
+        "rel_delta": 2.758117055650513e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[1]",
+        "old": 0.8797671128530251,
+        "new": 0.8797692760282241,
+        "abs_delta": 2.1631751989659165e-06,
+        "rel_delta": 2.4588043441984164e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[20]",
+        "old": 0.879772533486735,
+        "new": 0.8797749281177011,
+        "abs_delta": 2.3946309660738407e-06,
+        "rel_delta": 2.7218751153589478e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[21]",
+        "old": 0.8797728809429828,
+        "new": 0.8797752372524279,
+        "abs_delta": 2.3563094451173328e-06,
+        "rel_delta": 2.6783156154935435e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[22]",
+        "old": 0.8797732350920838,
+        "new": 0.8797755463968664,
+        "abs_delta": 2.311304782565138e-06,
+        "rel_delta": 2.627159693398969e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[23]",
+        "old": 0.8797735960136397,
+        "new": 0.8797758553825092,
+        "abs_delta": 2.259368869550471e-06,
+        "rel_delta": 2.5681253447340816e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[24]",
+        "old": 0.8797739637896761,
+        "new": 0.8797761640404602,
+        "abs_delta": 2.2002507841234475e-06,
+        "rel_delta": 2.500927368486495e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[25]",
+        "old": 0.8797743385046317,
+        "new": 0.8797764722014101,
+        "abs_delta": 2.133696778372496e-06,
+        "rel_delta": 2.4252773523710393e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[26]",
+        "old": 0.8797747202454855,
+        "new": 0.879776779695675,
+        "abs_delta": 2.059450189495493e-06,
+        "rel_delta": 2.340883571786241e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[27]",
+        "old": 0.8797751091017975,
+        "new": 0.879777086353208,
+        "abs_delta": 1.9772514104898775e-06,
+        "rel_delta": 2.247450956538818e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[28]",
+        "old": 0.8797755051657621,
+        "new": 0.8797773920036045,
+        "abs_delta": 1.8868378424130583e-06,
+        "rel_delta": 2.1446810366214408e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[29]",
+        "old": 0.8797759085323117,
+        "new": 0.8797776964761104,
+        "abs_delta": 1.7879437986811908e-06,
+        "rel_delta": 2.0322718334762458e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[2]",
+        "old": 0.8797673455700089,
+        "new": 0.8797695538497974,
+        "abs_delta": 2.2082797884737104e-06,
+        "rel_delta": 2.5100724635817745e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[30]",
+        "old": 0.8797763192991491,
+        "new": 0.8797779995996031,
+        "abs_delta": 1.6803004539989175e-06,
+        "rel_delta": 1.909917801990266e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[31]",
+        "old": 0.8797767375668286,
+        "new": 0.8797783012026058,
+        "abs_delta": 1.5636357771908749e-06,
+        "rel_delta": 1.7773097541944268e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[3]",
+        "old": 0.8797675838349,
+        "new": 0.8797698347371935,
+        "abs_delta": 2.250902293554624e-06,
+        "rel_delta": 2.558519244074621e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[4]",
+        "old": 0.8797678276942087,
+        "new": 0.879770118540697,
+        "abs_delta": 2.2908464882842594e-06,
+        "rel_delta": 2.603921644064161e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[5]",
+        "old": 0.8797680771955861,
+        "new": 0.8797704051087987,
+        "abs_delta": 2.3279132125297863e-06,
+        "rel_delta": 2.6460532870781295e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[6]",
+        "old": 0.8797683323879295,
+        "new": 0.87977069428832,
+        "abs_delta": 2.3619003904906677e-06,
+        "rel_delta": 2.684684482879522e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[7]",
+        "old": 0.879768593321423,
+        "new": 0.8797709859245393,
+        "abs_delta": 2.392603116296854e-06,
+        "rel_delta": 2.7195823247838058e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[8]",
+        "old": 0.8797688600476088,
+        "new": 0.8797712798612747,
+        "abs_delta": 2.419813665888171e-06,
+        "rel_delta": 2.750510703183132e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[9]",
+        "old": 0.879769132619439,
+        "new": 0.8797715759409959,
+        "abs_delta": 2.443321556855338e-06,
+        "rel_delta": 2.777230373587389e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.sigma_median",
+        "old": 0.0009889033879654876,
+        "new": 0.0009889602496068973,
+        "abs_delta": 5.6861641409711866e-08,
+        "rel_delta": 5.749969319722496e-05
+      },
+      {
+        "path": "s8_exact_model_coverage.verification.by_block.A_sens",
+        "old": 3.025616037488632e-06,
+        "new": 3.6420643081402915e-06,
+        "abs_delta": 6.164482706516594e-07,
+        "rel_delta": 0.20374306026065792
+      },
+      {
+        "path": "wall_time_s",
+        "old": 3.186223339056596,
+        "new": 2.023026841983665,
+        "abs_delta": 1.1631964970729314,
+        "rel_delta": 0.36507060971354893
+      }
+    ],
+    "non_curvature_labelled_changed_leaves": [
+      {
+        "path": "S6_shape_diagnostics.control.rows[1].strong_coverage",
+        "old": 0.6835078125,
+        "new": 0.6831015625,
+        "abs_delta": 0.0004062500000000524,
+        "rel_delta": 0.0005943604338831934
+      },
+      {
+        "path": "S6_shape_diagnostics.control.rows[1].strong_exkurt_median",
+        "old": 0.00844336919282769,
+        "new": 0.008440702604733948,
+        "abs_delta": 2.6665880937422337e-06,
+        "rel_delta": 0.0003158203831720867
+      },
+      {
+        "path": "S6_shape_diagnostics.control.rows[1].strong_skew_median",
+        "old": -0.031119299626404688,
+        "new": -0.031073604105621253,
+        "abs_delta": 4.5695520783435584e-05,
+        "rel_delta": 0.0014683981108836713
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.eigenvalue_median",
+        "old": 9.779299913214613e-07,
+        "new": 9.780424562438867e-07,
+        "abs_delta": 1.124649224253484e-10,
+        "rel_delta": 0.00011500304052785653
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.m_median",
+        "old": 0.0006991834669221218,
+        "new": 0.0006992382918278847,
+        "abs_delta": 5.482490576292926e-08,
+        "rel_delta": 7.841276053662166e-05
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.m_over_sigma_median",
+        "old": 0.7070290947149217,
+        "new": 0.7070438799331129,
+        "abs_delta": 1.4785218191204486e-05,
+        "rel_delta": 2.0911753563926493e-05
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p.max",
+        "old": 0.8797767375668286,
+        "new": 0.8797783012026058,
+        "abs_delta": 1.5636357771908749e-06,
+        "rel_delta": 1.7773097541944268e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p.mean",
+        "old": 0.8797713201134203,
+        "new": 0.8797735807747877,
+        "abs_delta": 2.260661367436967e-06,
+        "rel_delta": 2.5696011176467106e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p.median",
+        "old": 0.8797710515240392,
+        "new": 0.8797735417416143,
+        "abs_delta": 2.490217575035203e-06,
+        "rel_delta": 2.8305291140477576e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p.min",
+        "old": 0.8797668856385579,
+        "new": 0.8797690014203123,
+        "abs_delta": 2.115781754463697e-06,
+        "rel_delta": 2.404934521862581e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[0]",
+        "old": 0.8797668856385579,
+        "new": 0.8797690014203123,
+        "abs_delta": 2.115781754463697e-06,
+        "rel_delta": 2.404934521862581e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[10]",
+        "old": 0.8797694110913659,
+        "new": 0.879771874004921,
+        "abs_delta": 2.4629135551013093e-06,
+        "rel_delta": 2.7994989642183987e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[11]",
+        "old": 0.8797696955193905,
+        "new": 0.8797721738931117,
+        "abs_delta": 2.4783737211375723e-06,
+        "rel_delta": 2.8170710286564396e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[12]",
+        "old": 0.8797699859611242,
+        "new": 0.8797724754445488,
+        "abs_delta": 2.4894834246280695e-06,
+        "rel_delta": 2.829698062395682e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[13]",
+        "old": 0.8797702824758771,
+        "new": 0.8797727784972323,
+        "abs_delta": 2.4960213552693844e-06,
+        "rel_delta": 2.8371285152358217e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[14]",
+        "old": 0.8797705851246795,
+        "new": 0.8797730828882405,
+        "abs_delta": 2.4977635609824134e-06,
+        "rel_delta": 2.839107834718564e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[15]",
+        "old": 0.8797708939703801,
+        "new": 0.8797733884538133,
+        "abs_delta": 2.4944834331463994e-06,
+        "rel_delta": 2.835378449369778e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[16]",
+        "old": 0.8797712090776983,
+        "new": 0.8797736950294153,
+        "abs_delta": 2.4859517169240064e-06,
+        "rel_delta": 2.825679780462622e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[17]",
+        "old": 0.8797715305132976,
+        "new": 0.8797740024498002,
+        "abs_delta": 2.4719365026015794e-06,
+        "rel_delta": 2.80974823220222e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[18]",
+        "old": 0.8797718583458353,
+        "new": 0.8797743105490685,
+        "abs_delta": 2.4522032332496835e-06,
+        "rel_delta": 2.7873172004619075e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[19]",
+        "old": 0.8797721926460325,
+        "new": 0.8797746191607221,
+        "abs_delta": 2.426514689624071e-06,
+        "rel_delta": 2.758117055650513e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[1]",
+        "old": 0.8797671128530251,
+        "new": 0.8797692760282241,
+        "abs_delta": 2.1631751989659165e-06,
+        "rel_delta": 2.4588043441984164e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[20]",
+        "old": 0.879772533486735,
+        "new": 0.8797749281177011,
+        "abs_delta": 2.3946309660738407e-06,
+        "rel_delta": 2.7218751153589478e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[21]",
+        "old": 0.8797728809429828,
+        "new": 0.8797752372524279,
+        "abs_delta": 2.3563094451173328e-06,
+        "rel_delta": 2.6783156154935435e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[22]",
+        "old": 0.8797732350920838,
+        "new": 0.8797755463968664,
+        "abs_delta": 2.311304782565138e-06,
+        "rel_delta": 2.627159693398969e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[23]",
+        "old": 0.8797735960136397,
+        "new": 0.8797758553825092,
+        "abs_delta": 2.259368869550471e-06,
+        "rel_delta": 2.5681253447340816e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[24]",
+        "old": 0.8797739637896761,
+        "new": 0.8797761640404602,
+        "abs_delta": 2.2002507841234475e-06,
+        "rel_delta": 2.500927368486495e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[25]",
+        "old": 0.8797743385046317,
+        "new": 0.8797764722014101,
+        "abs_delta": 2.133696778372496e-06,
+        "rel_delta": 2.4252773523710393e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[26]",
+        "old": 0.8797747202454855,
+        "new": 0.879776779695675,
+        "abs_delta": 2.059450189495493e-06,
+        "rel_delta": 2.340883571786241e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[27]",
+        "old": 0.8797751091017975,
+        "new": 0.879777086353208,
+        "abs_delta": 1.9772514104898775e-06,
+        "rel_delta": 2.247450956538818e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[28]",
+        "old": 0.8797755051657621,
+        "new": 0.8797773920036045,
+        "abs_delta": 1.8868378424130583e-06,
+        "rel_delta": 2.1446810366214408e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[29]",
+        "old": 0.8797759085323117,
+        "new": 0.8797776964761104,
+        "abs_delta": 1.7879437986811908e-06,
+        "rel_delta": 2.0322718334762458e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[2]",
+        "old": 0.8797673455700089,
+        "new": 0.8797695538497974,
+        "abs_delta": 2.2082797884737104e-06,
+        "rel_delta": 2.5100724635817745e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[30]",
+        "old": 0.8797763192991491,
+        "new": 0.8797779995996031,
+        "abs_delta": 1.6803004539989175e-06,
+        "rel_delta": 1.909917801990266e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[31]",
+        "old": 0.8797767375668286,
+        "new": 0.8797783012026058,
+        "abs_delta": 1.5636357771908749e-06,
+        "rel_delta": 1.7773097541944268e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[3]",
+        "old": 0.8797675838349,
+        "new": 0.8797698347371935,
+        "abs_delta": 2.250902293554624e-06,
+        "rel_delta": 2.558519244074621e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[4]",
+        "old": 0.8797678276942087,
+        "new": 0.879770118540697,
+        "abs_delta": 2.2908464882842594e-06,
+        "rel_delta": 2.603921644064161e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[5]",
+        "old": 0.8797680771955861,
+        "new": 0.8797704051087987,
+        "abs_delta": 2.3279132125297863e-06,
+        "rel_delta": 2.6460532870781295e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[6]",
+        "old": 0.8797683323879295,
+        "new": 0.87977069428832,
+        "abs_delta": 2.3619003904906677e-06,
+        "rel_delta": 2.684684482879522e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[7]",
+        "old": 0.879768593321423,
+        "new": 0.8797709859245393,
+        "abs_delta": 2.392603116296854e-06,
+        "rel_delta": 2.7195823247838058e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[8]",
+        "old": 0.8797688600476088,
+        "new": 0.8797712798612747,
+        "abs_delta": 2.419813665888171e-06,
+        "rel_delta": 2.750510703183132e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.p_per_bin[9]",
+        "old": 0.879769132619439,
+        "new": 0.8797715759409959,
+        "abs_delta": 2.443321556855338e-06,
+        "rel_delta": 2.777230373587389e-06
+      },
+      {
+        "path": "s8_exact_model_coverage.cubic.A_sens.sigma_median",
+        "old": 0.0009889033879654876,
+        "new": 0.0009889602496068973,
+        "abs_delta": 5.6861641409711866e-08,
+        "rel_delta": 5.749969319722496e-05
+      },
+      {
+        "path": "s8_exact_model_coverage.verification.by_block.A_sens",
+        "old": 3.025616037488632e-06,
+        "new": 3.6420643081402915e-06,
+        "abs_delta": 6.164482706516594e-07,
+        "rel_delta": 0.20374306026065792
+      },
+      {
+        "path": "wall_time_s",
+        "old": 3.186223339056596,
+        "new": 2.023026841983665,
+        "abs_delta": 1.1631964970729314,
+        "rel_delta": 0.36507060971354893
+      }
+    ],
+    "non_curvature_labelled_note": "these 45 leaves are curvature-derived but their json paths carry no 'curv' token: the S8 p.median/mean/min/max/p_per_bin block and its verification.by_block residual are the primary-coverage fit, and the S6 control rows and wall_time_s move with it (wall_time_s is timing only)."
+  },
+  "nearnull_band_reevaluation": {
+    "band_file": {
+      "path": "artifacts/c12_governed/nearnull_band.json",
+      "sha256": "e99fdec166cec1352a300b079972a5c05ef44b73399214c38419193de38dad76",
+      "bytes": 2244,
+      "regenerated": false,
+      "still_names": {
+        "path": "artifacts/c12_governed/coverage.json",
+        "sha256": "0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b",
+        "written_by_this_script": false
+      }
+    },
+    "arithmetic": {
+      "se_worst_from_band_file": 0.00514232312346097,
+      "halfwidth_over_2": 0.00514232312346097,
+      "se_equals_halfwidth_over_2": true,
+      "k": 2.0,
+      "k_times_se_equals_halfwidth": true,
+      "n_draws": 4000,
+      "p_primary_in_band_file__superseded": 0.8797710515240392,
+      "p_primary_regenerated": 0.8797735417416143,
+      "observed_in_band_file__superseded": 0.8855234375,
+      "observed_regenerated": 0.8853046875,
+      "recorded_z_in_band_file": 1.118635651213058,
+      "signed_distance_superseded_vs_band_p_primary": 0.005752385975960728,
+      "z_superseded_vs_band_p_primary_using_band_se": 1.118635651213058,
+      "z_superseded_reproduces_recorded_z": true,
+      "signed_distance_regenerated_vs_band_p_primary": 0.005533635975960793,
+      "z_regenerated_vs_band_p_primary_using_band_se": 1.0760965118497758,
+      "signed_distance_regenerated_vs_regenerated_p_primary": 0.005531145758385758,
+      "z_regenerated_vs_regenerated_p_primary_using_band_se": 1.0756122525927732,
+      "se_recomputed_from_regenerated_p_primary": 0.0051422771461928805,
+      "z_regenerated_vs_regenerated_p_primary_using_recomputed_se": 1.0756218696770903,
+      "band_lo": 0.8694864052771173,
+      "band_hi": 0.8900556977709612,
+      "inside_band_superseded": true,
+      "inside_band_regenerated": true,
+      "margin_to_band_lo_superseded": 0.016037032222882663,
+      "margin_to_band_lo_regenerated": 0.01581828222288273,
+      "margin_to_band_hi_superseded": 0.004532260270961208,
+      "margin_to_band_hi_regenerated": 0.004751010270961142,
+      "note": "The band file states its own p_primary (0.8797710515240392) and se_worst; this block evaluates the regenerated observation against BOTH that frozen p_primary and the regenerated one. The band file itself was NOT rewritten: it is read-only here and still carries source_artefact.sha256 = 0cd75e9a... (the superseded artefact)."
+    },
+    "verdict": "both the superseded and the regenerated observation sit inside the frozen band; the regenerated one moves 2.2e-4 closer to p_primary, z 1.1186 -> 1.0761. No threshold is installed and nothing is certified either way -- the band file remains 'PROPOSED, awaiting theory review' and still points at the s^4 artefact."
+  },
+  "canonical_repointing": {
+    "canonical_path": "artifacts/c12_governed/coverage.json",
+    "canonical_sha256_now": "e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81",
+    "canonical_bytes": 58734,
+    "canonical_bytes_identical_to": "artifacts/c12_governed/coverage_v2_curvature_s3.json",
+    "superseded_copy_path": "artifacts/c12_governed/coverage_v1_curvature_s4_superseded.json",
+    "superseded_sha256": "0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b",
+    "nearnull_band": {
+      "path": "artifacts/c12_governed/nearnull_band.json",
+      "sha256": "e99fdec166cec1352a300b079972a5c05ef44b73399214c38419193de38dad76",
+      "regenerated": false,
+      "derived_from": "the superseded bytes (0cd75e9a...)",
+      "still_names_sha256": "0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b",
+      "still_carries_p_primary": 0.8797710515240392
+    },
+    "note": "The canonical name artifacts/c12_governed/coverage.json now holds the bytes of the regenerated s^3 artefact (e46e1594...), which are byte-identical to coverage_v2_curvature_s3.json. The pre-regeneration bytes (0cd75e9a...) are preserved verbatim under the separate name coverage_v1_curvature_s4_superseded.json, so no record was overwritten and the historical numbers remain reproducible from the repository. artifacts/c12_governed/nearnull_band.json was derived from those SUPERSEDED bytes and therefore still names 0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b in source_artefact.sha256 and still carries p_primary = 0.8797710515240392; the band was INTENTIONALLY NOT regenerated, because it is the pre-declared frozen artefact and re-deriving it after the observation changed would make it a fitted acceptance region. It is applied unchanged to the regenerated observation 0.8853046875, which sits inside it (evidenced by the sensitivity numbers in block nearnull_band_reevaluation above). This section supersedes the caveat below that coverage.json still holds the old bytes; every other caveat in that list still stands."
+  },
+  "reproducibility_limits": {
+    "what_this_is": "What this artefact reproduces exactly, and what it cannot, measured in this session rather than asserted.",
+    "claim_1_file_sha_not_reproducible": "The driver embeds the wall-clock field \"wall_time_s\": float(wall) INSIDE the artefact, at experiments/c12_governed_coverage.py:1194. The artefact's FILE sha256 is therefore not reproducible across runs: two runs of the same unchanged driver produce different file hashes, and byte-identical regeneration of this artefact is impossible by construction. This is a property of the driver's output format, not of any edit made to the driver's text.",
+    "claim_2_content_is_reproducible": "The CONTENT is reproducible. Two independent re-runs of the current driver and the committed artefact are deep-equal once the single top-level key wall_time_s is removed, compared with exact float equality over every key and with identical key order. The measured values are in 'measurements' below.",
+    "claim_3_log_byte_count": "evidence/logs/c12_governed_coverage_s3.log was produced by a verification re-run of the driver, so its closing 'file <N> bytes' line describes THAT run's transient output, not the committed artefact. The committed artefact is the frozen e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81 (58734 bytes) from the original regeneration. The log's byte count must NOT be read as describing the committed file: it does not match it, and the measured sizes of two runs differ from each other (58735 and 58734 bytes) because the digit count of wall_time_s varies. The measurement content of the log's run and of the committed artefact is identical modulo wall_time_s.",
+    "claim_4_driver_sha_and_producer": "The current driver sha256 is a56288013b69de35c89bef0f07e7631f60480dff82cb27cef14bd50a69fb614f. The committed artefact bytes were produced by driver sha256 6a5e1a355b2397f5d7725ec3787512a0c33171689f86762004717340a1d94fe1. The two differ only because the S8 BRIDGE console label was clarified afterwards so that the number it prints is marked historical (HISTORICAL(pre-s3)); that is a text-only change to the string argument of one say(...) call. Proof that it is commentary-only is measured, not argued: the current driver (a5628801...) reproduces the committed artefact's content modulo wall_time_s (see 'measurements'). The artefact was produced by driver sha 6a5e1a35... over the recorded inputs, including errors_n4000.npz sha256 ddbcf29325bcb9ee13563b17cd8be2766d0bd07132563e26689ca59eb87c5991 (re-verified in this session), and a5628801... reproduces that content modulo wall_time_s.",
+    "measurements": {
+      "run_a": {
+        "artefact_copy": "/tmp/rep_a.json",
+        "sha256": "780b08376ecfb184741f9a07ec54b8105adeea41f580d21e8a7805c3855601b6",
+        "bytes": 58735,
+        "wall_time_s": 2.1748782109934837,
+        "command": "python -B experiments/c12_governed_coverage.py > /tmp/rep_a.log 2>&1"
+      },
+      "run_b": {
+        "artefact_copy": "/tmp/rep_b.json",
+        "sha256": "a78cafa448b76d85578a5b5dfe579a5d00f55f25744ba6431c7be7ac70cb3392",
+        "bytes": 58734,
+        "wall_time_s": 2.230530123983044,
+        "command": "python -B experiments/c12_governed_coverage.py > /tmp/rep_b.log 2>&1"
+      },
+      "committed_artefact": {
+        "path": "artifacts/c12_governed/coverage.json (== artifacts/c12_governed/coverage_v2_curvature_s3.json)",
+        "sha256": "e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81",
+        "bytes": 58734,
+        "wall_time_s": 2.023026841983665
+      },
+      "equal_modulo_walltime": {
+        "run_a_vs_run_b": true,
+        "run_a_vs_committed": true,
+        "run_b_vs_committed": true
+      },
+      "comparison_method": "json.load each file, pop the single top-level key wall_time_s, then compare the remaining structures with == (exact float equality, no tolerance); separately compare list(d.keys()) for key order. An independent recursive path-by-path diff of the FULL structures (wall_time_s NOT removed) reports exactly one differing path for each pair, '/wall_time_s', and no other difference anywhere in 11 top-level keys.",
+      "key_count": 11,
+      "inputs_reverified": {
+        "artifacts/c12_phase_probe/errors_n4000.npz": "ddbcf29325bcb9ee13563b17cd8be2766d0bd07132563e26689ca59eb87c5991"
+      },
+      "temporary_files_left_in_place": "/tmp/rep_a.json, /tmp/rep_b.json, /tmp/rep_a.log, /tmp/rep_b.log (outside the repository; the artefact was restored byte-for-byte from coverage_v2_curvature_s3.json after each run)"
+    },
+    "not_claimed": "No claim is made anywhere in this section that any two runs of this driver are byte-identical at the file level, or that any file hash reproduces. They are not, and cannot be by construction (claim_1). The reproducibility established here is equality of content modulo the wall_time_s key."
+  },
+  "caveats": [
+    "p_primary is NOT bit-identical between the two artefact versions (rel 2.83e-06); the briefing assumed it was invariant. Reported as measured.",
+    "artifacts/c12_governed/coverage.json NOW holds the CURRENT s^3 bytes (e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81), byte-identical to coverage_v2_curvature_s3.json; the superseded s^4 bytes are preserved at coverage_v1_curvature_s4_superseded.json (0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b).",
+    "artifacts/c12_governed/nearnull_band.json was not regenerated and its source_artefact.sha256 still names the superseded artefact.",
+    "The repository commit 563fe536... cannot be verified: .git has no HEAD in this container.",
+    "experiments/c12_governed_coverage.py WAS modified after the artefact was produced (a text-only relabel of the S8 BRIDGE say(...) line; see code.driver). The committed artefact bytes were produced by the pre-edit driver 6a5e1a355b2397f5d7725ec3787512a0c33171689f86762004717340a1d94fe1, and the on-disk driver a56288013b69de35c89bef0f07e7631f60480dff82cb27cef14bd50a69fb614f reproduces that content modulo wall_time_s."
+  ]
+}

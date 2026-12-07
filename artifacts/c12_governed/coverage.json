@@ -158,56 +158,56 @@
       "eigenvectors_of": "cov_error with declared curvature (predict_third_plane(..., curvature=DeclaredCurvature))",
       "covariance": "cov_error including the s^4 curvature block",
       "half_width_median": {
-        "near_null": 0.0009889033879654876,
-        "strong": 0.02414372606390111
+        "near_null": 0.0009889602496068973,
+        "strong": 0.02412404964962837
       },
       "zero_centred": {
-        "near_null": 0.7666953125,
-        "strong": 0.682734375,
-        "pooled_diagnostic": 0.72471484375,
+        "near_null": 0.76671875,
+        "strong": 0.682359375,
+        "pooled_diagnostic": 0.7245390625,
         "would_be_preregistered_band[branch=strong]": "PASS"
       },
       "empirical_centred[diagnostic_NOT_a_governing_test]": {
-        "near_null": 0.88515625,
-        "strong": 0.682703125,
-        "pooled_diagnostic": 0.7839296875,
+        "near_null": 0.8849453125,
+        "strong": 0.68234375,
+        "pooled_diagnostic": 0.78364453125,
         "would_be_preregistered_band[branch=strong]": "PASS"
       },
       "model_centred[mu_bonly  b_k*s^2]": {
-        "near_null": 0.8855234375,
-        "strong": 0.6835078125,
-        "pooled_diagnostic": 0.784515625,
+        "near_null": 0.8853046875,
+        "strong": 0.6831015625,
+        "pooled_diagnostic": 0.784203125,
         "would_be_preregistered_band[branch=strong]": "PASS"
       },
       "empirical_mean_minus_prediction[mu_bonly  b_k*s^2]": {
-        "rms_abs": 0.000331031053409627,
-        "rms_sigma": 0.017101444727702187,
-        "rms_over_sigma": 0.019356905728169175,
-        "max_abs": 0.0004958795361124428,
+        "rms_abs": 0.00033103105340962706,
+        "rms_sigma": 0.017087430442070783,
+        "rms_over_sigma": 0.019372781327881748,
+        "max_abs": 0.0004958781498493178,
         "per_component_rms": {
-          "near_null": 4.343257414695468e-06,
-          "strong": 0.00046812845753917197
+          "near_null": 4.466038327849275e-06,
+          "strong": 0.000468127302284997
         },
-        "empirical_mean_norm": 0.0041902743709442405,
+        "empirical_mean_norm": 0.00419027437094424,
         "prediction_norm": 0.004116615159818203,
-        "cosine_empirical_mean_vs_prediction": 0.7968725554784767
+        "cosine_empirical_mean_vs_prediction": 0.7968725554784768
       },
       "model_centred[mu_stated b_k*s^2+3c_k*s^4]": {
-        "near_null": 0.8855078125,
-        "strong": 0.6835,
-        "pooled_diagnostic": 0.78450390625,
+        "near_null": 0.885296875,
+        "strong": 0.6831015625,
+        "pooled_diagnostic": 0.78419921875,
         "would_be_preregistered_band[branch=strong]": "PASS"
       },
       "empirical_mean_minus_prediction[mu_stated b_k*s^2+3c_k*s^4]": {
-        "rms_abs": 0.0003308882876624431,
-        "rms_sigma": 0.017101444727702187,
-        "rms_over_sigma": 0.019348557559376593,
-        "max_abs": 0.0004956401844639303,
+        "rms_abs": 0.0003308882876624432,
+        "rms_sigma": 0.017087430442070783,
+        "rms_over_sigma": 0.01936442631232409,
+        "max_abs": 0.0004956388254053163,
         "per_component_rms": {
-          "near_null": 4.2790639095594836e-06,
-          "strong": 0.0004679271390253245
+          "near_null": 4.401723115508474e-06,
+          "strong": 0.0004679260012630009
         },
-        "empirical_mean_norm": 0.0041902743709442405,
+        "empirical_mean_norm": 0.00419027437094424,
         "prediction_norm": 0.004115939745751483,
         "cosine_empirical_mean_vs_prediction": 0.7970174552556806
       },
@@ -395,80 +395,80 @@
           "near-null(j=0)": {
             "moments_over_bins": {
               "mean": {
-                "min": 0.0006838241336925284,
-                "median": 0.0006949508957138007,
-                "max": 0.0006968564913166721
+                "min": 0.0006837694842929024,
+                "median": 0.0006948828335224355,
+                "max": 0.000696780840155753
               },
               "sd": {
-                "min": 0.0009714189936319113,
-                "median": 0.00098680692804265,
-                "max": 0.0009899580417747657
+                "min": 0.0009712128733461895,
+                "median": 0.0009865210720168154,
+                "max": 0.0009896288374879338
               },
               "skewness": {
-                "min": 2.8807747568702196,
-                "median": 2.88931251263805,
-                "max": 2.8940093928954074
+                "min": 2.8801705554117008,
+                "median": 2.8886652574008886,
+                "max": 2.893496896720503
               },
               "excess_kurtosis": {
-                "min": 11.940775207002538,
-                "median": 12.044718692281464,
-                "max": 12.106069993136986
+                "min": 11.937594110893672,
+                "median": 12.041177248064482,
+                "max": 12.101427914591781
               }
             },
             "m_over_sigma_over_bins": {
-              "min": 0.7070047299271619,
-              "median": 0.7070290947149216,
-              "max": 0.7070549261354583
+              "min": 0.7070299124972678,
+              "median": 0.7070438799331129,
+              "max": 0.7070627200836473
             },
-            "measured_model_centred_coverage": 0.8855234375,
+            "measured_model_centred_coverage": 0.8853046875,
             "gaussian_reference": 0.6827,
             "scaled_chi2_1_reference": 0.8797616593431027,
-            "abs_distance_to_gaussian": 0.20282343749999998,
-            "abs_distance_to_chi2_1": 0.005761778156897268,
+            "abs_distance_to_gaussian": 0.20260468750000005,
+            "abs_distance_to_chi2_1": 0.005543028156897334,
             "closer_to": "chi2_1",
             "closer_by": 0.1970616593431027,
             "fraction_proj_negative": {
-              "pooled": 0.0084609375,
-              "per_bin_min": 0.0055,
-              "per_bin_median": 0.008625,
-              "per_bin_max": 0.0105
+              "pooled": 0.0044453125,
+              "per_bin_min": 0.002,
+              "per_bin_median": 0.004625,
+              "per_bin_max": 0.007
             }
           },
           "strong(j=1)": {
             "moments_over_bins": {
               "mean": {
-                "min": 0.00025381379995106993,
-                "median": 0.0002589814828506717,
-                "max": 0.0002744288104820882
+                "min": 0.00025403117449457986,
+                "median": 0.00025917526489549676,
+                "max": 0.0002745649471304933
               },
               "sd": {
-                "min": 0.022615869480402676,
-                "median": 0.02403305565180741,
-                "max": 0.025485093380083847
+                "min": 0.022615878332942197,
+                "median": 0.024033067387299205,
+                "max": 0.025485108329988525
               },
               "skewness": {
-                "min": -0.03397601185819931,
-                "median": -0.031119299626404688,
-                "max": -0.021973252464065826
+                "min": -0.033924025820107645,
+                "median": -0.031073604105621253,
+                "max": -0.021936941653953462
               },
               "excess_kurtosis": {
-                "min": 0.0069505660623733825,
-                "median": 0.00844336919282769,
-                "max": 0.0102363232114677
+                "min": 0.006948147422712345,
+                "median": 0.008440702604733948,
+                "max": 0.010234621121176006
               }
             },
             "m_over_sigma_over_bins": {
-              "min": -0.009214408169875959,
-              "median": -0.008659772699458002,
-              "max": -0.007413646420933177
+              "min": -0.00921403455753623,
+              "median": -0.008659232846936291,
+              "max": -0.0074129413879692645
             },
-            "measured_model_centred_coverage": 0.6835078125,
+            "measured_model_centred_coverage": 0.6831015625,
             "gaussian_reference": 0.6827,
             "scaled_chi2_1_reference": 0.8797616593431027,
-            "abs_distance_to_gaussian": 0.0008078125000000602,
-            "abs_distance_to_chi2_1": 0.19625384684310265,
+            "abs_distance_to_gaussian": 0.0004015625000000078,
+            "abs_distance_to_chi2_1": 0.1966600968431027,
             "closer_to": "GAUSSIAN",
-            "closer_by": 0.1954460343431026,
+            "closer_by": 0.1962585343431027,
             "fraction_proj_negative": {
               "pooled": 0.493140625,
               "per_bin_min": 0.49175,
@@ -573,9 +573,9 @@
         },
         {
           "control": "AXIS-A-SENS / Sigma=cov_err+curvature",
-          "strong_skew_median": -0.031119299626404688,
-          "strong_exkurt_median": 0.00844336919282769,
-          "strong_coverage": 0.6835078125,
+          "strong_skew_median": -0.031073604105621253,
+          "strong_exkurt_median": 0.008440702604733948,
+          "strong_coverage": 0.6831015625,
           "verdict": "distinguishes"
         },
         {
@@ -623,19 +623,19 @@
         },
         "AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0)": {
           "cos_over_bins": {
-            "min": -0.0005062368795173233,
-            "median": -0.0004993373735422599,
-            "max": -0.00044730854051450283
+            "min": -0.0002502818491846906,
+            "median": -0.00023701393418972005,
+            "max": -0.0001779505244300719
           },
-          "max_abs_cos": 0.0005062368795173233
+          "max_abs_cos": 0.0002502818491846906
         },
         "AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1)": {
           "cos_over_bins": {
-            "min": -0.9999998999575298,
-            "median": -0.9999998753307369,
-            "max": -0.9999998718621026
+            "min": -0.9999999841668054,
+            "median": -0.9999999719115062,
+            "max": -0.9999999686794974
           },
-          "max_abs_cos": 0.9999998999575298
+          "max_abs_cos": 0.9999999841668054
         },
         "AXIS-B (EXPLORATORY) / Sigma=c_emp | near-null(j=0)": {
           "cos_over_bins": {
@@ -772,114 +772,114 @@
         "AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0)": {
           "terms": {
             "term1 s^2 (a.v)^2": {
-              "min": 1.03213423289058e-10,
-              "median": 1.4532720379099154e-10,
-              "max": 1.6498940706041793e-10
+              "min": 2.0760050330759478e-11,
+              "median": 3.217253181822007e-11,
+              "max": 3.405697027556998e-11
             },
             "term2 2 s^4 (b.v)^2": {
-              "min": 9.463059532460671e-07,
-              "median": 9.777151207620738e-07,
-              "max": 9.834633533797466e-07
+              "min": 9.463981586400015e-07,
+              "median": 9.778684580140905e-07,
+              "max": 9.836586214612037e-07
             },
             "term3 6 s^4 (a.v)(c.v)": {
-              "min": 9.266488325248243e-11,
-              "median": 1.5399842589810758e-10,
-              "max": 2.1471157748921214e-10
+              "min": 5.1458323787393035e-11,
+              "median": 7.315046129890836e-11,
+              "max": 7.82422902344503e-11
             },
             "term4 15 s^6 (c.v)^2": {
-              "min": 3.466434046143152e-11,
-              "median": 6.799703591104093e-11,
-              "max": 1.164242963868586e-10
+              "min": 3.4714219133895016e-11,
+              "median": 6.810806978812663e-11,
+              "max": 1.166391620615976e-10
             }
           },
           "shares": {
             "term1 s^2 (a.v)^2": {
-              "min": 0.0001090432579587697,
-              "median": 0.00014858322685611824,
-              "max": 0.0001678937890766729
+              "min": 2.1126971020684592e-05,
+              "median": 3.341711310588321e-05,
+              "max": 3.521740303934084e-05
             },
             "term2 2 s^4 (b.v)^2": {
-              "min": 0.9994951412047764,
-              "median": 0.9996244485762739,
-              "max": 0.9997564355436865
+              "min": 0.9997825921515618,
+              "median": 0.9998220948483287,
+              "max": 0.9998753794300905
             },
             "term3 6 s^4 (a.v)(c.v)": {
-              "min": 9.789890157912173e-05,
-              "median": 0.00015744818247912063,
-              "max": 0.000218491241017023
+              "min": 5.4366030356286604e-05,
+              "median": 7.479246632470006e-05,
+              "max": 7.952989570731626e-05
             },
             "term4 15 s^6 (c.v)^2": {
-              "min": 3.6622296775493316e-05,
-              "median": 6.952001439087881e-05,
-              "max": 0.00011847376512976586
+              "min": 3.667578250363631e-05,
+              "median": 6.963638272952491e-05,
+              "max": 0.00011870068508943521
             }
           },
           "bias_m": {
-            "min": 0.000687815325646532,
-            "median": 0.0006991192746505411,
-            "max": 0.0007011583547290052
+            "min": 0.0006878488034955235,
+            "median": 0.000699174047169216,
+            "max": 0.0007012278982437536
           },
           "total_four_terms": {
-            "min": 9.465364958930701e-07,
-            "median": 9.78082443427674e-07,
-            "max": 9.839199779101923e-07
+            "min": 9.465161140175589e-07,
+            "median": 9.780424576661948e-07,
+            "max": 9.83861741284474e-07
           },
           "share_sum_median": 1.0
         },
         "AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1)": {
           "terms": {
             "term1 s^2 (a.v)^2": {
-              "min": 0.0005158479572768826,
-              "median": 0.0005828432682110527,
-              "max": 0.000655586117227374
+              "min": 0.0005158480287074714,
+              "median": 0.0005828433807971356,
+              "max": 0.0006555862614567307
             },
             "term2 2 s^4 (b.v)^2": {
-              "min": 5.670968625234355e-08,
-              "median": 8.743181597244544e-08,
-              "max": 1.1134248342855502e-07
+              "min": 5.6617480858409305e-08,
+              "median": 8.727847872042906e-08,
+              "max": 1.1112847179233226e-07
             },
             "term3 6 s^4 (a.v)(c.v)": {
-              "min": -1.2195485867490374e-06,
-              "median": -9.594304218613105e-07,
-              "max": -7.483723655231575e-07
+              "min": -1.2194101079971535e-06,
+              "median": -9.593495738967114e-07,
+              "max": -7.483311589636925e-07
             },
             "term4 15 s^6 (c.v)^2": {
-              "min": 4.523790954115322e-10,
-              "median": 6.580683363310344e-10,
-              "max": 9.45272937426148e-10
+              "min": 4.5232921673906865e-10,
+              "median": 6.57957302453949e-10,
+              "max": 9.450580717514085e-10
             }
           },
           "shares": {
             "term1 s^2 (a.v)^2": {
-              "min": 1.00134174754428,
-              "median": 1.0014971989876624,
-              "max": 1.0016918206288263
+              "min": 1.0013418465847452,
+              "median": 1.0014973236322953,
+              "max": 1.001691936189295
             },
             "term2 2 s^4 (b.v)^2": {
-              "min": 0.0001100823906221841,
-              "median": 0.00015022980209676633,
-              "max": 0.0001701238815284468
+              "min": 0.0001099034011505081,
+              "median": 0.00014996632262019214,
+              "max": 0.00016979686826882318
             },
             "term3 6 s^4 (a.v)(c.v)": {
-              "min": -0.0018633888242973109,
-              "median": -0.0016485595104230445,
-              "max": -0.0014527080736399538
+              "min": -0.0018631770430550497,
+              "median": -0.0016484204847271237,
+              "max": -0.0014526280277762614
             },
             "term4 15 s^6 (c.v)^2": {
-              "min": 8.78138737513199e-07,
-              "median": 1.1307206638967694e-06,
-              "max": 1.4443139425924687e-06
+              "min": 8.780418804519322e-07,
+              "median": 1.1305298115308807e-06,
+              "max": 1.4439854910938678e-06
             }
           },
           "bias_m": {
-            "min": -0.00023570818852573368,
-            "median": -0.0002088808455353252,
-            "max": -0.00016822338333356558
+            "min": -0.00023548134901542635,
+            "median": -0.00020869744256315085,
+            "max": -0.00016808644330883283
           },
           "total_four_terms": {
-            "min": 0.0005151567469767073,
-            "median": 0.0005819719276735002,
-            "max": 0.0006544788563969909
+            "min": 0.0005151567673585828,
+            "median": 0.0005819719676592618,
+            "max": 0.0006544789248785976
           },
           "share_sum_median": 1.0
         },
@@ -1055,37 +1055,37 @@
       },
       "AXIS-A-SENS / Sigma=cov_err+curvature": {
         "near-null(j=0)": {
-          "coverage": 0.8855234375,
-          "sd_Y": 0.31725617516484783,
-          "sd_coverage": 0.005016260576371323,
-          "naive_binomial": 0.0008899248525954647,
-          "design_effect": 5.636723777003649,
+          "coverage": 0.8853046875,
+          "sd_Y": 0.3174588042927902,
+          "sd_coverage": 0.005019464424194281,
+          "naive_binomial": 0.000890664682407748,
+          "design_effect": 5.6356387800458,
           "reference": 0.8797616593431027,
-          "z": 1.1486201861278187,
+          "z": 1.104306692598403,
           "band_2sd_proposal_only": [
-            0.86972913819036,
-            0.8897941804958454
+            0.8697227304947142,
+            0.8898005881914912
           ]
         },
         "strong(j=1)": {
-          "coverage": 0.6835078125,
-          "sd_Y": 0.46282111530215675,
-          "sd_coverage": 0.00731784436787112,
-          "naive_binomial": 0.00130001467164637,
-          "design_effect": 5.629047523443428,
+          "coverage": 0.6831015625,
+          "sd_Y": 0.46301050836038987,
+          "sd_coverage": 0.007320838935056328,
+          "naive_binomial": 0.0013004621108056486,
+          "design_effect": 5.629413478660289,
           "reference": 0.6827,
-          "z": 0.11038940696070938,
+          "z": 0.05485197851807651,
           "band_2sd_proposal_only": [
-            0.6680643112642577,
-            0.6973356887357423
+            0.6680583221298874,
+            0.6973416778701126
           ]
         },
         "pooled": {
-          "coverage": 0.784515625,
-          "sd_Y": 0.3432875062098486,
-          "sd_coverage": 0.0054278520595115905,
-          "naive_binomial": 0.000812622248329394,
-          "design_effect": 6.679428320686867,
+          "coverage": 0.784203125,
+          "sd_Y": 0.3434731072824748,
+          "sd_coverage": 0.0054307866701399365,
+          "naive_binomial": 0.0008130492944682324,
+          "design_effect": 6.6795294050305944,
           "reference": null,
           "z": null,
           "band_2sd_proposal_only": null
@@ -1133,12 +1133,12 @@
     "summary": {
       "1_max_abs_cosine_near_null": {
         "AXIS-A/Sigma=cov_err": 3.242069848022652e-09,
-        "AXIS-A-SENS/Sigma=cov_err+curvature": 0.0005062368795173233,
+        "AXIS-A-SENS/Sigma=cov_err+curvature": 0.0002502818491846906,
         "AXIS-B/Sigma=c_emp": 0.0016219626325379365
       },
       "2_quadratic_share_of_near_null_variance": {
         "AXIS-A/Sigma=cov_err": 0.9999302625519495,
-        "AXIS-A-SENS/Sigma=cov_err+curvature": 0.9996244485762739,
+        "AXIS-A-SENS/Sigma=cov_err+curvature": 0.9998220948483287,
         "AXIS-B/Sigma=c_emp": 0.9990716358363683,
         "definition": "term2 / (term1+term2+term3+term4), median over the 32 bins"
       },
@@ -1149,9 +1149,9 @@
       },
       "4_near_null_sd_and_design_effect": {
         "AXIS-A-SENS/Sigma=cov_err+curvature": {
-          "sd_coverage": 0.005016260576371323,
-          "naive": 0.0008899248525954647,
-          "design_effect": 5.636723777003649
+          "sd_coverage": 0.005019464424194281,
+          "naive": 0.000890664682407748,
+          "design_effect": 5.6356387800458
         },
         "AXIS-A/Sigma=cov_err": "coverage 0, sd(Y) 0, naive 0, ratio undefined",
         "AXIS-B/Sigma=c_emp": {
@@ -1162,20 +1162,20 @@
       },
       "5_z_vs_reference": {
         "near_null_chi2_1": {
-          "AXIS-A-SENS/Sigma=cov_err+curvature": 1.1486201861278187,
+          "AXIS-A-SENS/Sigma=cov_err+curvature": 1.104306692598403,
           "AXIS-B/Sigma=c_emp": 0.9215635627219941,
           "AXIS-A/Sigma=cov_err": "undefined (sd(coverage) = 0)"
         },
         "strong_gaussian": {
           "AXIS-A/Sigma=cov_err": 0.10718269528605215,
-          "AXIS-A-SENS/Sigma=cov_err+curvature": 0.11038940696070938,
+          "AXIS-A-SENS/Sigma=cov_err+curvature": 0.05485197851807651,
           "AXIS-B/Sigma=c_emp": -0.23820811776348988
         }
       },
       "no_verdict": "the +-2 sd quantities are a PROPOSAL ONLY; nothing is applied and no PASS/FAIL is printed for the near-null axis"
     }
   },
-  "wall_time_s": 3.186223339056596,
+  "wall_time_s": 2.023026841983665,
   "s8_exact_model_coverage": {
     "what_this_is": "the DECLARED CUBIC MODEL's own predicted coverage p_k = P(|f_k(u) - m_k| <= sigma_k) of the very interval the governed tables evaluate, on four directions; a draw-free 1-D measure over the shared u",
     "provenance": {
@@ -1199,53 +1199,53 @@
         "label": "SENSITIVITY, not the primary governed number",
         "direction": "near-null (j=0) eigenvector of cov_error WITH the declared curvature block",
         "eigenvalue_index": 0,
-        "eigenvalue_median": 9.779299913214613e-07,
+        "eigenvalue_median": 9.780424562438867e-07,
         "s": 0.010050373127401788,
         "degenerate_sigma": false,
-        "sigma_median": 0.0009889033879654876,
-        "m_median": 0.0006991834669221218,
-        "m_over_sigma_median": 0.7070290947149217,
+        "sigma_median": 0.0009889602496068973,
+        "m_median": 0.0006992382918278847,
+        "m_over_sigma_median": 0.7070438799331129,
         "quadratic_degeneration_bins": 0,
         "p": {
           "n_bins": 32,
-          "median": 0.8797710515240392,
-          "mean": 0.8797713201134203,
-          "min": 0.8797668856385579,
-          "max": 0.8797767375668286
+          "median": 0.8797735417416143,
+          "mean": 0.8797735807747877,
+          "min": 0.8797690014203123,
+          "max": 0.8797783012026058
         },
         "p_per_bin": [
-          0.8797668856385579,
-          0.8797671128530251,
-          0.8797673455700089,
-          0.8797675838349,
-          0.8797678276942087,
-          0.8797680771955861,
-          0.8797683323879295,
-          0.879768593321423,
-          0.8797688600476088,
-          0.879769132619439,
-          0.8797694110913659,
-          0.8797696955193905,
-          0.8797699859611242,
-          0.8797702824758771,
-          0.8797705851246795,
-          0.8797708939703801,
-          0.8797712090776983,
-          0.8797715305132976,
-          0.8797718583458353,
-          0.8797721926460325,
-          0.879772533486735,
-          0.8797728809429828,
-          0.8797732350920838,
-          0.8797735960136397,
-          0.8797739637896761,
-          0.8797743385046317,
-          0.8797747202454855,
-          0.8797751091017975,
-          0.8797755051657621,
-          0.8797759085323117,
-          0.8797763192991491,
-          0.8797767375668286
+          0.8797690014203123,
+          0.8797692760282241,
+          0.8797695538497974,
+          0.8797698347371935,
+          0.879770118540697,
+          0.8797704051087987,
+          0.87977069428832,
+          0.8797709859245393,
+          0.8797712798612747,
+          0.8797715759409959,
+          0.879771874004921,
+          0.8797721738931117,
+          0.8797724754445488,
+          0.8797727784972323,
+          0.8797730828882405,
+          0.8797733884538133,
+          0.8797736950294153,
+          0.8797740024498002,
+          0.8797743105490685,
+          0.8797746191607221,
+          0.8797749281177011,
+          0.8797752372524279,
+          0.8797755463968664,
+          0.8797758553825092,
+          0.8797761640404602,
+          0.8797764722014101,
+          0.879776779695675,
+          0.879777086353208,
+          0.8797773920036045,
+          0.8797776964761104,
+          0.8797779995996031,
+          0.8797783012026058
         ]
       },
       "A": {
@@ -1588,7 +1588,7 @@
       "n_cells": 2000000,
       "max_abs_difference_vs_midpoint_sum": 8.828548864656172e-06,
       "by_block": {
-        "A_sens": 3.025616037488632e-06,
+        "A_sens": 3.6420643081402915e-06,
         "A": 8.828548864656172e-06,
         "B": 3.1838486984625547e-06,
         "strong": 6.7245042639774155e-06
