@@ -1027,7 +1027,7 @@ _A12_CANON = {
 #: ``uncited_baseline`` - a pinned count of known-bad items that must not grow;
 #: this is that same mechanism, not a fresh waiver.  This is a CEILING that may
 #: only fall; raising it requires the same commit to reduce the real count.
-_A12_KNOWN_STALE = 125
+_A12_KNOWN_STALE = 121
 
 
 def _a12_mask_inline(line: str) -> str:
