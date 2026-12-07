@@ -149,12 +149,23 @@ def would_be_band(c: float) -> str:
 
 
 def stats_record(stats):
-    """A JSON record for one coverage triple, with the band comparison labelled 'would be'."""
+    """A JSON record for one coverage triple, with the band comparison labelled 'would be'.
+
+    All three branches are stored.  The preregistered band belongs to the STRONG branch alone --
+    a preregistration names one branch, so ``would_be_preregistered_band[branch=strong]`` keeps
+    its name and its scalar type unchanged.  The other two branches are carried under an
+    explicitly diagnostic stem, ``diagnostic_band_would_be[...]``, matching the diagnostic
+    vocabulary used elsewhere in this file (``pooled_diagnostic``,
+    ``empirical_centred[diagnostic_NOT_a_governing_test]``).  Storing one branch while the
+    printed row showed three was the gap this closes (TE ruling R3).
+    """
     return {
         "near_null": stats["near_null"],
         "strong": stats["strong"],
         "pooled_diagnostic": stats["pooled"],
         "would_be_preregistered_band[branch=strong]": would_be_band(stats["strong"]),
+        "diagnostic_band_would_be[branch=near_null]": would_be_band(stats["near_null"]),
+        "diagnostic_band_would_be[branch=pooled]": would_be_band(stats["pooled"]),
     }
 
 

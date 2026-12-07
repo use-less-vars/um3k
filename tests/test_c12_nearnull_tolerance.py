@@ -8,15 +8,18 @@ the record instead of fitted to it.  Arms 5 and 6 pin the two numbers the design
 turns on -- the admissible band CONTAINS the recorded coverage, and the inadmissible
 independence width EXCLUDES it.
 
-Arms 8-11 were added when the CANONICAL ARTEFACT was repointed, and repointed again by the
-MEAN-LAW FIX: ``coverage.json`` no longer holds the superseded s^4 bytes (``0cd75e9a...``) or
-the pre-fix s^3 bytes (``e46e1594...``) but the post-mean-fix bytes (``c3d34c2e...``,
-byte-identical to ``coverage_v3_mean_bonly.json``).  Arm 8 pins the superseded s^4 copy as the
-historical record, arm 9 pins the canonical name as the CURRENT bytes and ASSERTS that the
-pre-fix bytes survive unchanged under the v2 name, arm 10 pins the FROZEN band artefact (NOT
-re-derived) and shows BOTH observations inside it, and arm 11 bounds the sensitivity of the
-tolerance to the movement of ``p_primary`` between the versions.  Each repointing changed the
-constants this file pins; each superseded value is marked below.
+Arms 8-11 were added when the CANONICAL ARTEFACT was repointed, repointed again by the
+MEAN-LAW FIX, and repointed a THIRD time by ruling R3 (all three band branches stored):
+``coverage.json`` no longer holds the superseded s^4 bytes (``0cd75e9a...``), nor the pre-fix
+s^3 bytes (``e46e1594...``), nor the mean-fix bytes (``c3d34c2e...``) but the R3 bytes
+(``a2309713...``, byte-identical to ``coverage_v4_all_branches.json``).  Arm 8 pins the
+superseded s^4 copy as the historical record, arm 9 pins the canonical name as the CURRENT
+bytes and ASSERTS that the mean-fix bytes survive unchanged under the v3 name and the pre-fix
+bytes under the v2 name, arm 10 pins the FROZEN band artefact (NOT re-derived) and shows BOTH
+observations inside it, arm 11 bounds the sensitivity of the tolerance to the movement of
+``p_primary`` between the versions, and arm 12 pins that EVERY block's record stores the band
+of all THREE branches, not the strong branch alone.  Each repointing changed the constants
+this file pins; each superseded value is marked below.
 
 NO PASS/FAIL VERDICT IS ASSERTED ANYWHERE, and none may be added: passing this file says
 the tolerance is computed as documented, never that the declared model is calibrated.  The
@@ -89,13 +92,19 @@ BAND_SCRIPT = REPO_ROOT / "experiments" / "c12_nearnull_band_check.py"
 #: canonical name replaced": it now holds the PRESERVED PRE-FIX content, untouched by the mean-law
 #: fix and kept as the historical record.
 COVERAGE_V2_JSON = REPO_ROOT / "artifacts" / "c12_governed" / "coverage_v2_curvature_s3.json"
-#: The byte-identical companion of the CURRENT canonical bytes, written beside ``coverage.json`` so
-#: that a regeneration cannot destroy the pinned copy the way it did the previous one.
+#: The FROZEN mean-law-fix record.  It WAS the companion of the canonical bytes; since ruling R3
+#: it is the historical record only, and its bytes are pinned (arm 9) so a rewrite cannot hide.
 COVERAGE_V3_JSON = REPO_ROOT / "artifacts" / "c12_governed" / "coverage_v3_mean_bonly.json"
+#: The byte-identical companion of the CURRENT (R3) canonical bytes, written beside ``coverage.json``
+#: so that a regeneration cannot destroy the pinned copy the way it did the previous one.
+COVERAGE_V4_JSON = REPO_ROOT / "artifacts" / "c12_governed" / "coverage_v4_all_branches.json"
 SUPERSEDED_JSON = REPO_ROOT / "artifacts" / "c12_governed" / "coverage_v1_curvature_s4_superseded.json"
 
 #: sha256 of the governed bytes, pinned so that a silent rewrite fails an arm instead of a reader.
-SHA_CANONICAL = "c3d34c2ec3dd2a767bfa0ae19a4ce3ae26b1b3108224c1e56d4402c5b7eeb78e"
+SHA_CANONICAL = "a230971340047080935fba396199da0a5a77de670fcf25b486395cdc810a32f6"
+#: The mean-law-fix digest, SUPERSEDED as the canonical bytes by ruling R3.  The bytes survive
+#: unchanged as ``coverage_v3_mean_bonly.json`` and arm 9 pins them there.
+SHA_MEAN_FIX = "c3d34c2ec3dd2a767bfa0ae19a4ce3ae26b1b3108224c1e56d4402c5b7eeb78e"
 #: The PRE-FIX canonical digest.  The bytes it names are not gone: they survive unchanged as
 #: ``coverage_v2_curvature_s3.json``, and arm 9 pins them there, so the preservation is proven.
 SHA_PRE_MEAN_FIX = "e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81"
@@ -321,23 +330,31 @@ def test_8_the_superseded_artefact_still_holds_the_historical_record():
 def test_9_the_canonical_artefact_is_the_current_record():
     """Arm 9: ``coverage.json`` IS the CURRENT bytes, and yields the current canonical numbers.
 
-    Repointed, not merged, and repointed again by the mean-law fix: the canonical name now carries
-    the post-mean-fix bytes, byte-identical to ``coverage_v3_mean_bonly.json``.  The pre-fix bytes
-    are not lost -- they are preserved unchanged under the v2 name, and that preservation is
-    ASSERTED here rather than assumed.  Nothing below asserts that the two records agree; they do
-    not, and the last assertion is the measured size of the disagreement.
+    Repointed, not merged, and repointed by the mean-law fix and again by ruling R3: the canonical
+    name now carries the R3 bytes, byte-identical to ``coverage_v4_all_branches.json``.  Neither
+    earlier record is lost -- the mean-fix bytes are preserved unchanged under the v3 name and the
+    pre-fix bytes under the v2 name, and BOTH preservations are ASSERTED here rather than assumed.
+    Nothing below asserts that the records agree; they do not, and the last assertion is the
+    measured size of the disagreement.
     """
     if not COVERAGE_JSON.is_file():
         pytest.skip(f"canonical record absent: {COVERAGE_JSON.relative_to(REPO_ROOT)}")
     raw = COVERAGE_JSON.read_bytes()
     assert hashlib.sha256(raw).hexdigest() == SHA_CANONICAL
-    assert COVERAGE_V3_JSON.is_file(), f"pinned companion copy missing: {COVERAGE_V3_JSON.relative_to(REPO_ROOT)}"
-    assert raw == COVERAGE_V3_JSON.read_bytes()
+    assert COVERAGE_V4_JSON.is_file(), f"pinned companion copy missing: {COVERAGE_V4_JSON.relative_to(REPO_ROOT)}"
+    assert raw == COVERAGE_V4_JSON.read_bytes()
 
-    # The PRE-FIX canonical bytes still exist under the v2 name, unchanged: the fix did not rewrite
-    # history, and this arm proves it now instead of trusting the file name.
-    assert COVERAGE_V2_JSON.is_file(), f"preserved pre-fix copy missing: {COVERAGE_V2_JSON.relative_to(REPO_ROOT)}"
-    assert hashlib.sha256(COVERAGE_V2_JSON.read_bytes()).hexdigest() == SHA_PRE_MEAN_FIX
+    # SUPERSEDED records survive unchanged under their own names: repointing did not rewrite history.
+    # Plain asserts with NO is_file() guard on purpose -- a missing copy must FAIL this arm, not skip
+    # it, or the preservation would be asserted only while it happens to hold.
+    v3_raw = COVERAGE_V3_JSON.read_bytes()
+    assert len(v3_raw) == 56468
+    assert hashlib.sha256(v3_raw).hexdigest() == SHA_MEAN_FIX
+
+    # The PRE-FIX canonical bytes still exist under the v2 name, unchanged.
+    v2_raw = COVERAGE_V2_JSON.read_bytes()
+    assert len(v2_raw) == 58734
+    assert hashlib.sha256(v2_raw).hexdigest() == SHA_PRE_MEAN_FIX
 
     record = json.loads(raw.decode("utf-8"))
     assert _at(record, P_PRIMARY_KEY) == P_PRIMARY
@@ -346,6 +363,72 @@ def test_9_the_canonical_artefact_is_the_current_record():
     assert P_PRIMARY != P_PRIMARY_HISTORICAL
     assert math.isclose(
         (P_PRIMARY - P_PRIMARY_HISTORICAL) / P_PRIMARY_HISTORICAL, 2.8305291140477576e-06, rel_tol=1e-12
+    )
+
+
+def test_12_every_block_stores_the_band_of_all_three_branches():
+    """Arm 12: no branch's band is dropped from the artefact (ruling R3).
+
+    The printed row has always shown all three branches; the artefact stored only the STRONG
+    branch, so a reader of the record could not see the two diagnostic comparisons at all.  This
+    arm walks EVERY block of EVERY axis and requires all three labelled keys, each holding exactly
+    ``"PASS"`` or ``"FAIL"``, and then counts the band leaves so that a regression to strong-only
+    fails here (27 expected = 3 axes x 3 blocks x 3 branches) instead of passing silently.
+
+    NO branch is asserted to be ``"PASS"``: the preregistered band belongs to the strong branch
+    alone, so the diagnostic branches legitimately read ``"FAIL"`` where they leave that band.
+    """
+    if not COVERAGE_JSON.is_file():
+        pytest.skip(f"canonical record absent: {COVERAGE_JSON.relative_to(REPO_ROOT)}")
+    record = json.loads(COVERAGE_JSON.read_bytes().decode("utf-8"))
+
+    labels = {
+        "strong": "would_be_preregistered_band[branch=strong]",
+        "near_null": "diagnostic_band_would_be[branch=near_null]",
+        "pooled": "diagnostic_band_would_be[branch=pooled]",
+    }
+
+    axes = _at(record, "axes")
+    assert len(axes) == 3, f"expected 3 axes, found {sorted(axes)}"
+    for axis_name, axis in axes.items():
+        # A coverage block is exactly a stored ``stats_record`` triple, so ``pooled_diagnostic``
+        # is the discriminator.  An axis also carries dict-valued NON-blocks -- ``half_width_median``
+        # (``near_null``/``strong`` only) and ``empirical_mean_minus_prediction[...]`` (residual
+        # norms) -- and counting every dict child would pick those up and wrongly demand a band
+        # from them.
+        blocks = [
+            name for name, value in axis.items() if isinstance(value, dict) and "pooled_diagnostic" in value
+        ]
+        assert len(blocks) == 3, f"{axis_name}: expected 3 coverage blocks, found {sorted(blocks)}"
+        for block_name in blocks:
+            block = axis[block_name]
+            for branch, label in labels.items():
+                assert label in block, (
+                    f"{axis_name}/{block_name}: {branch} band missing ({label!r}); "
+                    "the record stores the strong branch alone"
+                )
+                value = block[label]
+                assert value in ("PASS", "FAIL"), f"{axis_name}/{block_name}: {label}={value!r}"
+
+    def _count_band_leaves(node):
+        total = 0
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if "[branch=" in key and (
+                    "would_be_preregistered_band" in key or "diagnostic_band_would_be" in key
+                ):
+                    assert value in ("PASS", "FAIL"), f"{key}={value!r}"
+                    total += 1
+                else:
+                    total += _count_band_leaves(value)
+        elif isinstance(node, list):
+            for item in node:
+                total += _count_band_leaves(item)
+        return total
+
+    assert _count_band_leaves(record) == 27, (
+        "expected 27 band leaves (3 axes x 3 blocks x 3 branches), found "
+        f"{_count_band_leaves(record)}"
     )
 
 

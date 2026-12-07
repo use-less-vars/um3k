@@ -104,19 +104,25 @@
         "near_null": 0.0013359375,
         "strong": 0.68271875,
         "pooled_diagnostic": 0.34202734375,
-        "would_be_preregistered_band[branch=strong]": "PASS"
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "FAIL",
+        "diagnostic_band_would_be[branch=pooled]": "FAIL"
       },
       "empirical_centred[diagnostic_NOT_a_governing_test]": {
         "near_null": 0.0,
         "strong": 0.682671875,
         "pooled_diagnostic": 0.3413359375,
-        "would_be_preregistered_band[branch=strong]": "PASS"
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "FAIL",
+        "diagnostic_band_would_be[branch=pooled]": "FAIL"
       },
       "model_centred[mu_bonly  b_k*s^2]": {
         "near_null": 0.0,
         "strong": 0.683484375,
         "pooled_diagnostic": 0.3417421875,
-        "would_be_preregistered_band[branch=strong]": "PASS"
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "FAIL",
+        "diagnostic_band_would_be[branch=pooled]": "FAIL"
       },
       "empirical_mean_minus_prediction[mu_bonly  b_k*s^2]": {
         "rms_abs": 0.0003310310534096271,
@@ -146,19 +152,25 @@
         "near_null": 0.76671875,
         "strong": 0.682359375,
         "pooled_diagnostic": 0.7245390625,
-        "would_be_preregistered_band[branch=strong]": "PASS"
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "FAIL",
+        "diagnostic_band_would_be[branch=pooled]": "PASS"
       },
       "empirical_centred[diagnostic_NOT_a_governing_test]": {
         "near_null": 0.8849453125,
         "strong": 0.68234375,
         "pooled_diagnostic": 0.78364453125,
-        "would_be_preregistered_band[branch=strong]": "PASS"
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "FAIL",
+        "diagnostic_band_would_be[branch=pooled]": "FAIL"
       },
       "model_centred[mu_bonly  b_k*s^2]": {
         "near_null": 0.8853046875,
         "strong": 0.6831015625,
         "pooled_diagnostic": 0.784203125,
-        "would_be_preregistered_band[branch=strong]": "PASS"
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "FAIL",
+        "diagnostic_band_would_be[branch=pooled]": "FAIL"
       },
       "empirical_mean_minus_prediction[mu_bonly  b_k*s^2]": {
         "rms_abs": 0.00033103105340962706,
@@ -188,19 +200,25 @@
         "near_null": 0.7663984375,
         "strong": 0.68084375,
         "pooled_diagnostic": 0.72362109375,
-        "would_be_preregistered_band[branch=strong]": "PASS"
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "FAIL",
+        "diagnostic_band_would_be[branch=pooled]": "PASS"
       },
       "empirical_centred[diagnostic_NOT_a_governing_test]": {
         "near_null": 0.8839765625,
         "strong": 0.6804921875,
         "pooled_diagnostic": 0.782234375,
-        "would_be_preregistered_band[branch=strong]": "PASS"
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "FAIL",
+        "diagnostic_band_would_be[branch=pooled]": "FAIL"
       },
       "model_centred[mu_bonly  b_k*s^2]": {
         "near_null": 0.8843984375,
         "strong": 0.680953125,
         "pooled_diagnostic": 0.78267578125,
-        "would_be_preregistered_band[branch=strong]": "PASS"
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "FAIL",
+        "diagnostic_band_would_be[branch=pooled]": "FAIL"
       },
       "empirical_mean_minus_prediction[mu_bonly  b_k*s^2]": {
         "rms_abs": 0.00033103105340962706,
@@ -1118,7 +1136,7 @@
       "no_verdict": "the +-2 sd quantities are a PROPOSAL ONLY; nothing is applied and no PASS/FAIL is printed for the near-null axis"
     }
   },
-  "wall_time_s": 3.487774298992008,
+  "wall_time_s": 5.598239780054428,
   "s8_exact_model_coverage": {
     "what_this_is": "the DECLARED CUBIC MODEL's own predicted coverage p_k = P(|f_k(u) - m_k| <= sigma_k) of the very interval the governed tables evaluate, on four directions; a draw-free 1-D measure over the shared u",
     "provenance": {
