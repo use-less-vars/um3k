@@ -293,6 +293,14 @@ and the value `m_pred = b_proj s^2 = 6.995999375015052e-04`; `:267` evaluates th
 | line 67 as written | `6.9953529e-04` | `≈ (1 - 9.2e-05)` of line 68 |
 | relative size | `3 (q_c/q_b) s^2 ≈ -9.24e-05` | scales as **`s^2`** |
 
+> **Note added after the fact (correction commit `25887e1`) -- the `m_pred` figure above is the
+> PRE-CORRECTION value and is left as written.** `6.995999375015052e-04` is `q_b s^2 + 3 q_c s^4`
+> (`6.996645909297045e-04 - 6.465e-08`), the median of the retired expression rather than of
+> `b_proj s^2`; the table's `q_b s^2` row above carries the same pre-correction value. Recomputed
+> read-only from `artifacts/c12_phase_probe/centred.json`: `median(q_b s^2) = 6.996645909297045e-04`
+> against the measured mean `6.943499015334223e-04`, ratio `1.0077` (`0.77` per cent; the
+> pre-correction median gives `1.0076`, which is the `0.76` per cent figure discussed below).
+
 Two things follow, and they must be kept apart:
 
 - **As a statement of law, line 67 is wrong** — it is not a mean of the declared model at any `s`.

@@ -292,7 +292,7 @@ Two findings belong to this correction. The first corrects this record's own den
    it does not independently certify every other term in the covariance implementation, and
    section 6 keeps that limit.
 
-   The third-order terms are carried in the same committed block and are not optional: `3 s^4 (a c^T + c a^T)` and `15 s^6 c c^T` in the covariance, `3 * q_c * s^4` in the mean. What the block omits is `d u^4`, which would contribute `12 s^6 b d^T` and `96 s^8 d d^T` to the covariance and `3 s^4 d` to the mean; that omission is the only truncation left, and it is what the acceptance band of section 5 measures. What would overturn the closure is a non-Gaussian or folded `u`, so that `E[u^3] != 0` -- a single symmetric law is what makes every odd moment here vanish -- or a `DeclaredCurvature` defined as `(1/2) d^2e/du^2` rather than as the raw `u^2`/`u^3` coefficients; the docstring and the finite-difference fit both say raw, so neither applies.
+   The third-order terms are carried in the same committed block and are not optional: `3 s^4 (a c^T + c a^T)` and `15 s^6 c c^T` in the covariance, and `3 * q_c * s^4` -- which is the quartic moment `q_c E[u^4] = q_c * 3 s^4 = -6.465e-08`, the Gaussian fourth-moment weight `E[z^4] = 3` on the cubic coefficient, a fourth-order quantity that does not enter the mean at all, since the cubic mean `q_c E[u^3]` is exactly zero under the declared symmetric law. What the block omits is `d u^4`, which would contribute `12 s^6 b d^T` and `96 s^8 d d^T` to the covariance and `3 s^4 d` to the mean; that omission is the only truncation left, and it is what the acceptance band of section 5 measures. What would overturn the closure is a non-Gaussian or folded `u`, so that `E[u^3] != 0` -- a single symmetric law is what makes every odd moment here vanish -- or a `DeclaredCurvature` defined as `(1/2) d^2e/du^2` rather than as the raw `u^2`/`u^3` coefficients; the docstring and the finite-difference fit both say raw, so neither applies.
 
 **The rule this cost us.** A quadratic form may only be compared with a quadratic form evaluated
 along the *same named direction*, and an eigenvalue must never be compared with an empirical
@@ -727,7 +727,7 @@ Licensed, because each is a statement about arithmetic on a synthetic fixture:
 * The committed second-order term, `2 * s^4 * b b^T` with `s = 1.005037e-02` — which is
   `2 * s^4 * q_b^2` with `q_b = 6.92668637689045` along `v` — reproduces the CENTRED empirical
   near-null moment to `1.0073` of it (`1.0061`-`1.0094` over all 32 bins) — and the same
-  coefficient `b` reproduces the near-null mean through `E[b u^2] = b s^2` to `1.0076`, so one
+  coefficient `b` reproduces the near-null mean through `E[b u^2] = b s^2` to `1.0077`, so one
   coefficient closes both. The `1.0105` (`1.0093`-`1.0122`) that the `u^2`-only term
   `3 * s^4 * q_b^2` gives is that same model measured against the UNCENTRED moment, and the ratio
   between `3 s^4 q_b^2` and `2 s^4 q_b^2` is exactly `3/2`. The shortfall of the first-order covariance is
