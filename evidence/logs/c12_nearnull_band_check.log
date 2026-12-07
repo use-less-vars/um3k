@@ -1,0 +1,89 @@
+==============================================================================
+experiments/c12_nearnull_band_check.py -- near-null tolerance band, applied
+==============================================================================
+UTC            2026-12-07T00:10:34+00:00
+SOURCE         artifacts/c12_governed/coverage.json
+SOURCE_SHA256  0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b
+EMITTED        artifacts/c12_governed/nearnull_band.json
+EMITTED_SHA256 e99fdec166cec1352a300b079972a5c05ef44b73399214c38419193de38dad76
+
+KEY PATHS READ (read-only; the source artefact is never written)
+  p_primary: s8_exact_model_coverage.cubic.A_sens.p.median
+  observed: S7_independence_and_tolerance.tolerance.AXIS-A-SENS /
+      Sigma=cov_err+curvature.near-null(j=0).coverage
+  n_draws: sources.n_trials
+  seed: sources.seed
+  sd_coverage: S7_independence_and_tolerance.tolerance.AXIS-A-SENS /
+      Sigma=cov_err+curvature.near-null(j=0).sd_coverage
+  naive_binomial: S7_independence_and_tolerance.tolerance.AXIS-A-SENS /
+      Sigma=cov_err+curvature.near-null(j=0).naive_binomial
+
+NUMBERS (provenance: p_primary and n_draws above; the rest is formula)
+  p_primary     0.8797710515240392
+  n_draws       4000   seed 20240117
+  se_worst      0.00514232312346097   k 2.0
+  band_lo       0.8694864052771173
+  band_hi       0.8900556977709612
+  halfwidth     0.01028464624692194
+  observed      0.8855234375
+  recorded_z    1.118635651213058
+
+CROSS CHECKS
+  hoeffding     alpha 0.05   halfwidth 0.02147347041733688
+                band [0.8582975811067024, 0.901244521941376]
+  independence  n_bins 32   halfwidth 0.00181808577582582
+                admissible false, band [0.8779529657482134, 0.8815891372998651]
+  ratio halfwidth / independence_halfwidth   5.65685424949238
+  record own sd_coverage 0.005016260576371323
+  record own naive_binomial 0.0008899248525954647
+  z using the record's own sd_coverage      1.146747839029109
+  inside_band   True
+
+NOTE no verdict is issued here.  The band is a PROPOSED tolerance awaiting theory
+     review; no threshold is installed and the record's gate stays OPEN.
+EXIT_CODE 0
+
+==============================================================================
+experiments/c12_nearnull_band_check.py -- near-null tolerance band, applied
+==============================================================================
+UTC            2026-12-07T00:10:34+00:00
+SOURCE         artifacts/c12_governed/coverage.json
+SOURCE_SHA256  0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b
+EMITTED        artifacts/c12_governed/nearnull_band.json
+EMITTED_SHA256 e99fdec166cec1352a300b079972a5c05ef44b73399214c38419193de38dad76
+
+KEY PATHS READ (read-only; the source artefact is never written)
+  p_primary: s8_exact_model_coverage.cubic.A_sens.p.median
+  observed: S7_independence_and_tolerance.tolerance.AXIS-A-SENS /
+      Sigma=cov_err+curvature.near-null(j=0).coverage
+  n_draws: sources.n_trials
+  seed: sources.seed
+  sd_coverage: S7_independence_and_tolerance.tolerance.AXIS-A-SENS /
+      Sigma=cov_err+curvature.near-null(j=0).sd_coverage
+  naive_binomial: S7_independence_and_tolerance.tolerance.AXIS-A-SENS /
+      Sigma=cov_err+curvature.near-null(j=0).naive_binomial
+
+NUMBERS (provenance: p_primary and n_draws above; the rest is formula)
+  p_primary     0.8797710515240392
+  n_draws       4000   seed 20240117
+  se_worst      0.00514232312346097   k 2.0
+  band_lo       0.8694864052771173
+  band_hi       0.8900556977709612
+  halfwidth     0.01028464624692194
+  observed      0.8855234375
+  recorded_z    1.118635651213058
+
+CROSS CHECKS
+  hoeffding     alpha 0.05   halfwidth 0.02147347041733688
+                band [0.8582975811067024, 0.901244521941376]
+  independence  n_bins 32   halfwidth 0.00181808577582582
+                admissible false, band [0.8779529657482134, 0.8815891372998651]
+  ratio halfwidth / independence_halfwidth   5.65685424949238
+  record own sd_coverage 0.005016260576371323
+  record own naive_binomial 0.0008899248525954647
+  z using the record's own sd_coverage      1.146747839029109
+  inside_band   True
+
+NOTE no verdict is issued here.  The band is a PROPOSED tolerance awaiting theory
+     review; no threshold is installed and the record's gate stays OPEN.
+EXIT_CODE 0

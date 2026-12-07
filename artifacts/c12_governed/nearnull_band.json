@@ -1,0 +1,48 @@
+{
+  "what_this_is": "The near-null tolerance band of emfit/c12_nearnull_tolerance.py applied to the declared model's exact prediction and to the recorded sampling design. The width is computed from p_primary, n_draws and k = 2.0 alone, before the observed coverage is read, so the observation cannot widen or narrow it. This is a PROPOSAL for theory review: no threshold is installed, nothing is certified, and the record's gate stays OPEN.",
+  "generated_by": "experiments/c12_nearnull_band_check.py",
+  "source_artefact": {
+    "path": "artifacts/c12_governed/coverage.json",
+    "sha256": "0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b",
+    "written_by_this_script": false
+  },
+  "key_paths": {
+    "p_primary": "s8_exact_model_coverage.cubic.A_sens.p.median",
+    "observed": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.near-null(j=0).coverage",
+    "n_draws": "sources.n_trials",
+    "seed": "sources.seed",
+    "sd_coverage": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.near-null(j=0).sd_coverage",
+    "naive_binomial": "S7_independence_and_tolerance.tolerance.AXIS-A-SENS / Sigma=cov_err+curvature.near-null(j=0).naive_binomial"
+  },
+  "p_primary": 0.8797710515240392,
+  "n_draws": 4000,
+  "k": 2.0,
+  "band_lo": 0.8694864052771173,
+  "band_hi": 0.8900556977709612,
+  "halfwidth": 0.01028464624692194,
+  "se_worst": 0.00514232312346097,
+  "observed": 0.8855234375,
+  "recorded_z": 1.118635651213058,
+  "cross_checks": {
+    "hoeffding_alpha": 0.05,
+    "hoeffding_halfwidth": 0.02147347041733688,
+    "hoeffding_band": [
+      0.8582975811067024,
+      0.901244521941376
+    ],
+    "independence_n_bins": 32,
+    "independence_halfwidth": 0.00181808577582582,
+    "independence_band": [
+      0.8779529657482134,
+      0.8815891372998651
+    ],
+    "independence_admissible": false,
+    "record_sd_coverage": 0.005016260576371323,
+    "record_naive_binomial": 0.0008899248525954647,
+    "z_using_record_sd_coverage": 1.146747839029109,
+    "ratio_halfwidth_over_independence": 5.65685424949238,
+    "inside_band": true
+  },
+  "verdict": "none -- proposal only; gate OPEN, no threshold installed",
+  "status": "PROPOSED, awaiting theory review"
+}
