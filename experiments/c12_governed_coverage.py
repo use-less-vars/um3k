@@ -79,6 +79,24 @@ N = int(nl.N_FREQ)
 CHI2_1_COVERAGE = 0.6827
 COVERAGE_TOL = 0.05
 
+#: v5: the reference for the NEAR-NULL (j = 0) component of every axis -- the declared cubic
+#: model's own median predicted coverage on the curvature-included near-null direction, i.e. the
+#: value computed later in this driver as ``float(np.median(s8_p["A_sens"]))`` (the S8 bridge).
+#: It REPLACES ``chi1["value"]`` (= ``scaled_chi2_one_dof()`` = 0.8797616593431027) for the
+#: near-null tolerance records only.  The pure-quadratic closed form is NOT superseded: it stays
+#: the correct limit where it is published, and is untouched in
+#: ``payload["s8_exact_model_coverage"]["pure_quadratic_limit"]["reference"]``.
+#: Because the S8 bridge runs AFTER the S7 loop, the number cannot be read in-loop; it is
+#: mirrored here and ``main`` asserts that this constant EQUALS the freshly computed median.
+NEAR_NULL_REFERENCE_V5 = 0.8797735417416143
+
+#: the band vocabulary is five literal values, and no other value may be emitted: PASS / FAIL
+#: exist only for the STRONG branch (a preregistration names one branch), the near-null branch
+#: is NOT_APPLICABLE (whether it is near-null-dominated at all is carried by
+#: ``near_null_classification``, a different question), DEGENERATE marks a cell whose sd(Y) is
+#: numerically zero, and the pooled component has NO_REFERENCE because no reference exists.
+BAND_OUTCOMES = frozenset({"PASS", "FAIL", "DEGENERATE", "NOT_APPLICABLE", "NO_REFERENCE"})
+
 # the six published zero-centred numbers, verbatim from
 # artifacts/c12_phase_probe/centred.json:1348-1357 (part_c blocks 0 and 1).  The probe's names:
 #   "neg" = component j = 0 = NEAR-NULL,  "pos" = component j = 1 = STRONG.
@@ -143,12 +161,42 @@ def probe_named(stats):
     return {"neg": stats["near_null"], "pos": stats["strong"], "pooled": stats["pooled"]}
 
 
-def would_be_band(c: float) -> str:
-    """'would be PASS/FAIL' against the preregistered band -- never a validation verdict."""
-    return "PASS" if abs(c - CHI2_1_COVERAGE) <= COVERAGE_TOL else "FAIL"
+def would_be_band(c: float, branch: str = "strong") -> str:
+    """'would be PASS/FAIL' against the preregistered band -- never a validation verdict.
+
+    Returns one of ``BAND_OUTCOMES`` and never anything else.  Only the STRONG branch has a
+    preregistered reference, so it alone can be PASS or FAIL; the near-null branch is
+    NOT_APPLICABLE (the separate question -- is this direction near-null-dominated at all -- is
+    answered by ``near_null_classification``) and the pooled component has NO_REFERENCE.
+    """
+    if branch == "strong":
+        return "PASS" if abs(c - CHI2_1_COVERAGE) <= COVERAGE_TOL else "FAIL"
+    if branch == "near_null":
+        return "NOT_APPLICABLE"
+    return "NO_REFERENCE"
 
 
-def stats_record(stats):
+def near_null_classification(S) -> str:
+    """Is the near-null (j = 0) direction of this Sigma a RESOLVED direction, or a null space?
+
+    The answer is DERIVED, never hardcoded: it is the degeneracy predicate already used by
+    experiments/c12_nonlinear.py (``lam_min > LAMBDA_RATIO_FLOOR * lam_max``, ratio taken
+    eigen-value-wise per bin), evaluated on the very S the block is built from.
+
+      * no bin resolved  -> "NOT_NEAR_NULL_DOMINATED": the per-bin 2x2 is numerically
+        rank-deficient everywhere, so component j = 0 is a null-space artefact and no statistic
+        computed on it means anything (AXIS-A / Sigma=cov_err: 0 of 32 bins resolved).
+      * any bin resolved -> "NEAR_NULL_DOMINATED": the direction exists and the near-null
+        statistics are computable (AXIS-A-SENS and AXIS-B: 32 of 32 bins resolved).
+
+    Both literals are in scope; the field is a classification, NOT a verdict.
+    """
+    w = np.linalg.eigvalsh(np.asarray(S, dtype=float))
+    in_scope = w[:, 0] > nl.LAMBDA_RATIO_FLOOR * w[:, 1]
+    return "NEAR_NULL_DOMINATED" if bool(in_scope.any()) else "NOT_NEAR_NULL_DOMINATED"
+
+
+def stats_record(stats, classification: str | None = None):
     """A JSON record for one coverage triple, with the band comparison labelled 'would be'.
 
     All three branches are stored.  The preregistered band belongs to the STRONG branch alone --
@@ -158,14 +206,23 @@ def stats_record(stats):
     vocabulary used elsewhere in this file (``pooled_diagnostic``,
     ``empirical_centred[diagnostic_NOT_a_governing_test]``).  Storing one branch while the
     printed row showed three was the gap this closes (TE ruling R3).
+
+    v5: the three band leaves keep their names, their positions and their STRING type, but their
+    vocabulary widens from two literals to the five of ``BAND_OUTCOMES`` (strong is the only
+    branch that can be PASS/FAIL).  The sibling ``classification`` key carries
+    ``near_null_classification(S)`` for this block's Sigma -- a classification of the DIRECTION,
+    deliberately not folded into a band leaf, because 'is it near-null-dominated' and 'would it
+    be in band' are different questions and must not share a field.
     """
     return {
         "near_null": stats["near_null"],
         "strong": stats["strong"],
         "pooled_diagnostic": stats["pooled"],
-        "would_be_preregistered_band[branch=strong]": would_be_band(stats["strong"]),
-        "diagnostic_band_would_be[branch=near_null]": would_be_band(stats["near_null"]),
-        "diagnostic_band_would_be[branch=pooled]": would_be_band(stats["pooled"]),
+        "would_be_preregistered_band[branch=strong]": would_be_band(stats["strong"], "strong"),
+        "diagnostic_band_would_be[branch=near_null]": would_be_band(stats["near_null"],
+                                                                    "near_null"),
+        "diagnostic_band_would_be[branch=pooled]": would_be_band(stats["pooled"], "pooled"),
+        "classification": classification,
     }
 
 
@@ -173,12 +230,13 @@ def emit_row(label: str, stats, band: bool = False) -> None:
     """One coverage row: near-null and strong on the line, pooled BELOW it, never a headline."""
     tail = ""
     if band:
-        tail = (f"   would be {would_be_band(stats['near_null'])} (near-null) / "
-                f"{would_be_band(stats['strong'])} (strong) vs |c-0.6827|<=0.05")
+        tail = (f"   would be {would_be_band(stats['near_null'], 'near_null')} (near-null) / "
+                f"{would_be_band(stats['strong'], 'strong')} (strong) vs |c-0.6827|<=0.05")
     say(f"  {label:<46s} near-null(j=0) {stats['near_null']:.10f}   "
         f"strong(j=1) {stats['strong']:.10f}{tail}")
     say(f"  {'':<46s} pooled        {stats['pooled']:.10f}   "
-        f"(diagnostic only, not a headline; would be {would_be_band(stats['pooled'])})")
+        f"(diagnostic only, not a headline; would be "
+        f"{would_be_band(stats['pooled'], 'pooled')})")
 
 
 def stage_declared_with_curvature(freq, supply, cov_v, coef, s_curv):
@@ -316,6 +374,117 @@ def parse_args(argv=None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def tolerance_record(coverage, sd_y, n_trials, k, ref, se_inflation_factor=None):
+    """One S7-TOLERANCE cell, in the v5 vocabulary (a SUPERSET of the v4 key set).
+
+    Every v4 key is still emitted, with the same name and the same JSON type.  What changed is
+    the DENOMINATOR and the vocabulary:
+
+      * ``naive_binomial = sqrt(p_ref (1 - p_ref) / (n_trials * k))`` with ``p_ref`` the
+        REFERENCE, not the observed coverage.  The v4 form put the observation on both sides of
+        the ratio, which made an exactly-zero coverage cell read as ``0/0`` -- the AXIS-A /
+        Sigma=cov_err near-null cell.  With no reference (the pooled component) there is no
+        p_ref, so the binomial se does not exist and the field is ``null``: never ``0.0``.
+      * ``design_effect`` keeps its v4 key name and its type, but it is what it always was
+        numerically -- the ratio of the clustered sd to that binomial se -- i.e. a SE INFLATION
+        FACTOR, and NOT a full survey design effect (that is a VARIANCE ratio, published
+        separately as ``variance_design_effect``).  The two coincide only for k = 1.
+      * the five-literal band vocabulary: only the STRONG branch (``ref == CHI2_1_COVERAGE``)
+        can be PASS or FAIL; any other valid reference is the near-null branch and is
+        NOT_APPLICABLE (a preregistration names one branch); no reference is NO_REFERENCE; and
+        a DEGENERATE cell -- one whose sd(Y) has collapsed to zero or which records no coverage
+        event at all -- takes that literal regardless of branch, because no band statement of
+        any kind is meaningful there.
+
+    The component is identified by its REFERENCE, this record's only branch-carrying argument:
+    ``CHI2_1_COVERAGE`` -> strong, any other reference in (0, 1) -> near-null, ``None`` (or an
+    out-of-range value) -> pooled.
+
+    ``se_inflation_factor`` is the pressure-release hook: when supplied, the record reports THAT
+    factor (and the quantities derived from it) instead of the in-sample one; it exists so a
+    pre-declared factor can be recorded without re-deriving the statistics from the draws.
+
+    Nothing here is a verdict: ``outcome`` says what a band WOULD say, and the field is named
+    for the tolerance, not for a validation claim.
+    """
+    n_trials = int(n_trials)
+    k = int(k)
+    coverage = float(coverage)
+    sd_y = float(sd_y)
+    sd_cov = sd_y / math.sqrt(float(n_trials))
+    coverage_events = int(round(coverage * float(n_trials * k)))
+
+    has_ref = ref is not None and 0.0 < float(ref) < 1.0
+    p_ref = float(ref) if has_ref else None
+    is_strong = has_ref and p_ref == CHI2_1_COVERAGE
+    degenerate = (sd_y == 0.0) or (coverage_events == 0)
+
+    naive = (math.sqrt(p_ref * (1.0 - p_ref) / float(n_trials * k)) if has_ref else None)
+
+    se_infl = deff = var_deff = rho = ratio = se_pre = band_pre = z_pre = None
+    if has_ref and not degenerate:
+        if se_inflation_factor is None:
+            se_infl = (sd_cov / naive) if naive > 0.0 else None
+        else:
+            se_infl = float(se_inflation_factor)
+        if se_infl is not None:
+            deff = se_infl
+            var_deff = se_infl * se_infl
+            rho = ((var_deff - 1.0) / float(k - 1)) if k > 1 else None
+            ratio = var_deff / float(k)
+            se_pre = se_infl * naive
+            band_pre = [p_ref - 2.0 * se_pre, p_ref + 2.0 * se_pre]
+            z_pre = ((coverage - p_ref) / se_pre) if se_pre > 0.0 else None
+
+    if not has_ref:
+        outcome = "NO_REFERENCE"
+        deff_status = "NO_REFERENCE"
+        reason = "no valid reference exists for the pooled component"
+    elif degenerate:
+        outcome = "DEGENERATE"
+        deff_status = "NOT_ESTIMABLE"
+        reason = "Insufficient coverage events for a reliable cluster variance estimate"
+    elif is_strong:
+        outcome = ("PASS" if abs(coverage - CHI2_1_COVERAGE) <= COVERAGE_TOL else "FAIL")
+        deff_status = "ESTIMABLE"
+        reason = None
+    else:
+        outcome = "NOT_APPLICABLE"
+        deff_status = "ESTIMABLE"
+        reason = ("the preregistered band names the strong branch, so no PASS/FAIL is issued "
+                  "for the near-null direction")
+    assert outcome in BAND_OUTCOMES, outcome
+
+    return {
+        "coverage": coverage,
+        "sd_Y": sd_y,
+        "sd_coverage": sd_cov,
+        "coverage_events": coverage_events,
+        "naive_binomial": naive,
+        "se_inflation_factor": se_infl,
+        "design_effect": deff,
+        "variance_design_effect": var_deff,
+        "intracluster_correlation": rho,
+        "cluster_variance_ratio": ratio,
+        "se_predeclared": se_pre,
+        "band_predeclared_2sd": band_pre,
+        "reference": p_ref,
+        "z": ((coverage - p_ref) / sd_cov) if (has_ref and sd_cov > 0.0) else None,
+        "z_predeclared": z_pre,
+        "band_2sd_proposal_only": ([p_ref - 2.0 * sd_cov, p_ref + 2.0 * sd_cov]
+                                   if has_ref else None),
+        "outcome": outcome,
+        "deff_status": deff_status,
+        "reason": reason,
+        "design_effect_note": (
+            "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) "
+            "with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR "
+            "INFLATION FACTOR, not a variance ratio -- for the latter see "
+            "variance_design_effect = design_effect**2"
+        ),
+    }
+
+
 def main(args: argparse.Namespace | None = None) -> int:
     global LOG_LEVEL
     if args is None:
@@ -424,6 +593,7 @@ def main(args: argparse.Namespace | None = None) -> int:
 
     def axis_block(u, S, e, eigenvectors_of, covariance_of):
         """All governing / historical / diagnostic statistics on one (u, Sigma) axis."""
+        classification = near_null_classification(S)
         hist, proj, sigma = components(u, S, e, centre=None)
         emp_mean = proj.mean(axis=0)
         diag, _p, _s = components(u, S, e, centre=emp_mean)
@@ -432,8 +602,9 @@ def main(args: argparse.Namespace | None = None) -> int:
             "covariance": covariance_of,
             "half_width_median": {"near_null": float(np.median(sigma[:, 0])),
                                   "strong": float(np.median(sigma[:, 1]))},
-            "zero_centred": stats_record(hist),
-            "empirical_centred[diagnostic_NOT_a_governing_test]": stats_record(diag),
+            "zero_centred": stats_record(hist, classification),
+            "empirical_centred[diagnostic_NOT_a_governing_test]": stats_record(diag,
+                                                                              classification),
         }
         say(f"  half-widths (median sigma): near-null {np.median(sigma[:, 0]):.6e}, "
             f"strong {np.median(sigma[:, 1]):.6e}")
@@ -451,7 +622,7 @@ def main(args: argparse.Namespace | None = None) -> int:
             norm_m = float(np.sqrt((m ** 2).sum()))
             cosine = (float((emp_mean * m).sum()) / (norm_emp * norm_m)
                       if norm_emp > 0.0 and norm_m > 0.0 else None)
-            rec[f"model_centred[{name}]"] = stats_record(gov)
+            rec[f"model_centred[{name}]"] = stats_record(gov, classification)
             rec[f"empirical_mean_minus_prediction[{name}]"] = {
                 "rms_abs": rms_diff,
                 "rms_sigma": rms_sigma,
@@ -709,8 +880,35 @@ def main(args: argparse.Namespace | None = None) -> int:
             "moment_reduction": "per bin, then min / median / max over the 32 bins",
             "cluster_mean": "Y_t = (1/32) sum_k Z_tk (pooled: (1/64) over both components)",
             "sd_coverage": "sd(Y)/sqrt(4000), sd(Y) the SAMPLE sd (ddof=1) of the 4000 Y_t",
-            "naive": "sqrt(p (1-p)/(4000*32)), p = coverage",
-            "design_effect": "sd(coverage)/naive",
+            "naive": "sqrt(p_ref (1-p_ref)/(4000*32)), p_ref = the REFERENCE, never the "
+                     "observed coverage; null when the component has no reference (pooled).  "
+                     "v4 used p = coverage, which put the observation on both sides and made "
+                     "a cell with sd(Y) = 0 read as 0/0",
+            "se_inflation_factor": "sd(coverage)/naive_binomial -- the factor by which the "
+                                   "clustered sd exceeds the binomial standard error.  A "
+                                   "ratio of STANDARD ERRORS, not a variance ratio",
+            "design_effect": "v4 key name RETAINED, same value and same type as "
+                             "se_inflation_factor (a standard-error inflation factor).  It is "
+                             "NOT a survey design effect, which is a VARIANCE ratio -- that "
+                             "quantity is published as variance_design_effect",
+            "variance_design_effect": "se_inflation_factor**2; null when not estimable",
+            "intracluster_correlation": "(variance_design_effect - 1)/(k - 1), k = the "
+                                        "number of indicators per draw (32 for "
+                                        "near-null/strong, 64 for pooled)",
+            "cluster_variance_ratio": "variance_design_effect/k",
+            "se_predeclared": "se_inflation_factor * naive_binomial",
+            "band_predeclared_2sd": "reference +- 2 se_predeclared; PROPOSAL ONLY",
+            "z_predeclared": "(coverage - reference)/se_predeclared",
+            "near_null_reference": "NEAR_NULL_REFERENCE_V5 = the S8 bridge median "
+                                   "float(np.median(s8_p['A_sens'])), which REPLACES the "
+                                   "pure-quadratic closed form for the near-null component "
+                                   "of every axis",
+            "outcome": "one of PASS / FAIL / DEGENERATE / NOT_APPLICABLE / NO_REFERENCE; "
+                       "PASS and FAIL exist only for the strong branch, because a "
+                       "preregistration names one branch",
+            "deff_status": "ESTIMABLE / NOT_ESTIMABLE / NO_REFERENCE -- separate from the "
+                           "outcome, because 'the band would say X' and 'the factor exists' "
+                           "are different questions",
             "z": "(coverage - reference)/sd(coverage)",
         },
         "s_declared_median": s_curv,
@@ -857,13 +1055,27 @@ def main(args: argparse.Namespace | None = None) -> int:
         "draw, which reproduces the pooled coverage exactly")
     say("S7-TOLERANCE (a) [all axes, all Sigma variants] sd(Y) = SAMPLE sd of the 4000 Y_t, "
         "ddof=1 ; sd(coverage) = sd(Y)/sqrt(4000)")
-    say("S7-TOLERANCE (b) [all axes, all Sigma variants] naive = sqrt(p (1-p)/(4000*32)) with "
-        "p = coverage -- WRONG here, it ignores that the 32 bins of one draw are correlated")
-    say("S7-TOLERANCE (b) [all axes, all Sigma variants] design effect = sd(coverage)/naive, "
-        "the size of that clustering correction")
+    say(f"S7-TOLERANCE (b) [all axes, all Sigma variants] naive = "
+        f"sqrt(p_ref (1-p_ref)/({n_trials}*32)) with p_ref = the REFERENCE, NOT the observed "
+        "coverage.  The v4 form used the observation on both sides of the ratio, so a cell "
+        "whose sd(Y) had collapsed read as 0/0; the binomial standard error is a function of "
+        "the reference and the design, never of the realised value.  The pooled component has "
+        "no reference at all, so its binomial se does not exist and is stored as null")
+    say("S7-TOLERANCE (b) [all axes, all Sigma variants] design effect = sd(coverage)/naive = "
+        "the SE INFLATION FACTOR: a ratio of STANDARD ERRORS, not a variance ratio (that is "
+        "published beside it as variance_design_effect).  The 32 bins of one draw ARE "
+        "correlated and this factor is exactly how much that correlation inflates the se")
+    say("S7-TOLERANCE (b) [near-null(j=0)] reference = NEAR_NULL_REFERENCE_V5 = "
+        f"{NEAR_NULL_REFERENCE_V5:.16f}, the declared cubic model's median predicted coverage "
+        "on the curvature-included near-null direction (the S8 bridge), REPLACING "
+        f"{chi1['value']:.16f} (the pure-quadratic closed form -- correct as the s -> 0 "
+        "limit, but that limit is not the declared model here).  'would be in band' is "
+        "defined only against a preregistered reference, and no preregistration names the "
+        "near-null direction, so the near-null branch is NOT_APPLICABLE, never PASS/FAIL")
     say("S7-TOLERANCE (c) [all axes, all Sigma variants] z = (coverage - reference)/sd(coverage)")
-    say("S7-TOLERANCE (d) [all axes, all Sigma variants] PROPOSAL ONLY: reference +- "
-        "2 sd(coverage).  NOT applied; no PASS/FAIL is printed for the near-null axis")
+    say("S7-TOLERANCE (d) [all axes, all Sigma variants] vocabulary is the five literals "
+        "PASS / FAIL / DEGENERATE / NOT_APPLICABLE / NO_REFERENCE.  The +-2 quantities are "
+        "PROPOSAL ONLY: nothing is applied, and no validation verdict is issued anywhere")
     for key, tag, u, S in sigma_variants:
         var = np.einsum("nji,njk,nkl->nil", u, S, u)
         sigma = np.sqrt(np.maximum(np.stack([var[:, 0, 0], var[:, 1, 1]], axis=1), 0.0))
@@ -871,43 +1083,47 @@ def main(args: argparse.Namespace | None = None) -> int:
         m = np.einsum("nij,ni->nj", u, mu_bonly)
         inside = (proj - m[None, :, :]) ** 2 <= sigma[None, :, :] ** 2
         tol = {}
-        for j, cname, ref in ((0, "near-null(j=0)", chi1["value"]),
+        for j, cname, ref in ((0, "near-null(j=0)", NEAR_NULL_REFERENCE_V5),
                              (1, "strong(j=1)", CHI2_1_COVERAGE),
                              (None, "pooled", None)):
             Z = (inside[:, :, j] if j is not None else inside.reshape(n_trials, -1))
             Y = Z.mean(axis=1)
-            cov = float(Y.mean())
-            sd_y = float(Y.std(ddof=1))
-            sd_cov = sd_y / math.sqrt(float(n_trials))
-            naive = (math.sqrt(cov * (1.0 - cov) / (n_trials * Z.shape[1]))
-                     if 0.0 < cov < 1.0 else 0.0)
-            deff = (sd_cov / naive) if naive > 0.0 else None
-            z = ((cov - ref) / sd_cov) if (ref is not None and sd_cov > 0.0) else None
+            # ONE builder for the artefact and for the printed line: they cannot disagree
+            rec = tolerance_record(float(Y.mean()), float(Y.std(ddof=1)), n_trials,
+                                   Z.shape[1], ref)
+            tol[cname] = rec
             pre = f"S7-TOLERANCE {tag} {cname}"
-            say(f"{pre} (a) sd(Y) {sd_y:.6e}   sd(coverage) = sd(Y)/sqrt({n_trials}) "
-                f"{sd_cov:.6e}   ({n_trials} draws, {Z.shape[1]} indicators per draw, ddof=1)")
-            say(f"{pre} (b) naive sqrt(p(1-p)/{n_trials * Z.shape[1]}) {naive:.6e}   design "
-                f"effect {('n/a' if deff is None else f'{deff:.4f}')}")
+            nb, f_infl = rec["naive_binomial"], rec["se_inflation_factor"]
+            var_deff, z_pre, band_pre = (rec["variance_design_effect"], rec["z_predeclared"],
+                                         rec["band_predeclared_2sd"])
+            z_leg, why = rec["z"], rec["reason"]
+            say(f"{pre} (a) sd(Y) {rec['sd_Y']:.6e}   sd(coverage) = sd(Y)/sqrt({n_trials}) "
+                f"{rec['sd_coverage']:.6e}   ({n_trials} draws, {Z.shape[1]} indicators per "
+                f"draw, ddof=1; {rec['coverage_events']} coverage events)")
+            say(f"{pre} (b) naive sqrt(p_ref(1-p_ref)/{n_trials * Z.shape[1]}) with p_ref = "
+                f"the REFERENCE, never the observed coverage: "
+                f"{('n/a -- no reference, so no binomial se exists' if nb is None else f'{nb:.6e}')}"
+                f"   se inflation factor "
+                f"{('n/a' if f_infl is None else f'{f_infl:.6f}')}   variance design effect "
+                f"{('n/a' if var_deff is None else f'{var_deff:.6f}')}")
             if ref is not None:
-                say(f"{pre} (c) coverage {cov:.10f}  reference {ref:.12f}  z "
-                    f"{('n/a -- sd(coverage) = 0, the ratio is undefined' if z is None else f'{z:+.4f}')}")
-                say(f"{pre} (d) PROPOSAL ONLY, not applied: {ref:.12f} +- 2 sd = "
-                    f"{ref - 2.0 * sd_cov:.6f} .. {ref + 2.0 * sd_cov:.6f} "
-                    f"(half-width {2.0 * sd_cov:.6e})")
+                say(f"{pre} (c) coverage {rec['coverage']:.10f}  reference {ref:.12f}  z "
+                    f"{('n/a -- sd(coverage) = 0, the ratio is undefined' if z_leg is None else f'{z_leg:+.4f}')}"
+                    f"   z_predeclared "
+                    f"{('n/a' if z_pre is None else f'{z_pre:+.4f}')}")
+                say(f"{pre} (d) BAND: outcome {rec['outcome']} ({rec['deff_status']}); "
+                    f"predeclared reference +- 2 se_predeclared = "
+                    f"{('n/a' if band_pre is None else f'{band_pre[0]:.6f} .. {band_pre[1]:.6f}')}"
+                    f"; v4 PROPOSAL ONLY reference +- 2 sd(coverage) = "
+                    f"{rec['band_2sd_proposal_only'][0]:.6f} .. "
+                    f"{rec['band_2sd_proposal_only'][1]:.6f}"
+                    f"{'' if why is None else '  [' + why + ']'}")
             else:
-                say(f"{pre} (c) coverage {cov:.10f}  no single reference is defined for the "
-                    "pooled diagnostic, so no z is printed")
-            tol[cname] = {
-                "coverage": cov,
-                "sd_Y": sd_y,
-                "sd_coverage": sd_cov,
-                "naive_binomial": naive,
-                "design_effect": deff,
-                "reference": ref,
-                "z": z,
-                "band_2sd_proposal_only": ([ref - 2.0 * sd_cov, ref + 2.0 * sd_cov]
-                                           if ref is not None else None),
-            }
+                say(f"{pre} (c) coverage {rec['coverage']:.10f}  no single reference is defined "
+                    "for the pooled diagnostic, so no z is printed  "
+                    f"[outcome {rec['outcome']}: {rec['reason']}]")
+            assert rec["outcome"] in BAND_OUTCOMES, rec
+
         s7_json["tolerance"][tag] = tol
 
     # ------------------------------------------------------------- S7 summary
@@ -927,17 +1143,20 @@ def main(args: argparse.Namespace | None = None) -> int:
     tol_a = s7_json["tolerance"]["AXIS-A / Sigma=cov_err (first-order, no curvature block)"]
     tol_b = s7_json["tolerance"]["AXIS-B (EXPLORATORY) / Sigma=c_emp"]
     deff_as = tol_as["near-null(j=0)"]["design_effect"]
+    deff_a = tol_a["near-null(j=0)"]["design_effect"]
     deff_b = tol_b["near-null(j=0)"]["design_effect"]
     say(f"S7 SUMMARY 4 sd(coverage) near-null (clustered) = "
-        f"{tol_as['near-null(j=0)']['sd_coverage']:.6e}; naive = "
-        f"{tol_as['near-null(j=0)']['naive_binomial']:.6e}; design effect = "
+        f"{tol_as['near-null(j=0)']['sd_coverage']:.6e}; naive (p_ref = the near-null "
+        f"reference) = {tol_as['near-null(j=0)']['naive_binomial']:.6e}; se inflation factor = "
         f"{('n/a' if deff_as is None else f'{deff_as:.4f}')}   (AXIS-A-SENS / "
-        f"Sigma=cov_err+curvature; AXIS-A / Sigma=cov_err has coverage "
-        f"{tol_a['near-null(j=0)']['coverage']:.10f}, so sd(Y) and the naive sd are both 0 and "
-        f"the ratio is undefined; AXIS-B / Sigma=c_emp = "
+        f"Sigma=cov_err+curvature); AXIS-B / Sigma=c_emp = "
         f"{tol_b['near-null(j=0)']['sd_coverage']:.6e} / "
         f"{tol_b['near-null(j=0)']['naive_binomial']:.6e} / "
-        f"{('n/a' if deff_b is None else f'{deff_b:.4f}')})")
+        f"{('n/a' if deff_b is None else f'{deff_b:.4f}')}; AXIS-A / Sigma=cov_err = "
+        f"{tol_a['near-null(j=0)']['outcome']} ({tol_a['near-null(j=0)']['deff_status']}: "
+        f"coverage {tol_a['near-null(j=0)']['coverage']:.10f}, sd(Y) "
+        f"{tol_a['near-null(j=0)']['sd_Y']:.1e}, so no factor is published -- "
+        f"{tol_a['near-null(j=0)']['reason']})")
     def zfmt(value):
         return "n/a" if value is None else f"{value:+.4f}"
     say(f"S7 SUMMARY 5 z vs reference: near-null (chi2_1) = "
@@ -963,21 +1182,42 @@ def main(args: argparse.Namespace | None = None) -> int:
                                    "(EXPLORATORY; no chi2_1 claim)",
         },
         "4_near_null_sd_and_design_effect": {
+            "reference": "NEAR_NULL_REFERENCE_V5 = the S8 bridge median, NOT the "
+                         "pure-quadratic closed form (the v4 reference)",
             "AXIS-A-SENS/Sigma=cov_err+curvature": {
                 "sd_coverage": tol_as["near-null(j=0)"]["sd_coverage"],
                 "naive": tol_as["near-null(j=0)"]["naive_binomial"],
-                "design_effect": deff_as},
-            "AXIS-A/Sigma=cov_err": "coverage 0, sd(Y) 0, naive 0, ratio undefined",
+                "se_inflation_factor": deff_as,
+                "variance_design_effect": tol_as["near-null(j=0)"]["variance_design_effect"],
+                "deff_status": tol_as["near-null(j=0)"]["deff_status"],
+                "outcome": tol_as["near-null(j=0)"]["outcome"]},
+            "AXIS-A/Sigma=cov_err": {
+                "sd_coverage": tol_a["near-null(j=0)"]["sd_coverage"],
+                "naive": tol_a["near-null(j=0)"]["naive_binomial"],
+                "se_inflation_factor": deff_a,
+                "variance_design_effect": tol_a["near-null(j=0)"]["variance_design_effect"],
+                "deff_status": tol_a["near-null(j=0)"]["deff_status"],
+                "outcome": tol_a["near-null(j=0)"]["outcome"],
+                "reason": tol_a["near-null(j=0)"]["reason"],
+                "supersedes": "the v4 string 'coverage 0, sd(Y) 0, naive 0, ratio "
+                              "undefined' -- the naive sd was 0 only because it was built "
+                              "from the observed coverage; against the reference it exists, "
+                              "but sd(Y) = 0 makes the cell DEGENERATE, so no factor is "
+                              "published"},
             "AXIS-B/Sigma=c_emp": {
                 "sd_coverage": tol_b["near-null(j=0)"]["sd_coverage"],
                 "naive": tol_b["near-null(j=0)"]["naive_binomial"],
-                "design_effect": deff_b},
+                "se_inflation_factor": deff_b,
+                "variance_design_effect": tol_b["near-null(j=0)"]["variance_design_effect"],
+                "deff_status": tol_b["near-null(j=0)"]["deff_status"],
+                "outcome": tol_b["near-null(j=0)"]["outcome"]},
         },
         "5_z_vs_reference": {
             "near_null_chi2_1": {"AXIS-A-SENS/Sigma=cov_err+curvature":
                                  tol_as["near-null(j=0)"]["z"],
                                  "AXIS-B/Sigma=c_emp": tol_b["near-null(j=0)"]["z"],
-                                 "AXIS-A/Sigma=cov_err": "undefined (sd(coverage) = 0)"},
+                                 "AXIS-A/Sigma=cov_err":
+                                 "null -- DEGENERATE: sd(Y) = 0, so no z exists"},
             "strong_gaussian": {"AXIS-A/Sigma=cov_err": tol_a["strong(j=1)"]["z"],
                                 "AXIS-A-SENS/Sigma=cov_err+curvature":
                                 tol_as["strong(j=1)"]["z"],
@@ -1171,6 +1411,13 @@ def main(args: argparse.Namespace | None = None) -> int:
             f"m/sigma_med {np.nanmedian(ratio):.17g}  eigenvalue_med {st['eigenvalue']:.17g}  "
             f"quadratic_path_bins {s8_degenerate[name]}")
     med_as = float(np.median(s8_p["A_sens"]))
+    # the near-null reference the S7 tolerance records were BUILT WITH must be this very number
+    assert med_as == NEAR_NULL_REFERENCE_V5, (
+        f"NEAR_NULL_REFERENCE_V5 = {NEAR_NULL_REFERENCE_V5!r} but the S8 bridge computes "
+        f"float(np.median(s8_p['A_sens'])) = {med_as!r}: the near-null reference used by "
+        "every S7 tolerance record no longer mirrors the S8 bridge, so the two halves of the "
+        "payload would disagree about the reference"
+    )
     say("              S8 BRIDGE     median(A_sens) - 0.879761659343 = "
         f"{med_as - 0.879761659343:+.17g}; HISTORICAL(pre-s3) observation 0.8855234375 "
         f"- median(A_sens) = {0.8855234375 - med_as:+.17g}")

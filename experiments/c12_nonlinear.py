@@ -116,7 +116,19 @@ ZETA_M = chain.ZETA_M                    # 2 * d
 NL_TRIALS = 4000                     # pre-registered trial count (same as old LEG1b)
 NL_SEED = 20240117                   # the named seed every draw comes from
 NL_CHUNK = 100
-LAMBDA_RATIO_FLOOR = 1.0e-6          # "strong subspace" = lambda > FLOOR * lambda_max
+# "strong subspace" = lambda > LAMBDA_RATIO_FLOOR * lambda_max.
+# tau = 1000 * eps_64 = 2.220446049250313e-13: a CONSERVATIVE NUMERICAL-DEGENERACY THRESHOLD,
+# not a proven error bound.  Matrix dimension n = 2 -- each per-bin matrix is 2x2, the 32 bins
+# are 32 SEPARATE 2x2 eigensystems, NOT one 64x64 -- precision is IEEE-754 binary64, and the
+# predicate compares the ratio lam_min/lam_max with a STRICT ``>`` against tau.
+# MEASURED justification for replacing 1.0e-6 (96 per-bin ratios = 3 axes x 32 bins, on the
+# c12_phase_probe draws used by the driver, seed 20240117): AXIS-A / Sigma=cov_err
+# 2.308223e-15 .. 2.443650e-15, AXIS-A-SENS / cov_err+curvature 1.501397e-03 .. 1.837336e-03,
+# AXIS-B / c_emp 1.503312e-03 .. 1.840677e-03 -- **0 of 96 ratios lie in the window
+# (tau, 1.0e-6]**, and the in-scope count per axis is 0/32, 32/32, 32/32 under BOTH floors.
+# The change is therefore CLASSIFICATION-PRESERVING ON THIS FIXTURE: an empirical statement
+# about these draws, not a proof for future data.
+LAMBDA_RATIO_FLOOR = 1000.0 * float(np.finfo(np.float64).eps)
 STRONG_VAR_BAND = (0.5, 2.0)         # empirical / first-order variance, strong direction
 PER_BIN_MIN_TRIALS = 2000            # below this a per-bin variance ratio is not resolvable
 STRONG_COVERAGE_TOL = 0.02           # |coverage - 0.95| for the calibrated subspace

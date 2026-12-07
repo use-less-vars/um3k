@@ -76,6 +76,17 @@ N_DRAWS = 4000
 #: Bins per draw: dependent within a draw, all perturbed together.
 N_BINS = 32
 
+#: The band vocabulary, restated here for the same reason as the constants above: the test does
+#: not lean on the implementation for its own definitions.  v5 widened it from two literals to
+#: five, because "the preregistered band would say X" is answerable only for the branch the
+#: preregistration names (the strong one) -- the near-null branch is NOT_APPLICABLE, the pooled
+#: component has NO_REFERENCE, and a cell whose sd(Y) has collapsed is DEGENERATE.  Membership is
+#: asserted, never a particular literal: the canonical artefact this file pins is still the v4
+#: one, whose values (PASS / FAIL) are a SUBSET of this set.
+BAND_OUTCOME_VOCABULARY = frozenset(
+    {"PASS", "FAIL", "DEGENERATE", "NOT_APPLICABLE", "NO_REFERENCE"}
+)
+
 #: Parameter names that would let a "pure" function see the record.
 _PATH_LIKE_NAMES = frozenset(
     {"path", "paths", "file", "files", "filename", "filepath", "pathlike", "source_path"}
@@ -372,11 +383,14 @@ def test_12_every_block_stores_the_band_of_all_three_branches():
     The printed row has always shown all three branches; the artefact stored only the STRONG
     branch, so a reader of the record could not see the two diagnostic comparisons at all.  This
     arm walks EVERY block of EVERY axis and requires all three labelled keys, each holding exactly
-    ``"PASS"`` or ``"FAIL"``, and then counts the band leaves so that a regression to strong-only
-    fails here (27 expected = 3 axes x 3 blocks x 3 branches) instead of passing silently.
+    one of the five literals of ``BAND_OUTCOME_VOCABULARY``, and then counts the band leaves so
+    that a regression to strong-only fails here (27 expected = 3 axes x 3 blocks x 3 branches)
+    instead of passing silently.
 
-    NO branch is asserted to be ``"PASS"``: the preregistered band belongs to the strong branch
-    alone, so the diagnostic branches legitimately read ``"FAIL"`` where they leave that band.
+    NO branch is asserted to be ``"PASS"``: the preregistration names the strong branch alone, so
+    the near-null leaf is NOT_APPLICABLE and the pooled leaf NO_REFERENCE under v5, and even the
+    strong leaf legitimately reads ``"FAIL"`` if it leaves the band.  The counts are unchanged by
+    v5: the vocabulary widened, the leaves did not move.
     """
     if not COVERAGE_JSON.is_file():
         pytest.skip(f"canonical record absent: {COVERAGE_JSON.relative_to(REPO_ROOT)}")
@@ -408,7 +422,10 @@ def test_12_every_block_stores_the_band_of_all_three_branches():
                     "the record stores the strong branch alone"
                 )
                 value = block[label]
-                assert value in ("PASS", "FAIL"), f"{axis_name}/{block_name}: {label}={value!r}"
+                assert value in BAND_OUTCOME_VOCABULARY, (
+                    f"{axis_name}/{block_name}: {label}={value!r} is not one of "
+                    f"{sorted(BAND_OUTCOME_VOCABULARY)}"
+                )
 
     def _count_band_leaves(node):
         total = 0
@@ -417,7 +434,9 @@ def test_12_every_block_stores_the_band_of_all_three_branches():
                 if "[branch=" in key and (
                     "would_be_preregistered_band" in key or "diagnostic_band_would_be" in key
                 ):
-                    assert value in ("PASS", "FAIL"), f"{key}={value!r}"
+                    assert value in BAND_OUTCOME_VOCABULARY, (
+                        f"{key}={value!r} is not one of {sorted(BAND_OUTCOME_VOCABULARY)}"
+                    )
                     total += 1
                 else:
                     total += _count_band_leaves(value)
