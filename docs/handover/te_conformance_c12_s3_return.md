@@ -200,7 +200,7 @@ Each of these still encodes the superseded convention. None was changed, and the
 | site | what it carries | why it was left | what it needs |
 |---|---|---|---|
 | `experiments/c12_error_channel.py:14,248` | CHECK 4's hardcoded `s^4` assembly | writes nothing, but it is cited as evidence by `docs/design/c12_composite_sensitivity_sign_derivation.md:279`, so it now validates the superseded convention | a decision on whether a non-writing check may be corrected without a re-derivation of the document that cites it |
-| `experiments/c12_phase_path_probe.py:318-322` | `6 s^4 qa qc` in `a_err` units, a factor `1/s` too large | it **writes** `artifacts/c12_phase_probe/`, whose cached `errors_n4000.npz` (`ddbcf29325bcb9ee13563b17cd8be2766d0bd07132563e26689ca59eb87c5991`) is an **input** to the governed pipeline and is imported by `c12_governed_coverage.py:69`. Editing the generator would desync the cached inputs from their source | a regeneration decision: correct the generator, regenerate the cache, and re-run the governed pipeline under the new cache. Not a one-line fix |
+| `experiments/c12_phase_path_probe.py:318-322` | `6 s^4 qa qc` in `a_err` units, smaller than the corrected term by a factor `1/s` | it **writes** `artifacts/c12_phase_probe/`, whose cached `errors_n4000.npz` (`ddbcf29325bcb9ee13563b17cd8be2766d0bd07132563e26689ca59eb87c5991`) is an **input** to the governed pipeline and is imported by `c12_governed_coverage.py:69`. Editing the generator would desync the cached inputs from their source | a regeneration decision: correct the generator, regenerate the cache, and re-run the governed pipeline under the new cache. Not a one-line fix |
 | `docs/design/c12_covariance_identity.md:263,295,448,580` and `docs/design/c12_uncertainty_derivation_roadmap.md:78` | the text `3 s^4 (a c^T + c a^T)` | these sites also publish **numeric closures** (`1.0072989426816643`, `9.785677017797382e-07`) computed from the document's own coefficients. A symbol-only substitution would leave those numbers unattributable to any derivation | a recompute decision, not a substitution |
 
 **The unit discrimination of section 1 governs all three rows.** The correction is `3 s^3` only where the operand is `a_error`. In `u`-derivative units the correct form is `6 s^4`, and the governed driver's `s^4` is correct as written. A sweep that does not classify by normalization will damage the second case while fixing the first.
@@ -220,3 +220,71 @@ The distinction matters because `k = 2` alone gives no 5 % false-rejection rate 
 5. **Four of the five test arms are not coupled to the shipped exponent** (section 5). Arm 3 is load-bearing and is the only one the negative control exercises.
 6. **The governed artefact is not byte-reproducible**, and cannot be made so while the wall time is written into it (F2). Content reproducibility modulo `wall_time_s` is the claim that holds.
 7. **Three consumers of the old convention are still stale** (F3), each with a stated blast radius, and none of them is fixed by this return.
+
+## 10. Addendum: provenance verdict on F3(b)
+
+**VERDICT: VALID.** The cached draw set is not contaminated by the stale curvature exponent, and the published governed result needs no regeneration. Section 8, F3(b) recorded this site as a writer of a governed input, and therefore as needing "a regeneration decision ... Not a one-line fix". The evidence below shows that the stale expression is one term of one diagnostic-only computation, downstream of every governed input: correcting it changes no cached draw, no governed input and no published number.
+
+### 10.1 The decisive evidence
+
+`artifacts/c12_phase_probe/errors_n4000.npz` carries `errors` of shape `(4000, 32, 2)`, `float64`, and `seed` scalar `() int64` `20240117`. Its `errors` array is bit-for-bit identical to `experiments/c12_nonlinear_state.npz["errors"][:4000]`:
+
+| check, re-verified from disk this session | result |
+|---|---|
+| `np.array_equal(state["errors"][:4000], cache["errors"])` | `True` |
+| `sha256` of raw C-order array bytes, cache `errors` | `a6537d04bcd000f66085b9d7664640a5079c40d67a14c77a7cad6fef2dbc19c5` |
+| `sha256` of raw C-order array bytes, state `errors[:4000]` | `a6537d04bcd000f66085b9d7664640a5079c40d67a14c77a7cad6fef2dbc19c5` |
+| array byte length, cache / state slice | `2048000` / `2048000` |
+| member `errors.npy` uncompressed bytes, both npz files | `2048128` / `2048128` |
+| npz file bytes, cache / state | `2048514` / `2050314` |
+
+Both draw sets came out of `experiments/c12_nonlinear.py:280`, `_trial(...)`. That function contains no power of `s` and no curvature quantity of any kind, and it calls `predict_third_plane(split, chain._carrier(record, third_truth), ZETA_M)` with no `curvature=` argument (`c12_nonlinear.py:295`). `c12_phase_path_probe.py:147` fills the cache from that function alone and `:159` writes it; line 319 is not in that path.
+
+### 10.2 Why the stale expression is not upstream
+
+The stale term is in `stage_reconcile` (`c12_phase_path_probe.py:221`), inside the `DeclaredCurvature` block at `:316-322`. That block writes two per-bin diagnostics and nothing else, `q_curv_module` (`:317`) and `ratio_curv_module` (`:327`), and feeds the printed `Q4` summary lines. A repository-wide search for either key finds no reader outside `c12_phase_path_probe.py`.
+
+The only key the governed pipeline takes from `reconcile.json` is `s_declared_median` (`c12_governed_coverage.py:252`, read back at `:920`). That scalar is built at `c12_phase_path_probe.py:248-261` from the declared supply covariance alone, and medianed at `:303`, before the curvature block is reached; it is written out at `:392`. The curvature block therefore consumes `s` and never produces it, and no path in the probe derives `s` from the curvature expression. `c12_governed_coverage.py:13-14` states the same dependency from the consumer side.
+
+### 10.3 Correction to section 8, F3(b)
+
+This paragraph amends the F3(b) row of section 8. It does not rewrite it, so both texts stay in the audit trail.
+
+F3(b) said the site needed "a regeneration decision: correct the generator, regenerate the cache, and re-run the governed pipeline under the new cache. Not a one-line fix". That overstated the blast radius of one wrong exponent: it implied that the cache, and everything computed under it, stood downstream of the defect.
+
+The correct characterisation is narrower. One wrong exponent, in one diagnostic-only expression, with no effect on any governed input and no effect on any published number. The fix is the one-line edit in 10.4, and it requires no regeneration decision because there is nothing legitimate to regenerate under it.
+
+This subsection's arithmetic also corrects our own direction claim, which was stated backwards in section 8, F3: the stale term was described as too large when it is in fact smaller than the corrected term by a factor of `1/s`, and section 8 has been corrected in place in this same commit. The arithmetic is `s^4 / s^3 = s = 0.010050373127401788`, so the stale value is about 99.5 times smaller than the corrected one; the original direction claim was wrong, not merely imprecise.
+
+### 10.4 What was changed and what was not
+
+- Changed: `experiments/c12_phase_path_probe.py:319`, `6.0 * s_curv ** 4 * qa * qc` becomes `6.0 * s_curv ** 3 * qa * qc`. One digit, `4` to `3`. The neighbouring exponent in the same block is untouched, and `experiments/c12_phase_centred_probe.py` is untouched: its similar-looking block is in `u`-derivative units, where `s^4` is the correct form (section 1).
+- Not changed: the cached draw set. It was not regenerated, and regenerating it would be theatre - the draws come from `_trial`, which never reads the corrected line, so a regeneration would reproduce the array byte-identically and change only the zip container around it.
+- Not created: no superseded-cache copy, for the same reason. The governed artefact needed one because its bytes changed; this artefact's bytes would not.
+- Still stale on disk: `artifacts/c12_phase_probe/reconcile.json` holds the PRE-FIX `q_curv_module` and `ratio_curv_module` values, now known to be smaller than the corrected values by the factor `1/s = 99.49879346007116` at the fixture's `s`. They will refresh at the next legitimate probe run.
+- Deliberately not triggered: that run. Re-running the probe rewrites `reconcile.json`, which is a governance input, and a governance input is not perturbed in order to refresh a diagnostic that nothing cites.
+
+### 10.5 Artefact identities
+
+Every value below was re-computed from disk this session with `stat` and `sha256sum`; none is recalled.
+
+| artefact | bytes | sha256 |
+|---|---|---|
+| `artifacts/c12_phase_probe/errors_n4000.npz` | 2048514 | `ddbcf29325bcb9ee13563b17cd8be2766d0bd07132563e26689ca59eb87c5991` |
+| `experiments/c12_nonlinear_state.npz` | 2050314 | `4057b59287cc7dcac65044b26d17e7e7f15b33de0b060ffa60305ff263578fa5` |
+| `artifacts/c12_phase_probe/reconcile.json` | 32717 | `a508edd7f0d9b5e6b7d4297822ba7c2709bb33fa8431df5e7b2ab7243a014265` |
+| `artifacts/c12_governed/coverage.json` | 58734 | `e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81` |
+| `artifacts/c12_governed/coverage_v2_curvature_s3.json` | 58734 | `e46e1594f0130585d7f4aab3889417fb48284ccdfb2c693cd5e2551aaeae0a81` |
+| `artifacts/c12_governed/coverage_v1_curvature_s4_superseded.json` | 58726 | `0cd75e9afce5f639195493a55e46c034c4a32e05b0641b13926eac6584dba67b` |
+| `artifacts/c12_governed/coverage_v2_provenance.json` | 96085 | `1c3a42123f389d6e8b0827ba4f1acd672a66c3f634500f8e7b9b8410a030ef7d` |
+| `artifacts/c12_governed/nearnull_band.json` | 2244 | `e99fdec166cec1352a300b079972a5c05ef44b73399214c38419193de38dad76` |
+| `experiments/c12_phase_path_probe.py`, before this change | 27310 | `ca56617ef6fb9f3d9c60f0e0083c4a406f68d4fd93b1a2f946618c1ecd11286f` |
+| `experiments/c12_phase_path_probe.py`, after this change | 27310 | `fa89d8e70d830e1e7886b81d096cc21b760ea207575cd405f48c98e048a98da2` |
+
+`coverage.json` and `coverage_v2_curvature_s3.json` are byte-identical, which is the intended reading: the artefact on disk is the post-fix build, and its byte count sits inside the observed `58734`/`58735` spread recorded under F2.
+
+### 10.6 Open question referred to the TE
+
+One item, and it is a question rather than a defect claim. `experiments/c12_phase_centred_probe.py:67` computes `m_pred = qb * s2 + 3.0 * qc * s_curv ** 4`, commented `# stated prediction`, while the adjacent field at `:68` computes `qb * s2`, commented `# E[b u^2 + c u^3]`. Under a Gaussian `u` the odd third moment vanishes, so the provenance of the term `3 qc s^4` needs a moment justification, or a pointer to the non-Gaussian third moment it encodes.
+
+For orientation only: the declared model is non-Gaussian and bias is deliberately included, so the extra term may well be the intended one. This field is a diagnostic, it has not been found cited by any artefact located in this work, and it is unrelated to the contamination question settled above. We are not asserting that it is an error. We are asking which moment it represents.
