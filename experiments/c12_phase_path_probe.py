@@ -316,7 +316,7 @@ def stage_reconcile(freq, supply, cov_v, beta, u_null, var_emp, cov_pred, cov_er
         # DeclaredCurvature block, emfit/c12_inversion.py:934-944, projected on v
         row["q_curv_module"] = float(
             2.0 * s_curv ** 4 * qb ** 2
-            + 6.0 * s_curv ** 4 * qa * qc
+            + 6.0 * s_curv ** 3 * qa * qc
             + 15.0 * s_curv ** 6 * qc ** 2
         )
         row["q_curv_fd"] = float(3.0 * s_curv ** 4 * qb ** 2)
