@@ -885,7 +885,7 @@ COMPLETED rung via `last_rr, last = meas[-1]`. In the recorded five-rung pass th
 is rung 4, `R_extracted = 3.575412753195199`, `Q = 1.272342632636`, relative error
 `27.2343 %`, `2.7234x` the half-width, "R_extracted is OUTSIDE the band
 [2.5290919248772, 3.0911123526277]", `T4_amp: FAIL`
-(`out/summary_HIGHRES.txt:258-263`). A default `[0, 1, 2, 3]` run would score rung 3
+(`evidence/t4/ladder_convergence.json:251-266`). A default `[0, 1, 2, 3]` run would score rung 3
 at `Q = 1.285617693`.
 
 Both readings FAIL, but they differ in operand and in magnitude. 10.8.1's statement
@@ -944,7 +944,7 @@ interface statistic J - never a route to moving R's bar.
 
 ### 10.10.8 THE LADDER'S PRE-REGISTERED OUTCOME IS ALREADY ON FILE AND AGREES
 
-`out/summary_HIGHRES.txt:264-267` records step 4, the pre-registered (d1)/(d2)
+`evidence/t4/ladder_convergence.json:713-718` records step 4, the pre-registered (d1)/(d2)
 diagnostic: `|R - R_analytic|` per rung r0 1.238877, r1 0.970230, r2 0.757206,
 r3 0.802615, r4 0.765311; "non-increasing with refinement: NO"; "-> branch (d2)
 the mesh is NOT the mechanism: refinement has been eliminated".

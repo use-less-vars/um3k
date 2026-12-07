@@ -579,7 +579,7 @@ G1-G4.
 5. **`R_extracted`'s non-smoothness is unexplained.** A sign flip between steps 3 and 4
    (MEASURED) is not a mesh artefact and is not investigated here. It is the reason `R` is
    excluded as primary, not a claim about its cause.
-6. **Machine-dependent columns.** `summary_HIGHRES.txt:991-993` states rung 4's timings are
+6. **Machine-dependent columns.** `evidence/t4/rung4_routeC_report.json:14` states rung 4's timings are
    this machine's; QZ column indices are not reproducible (`732` vs banked `738` for the same
    mode, `R` agreeing to `8e-13`). Wall clocks in §D are therefore MEASURED on one host and
    are not a portable cost model.

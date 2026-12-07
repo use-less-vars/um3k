@@ -68,7 +68,7 @@ agreeing. Five other places in the library already take that responsibility, and
    `emfit.studies.microstrip_wave`" (`:590-591`). At `h` 1.6 mm / `n_sub` 4 this returns **8**.
 4. `emfit/demos.py:36-39` states the same doctrine verbatim, and `:80-85` passes
    `w=int(strip_cells) * cell` beside `n_strip=int(strip_cells)`.
-5. `emfit/cli.py:5065-5070` exposes a `strip_cells` parameter, not a width in mm, with the rationale
+5. `emfit/studies.py:6847-6852` exposes a `strip_cells` parameter, not a width in mm, with the rationale
    *"This is the quantity the simulation actually contains; the width in mm is strip_cells * cell"*.
 
 `evidence/termination/run_build_A.py` is the one caller in the tree that sets both by hand, and it
