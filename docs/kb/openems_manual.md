@@ -14,24 +14,26 @@ superseded_by: null
 
 What this is: how to drive the openEMS FDTD solver from Python 3.12 on the host box, the way this
 repository actually drives it. Every non-obvious claim carries a `file:line` citation; anything that
-could not be checked from inside this container is under UNVERIFIED. The only driver in the tree is
-`temp/sheet-large/host_runs/openems_bench.py` (936 lines) — read it beside this manual. Citation roots
-are the repository root.
+could not be checked from inside this container is under UNVERIFIED. The only driver is
+`temp/sheet-large/host_runs/openems_bench.py`, which is HOST-ONLY: `temp/` is gitignored, the file is not
+in this repository, and a `find` over the host on 2026-12-07 returns nothing, so it is unrecoverable.
+Claims that rested on it are kept and labelled HOST-ONLY. Citation roots are the repository root.
 
 ## 1. Which interpreter, and why it matters
 
 The bindings are a compiled, prefix-installed package on the host, not a container dependency:
 `logs/openems_env_check.log:1` records `CSXCAD /opt/openems/lib/python3.12/dist-
 packages/CSXCAD/__init__.py` and `:2` records `openEMS import ok`. So: CPython 3.12, dist-packages under
-`/opt/openems`. Nothing in this container can import it, and `temp/sheet-
-large/host_runs/openems_bench.py:1-27` states plainly that the file has never been executed here — this
-box kills a process after a few seconds and one run is minutes to hours.
+`/opt/openems`. Nothing in this container can import it, and the HOST-ONLY driver's docstring states
+plainly that it has never been executed here — this box kills a process after a few seconds and one run
+is minutes to hours.
 
-The import triple, in this order, is `temp/sheet-large/host_runs/openems_bench.py:181-183`: `from CSXCAD
-import ContinuousStructure`, `from openEMS import openEMS as openems_mod`, `from openEMS.ports import
-MSLPort`. Order matters because `infra/openems/reference/__init__.py:7` does `import CSXCAD` first, so a
-broken CSXCAD surfaces as a CSXCAD ImportError even when you only wanted openEMS; that file (`:19`) re-
-exports only the solver class, so port classes come from `openEMS.ports` directly.
+The import triple, in this order, is HOST-ONLY (the driver's `:181-183` as banked; unverifiable here, the
+logs record run output only, never an import): `from CSXCAD import ContinuousStructure`, `from openEMS
+import openEMS as openems_mod`, `from openEMS.ports import MSLPort`. Order matters because
+`infra/openems/reference/__init__.py:7` does `import CSXCAD` first, so a broken CSXCAD surfaces as a
+CSXCAD ImportError even when you only wanted openEMS; that file (`:19`) re-exports only the solver
+class, so port classes come from `openEMS.ports` directly.
 
 Version: `infra/openems/reference/__init__.py:9-17` reads `__version__` from `importlib.metadata` and
 falls back to `infra/openems/reference/__fallback_version__.py:1` (`'0.37.0'`) — which is why the tree
@@ -208,9 +210,9 @@ that would confirm or kill it:
 
 ## 8. Running long jobs
 
-Do not attempt these in the container: `temp/sheet-large/host_runs/openems_bench.py:1-27` records that
-the container kills a process after a few seconds and that the box takes minutes to hours, so the script
-has never run here. Budget from the measurements: 200000 steps over 556920 cells took 585.80 s
+Do not attempt these in the container: the HOST-ONLY driver records that the container kills a process
+after a few seconds and that the box takes minutes to hours, so the script has never run here. Budget
+from the measurements: 200000 steps over 556920 cells took 585.80 s
 (`logs/openems_bench_run1.log:283`); 388.08 s for the same cell count on another case (`:494`);
 924120-cell cases took 610.68 s (`:758`) and 595.47 s (`:1019`). Cost is cells × steps, at roughly
 190–310 MCells/s (`:284`, `:1020`).
