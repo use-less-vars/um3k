@@ -32,6 +32,7 @@ binding on every clause v3 does not list.
 
 import argparse
 import contextlib
+import json
 import math
 import os
 import sys
@@ -805,8 +806,22 @@ def main(argv=None):
                    help="ALSO record the 11 raw study quantities per step"
                         " (C9/V1 instrument capture; see"
                         " tools/host/c9/PREREG_V1_CAPTURE.md)")
+    p.add_argument("--variant", choices=sorted(VARIANT_BOXES), default=None,
+                   help="a declared DIAGNOSTIC box (default: the frozen box);"
+                        " a variant run refuses the frozen --out dir")
     p.add_argument("--force", action="store_true", help="overwrite artefacts")
     args = p.parse_args(argv)
+
+    # A variant is a diagnostic, so it may not land in the frozen run's own
+    # directory: the V1 record there must stay the frozen record.
+    if args.variant is not None and (
+            os.path.abspath(args.out) == os.path.abspath(OUT_DIR)):
+        print("run_pulse.py: --variant %s is a declared diagnostic box and may"
+              " not be written into the frozen configuration's output"
+              " directory (%s, the frozen run's own) -- give it its own"
+              " --out.  Nothing was run." % (args.variant, args.out),
+              file=sys.stderr)
+        return 2
 
     if args.selftest:
         ok_a = selftest_predictions() == 0
@@ -1036,6 +1051,46 @@ RESOLVED_BOX_FROZEN = dict(
     warm=2400, acc=1350,
 )
 
+# --- declared diagnostic variants of the frozen box (C9/V1 mode-loss) ---
+# These are NOT the frozen configuration and must never be confused with it.
+# Each entry is the frozen box with ONE named physical change, declared here
+# so a variant run cannot be an ad-hoc box.  check_mesh_variant() accepts a
+# box only if it equals one of these dicts exactly, and the ordinary
+# check_mesh() gate is untouched, so a variant cannot pass as the frozen run.
+#
+# The builder's rules (studies.py:3148-3150) tie the counts together, so a
+# variant that moves one of them MUST carry the others it implies, or it is
+# not a box at all:
+#   nx = n_pml + n_ref + n_line      (n_ref = 1)
+#   ny = 2*n_pml + n_strip + 2*n_clean
+#   ix_port = n_pml + n_ref,  j_centre = n_pml + n_clean + n_strip//2
+# The station cells (x_first 18 .. x_last 423, n_stations 406) are HELD in
+# all three, so a variant is measured on the same cells as V1.
+#   pml12   absorber 6 -> 12 cells on all four faces.  n_pml 12 forces
+#           nx 446 and ny 72 (2*12 + 12 + 2*18), ix_port 13, j_centre 36.
+#           n_clean 18, n_line 433 and the station cells are held, so it
+#           isolates absorber THICKNESS.  nx grows with n_pml, so the xmax
+#           absorber's inner face (434) and the far window are unchanged.
+#           The feed plane moves with n_pml, so the first station sits 5
+#           cells from it instead of 11 -- a near-source offset only.
+#   nc30    lateral clearance 18 -> 30 cells: ny 60 -> 84, j_centre 30 ->
+#           42, n_pml and nx unchanged.  Isolates how far the ymin/ymax
+#           absorbers sit from the strip at constant thickness.
+#   xpad40  n_line 433 -> 473: nx 440 -> 480, so 51 clean cells stand
+#           between the last station (cell 423) and the xmax absorber
+#           instead of 11.  Isolates how close the far window runs to the
+#           termination.
+# RESOLVED_BOX_FROZEN carries no j_centre; run_arm refuses to type one, so
+# each variant declares its own.
+VARIANT_BOXES = {
+    "pml12": dict(RESOLVED_BOX_FROZEN, variant="pml12", n_pml=12, nx=446,
+                  ny=72, ix_port=13, j_centre=36),
+    "nc30": dict(RESOLVED_BOX_FROZEN, variant="nc30", n_clean=30, ny=84,
+                 j_centre=42),
+    "xpad40": dict(RESOLVED_BOX_FROZEN, variant="xpad40", n_line=473, nx=480,
+                   j_centre=30),
+}
+
 #: The two cfg sections that are NOT ``microstrip_wave`` kwargs: the layer this
 #: arm declares, and the resolved numbers it never sees (nx/ny/nz/ix_port/cell/
 #: dt).  Both are stripped before the solve -- see solve_kwargs().
@@ -1054,14 +1109,20 @@ def _s0():
     return run_s0_pecbox
 
 
-def _resolve_box(resolved=None, frozen=None):
+def _resolve_box(resolved=None, frozen=None, variant=None):
     """(box, source) -- boxstudy's resolved box when it can be called, else the copy.
 
     resolved_box() needs the compiled kernel (it imports boxstudy, which imports
     emfit.studies), so on a plain python3 the FROZEN copy is used -- and the
     fallback is PRINTED rather than hidden: a guard run against a copy is still
     a guard, but it must not be mistakable for a run against the resolver.
+
+    A ``variant`` names a DECLARED DIAGNOSTIC box (VARIANT_BOXES) and comes
+    first: it is never boxstudy's resolved box, and the source string carries
+    the name that produced it so a log cannot read like the frozen run's.
     """
+    if variant is not None:
+        return dict(VARIANT_BOXES[variant]), "declared variant %s" % variant
     if frozen is not None:
         return dict(frozen), "caller-supplied copy"
     if resolved is not None:
@@ -1246,6 +1307,97 @@ def check_mesh(cfg):
             raise ValueError("%s is %r, s3 froze %r -- REPORT it, do not"
                              " re-freeze the constant" % (name, have, want))
     return got
+
+
+def check_mesh_variant(cfg, box):
+    """Assert cfg IS the declared diagnostic variant ``box`` names.
+
+    check_mesh()'s counterpart for --variant, and NOT a relaxation of it: the
+    ordinary gate is left byte-identical and a variant run never passes
+    through it, so the frozen run keeps exactly the guard it had.  Here the
+    standard is the declared box itself -- exact dict equality with
+    VARIANT_BOXES[name] first (an ad-hoc box is refused, however plausible
+    its numbers), then the builder's own shape rules against that box, then
+    the cfg's counts against the same box by name.  dt is check_dt(),
+    unchanged.  Returns the shape it asserted.
+    """
+    name = box.get("variant")
+    if not isinstance(name, str) or name not in VARIANT_BOXES:
+        raise ValueError(
+            "the box's variant is %r, not one of the declared diagnostic"
+            " variant boxes %r: a box that is not the frozen configuration"
+            " must name a declared diagnostic variant"
+            % (name, sorted(VARIANT_BOXES)))
+    declared = VARIANT_BOXES[name]
+    diff = [k for k in sorted(set(box) | set(declared))
+            if box.get(k, _ABSENT) != declared.get(k, _ABSENT)]
+    if diff:
+        raise ValueError(
+            "the box for the declared diagnostic variant %r is not the one"
+            " this file declares: %r differ -- in hand %r, declared %r"
+            % (name, diff, [box.get(k, "(absent)") for k in diff],
+               [declared.get(k, "(absent)") for k in diff]))
+    want = (int(box["nx"]), int(box["ny"]), int(box["nz"]))
+    shape = _expected_shape(cfg)
+    if shape != want:
+        raise ValueError(
+            "the builder's own rules give %r for this cfg, not the declared"
+            " diagnostic variant %r box's (nx, ny, nz) %r [n_pml %r + n_ref %r"
+            " + n_line %r -> nx; 2*n_pml %r + n_strip %r + 2*n_clean %r -> ny;"
+            " n_sub %r + n_air %r + n_top %r -> nz]"
+            % (shape, name, want, cfg["n_pml"], cfg["n_ref"], cfg["n_line"],
+               cfg["n_pml"], cfg["n_strip"], cfg["n_clean"], cfg["n_sub"],
+               cfg["n_air"], cfg["n_top"]))
+    res = cfg["resolved"]
+    got = (res["nx"], res["ny"], res["nz"])
+    if got != want:
+        raise ValueError(
+            "cfg resolved (nx, ny, nz) = %r, the declared diagnostic variant"
+            " %r box says %r: the cfg the solve runs and the declared"
+            " diagnostic variant must be the same box" % (got, name, want))
+    for field, have, w in (("n_pml", cfg["n_pml"], box["n_pml"]),
+                           ("n_clean", cfg["n_clean"], box["n_clean"]),
+                           ("n_sub", cfg["n_sub"], box["n_sub"]),
+                           ("n_strip", cfg["n_strip"], box["n_strip"]),
+                           ("n_air", cfg["n_air"], box["n_air"]),
+                           ("n_top", cfg["n_top"], box["n_top"]),
+                           ("n_line", cfg["n_line"], box["n_line"]),
+                           ("n_ref", cfg["n_ref"], box["n_ref"]),
+                           ("ix_port", res["ix_port"], box["ix_port"])):
+        if have != w:
+            raise ValueError(
+                "%s is %r in the cfg, %r in the declared diagnostic variant"
+                " %r box: the cfg the solve runs and the declared diagnostic"
+                " variant must agree" % (field, have, w, name))
+    for what, have, want in (
+            ("nx = n_pml + n_ref + n_line",
+             int(box["nx"]),
+             int(box["n_pml"]) + int(box["n_ref"]) + int(box["n_line"])),
+            ("ny = 2*n_pml + n_strip + 2*n_clean",
+             int(box["ny"]),
+             2 * int(box["n_pml"]) + int(box["n_strip"])
+             + 2 * int(box["n_clean"])),
+            ("nz = n_sub + n_air + n_top",
+             int(box["nz"]),
+             int(box["n_sub"]) + int(box["n_air"]) + int(box["n_top"])),
+            ("ix_port = n_pml + n_ref",
+             int(box["ix_port"]),
+             int(box["n_pml"]) + int(box["n_ref"])),
+            ("x_last - x_first + 1 = n_stations",
+             int(box["n_stations"]),
+             int(box["x_last"]) - int(box["x_first"]) + 1),
+            ("j_centre = n_pml + n_clean + n_strip // 2",
+             int(box["j_centre"]),
+             int(box["n_pml"]) + int(box["n_clean"])
+             + int(box["n_strip"]) // 2)):
+        if have != want:
+            raise ValueError(
+                "the declared diagnostic variant %r box is not a box: %s"
+                " gives %r, the box carries %r -- its counts and its shape"
+                " must describe the same box" % (name, what, want, have))
+
+    check_dt(cfg)
+    return shape
 
 
 def check_dt(cfg, dt_frozen=DT_FROZEN, rtol=DT_RTOL):
@@ -1930,7 +2082,7 @@ def run_arm(arm, args):
               " nothing was written." % path)
         return 0
 
-    box, source = _resolve_box()
+    box, source = _resolve_box(variant=args.variant)
     if "j_centre" not in box:
         print("run_pulse.py: the %s carries no j_centre, so the station columns"
               " the voltage is summed in are not known -- it is only in"
@@ -1938,9 +2090,42 @@ def run_arm(arm, args):
               "  Nothing was run." % source, file=sys.stderr)
         return 2
     j_centre = int(box["j_centre"])
+    variant = args.variant
+    # A variant declares its own j_centre (the frozen copy has none to type),
+    # so the column the voltage is read in is HELD to the box's own counts --
+    # refused with both numbers rather than guessed.
+    if variant is not None:
+        want_col = (int(box["n_pml"]) + int(box["n_clean"])
+                    + int(box["n_strip"]) // 2)
+        if j_centre != want_col:
+            print("run_pulse.py: the declared diagnostic variant %s declares"
+                  " j_centre %d, but n_pml %d + n_clean %d + n_strip//2 %d"
+                  " = %d is the column its voltage is read in -- the box and"
+                  " the cfg disagree.  Nothing was run."
+                  % (variant, j_centre, int(box["n_pml"]),
+                     int(box["n_clean"]), int(box["n_strip"]) // 2, want_col),
+                  file=sys.stderr)
+            return 2
     cfg = build_cfg(arm, resolved=box, verbose=True)
-    check_mesh(cfg)
-    check_dt(cfg)
+    # ONE gate each: a variant run goes ONLY through check_mesh_variant (which
+    # calls check_dt itself), a frozen run ONLY through check_mesh + check_dt.
+    if variant is not None:
+        check_mesh_variant(cfg, box)
+        print("VARIANT %s -- a declared diagnostic box, NOT the frozen"
+              " configuration:" % variant)
+        for _k in sorted(set(box) | set(RESOLVED_BOX_FROZEN)):
+            _old = RESOLVED_BOX_FROZEN.get(_k, _ABSENT)
+            _new = box.get(_k, _ABSENT)
+            if _new == _old:
+                continue
+            if _old is _ABSENT:
+                print("  %-12s (absent in frozen) -> %r" % (_k, _new))
+            else:
+                print("  %-12s %r -> %r" % (_k, _old, _new))
+        print("  the frozen configuration is unchanged.")
+    else:
+        check_mesh(cfg)
+        check_dt(cfg)
     cfg["nsteps"] = int(nsteps)
     cfg["f_pulse"] = float(args.f_pulse)
 
@@ -2069,6 +2254,9 @@ def run_arm(arm, args):
     if cap:
         band = capture_band(study)
         payload.update(capture_signal_payload(recorder, study, band, agree))
+    # VARIANT branch ONLY: a frozen run's key set stays exactly what it is.
+    if variant is not None:
+        payload["variant_box"] = json.dumps(box, sort_keys=True)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     np.savez(path, **payload)
     print("saved  %s  rec %r, |V| peak %.6e, %d frames, %.1f s"
