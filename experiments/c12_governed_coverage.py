@@ -1246,12 +1246,17 @@ def main(args: argparse.Namespace | None = None) -> int:
                     # from the record (one builder, cannot disagree with the artefact); the
                     # implied se is the published band's half-width / 2, never re-derived from
                     # the inputs, so the printed line and the record can never disagree either.
+                    # NOT constrained to non-degenerate: band_status depends ONLY on the declared
+                    # factor, so a prospective cell CAN be degenerate and its measured factor
+                    # None -- the line must print the n/a marker, never assume a float.
                     band_pros = rec["band_prospective_2sd"]
                     se_pros = ((band_pros[1] - band_pros[0]) / 4.0
                                if band_pros is not None else None)
                     say(f"{pre} (d1) PROSPECTIVE BAND (declared F_ref="
                         f"{rec['se_inflation_factor_declared']!r}, frozen; the measured "
-                        f"factor of this run stays {f_infl:.6f}) [{band_text(band_pros)}] "
+                        f"factor of this run stays "
+                        f"{('n/a' if f_infl is None else f'{f_infl:.6f}')}) "
+                        f"[{band_text(band_pros)}] "
                         f"se_prospective = "
                         f"{('n/a' if se_pros is None else f'{se_pros:.6e}')} (implied by the "
                         f"published band): the outcome {rec['outcome']} is judged against THIS "

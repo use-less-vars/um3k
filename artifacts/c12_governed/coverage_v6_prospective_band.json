@@ -1330,7 +1330,7 @@
       "no_verdict": "the +-2 sd quantities are a PROPOSAL ONLY; nothing is applied and no PASS/FAIL is printed for the near-null axis"
     }
   },
-  "wall_time_s": 9.996251814067364,
+  "wall_time_s": 8.990119273075834,
   "s8_exact_model_coverage": {
     "what_this_is": "the DECLARED CUBIC MODEL's own predicted coverage p_k = P(|f_k(u) - m_k| <= sigma_k) of the very interval the governed tables evaluate, on four directions; a draw-free 1-D measure over the shared u",
     "provenance": {
