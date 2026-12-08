@@ -161,6 +161,11 @@ nsteps = int(z["nsteps"])
 names = [str(s) for s in np.asarray(z["cap_names"]).ravel()]
 agree = bool(z["capture_geometry_agree"])
 formed = bool(z["study_station_fit_formed"])
+# Did the study RETURN at all?  On a strongly reflecting line its zc path stops
+# (no station fit, no reference=...), call_study raises, and every study_* key is
+# NaN by construction -- which is NOT the same thing as a geometry disagreement.
+study_seen = any(fin(k) for k in ("study_f0", "study_beta", "study_eps_eff",
+                                 "study_z0", "study_station_fit_z0"))
 print("       cap %r float64, %.1f MB;  rows %d of nsteps %d (stage solves %d)"
       % (cap.shape, cap.nbytes / 1e6, rows, nsteps, want))
 print("       cap_names %r" % (names,))
@@ -192,9 +197,12 @@ if not np.all(np.isfinite(cap)):
                 % int(np.count_nonzero(~np.all(np.isfinite(cap), axis=1))))
 if names != NAMES:
     hard.append("cap_names are not the 11 of PREREG s6")
-if not agree:
+if not agree and study_seen:
     hard.append("capture_geometry_agree is False -- PREREG s7: `cap` is referred"
                 " to a different plane/extent than the study's estimators")
+elif not agree:
+    soft.append("capture_geometry_agree is False AND the study returned nothing,"
+                " so PREREG s7's agreement cannot be evaluated on this file")
 if extra:
     hard.append("unexpected keys %r" % (extra,))
 for k in ("study_f0", "study_beta", "study_eps_eff", "study_z0"):
@@ -224,6 +232,15 @@ if state == "FAILED" and not hard and len(soft) == 1:
     print("              (emfit/studies.py:4422-4432).  The TRACE is whole; the FILE is"
           " FAILED by")
     print("              PREREG s8's definition, not by the run.")
+if not study_seen:
+    print("        NOTE  the study returned NOTHING on this run, so every study_*"
+          " key is NaN by")
+    print("              construction: its zc path stops without a station fit and"
+          " without reference=.")
+    print("              The 11 columns are still this run's own numbers at the plane"
+          " cfg names;")
+    print("              whether that is enough for C9/V1 is a PREREG/TE question,"
+          " not this script's.  Nothing here has been re-fitted or patched.")
 z.close()
 raise SystemExit(rc)
 PY
@@ -272,7 +289,7 @@ fi
 _CHECK "$CAP_SMOKE" "$WANT_SMOKE" smoke smoke || { SRC=$?
     { echo "########################################################################"
       echo "# ABORT: the smoke npz does not hold the capture (exit $SRC) -- NO"
-      echo "# $WANT_FULL-step solve was started.  `cap`, its 11 columns, its names or the"
+      echo "# $WANT_FULL-step solve was started.  cap, its 11 columns, its names or the"
       echo "# geometry agreement are wrong, so the expensive stage could only reproduce it."
       echo "########################################################################"; } >&2
     exit "$SRC"; }
