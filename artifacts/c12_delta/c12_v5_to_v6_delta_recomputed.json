@@ -1,0 +1,1327 @@
+{
+  "generated_from": {
+    "old": "/workspace/artifacts/c12_governed/coverage_v5_te_review.json",
+    "new": "/workspace/artifacts/c12_governed/coverage_v6_prospective_band.json"
+  },
+  "method": {
+    "script": "experiments/c12_delta_v5_v6.py",
+    "template": "experiments/c12_delta.py (byte-identical; this is a parametrised copy)",
+    "flattener": "dict keys are segments verbatim (they may contain '/' and spaces); list elements append '[i]' to the segment of the key that held the list; brackets that are part of a dict key are left untouched; segments joined with '/'",
+    "value_encoding": "old/new are repr() of the Python value, or null when the side is absent; old_type/new_type are type(v).__name__ or 'ABSENT'",
+    "flip_rule": "changed AND leaf base key in {would_be_preregistered_band, diagnostic_band_would_be} AND the value is a str: a band LABEL moved verdict, not a numeric endpoint",
+    "schema_category_rule": "only_in_new -> SCHEMA_ADDITION; only_in_old -> SCHEMA_REMOVAL; changed and flip -> SEMANTIC_TRANSITION; other changed -> VALUE_CHANGE",
+    "rationale_source": "no reviewed v5 -> v6 manifest exists, so every rationale is DERIVED from the two artefacts and the emitting functions, with rationale_basis recording the evidence class",
+    "rationale_table": {
+      "band_2sd_proposal_only": {
+        "basis": "derived",
+        "anchor": null
+      },
+      "band_predeclared_2sd": {
+        "basis": "documented",
+        "anchor": "band_predeclared_2sd"
+      },
+      "band_prospective_2sd": {
+        "basis": "derived",
+        "anchor": null
+      },
+      "band_reason": {
+        "basis": "prose",
+        "anchor": null
+      },
+      "band_status": {
+        "basis": "function",
+        "anchor": null
+      },
+      "classification": {
+        "basis": "function",
+        "anchor": null
+      },
+      "cluster_variance_ratio": {
+        "basis": "documented",
+        "anchor": "cluster_variance_ratio"
+      },
+      "coverage_events": {
+        "basis": "derived",
+        "anchor": null
+      },
+      "deff_status": {
+        "basis": "documented",
+        "anchor": "deff_status"
+      },
+      "design_effect_note": {
+        "basis": "prose",
+        "anchor": null
+      },
+      "intracluster_correlation": {
+        "basis": "documented",
+        "anchor": "intracluster_correlation"
+      },
+      "outcome": {
+        "basis": "documented",
+        "anchor": "outcome"
+      },
+      "reason": {
+        "basis": "prose",
+        "anchor": null
+      },
+      "reference": {
+        "basis": "documented",
+        "anchor": "near_null_reference"
+      },
+      "sd_coverage": {
+        "basis": "derived",
+        "anchor": null
+      },
+      "se_inflation_factor": {
+        "basis": "documented",
+        "anchor": "se_inflation_factor"
+      },
+      "se_inflation_factor_declared": {
+        "basis": "prose",
+        "anchor": null
+      },
+      "se_predeclared": {
+        "basis": "documented",
+        "anchor": "se_predeclared"
+      },
+      "variance_design_effect": {
+        "basis": "documented",
+        "anchor": "variance_design_effect"
+      },
+      "wall_time_s": {
+        "basis": "function",
+        "anchor": null
+      },
+      "z_predeclared": {
+        "basis": "documented",
+        "anchor": "z_predeclared"
+      }
+    },
+    "removal_causes": [
+      "band_2sd_proposal_only"
+    ]
+  },
+  "counts": {
+    "leaves_old": 1197,
+    "leaves_new": 1233,
+    "leaves_both": 1195,
+    "changed": 14,
+    "only_in_new": 38,
+    "only_in_old": 2,
+    "flip_set_size": 0,
+    "total": 54
+  },
+  "schema_category_counts": {
+    "VALUE_CHANGE": 14,
+    "SCHEMA_ADDITION": 38,
+    "SCHEMA_REMOVAL": 2
+  },
+  "added_by_field": {
+    "band_2sd_proposal_only": 1,
+    "band_prospective_2sd": 10,
+    "band_reason": 9,
+    "band_status": 9,
+    "se_inflation_factor_declared": 9
+  },
+  "removed_paths": [
+    "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/near-null(j=0)/band_2sd_proposal_only[0]",
+    "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/near-null(j=0)/band_2sd_proposal_only[1]"
+  ],
+  "flip_paths": [],
+  "rationale_summary": {
+    "derived": 54,
+    "derived_by_basis": {
+      "derived": 13,
+      "function": 19,
+      "prose": 20,
+      "removal-cause": 2
+    },
+    "kept_from_review": 0,
+    "unresolved": 0
+  },
+  "verification": {
+    "old_md5_before": "00c0da94ae6dca9134805f9d20946b90",
+    "old_md5_after": "00c0da94ae6dca9134805f9d20946b90",
+    "old_unchanged": true,
+    "new_md5_before": "ffb937ed526340b0a09d2fec95b7dee1",
+    "new_md5_after": "ffb937ed526340b0a09d2fec95b7dee1",
+    "new_unchanged": true
+  },
+  "entries": [
+    {
+      "path": "S7_independence_and_tolerance/summary/4_near_null_sd_and_design_effect/AXIS-A/Sigma=cov_err/reason",
+      "kind": "changed",
+      "old": "'Insufficient coverage events for a reliable cluster variance estimate'",
+      "new": "'Insufficient coverage events for a reliable cluster variance estimate; sd(coverage) and every band derived from it are therefore null (unavailable), not zero'",
+      "old_type": "str",
+      "new_type": "str",
+      "leaf_base": "reason",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "summary",
+        "4_near_null_sd_and_design_effect",
+        "AXIS-A/Sigma=cov_err",
+        "reason"
+      ],
+      "schema_category": "VALUE_CHANGE",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "summary cell AXIS-A/Sigma=cov_err: added by main, the s7_json summary block in experiments/c12_governed_coverage.py; the record's own prose reason, populated only when deff_status is not ESTIMABLE; deff_status itself is documented in estimators/; no estimators entry exists - the record's own prose reason, populated only when deff_status is not ESTIMABLE; deff_status itself is documented in estimators/.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/summary/4_near_null_sd_and_design_effect/AXIS-A/Sigma=cov_err/sd_coverage",
+      "kind": "changed",
+      "old": "0.0",
+      "new": "None",
+      "old_type": "float",
+      "new_type": "NoneType",
+      "leaf_base": "sd_coverage",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "summary",
+        "4_near_null_sd_and_design_effect",
+        "AXIS-A/Sigma=cov_err",
+        "sd_coverage"
+      ],
+      "schema_category": "VALUE_CHANGE",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "summary cell AXIS-A/Sigma=cov_err: added by main, the s7_json summary block in experiments/c12_governed_coverage.py; sd(coverage) == sd(Y)/sqrt(n_trials) for a non-degenerate cell, and null for a degenerate one -- a NULL here MEANS UNAVAILABLE, NOT A MEASURED ZERO, so it is not a measured 0.0 that moved; no estimators entry exists - sd(coverage) == sd(Y)/sqrt(n_trials) for a non-degenerate cell, and null for a degenerate one -- a NULL here MEANS UNAVAILABLE, NOT A MEASURED ZERO, so it is not a measured 0.0 that moved.",
+      "rationale_basis": "derived"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/near-null(j=0)/band_2sd_proposal_only",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "band_2sd_proposal_only",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "near-null(j=0)",
+        "band_2sd_proposal_only"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch near-null(j=0): added by tolerance_record in experiments/c12_governed_coverage.py; a proposal-only two-sigma band; null on a degenerate cell because every band derived from sd(coverage) is then unavailable, not zero; no estimators entry exists - a proposal-only two-sigma band; null on a degenerate cell because every band derived from sd(coverage) is then unavailable, not zero.",
+      "rationale_basis": "derived"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/near-null(j=0)/band_2sd_proposal_only[0]",
+      "kind": "only_in_old",
+      "old": "0.8797735417416143",
+      "new": null,
+      "old_type": "float",
+      "new_type": "ABSENT",
+      "leaf_base": "band_2sd_proposal_only",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "near-null(j=0)",
+        "band_2sd_proposal_only"
+      ],
+      "schema_category": "SCHEMA_REMOVAL",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch near-null(j=0): removed because the v6 emitter writes null for a degenerate cell's band instead of a degenerate interval: the two element leaves [0] and [1] are replaced by a single null leaf at the parent path, on the rule that a NULL MEANS UNAVAILABLE, NOT A MEASURED ZERO (the v5 side still carried 0.8797735417416143 twice, an interval of zero width that reads as a measured value) (emitted in v5 by tolerance_record in experiments/c12_governed_coverage.py)",
+      "rationale_basis": "removal-cause"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/near-null(j=0)/band_2sd_proposal_only[1]",
+      "kind": "only_in_old",
+      "old": "0.8797735417416143",
+      "new": null,
+      "old_type": "float",
+      "new_type": "ABSENT",
+      "leaf_base": "band_2sd_proposal_only",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "near-null(j=0)",
+        "band_2sd_proposal_only"
+      ],
+      "schema_category": "SCHEMA_REMOVAL",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch near-null(j=0): removed because the v6 emitter writes null for a degenerate cell's band instead of a degenerate interval: the two element leaves [0] and [1] are replaced by a single null leaf at the parent path, on the rule that a NULL MEANS UNAVAILABLE, NOT A MEASURED ZERO (the v5 side still carried 0.8797735417416143 twice, an interval of zero width that reads as a measured value) (emitted in v5 by tolerance_record in experiments/c12_governed_coverage.py)",
+      "rationale_basis": "removal-cause"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/near-null(j=0)/band_prospective_2sd",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "band_prospective_2sd",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "near-null(j=0)",
+        "band_prospective_2sd"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch near-null(j=0): added by tolerance_record in experiments/c12_governed_coverage.py; p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable; no estimators entry exists - p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable.",
+      "rationale_basis": "derived"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/near-null(j=0)/band_reason",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "\"predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)\"",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_reason",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "near-null(j=0)",
+        "band_reason"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch near-null(j=0): added by tolerance_record in experiments/c12_governed_coverage.py; the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately; no estimators entry exists - the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/near-null(j=0)/band_status",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "'PREDECLARED_TOLERANCE_UNAVAILABLE'",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_status",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "near-null(j=0)",
+        "band_status"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch near-null(j=0): added by tolerance_record in experiments/c12_governed_coverage.py; PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement; no estimators entry exists - PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement.",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/near-null(j=0)/reason",
+      "kind": "changed",
+      "old": "'Insufficient coverage events for a reliable cluster variance estimate'",
+      "new": "'Insufficient coverage events for a reliable cluster variance estimate; sd(coverage) and every band derived from it are therefore null (unavailable), not zero'",
+      "old_type": "str",
+      "new_type": "str",
+      "leaf_base": "reason",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "near-null(j=0)",
+        "reason"
+      ],
+      "schema_category": "VALUE_CHANGE",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch near-null(j=0): added by tolerance_record in experiments/c12_governed_coverage.py; the record's own prose reason, populated only when deff_status is not ESTIMABLE; deff_status itself is documented in estimators/; no estimators entry exists - the record's own prose reason, populated only when deff_status is not ESTIMABLE; deff_status itself is documented in estimators/.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/near-null(j=0)/sd_coverage",
+      "kind": "changed",
+      "old": "0.0",
+      "new": "None",
+      "old_type": "float",
+      "new_type": "NoneType",
+      "leaf_base": "sd_coverage",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "near-null(j=0)",
+        "sd_coverage"
+      ],
+      "schema_category": "VALUE_CHANGE",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch near-null(j=0): added by tolerance_record in experiments/c12_governed_coverage.py; sd(coverage) == sd(Y)/sqrt(n_trials) for a non-degenerate cell, and null for a degenerate one -- a NULL here MEANS UNAVAILABLE, NOT A MEASURED ZERO, so it is not a measured 0.0 that moved; no estimators entry exists - sd(coverage) == sd(Y)/sqrt(n_trials) for a non-degenerate cell, and null for a degenerate one -- a NULL here MEANS UNAVAILABLE, NOT A MEASURED ZERO, so it is not a measured 0.0 that moved.",
+      "rationale_basis": "derived"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/near-null(j=0)/se_inflation_factor_declared",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "se_inflation_factor_declared",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "near-null(j=0)",
+        "se_inflation_factor_declared"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch near-null(j=0): added by tolerance_record in experiments/c12_governed_coverage.py; the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter; no estimators entry exists - the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/pooled/band_prospective_2sd",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "band_prospective_2sd",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "pooled",
+        "band_prospective_2sd"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch pooled: added by tolerance_record in experiments/c12_governed_coverage.py; p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable; no estimators entry exists - p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable.",
+      "rationale_basis": "derived"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/pooled/band_reason",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "\"predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)\"",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_reason",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "pooled",
+        "band_reason"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch pooled: added by tolerance_record in experiments/c12_governed_coverage.py; the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately; no estimators entry exists - the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/pooled/band_status",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "'PREDECLARED_TOLERANCE_UNAVAILABLE'",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_status",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "pooled",
+        "band_status"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch pooled: added by tolerance_record in experiments/c12_governed_coverage.py; PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement; no estimators entry exists - PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement.",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/pooled/se_inflation_factor_declared",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "se_inflation_factor_declared",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "pooled",
+        "se_inflation_factor_declared"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch pooled: added by tolerance_record in experiments/c12_governed_coverage.py; the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter; no estimators entry exists - the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/strong(j=1)/band_prospective_2sd[0]",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "0.6680703594521478",
+      "old_type": "ABSENT",
+      "new_type": "float",
+      "leaf_base": "band_prospective_2sd",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "strong(j=1)",
+        "band_prospective_2sd"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch strong(j=1): added by tolerance_record in experiments/c12_governed_coverage.py; p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable; no estimators entry exists - p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable.",
+      "rationale_basis": "derived"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/strong(j=1)/band_prospective_2sd[1]",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "0.6973296405478522",
+      "old_type": "ABSENT",
+      "new_type": "float",
+      "leaf_base": "band_prospective_2sd",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "strong(j=1)",
+        "band_prospective_2sd"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch strong(j=1): added by tolerance_record in experiments/c12_governed_coverage.py; p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable; no estimators entry exists - p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable.",
+      "rationale_basis": "derived"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/strong(j=1)/band_reason",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "\"prospective: cell AXIS-A / Sigma=cov_err (first-order, no curvature block) / strong(j=1) has a DECLARED (frozen) SE inflation factor F_ref = 5.62287795568153, taken from the near-null pilot and never modified by this run's observed coverage -- the governing normalisation is the predeclared reference p_ref, not the observed coverage (ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md); the outcome is therefore judged against band_prospective_2sd, not against band_predeclared_2sd, and the MEASURED factor of this run is published separately as se_inflation_factor / design_effect\"",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_reason",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "strong(j=1)",
+        "band_reason"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch strong(j=1): added by tolerance_record in experiments/c12_governed_coverage.py; the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately; no estimators entry exists - the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/strong(j=1)/band_status",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "'PROSPECTIVE'",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_status",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "strong(j=1)",
+        "band_status"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch strong(j=1): added by tolerance_record in experiments/c12_governed_coverage.py; PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement; no estimators entry exists - PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement.",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A / Sigma=cov_err (first-order, no curvature block)/strong(j=1)/se_inflation_factor_declared",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "5.62287795568153",
+      "old_type": "ABSENT",
+      "new_type": "float",
+      "leaf_base": "se_inflation_factor_declared",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "strong(j=1)",
+        "se_inflation_factor_declared"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A / Sigma=cov_err (first-order, no curvature block), branch strong(j=1): added by tolerance_record in experiments/c12_governed_coverage.py; the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter; no estimators entry exists - the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A-SENS / Sigma=cov_err+curvature/near-null(j=0)/band_prospective_2sd",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "band_prospective_2sd",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A-SENS / Sigma=cov_err+curvature",
+        "near-null(j=0)",
+        "band_prospective_2sd"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A-SENS / Sigma=cov_err+curvature, branch near-null(j=0): added by tolerance_record in experiments/c12_governed_coverage.py; p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable; no estimators entry exists - p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable.",
+      "rationale_basis": "derived"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A-SENS / Sigma=cov_err+curvature/near-null(j=0)/band_reason",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "\"predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)\"",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_reason",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A-SENS / Sigma=cov_err+curvature",
+        "near-null(j=0)",
+        "band_reason"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A-SENS / Sigma=cov_err+curvature, branch near-null(j=0): added by tolerance_record in experiments/c12_governed_coverage.py; the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately; no estimators entry exists - the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A-SENS / Sigma=cov_err+curvature/near-null(j=0)/band_status",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "'PREDECLARED_TOLERANCE_UNAVAILABLE'",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_status",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A-SENS / Sigma=cov_err+curvature",
+        "near-null(j=0)",
+        "band_status"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A-SENS / Sigma=cov_err+curvature, branch near-null(j=0): added by tolerance_record in experiments/c12_governed_coverage.py; PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement; no estimators entry exists - PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement.",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A-SENS / Sigma=cov_err+curvature/near-null(j=0)/se_inflation_factor_declared",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "se_inflation_factor_declared",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A-SENS / Sigma=cov_err+curvature",
+        "near-null(j=0)",
+        "se_inflation_factor_declared"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A-SENS / Sigma=cov_err+curvature, branch near-null(j=0): added by tolerance_record in experiments/c12_governed_coverage.py; the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter; no estimators entry exists - the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A-SENS / Sigma=cov_err+curvature/pooled/band_prospective_2sd",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "band_prospective_2sd",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A-SENS / Sigma=cov_err+curvature",
+        "pooled",
+        "band_prospective_2sd"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A-SENS / Sigma=cov_err+curvature, branch pooled: added by tolerance_record in experiments/c12_governed_coverage.py; p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable; no estimators entry exists - p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable.",
+      "rationale_basis": "derived"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A-SENS / Sigma=cov_err+curvature/pooled/band_reason",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "\"predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)\"",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_reason",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A-SENS / Sigma=cov_err+curvature",
+        "pooled",
+        "band_reason"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A-SENS / Sigma=cov_err+curvature, branch pooled: added by tolerance_record in experiments/c12_governed_coverage.py; the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately; no estimators entry exists - the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A-SENS / Sigma=cov_err+curvature/pooled/band_status",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "'PREDECLARED_TOLERANCE_UNAVAILABLE'",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_status",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A-SENS / Sigma=cov_err+curvature",
+        "pooled",
+        "band_status"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A-SENS / Sigma=cov_err+curvature, branch pooled: added by tolerance_record in experiments/c12_governed_coverage.py; PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement; no estimators entry exists - PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement.",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A-SENS / Sigma=cov_err+curvature/pooled/se_inflation_factor_declared",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "se_inflation_factor_declared",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A-SENS / Sigma=cov_err+curvature",
+        "pooled",
+        "se_inflation_factor_declared"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A-SENS / Sigma=cov_err+curvature, branch pooled: added by tolerance_record in experiments/c12_governed_coverage.py; the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter; no estimators entry exists - the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A-SENS / Sigma=cov_err+curvature/strong(j=1)/band_prospective_2sd",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "band_prospective_2sd",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A-SENS / Sigma=cov_err+curvature",
+        "strong(j=1)",
+        "band_prospective_2sd"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A-SENS / Sigma=cov_err+curvature, branch strong(j=1): added by tolerance_record in experiments/c12_governed_coverage.py; p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable; no estimators entry exists - p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable.",
+      "rationale_basis": "derived"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A-SENS / Sigma=cov_err+curvature/strong(j=1)/band_reason",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "\"predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)\"",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_reason",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A-SENS / Sigma=cov_err+curvature",
+        "strong(j=1)",
+        "band_reason"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A-SENS / Sigma=cov_err+curvature, branch strong(j=1): added by tolerance_record in experiments/c12_governed_coverage.py; the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately; no estimators entry exists - the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A-SENS / Sigma=cov_err+curvature/strong(j=1)/band_status",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "'PREDECLARED_TOLERANCE_UNAVAILABLE'",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_status",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A-SENS / Sigma=cov_err+curvature",
+        "strong(j=1)",
+        "band_status"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A-SENS / Sigma=cov_err+curvature, branch strong(j=1): added by tolerance_record in experiments/c12_governed_coverage.py; PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement; no estimators entry exists - PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement.",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-A-SENS / Sigma=cov_err+curvature/strong(j=1)/se_inflation_factor_declared",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "se_inflation_factor_declared",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-A-SENS / Sigma=cov_err+curvature",
+        "strong(j=1)",
+        "se_inflation_factor_declared"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-A-SENS / Sigma=cov_err+curvature, branch strong(j=1): added by tolerance_record in experiments/c12_governed_coverage.py; the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter; no estimators entry exists - the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-B (EXPLORATORY) / Sigma=c_emp/near-null(j=0)/band_prospective_2sd",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "band_prospective_2sd",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp",
+        "near-null(j=0)",
+        "band_prospective_2sd"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-B (EXPLORATORY) / Sigma=c_emp, branch near-null(j=0): added by tolerance_record in experiments/c12_governed_coverage.py; p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable; no estimators entry exists - p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable.",
+      "rationale_basis": "derived"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-B (EXPLORATORY) / Sigma=c_emp/near-null(j=0)/band_reason",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "\"predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)\"",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_reason",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp",
+        "near-null(j=0)",
+        "band_reason"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-B (EXPLORATORY) / Sigma=c_emp, branch near-null(j=0): added by tolerance_record in experiments/c12_governed_coverage.py; the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately; no estimators entry exists - the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-B (EXPLORATORY) / Sigma=c_emp/near-null(j=0)/band_status",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "'PREDECLARED_TOLERANCE_UNAVAILABLE'",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_status",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp",
+        "near-null(j=0)",
+        "band_status"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-B (EXPLORATORY) / Sigma=c_emp, branch near-null(j=0): added by tolerance_record in experiments/c12_governed_coverage.py; PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement; no estimators entry exists - PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement.",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-B (EXPLORATORY) / Sigma=c_emp/near-null(j=0)/se_inflation_factor_declared",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "se_inflation_factor_declared",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp",
+        "near-null(j=0)",
+        "se_inflation_factor_declared"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-B (EXPLORATORY) / Sigma=c_emp, branch near-null(j=0): added by tolerance_record in experiments/c12_governed_coverage.py; the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter; no estimators entry exists - the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-B (EXPLORATORY) / Sigma=c_emp/pooled/band_prospective_2sd",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "band_prospective_2sd",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp",
+        "pooled",
+        "band_prospective_2sd"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-B (EXPLORATORY) / Sigma=c_emp, branch pooled: added by tolerance_record in experiments/c12_governed_coverage.py; p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable; no estimators entry exists - p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable.",
+      "rationale_basis": "derived"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-B (EXPLORATORY) / Sigma=c_emp/pooled/band_reason",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "\"predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)\"",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_reason",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp",
+        "pooled",
+        "band_reason"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-B (EXPLORATORY) / Sigma=c_emp, branch pooled: added by tolerance_record in experiments/c12_governed_coverage.py; the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately; no estimators entry exists - the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-B (EXPLORATORY) / Sigma=c_emp/pooled/band_status",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "'PREDECLARED_TOLERANCE_UNAVAILABLE'",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_status",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp",
+        "pooled",
+        "band_status"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-B (EXPLORATORY) / Sigma=c_emp, branch pooled: added by tolerance_record in experiments/c12_governed_coverage.py; PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement; no estimators entry exists - PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement.",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-B (EXPLORATORY) / Sigma=c_emp/pooled/se_inflation_factor_declared",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "se_inflation_factor_declared",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp",
+        "pooled",
+        "se_inflation_factor_declared"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-B (EXPLORATORY) / Sigma=c_emp, branch pooled: added by tolerance_record in experiments/c12_governed_coverage.py; the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter; no estimators entry exists - the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-B (EXPLORATORY) / Sigma=c_emp/strong(j=1)/band_prospective_2sd",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "band_prospective_2sd",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp",
+        "strong(j=1)",
+        "band_prospective_2sd"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-B (EXPLORATORY) / Sigma=c_emp, branch strong(j=1): added by tolerance_record in experiments/c12_governed_coverage.py; p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable; no estimators entry exists - p_ref +- 2 * F_ref * naive_binomial with naive_binomial = sqrt(p_ref(1-p_ref)/(n_trials*k)) -- the closed form the emitting function uses, with the DECLARED factor F_ref in place of this run's measured one; null on every cell without a declared factor, because there the predeclared tolerance is unavailable.",
+      "rationale_basis": "derived"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-B (EXPLORATORY) / Sigma=c_emp/strong(j=1)/band_reason",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "\"predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)\"",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_reason",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp",
+        "strong(j=1)",
+        "band_reason"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-B (EXPLORATORY) / Sigma=c_emp, branch strong(j=1): added by tolerance_record in experiments/c12_governed_coverage.py; the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately; no estimators entry exists - the record's own prose naming whether a declared factor is frozen for the cell, which band therefore judges the outcome, and that the measured factor is published separately.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-B (EXPLORATORY) / Sigma=c_emp/strong(j=1)/band_status",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "'PREDECLARED_TOLERANCE_UNAVAILABLE'",
+      "old_type": "ABSENT",
+      "new_type": "str",
+      "leaf_base": "band_status",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp",
+        "strong(j=1)",
+        "band_status"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-B (EXPLORATORY) / Sigma=c_emp, branch strong(j=1): added by tolerance_record in experiments/c12_governed_coverage.py; PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement; no estimators entry exists - PROSPECTIVE exactly when a declared factor was supplied to the record, PREDECLARED_TOLERANCE_UNAVAILABLE otherwise; a switch, not a measurement.",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "S7_independence_and_tolerance/tolerance/AXIS-B (EXPLORATORY) / Sigma=c_emp/strong(j=1)/se_inflation_factor_declared",
+      "kind": "only_in_new",
+      "old": null,
+      "new": "None",
+      "old_type": "ABSENT",
+      "new_type": "NoneType",
+      "leaf_base": "se_inflation_factor_declared",
+      "keys": [
+        "S7_independence_and_tolerance",
+        "tolerance",
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp",
+        "strong(j=1)",
+        "se_inflation_factor_declared"
+      ],
+      "schema_category": "SCHEMA_ADDITION",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "tolerance record AXIS-B (EXPLORATORY) / Sigma=c_emp, branch strong(j=1): added by tolerance_record in experiments/c12_governed_coverage.py; the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter; no estimators entry exists - the DECLARED (frozen) SE inflation factor, published BESIDE the measured se_inflation_factor / design_effect and never substituted for them; the prospective cell's own band_reason names the identical number verbatim as F_ref, and the value is the module constant F_REF_DECLARED of the emitter.",
+      "rationale_basis": "prose"
+    },
+    {
+      "path": "axes/A_model_covariance_eigenbasis_GOVERNED/empirical_centred[diagnostic_NOT_a_governing_test]/classification",
+      "kind": "changed",
+      "old": "'NOT_NEAR_NULL_DOMINATED'",
+      "new": "'NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN'",
+      "old_type": "str",
+      "new_type": "str",
+      "leaf_base": "classification",
+      "keys": [
+        "axes",
+        "A_model_covariance_eigenbasis_GOVERNED",
+        "empirical_centred[diagnostic_NOT_a_governing_test]",
+        "classification"
+      ],
+      "schema_category": "VALUE_CHANGE",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "axis A_model_covariance_eigenbasis_GOVERNED, centring empirical_centred[diagnostic_NOT_a_governing_test]: added by stats_record in experiments/c12_governed_coverage.py; the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN); no estimators entry exists - the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN).",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "axes/A_model_covariance_eigenbasis_GOVERNED/model_centred[mu_bonly  b_k*s^2]/classification",
+      "kind": "changed",
+      "old": "'NOT_NEAR_NULL_DOMINATED'",
+      "new": "'NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN'",
+      "old_type": "str",
+      "new_type": "str",
+      "leaf_base": "classification",
+      "keys": [
+        "axes",
+        "A_model_covariance_eigenbasis_GOVERNED",
+        "model_centred[mu_bonly  b_k*s^2]",
+        "classification"
+      ],
+      "schema_category": "VALUE_CHANGE",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "axis A_model_covariance_eigenbasis_GOVERNED, centring model_centred[mu_bonly  b_k*s^2]: added by stats_record in experiments/c12_governed_coverage.py; the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN); no estimators entry exists - the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN).",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "axes/A_model_covariance_eigenbasis_GOVERNED/zero_centred/classification",
+      "kind": "changed",
+      "old": "'NOT_NEAR_NULL_DOMINATED'",
+      "new": "'NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN'",
+      "old_type": "str",
+      "new_type": "str",
+      "leaf_base": "classification",
+      "keys": [
+        "axes",
+        "A_model_covariance_eigenbasis_GOVERNED",
+        "zero_centred",
+        "classification"
+      ],
+      "schema_category": "VALUE_CHANGE",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "axis A_model_covariance_eigenbasis_GOVERNED, centring zero_centred: added by stats_record in experiments/c12_governed_coverage.py; the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN); no estimators entry exists - the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN).",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "axes/A_sensitivity_covariance_with_declared_curvature/empirical_centred[diagnostic_NOT_a_governing_test]/classification",
+      "kind": "changed",
+      "old": "'NEAR_NULL_DOMINATED'",
+      "new": "'NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN'",
+      "old_type": "str",
+      "new_type": "str",
+      "leaf_base": "classification",
+      "keys": [
+        "axes",
+        "A_sensitivity_covariance_with_declared_curvature",
+        "empirical_centred[diagnostic_NOT_a_governing_test]",
+        "classification"
+      ],
+      "schema_category": "VALUE_CHANGE",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "axis A_sensitivity_covariance_with_declared_curvature, centring empirical_centred[diagnostic_NOT_a_governing_test]: added by stats_record in experiments/c12_governed_coverage.py; the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN); no estimators entry exists - the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN).",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "axes/A_sensitivity_covariance_with_declared_curvature/model_centred[mu_bonly  b_k*s^2]/classification",
+      "kind": "changed",
+      "old": "'NEAR_NULL_DOMINATED'",
+      "new": "'NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN'",
+      "old_type": "str",
+      "new_type": "str",
+      "leaf_base": "classification",
+      "keys": [
+        "axes",
+        "A_sensitivity_covariance_with_declared_curvature",
+        "model_centred[mu_bonly  b_k*s^2]",
+        "classification"
+      ],
+      "schema_category": "VALUE_CHANGE",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "axis A_sensitivity_covariance_with_declared_curvature, centring model_centred[mu_bonly  b_k*s^2]: added by stats_record in experiments/c12_governed_coverage.py; the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN); no estimators entry exists - the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN).",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "axes/A_sensitivity_covariance_with_declared_curvature/zero_centred/classification",
+      "kind": "changed",
+      "old": "'NEAR_NULL_DOMINATED'",
+      "new": "'NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN'",
+      "old_type": "str",
+      "new_type": "str",
+      "leaf_base": "classification",
+      "keys": [
+        "axes",
+        "A_sensitivity_covariance_with_declared_curvature",
+        "zero_centred",
+        "classification"
+      ],
+      "schema_category": "VALUE_CHANGE",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "axis A_sensitivity_covariance_with_declared_curvature, centring zero_centred: added by stats_record in experiments/c12_governed_coverage.py; the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN); no estimators entry exists - the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN).",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "axes/B_empirical_residual_covariance_eigenbasis_EXPLORATORY/empirical_centred[diagnostic_NOT_a_governing_test]/classification",
+      "kind": "changed",
+      "old": "'NEAR_NULL_DOMINATED'",
+      "new": "'NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN'",
+      "old_type": "str",
+      "new_type": "str",
+      "leaf_base": "classification",
+      "keys": [
+        "axes",
+        "B_empirical_residual_covariance_eigenbasis_EXPLORATORY",
+        "empirical_centred[diagnostic_NOT_a_governing_test]",
+        "classification"
+      ],
+      "schema_category": "VALUE_CHANGE",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "axis B_empirical_residual_covariance_eigenbasis_EXPLORATORY, centring empirical_centred[diagnostic_NOT_a_governing_test]: added by stats_record in experiments/c12_governed_coverage.py; the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN); no estimators entry exists - the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN).",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "axes/B_empirical_residual_covariance_eigenbasis_EXPLORATORY/model_centred[mu_bonly  b_k*s^2]/classification",
+      "kind": "changed",
+      "old": "'NEAR_NULL_DOMINATED'",
+      "new": "'NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN'",
+      "old_type": "str",
+      "new_type": "str",
+      "leaf_base": "classification",
+      "keys": [
+        "axes",
+        "B_empirical_residual_covariance_eigenbasis_EXPLORATORY",
+        "model_centred[mu_bonly  b_k*s^2]",
+        "classification"
+      ],
+      "schema_category": "VALUE_CHANGE",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "axis B_empirical_residual_covariance_eigenbasis_EXPLORATORY, centring model_centred[mu_bonly  b_k*s^2]: added by stats_record in experiments/c12_governed_coverage.py; the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN); no estimators entry exists - the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN).",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "axes/B_empirical_residual_covariance_eigenbasis_EXPLORATORY/zero_centred/classification",
+      "kind": "changed",
+      "old": "'NEAR_NULL_DOMINATED'",
+      "new": "'NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN'",
+      "old_type": "str",
+      "new_type": "str",
+      "leaf_base": "classification",
+      "keys": [
+        "axes",
+        "B_empirical_residual_covariance_eigenbasis_EXPLORATORY",
+        "zero_centred",
+        "classification"
+      ],
+      "schema_category": "VALUE_CHANGE",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "axis B_empirical_residual_covariance_eigenbasis_EXPLORATORY, centring zero_centred: added by stats_record in experiments/c12_governed_coverage.py; the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN); no estimators entry exists - the axis classification. The emitting function is unchanged; the LABELS are renamed, so the same function now writes NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN / NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN where it wrote NEAR_NULL_DOMINATED / NOT_NEAR_NULL_DOMINATED (observed old values include NEAR_NULL_DOMINATED and NOT_NEAR_NULL_DOMINATED, observed new values include NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN and NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN).",
+      "rationale_basis": "function"
+    },
+    {
+      "path": "wall_time_s",
+      "kind": "changed",
+      "old": "2.940501416916959",
+      "new": "8.990119273075834",
+      "old_type": "float",
+      "new_type": "float",
+      "leaf_base": "wall_time_s",
+      "keys": [
+        "wall_time_s"
+      ],
+      "schema_category": "VALUE_CHANGE",
+      "in_flip_set": false,
+      "category": null,
+      "category_source": "none",
+      "rationale": "record wall_time_s: added by main in experiments/c12_governed_coverage.py; the emitting script's own recorded wall time; volatile by construction, no evidential content, and excluded from every substantive comparison; no estimators entry exists - the emitting script's own recorded wall time; volatile by construction, no evidential content, and excluded from every substantive comparison.",
+      "rationale_basis": "function"
+    }
+  ]
+}
