@@ -1,0 +1,410 @@
+{
+  "_provenance": {
+    "script": "experiments/c12_nearnull_pilot.py",
+    "generated_utc": "2026-12-08T02:08:46.023492+00:00",
+    "smoke": false,
+    "pilot_draws": {
+      "path": "artifacts/c12_deff_pilot/state.npz",
+      "sha256": "325a9094c1e438843b99f5e3379f5fa81b04461573267f44ee31580a2f15ad7f",
+      "n_trials": 20000,
+      "n_trials_in_file": 20000,
+      "k": {
+        "near-null(j=0)": 32,
+        "strong(j=1)": 32,
+        "pooled": 64
+      },
+      "chunks": {
+        "size": 2000,
+        "count": 10
+      },
+      "seed_root": 20261207
+    },
+    "evaluation_draws": {
+      "path": "artifacts/c12_phase_probe/errors_n4000.npz",
+      "sha256": "ddbcf29325bcb9ee13563b17cd8be2766d0bd07132563e26689ca59eb87c5991",
+      "n_trials": 4000,
+      "seed_root": 20240117,
+      "used_for": "disjointness assertion only (never measured in the default mode)"
+    },
+    "references": {
+      "near_null": 0.8797735417416143,
+      "strong": 0.6827,
+      "pooled": null
+    },
+    "driver_module_sha256": "14cdb45fdc3da0481e9649448cd3d4a484afc22951ef1bfd03277177253aa0fa",
+    "declared_inputs": {
+      "s_declared_median": 0.010050373127401788,
+      "mu_bonly_source": "coef[1] * s_curv**2 (driver :630)",
+      "axis_A": "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+      "axis_A_SENS": "AXIS-A-SENS / Sigma=cov_err+curvature",
+      "axis_B": "AXIS-B (EXPLORATORY) / Sigma=c_emp"
+    },
+    "disjointness": {
+      "pilot_seed_root": 20261207,
+      "evaluation_seed_root": 20240117,
+      "seed_roots_distinct": true,
+      "n_shared_draw_rows": 0,
+      "method": "row-wise blake2b-128 digests of both errors arrays, intersected"
+    },
+    "caveats": [
+      "AXIS-A near-null(j=0) is the NULL SPACE of Sigma=cov_err (0 of 32 bins resolved), so it is NOT_ESTIMABLE and no factor is reported for it; its event count is kept, not zeroed.",
+      "A factor is per cell and per axis. It is never copied to another cell, and the pooled component never receives one: it has no reference, so it has no binomial SE.",
+      "AXIS-B is NON-PROSPECTIVE (its direction AND covariance come from the draws being measured), so its factors are measured but ineligible for predeclaration.",
+      "The factors are measured on the frozen independent pilot draws (seed root 20261207) that the governed evaluation never used (seed root 20240117); no draw was taken by this script.",
+      "The factor is invariant to the number of draws (n cancels between sd_Y/sqrt(n) and the binomial SE), so the per-chunk values are directly comparable with the full-pass ones.",
+      "A null factor or null chunk value means UNAVAILABLE (a degenerate cell, a null-space direction, or a component with no reference), never a measured zero.",
+      "artifacts/c12_governed/coverage.json predates the v5 reference-denominator and is NOT used as an oracle anywhere; the --verify-in-sample oracle is the five v5 literals in this script.",
+      "The deff pilot's AXIS-A strong factor 5.6296895085774485 is normalised by the OBSERVED-coverage binomial SE; this artefact normalises by the PREDECLARED reference p_ref and so emits 5.62287795568153. The observed-coverage value reproduces the recorded number bit-exactly; the two factors differ by 0.0068115528959182825 (1.2099e-3 relative) and are NOT interchangeable."
+    ]
+  },
+  "cells": {
+    "A/near-null(j=0)": {
+      "se_inflation_factor": null,
+      "coverage": 1.5625e-06,
+      "sd_y": 0.0002209708691207961,
+      "sd_coverage": null,
+      "naive_binomial": 0.0004065327035450038,
+      "coverage_events": 1,
+      "n_trials": 20000,
+      "k": 32,
+      "reference_used": 0.8797735417416143,
+      "degenerate": false,
+      "null_space": true,
+      "deff_status": "NOT_ESTIMABLE",
+      "outcome": "NOT_ESTIMABLE",
+      "prospective": true,
+      "eligible_for_predeclared_factor": false,
+      "eligibility_reason": "NOT_ESTIMABLE: AXIS-A near-null(j=0) is the NULL SPACE of Sigma=cov_err, coverage_events=1 of 640000 -- TE ruling: no factor may be predeclared for this cell"
+    },
+    "A/strong(j=1)": {
+      "se_inflation_factor": 5.62287795568153,
+      "coverage": 0.684128125,
+      "sd_y": 0.46262985480766616,
+      "sd_coverage": 0.0032712870751384865,
+      "naive_binomial": 0.0005817816251610221,
+      "coverage_events": 437842,
+      "n_trials": 20000,
+      "k": 32,
+      "reference_used": 0.6827,
+      "degenerate": false,
+      "null_space": false,
+      "deff_status": "ESTIMABLE",
+      "outcome": "PASS",
+      "prospective": true,
+      "eligible_for_predeclared_factor": true,
+      "eligibility_reason": "ELIGIBLE: prospective axis, non-degenerate cell, 437842 coverage events against reference 0.6827"
+    },
+    "A/pooled": {
+      "se_inflation_factor": null,
+      "coverage": 0.34206484375,
+      "sd_y": 0.23131548723359086,
+      "sd_coverage": 0.0016356474961634236,
+      "naive_binomial": null,
+      "coverage_events": 437843,
+      "n_trials": 20000,
+      "k": 64,
+      "reference_used": null,
+      "degenerate": false,
+      "null_space": false,
+      "deff_status": "NO_REFERENCE",
+      "outcome": "NO_REFERENCE",
+      "prospective": true,
+      "eligible_for_predeclared_factor": false,
+      "eligibility_reason": "NO_REFERENCE: the pooled component has no p_ref, so it has no binomial SE and no SE inflation factor -- a factor here could not be applied to anything"
+    },
+    "A-SENS/near-null(j=0)": {
+      "se_inflation_factor": 5.597401916140833,
+      "coverage": 0.881434375,
+      "sd_y": 0.3218081051320582,
+      "sd_coverage": 0.0022755269337967174,
+      "naive_binomial": 0.0004065327035450038,
+      "coverage_events": 564118,
+      "n_trials": 20000,
+      "k": 32,
+      "reference_used": 0.8797735417416143,
+      "degenerate": false,
+      "null_space": false,
+      "deff_status": "ESTIMABLE",
+      "outcome": "NOT_APPLICABLE",
+      "prospective": true,
+      "eligible_for_predeclared_factor": true,
+      "eligibility_reason": "ELIGIBLE: prospective axis, non-degenerate cell, 564118 coverage events against reference 0.8797735417416143"
+    },
+    "A-SENS/strong(j=1)": {
+      "se_inflation_factor": 5.6245610670467325,
+      "coverage": 0.683746875,
+      "sd_y": 0.4627683350614874,
+      "sd_coverage": 0.0032722662784038605,
+      "naive_binomial": 0.0005817816251610221,
+      "coverage_events": 437598,
+      "n_trials": 20000,
+      "k": 32,
+      "reference_used": 0.6827,
+      "degenerate": false,
+      "null_space": false,
+      "deff_status": "ESTIMABLE",
+      "outcome": "PASS",
+      "prospective": true,
+      "eligible_for_predeclared_factor": true,
+      "eligibility_reason": "ELIGIBLE: prospective axis, non-degenerate cell, 437598 coverage events against reference 0.6827"
+    },
+    "A-SENS/pooled": {
+      "se_inflation_factor": null,
+      "coverage": 0.782590625,
+      "sd_y": 0.34635994532766523,
+      "sd_coverage": 0.002449134660725939,
+      "naive_binomial": null,
+      "coverage_events": 1001716,
+      "n_trials": 20000,
+      "k": 64,
+      "reference_used": null,
+      "degenerate": false,
+      "null_space": false,
+      "deff_status": "NO_REFERENCE",
+      "outcome": "NO_REFERENCE",
+      "prospective": true,
+      "eligible_for_predeclared_factor": false,
+      "eligibility_reason": "NO_REFERENCE: the pooled component has no p_ref, so it has no binomial SE and no SE inflation factor -- a factor here could not be applied to anything"
+    },
+    "B/near-null(j=0)": {
+      "se_inflation_factor": 5.640236067818027,
+      "coverage": 0.879265625,
+      "sd_y": 0.32427074358337754,
+      "sd_coverage": 0.002292940417282104,
+      "naive_binomial": 0.0004065327035450038,
+      "coverage_events": 562730,
+      "n_trials": 20000,
+      "k": 32,
+      "reference_used": 0.8797735417416143,
+      "degenerate": false,
+      "null_space": false,
+      "deff_status": "ESTIMABLE",
+      "outcome": "NOT_APPLICABLE",
+      "prospective": false,
+      "eligible_for_predeclared_factor": false,
+      "eligibility_reason": "NON-PROSPECTIVE: the AXIS-B direction AND covariance are computed from the very draws being measured, so its factor can never be a predeclared input (DESCRIPTIVE-ONLY)"
+    },
+    "B/strong(j=1)": {
+      "se_inflation_factor": 5.634502127645021,
+      "coverage": 0.6815625,
+      "sd_y": 0.463586249207494,
+      "sd_coverage": 0.0032780498047945573,
+      "naive_binomial": 0.0005817816251610221,
+      "coverage_events": 436200,
+      "n_trials": 20000,
+      "k": 32,
+      "reference_used": 0.6827,
+      "degenerate": false,
+      "null_space": false,
+      "deff_status": "ESTIMABLE",
+      "outcome": "PASS",
+      "prospective": false,
+      "eligible_for_predeclared_factor": false,
+      "eligibility_reason": "NON-PROSPECTIVE: the AXIS-B direction AND covariance are computed from the very draws being measured, so its factor can never be a predeclared input (DESCRIPTIVE-ONLY)"
+    },
+    "B/pooled": {
+      "se_inflation_factor": null,
+      "coverage": 0.7804140625,
+      "sd_y": 0.3480833232625383,
+      "sd_coverage": 0.0024613207829688997,
+      "naive_binomial": null,
+      "coverage_events": 998930,
+      "n_trials": 20000,
+      "k": 64,
+      "reference_used": null,
+      "degenerate": false,
+      "null_space": false,
+      "deff_status": "NO_REFERENCE",
+      "outcome": "NO_REFERENCE",
+      "prospective": false,
+      "eligible_for_predeclared_factor": false,
+      "eligibility_reason": "NO_REFERENCE: the pooled component has no p_ref, so it has no binomial SE and no SE inflation factor -- a factor here could not be applied to anything"
+    }
+  },
+  "chunk_spread": {
+    "A/near-null(j=0)": {
+      "f_by_chunk": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "f_chunk_sd": null,
+      "f_chunk_min": null,
+      "f_chunk_max": null
+    },
+    "A/strong(j=1)": {
+      "f_by_chunk": [
+        5.5769073010892685,
+        5.629748703172006,
+        5.670766169427891,
+        5.612630616739759,
+        5.698254402697392,
+        5.620257116720293,
+        5.661048843443084,
+        5.563579565887439,
+        5.583541905020684,
+        5.61403066020037
+      ],
+      "f_chunk_sd": 0.04326378482918843,
+      "f_chunk_min": 5.563579565887439,
+      "f_chunk_max": 5.698254402697392
+    },
+    "A/pooled": {
+      "f_by_chunk": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "f_chunk_sd": null,
+      "f_chunk_min": null,
+      "f_chunk_max": null
+    },
+    "A-SENS/near-null(j=0)": {
+      "f_by_chunk": [
+        5.522351037169101,
+        5.544429571620849,
+        5.791794273872191,
+        5.604932600209833,
+        5.627445234019255,
+        5.579341240163582,
+        5.67629907452771,
+        5.4834747294297035,
+        5.48033162386447,
+        5.6631734775164135
+      ],
+      "f_chunk_sd": 0.09703841725247347,
+      "f_chunk_min": 5.48033162386447,
+      "f_chunk_max": 5.791794273872191
+    },
+    "A-SENS/strong(j=1)": {
+      "f_by_chunk": [
+        5.577400229740227,
+        5.630799530889216,
+        5.6716748423539896,
+        5.616865113244755,
+        5.699387743980672,
+        5.622347397999148,
+        5.662189160199825,
+        5.566564090047892,
+        5.585366523172093,
+        5.615113706921501
+      ],
+      "f_chunk_sd": 0.04288288708654774,
+      "f_chunk_min": 5.566564090047892,
+      "f_chunk_max": 5.699387743980672
+    },
+    "A-SENS/pooled": {
+      "f_by_chunk": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "f_chunk_sd": null,
+      "f_chunk_min": null,
+      "f_chunk_max": null
+    },
+    "B/near-null(j=0)": {
+      "f_by_chunk": [
+        5.565713640684801,
+        5.576856943587367,
+        5.825081536560394,
+        5.6498869987708416,
+        5.662408364397422,
+        5.605905833446472,
+        5.7379350086376055,
+        5.531683538945358,
+        5.5195279480765995,
+        5.726623347755397
+      ],
+      "f_chunk_sd": 0.0993666395615263,
+      "f_chunk_min": 5.5195279480765995,
+      "f_chunk_max": 5.825081536560394
+    },
+    "B/strong(j=1)": {
+      "f_by_chunk": [
+        5.58410819408875,
+        5.639194301091762,
+        5.679654496761499,
+        5.635022381656109,
+        5.705886883534738,
+        5.630693922487198,
+        5.670225640521876,
+        5.581995273996271,
+        5.597062914894431,
+        5.623318684619887
+      ],
+      "f_chunk_sd": 0.041191021765569345,
+      "f_chunk_min": 5.581995273996271,
+      "f_chunk_max": 5.705886883534738
+    },
+    "B/pooled": {
+      "f_by_chunk": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "f_chunk_sd": null,
+      "f_chunk_min": null,
+      "f_chunk_max": null
+    }
+  },
+  "summary": {
+    "n_cells": 9,
+    "n_eligible": 3,
+    "n_degenerate": 0,
+    "ineligible": [
+      {
+        "cell": "A-SENS/pooled",
+        "reason": "NO_REFERENCE: the pooled component has no p_ref, so it has no binomial SE and no SE inflation factor -- a factor here could not be applied to anything"
+      },
+      {
+        "cell": "A/near-null(j=0)",
+        "reason": "NOT_ESTIMABLE: AXIS-A near-null(j=0) is the NULL SPACE of Sigma=cov_err, coverage_events=1 of 640000 -- TE ruling: no factor may be predeclared for this cell"
+      },
+      {
+        "cell": "A/pooled",
+        "reason": "NO_REFERENCE: the pooled component has no p_ref, so it has no binomial SE and no SE inflation factor -- a factor here could not be applied to anything"
+      },
+      {
+        "cell": "B/near-null(j=0)",
+        "reason": "NON-PROSPECTIVE: the AXIS-B direction AND covariance are computed from the very draws being measured, so its factor can never be a predeclared input (DESCRIPTIVE-ONLY)"
+      },
+      {
+        "cell": "B/pooled",
+        "reason": "NO_REFERENCE: the pooled component has no p_ref, so it has no binomial SE and no SE inflation factor -- a factor here could not be applied to anything"
+      },
+      {
+        "cell": "B/strong(j=1)",
+        "reason": "NON-PROSPECTIVE: the AXIS-B direction AND covariance are computed from the very draws being measured, so its factor can never be a predeclared input (DESCRIPTIVE-ONLY)"
+      }
+    ]
+  }
+}
