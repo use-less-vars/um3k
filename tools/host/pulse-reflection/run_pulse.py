@@ -800,6 +800,11 @@ def main(argv=None):
     p.add_argument("--selftest", action="store_true",
                    help="frozen-table, prediction and section 8 estimator"
                         " checks; no solve, no emfit")
+    p.add_argument("--capture-signals", dest="capture_signals",
+                   action="store_true",
+                   help="ALSO record the 11 raw study quantities per step"
+                        " (C9/V1 instrument capture; see"
+                        " tools/host/c9/PREREG_V1_CAPTURE.md)")
     p.add_argument("--force", action="store_true", help="overwrite artefacts")
     args = p.parse_args(argv)
 
@@ -1583,6 +1588,14 @@ PROGRESS_EVERY = 200
 DIVERGENCE_MAX = 1.0e6
 
 
+def capture_column_names(js):
+    """The 11 column names of the C9/V1 capture, in studies.py:4068-4085 order."""
+    js = np.asarray(js, dtype=int)
+    return (["V_stn_%d" % int(ix) for ix in js]
+            + ["V_port", "I_gnd_full", "I_gnd_trunc"]
+            + ["I_stn_%d" % int(ix) for ix in js])
+
+
 class RawRecorder(object):
     """V(t) at the s6 stations, RAW, inside the hook studies calls every step.
 
@@ -1606,7 +1619,8 @@ class RawRecorder(object):
     """
 
     def __init__(self, *, js, nsteps, n_sub, j_centre, every=PROGRESS_EVERY,
-                 divergence_max=DIVERGENCE_MAX):
+                 divergence_max=DIVERGENCE_MAX, capture=False, ix_port=None,
+                 k_strip=None, y_half=None):
         import time
         self.js = np.asarray(js, dtype=int)
         if self.js.ndim != 1 or self.js.size == 0:
@@ -1617,6 +1631,24 @@ class RawRecorder(object):
         self.every = max(1, int(every))
         self.divergence_max = float(divergence_max)
         self.rec = np.zeros((self.nsteps, self.js.size), dtype=float)
+        self.capture = bool(capture)
+        self.ix_port, self.k_strip = ix_port, k_strip
+        self.y_half = None if y_half is None else float(y_half)
+        self.cap, self.cap_names = None, ()
+        self._cols, self._port_col, self._named = None, None, False
+        if self.capture:
+            missing = [nm for nm, v in (("ix_port", ix_port),
+                                       ("k_strip", k_strip),
+                                       ("y_half", y_half)) if v is None]
+            if missing:
+                raise ValueError(
+                    "capture=True needs %s: the study's own columns are"
+                    " defined by them (studies.py:3129-3165), so a capture"
+                    " without them would measure a different plane"
+                    % (", ".join(missing),))
+            self.ix_port, self.k_strip = int(ix_port), int(k_strip)
+            self.cap_names = capture_column_names(self.js)
+            self.cap = np.zeros((self.nsteps, 2 * self.js.size + 3), dtype=float)
         self.frames, self.peak = 0, 0.0
         self._clock, self._t0 = time.time, None
 
@@ -1639,11 +1671,55 @@ class RawRecorder(object):
                 " finite: %s): the run has diverged, so it is NOT recorded as"
                 " data" % (n + 1, peak, bool(np.all(np.isfinite(v)))))
         self.rec[n] = v
+        if self.capture:
+            self._capture(stepper, cc, n)
         self.frames += 1
         self.peak = max(self.peak, peak)
         if (n + 1) % self.every == 0:
             self._meter(n + 1, float(getattr(stepper, "time",
                                             (n + 1) * float(stepper.dt))))
+
+    def _capture(self, stepper, cc, n):
+        """Row *n* of the 11-column C9/V1 capture -- studies.py:4068-4085.
+
+        The column objects need ``cc``, and ``cc`` exists only once the solve has
+        started, so they are built on the FIRST frame FROM THE SOLVER'S OWN
+        CellComplex -- never from a second one, which could disagree with it
+        silently.  Nothing is negated and no phasor is applied: sign and
+        convention belong to the analysis (PREREG_V1_CAPTURE.md section 4).
+        """
+        import emfit.ports as ports
+        if self._cols is None:
+            self._cols = [ports.column_path(cc, int(ix), self.j_centre, 0,
+                                            self.k_strip) for ix in self.js]
+            self._port_col = ports.column_path(cc, self.ix_port, self.j_centre,
+                                              0, self.k_strip)
+        e, h = stepper.e, stepper.h
+        k = self.js.size
+        row = np.empty(2 * k + 3, dtype=float)
+        for i, col in enumerate(self._cols):
+            row[i] = ports.edge_path_voltage(e, col)
+        row[k] = ports.edge_path_voltage(e, self._port_col)
+        row[k + 1] = ports.plate_current(h, cc, self.ix_port, 0)
+        row[k + 2] = ports.plate_current(h, cc, self.ix_port, 0,
+                                         y_extent=self.y_half)
+        for i, ix in enumerate(self.js):
+            row[k + 3 + i] = 0.5 * (
+                ports.plate_current(h, cc, int(ix) - 1, 0,
+                                    y_extent=self.y_half)
+                + ports.plate_current(h, cc, int(ix), 0,
+                                      y_extent=self.y_half))
+        if not np.all(np.isfinite(row)):
+            raise RuntimeError(
+                "step %d: the C9 capture row is not finite, so the run is NOT"
+                " recorded as data" % (n + 1))
+        self.cap[n] = row
+        if not self._named:
+            self._named = True
+            print("CAPTURE %r -- %d columns x %d steps, %.1f MB"
+                  % (tuple(self.cap_names), row.size, self.nsteps,
+                     self.cap.nbytes / 1e6))
+            sys.stdout.flush()
 
     def _meter(self, done, t_s):
         """The operator's line, every ``every`` steps -- progress, nothing else."""
@@ -1727,6 +1803,95 @@ def capture_payload(arm, rec, cfg, f_pulse):
     )
 
 
+def capture_band(study):
+    """(band_lo, band_hi, n_bins, source) from the study's OWN geometry dict.
+
+    Never hardcoded here: studies.py:4819-4838 carries the grid it used.  The
+    fallback is NaN, not the module default -- a reader must see that the return
+    value is gone rather than a plausible constant (only a tolerated station-fit
+    refusal loses it).
+    """
+    geo = getattr(study, "geometry", None) or {}
+    try:
+        return (float(geo["band_lo"]), float(geo["band_hi"]),
+                int(geo["n_bins"]), "study.geometry")
+    except (KeyError, TypeError, ValueError):
+        return (float("nan"), float("nan"), -1, "UNAVAILABLE: no study return")
+
+
+def geometry_agrees(study, ix_port, k_strip, y_half, j_centre):
+    """(ok, rows) -- the pre-solve derivations vs what the study RETURNED.
+
+    The capture needs y_half/ix_port/k_strip/j_centre per step, i.e. BEFORE the
+    solve; the study reports them only AFTER it.  A disagreement means `cap` is
+    referred to a different plane or extent than the study's own estimators
+    (studies.py:4819-4822), which makes it void -- so it is checked and stored.
+    """
+    geo = getattr(study, "geometry", None) or {}
+    rows = []
+    for nm, mine, key in (("ix_port", ix_port, "ix_port"),
+                          ("k_strip", k_strip, "k_strip"),
+                          ("j_centre", j_centre, "j_centre"),
+                          ("y_half", y_half, "y_extent")):
+        theirs = geo.get(key)
+        ok = (theirs is not None and mine is not None
+              and math.isclose(float(mine), float(theirs), rel_tol=1e-12,
+                               abs_tol=0.0))
+        rows.append((nm, None if mine is None else float(mine),
+                     None if theirs is None else float(theirs), bool(ok)))
+    return all(r[3] for r in rows), rows
+
+
+def capture_signal_payload(recorder, study, band, agree):
+    """The C9/V1 extra keys -- the raw capture AND the study's own estimators.
+
+    Nothing is derived from `cap` here: no DFT, no impedance, no sign.  The
+    study's single-bin values ride alongside so a later reader can hold an
+    offline DFT of `cap` to them (PREREG_V1_CAPTURE.md s5); if the two disagree,
+    the capture is not measuring what the study measures.  A fit that failed
+    degrades to a BLANK object (studies.py:4422-4432), hence the explicit
+    `study_station_fit_formed` flag and NaN rather than an absent key.
+    """
+    def _f(v):
+        return np.float64(float("nan")) if v is None else np.float64(float(v))
+
+    def _arr(v):
+        return (np.full(1, np.nan) if v is None
+                else np.asarray(v, dtype=float))
+
+    geo = getattr(study, "geometry", None) or {}
+    fit = getattr(study, "station_fit", None)
+    formed = bool(study is not None
+                  and getattr(study, "station_fit_ok", False)
+                  and fit is not None)
+    return dict(
+        cap=np.asarray(recorder.cap, dtype=float),
+        cap_names=np.array([str(nm) for nm in recorder.cap_names]),
+        n_open=np.int64(int(geo.get("n_warm", 0)) + int(geo.get("n_guard", 0))),
+        n_stations=np.int64(int(recorder.js.size)),
+        station_cells=np.asarray(recorder.js, dtype=int),
+        ix_port=np.int64(int(recorder.ix_port)),
+        j_centre=np.int64(int(recorder.j_centre)),
+        k_strip=np.int64(int(recorder.k_strip)),
+        y_half=np.float64(float(recorder.y_half)),
+        band_lo=np.float64(band[0]), band_hi=np.float64(band[1]),
+        n_bins=np.int64(band[2]),
+        capture_geometry_agree=np.bool_(bool(agree)),
+        study_f0=_f(geo.get("f")),
+        study_beta=_f(getattr(study, "beta", None)),
+        study_eps_eff=_f(getattr(study, "eps_eff", None)),
+        study_v_stations=_arr(getattr(study, "v_stations", None)),
+        study_i_stations=_arr(getattr(study, "i_stations", None)),
+        study_v_port=_arr(getattr(study, "v_port", None)),
+        study_i_ground_truncated=_arr(getattr(study, "i_ground_truncated", None)),
+        study_z0=_f(getattr(study, "z0", None)),
+        study_station_fit_z0=_f(getattr(fit, "z0", None) if formed else None),
+        study_station_fit_sigma=_f(getattr(fit, "z0_sigma_total", None)
+                                   if formed else None),
+        study_station_fit_formed=np.bool_(formed),
+    )
+
+
 def run_arm(arm, args):
     """ONE arm's real solve, then s14's capture npz.  Returns a process status.
 
@@ -1763,6 +1928,20 @@ def run_arm(arm, args):
     cfg["nsteps"] = int(nsteps)
     cfg["f_pulse"] = float(args.f_pulse)
 
+    # The capture's own plane, derived BEFORE the solve because the recorder
+    # needs it per step: studies.py:3129 and 3165's own expressions, from the
+    # same box, with n_clean_lo/n_clean_hi defaulting to n_clean (3122-3123).
+    # It is CHECKED against result.geometry["y_extent"] after the solve, so a
+    # wrong derivation is a loud failure rather than a quiet misplacement.
+    _h = (float(box["h"]) if "h" in box
+          else float(box["n_sub"]) * float(box["cell"]))
+    _cell = _h / int(box["n_sub"])
+    y_half = (0.5 * (int(box["n_strip"])
+                     + int(box.get("n_clean_lo", box.get("n_clean", 18)))
+                     + int(box.get("n_clean_hi", box.get("n_clean", 18))))
+              * _cell)
+    cap = bool(args.capture_signals)
+
     # BEFORE emfit is imported: the thread pools read these once, at load.
     for var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
         os.environ[var] = str(int(args.threads))
@@ -1775,7 +1954,10 @@ def run_arm(arm, args):
         return 2
 
     recorder = RawRecorder(js=STATIONS, nsteps=nsteps, n_sub=int(cfg["n_sub"]),
-                           j_centre=j_centre)
+                           j_centre=j_centre, capture=cap,
+                           ix_port=int(cfg["resolved"]["ix_port"]) if cap else None,
+                           k_strip=int(cfg["n_sub"]) if cap else None,
+                           y_half=y_half if cap else None)
     kwargs = solve_kwargs(cfg)
     kwargs["frame_callback"] = recorder
     res = cfg["resolved"]
@@ -1795,12 +1977,21 @@ def run_arm(arm, args):
               " record is not the prereg's run."
               % (nsteps, args.f_pulse, NSTEPS, F_PULSE))
     sys.stdout.flush()
+    if cap:
+        print("CAPTURE --capture-signals: the 11 raw study quantities are ALSO"
+              " recorded per step (C9/V1, tools/host/c9/PREREG_V1_CAPTURE.md);"
+              " ix_port %d, k_strip %d, y_half %.17g m"
+              % (int(cfg["resolved"]["ix_port"]), int(cfg["n_sub"]), y_half))
 
-    records, started = [], time.time()
+    records, started, study_out = [], time.time(), []
     with arm_layer(arm, studies=studies, records=records):
-        refusal = call_study(lambda: studies.microstrip_wave(**kwargs),
-                             recorder, nsteps)
+        refusal = call_study(
+            lambda: study_out.append(studies.microstrip_wave(**kwargs)),
+            recorder, nsteps)
     elapsed = time.time() - started
+    # A tolerated refusal raises AFTER the last step, so nothing was returned
+    # and study is None: the trace is complete, the study's numbers are absent.
+    study = study_out[0] if study_out else None
 
     # What studies ACTUALLY built, not what this driver remembers asking for,
     # and the hook's own count: both are checked BEFORE the file is written, so
@@ -1816,6 +2007,30 @@ def run_arm(arm, args):
             "the recorder saw %d frames of %d steps: the per-step hook did not"
             " run every step, so the trace is not the run and it is NOT saved"
             % (recorder.frames, nsteps))
+
+    # The capture was derived BEFORE the solve, so it is held to what the study
+    # actually built: a disagreement means `cap` is referred to a different plane
+    # or extent than the study's own estimators, which makes it VOID -- said
+    # loudly, once, and recorded in the file.
+    agree = False
+    if cap:
+        agree, g_rows = geometry_agrees(
+            study, int(cfg["resolved"]["ix_port"]), int(cfg["n_sub"]), y_half,
+            j_centre)
+        for nm, mine, theirs, ok in g_rows:
+            print("GEOM   %-9s capture %-24.17g study %-24s %s"
+                  % (nm, float("nan") if mine is None else mine,
+                     "MISSING (no study return)" if theirs is None
+                     else "%.17g" % theirs, "ok" if ok else "MISMATCH"))
+        if not agree:
+            print("!" * 78)
+            print("! CAPTURE_INVALID: capture_geometry_agree is False -- the"
+                  " captured columns are\n! NOT referred to the plane/extent"
+                  " the study's own estimators use.  The file IS\n! written,"
+                  " because the raw record is still the run, but `cap` must not"
+                  " be\n! analysed as the study's quantities.")
+            print("!" * 78)
+        sys.stdout.flush()
 
     # A refusal is NOT silent: the capture is complete, so it is written, and
     # this says in one breath what is in it and what is not.
@@ -1834,12 +2049,21 @@ def run_arm(arm, args):
         sys.stdout.flush()
 
     payload = capture_payload(arm, recorder.rec, cfg, args.f_pulse)
+    band = (float("nan"), float("nan"), -1, "not captured")
+    if cap:
+        band = capture_band(study)
+        payload.update(capture_signal_payload(recorder, study, band, agree))
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     np.savez(path, **payload)
     print("saved  %s  rec %r, |V| peak %.6e, %d frames, %.1f s"
           % (path, recorder.rec.shape, recorder.peak, recorder.frames, elapsed))
     print("       cells %r x, dt %.17e s, walls %r -- the WHOLE raw trace, no"
           " |Gamma| (chunk 4 reads it)" % (STATIONS, res["dt"], arm_walls(arm)))
+    if cap:
+        print("       cap %r float64 (%.1f MB), band %.6e..%.6e Hz / %d bins"
+              " (%s), geometry_agree %s, y_half %.17g m"
+              % (recorder.cap.shape, recorder.cap.nbytes / 1e6, band[0],
+                 band[1], band[2], band[3], agree, y_half))
     sys.stdout.flush()
     return 0
 
