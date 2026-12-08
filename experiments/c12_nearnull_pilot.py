@@ -96,6 +96,10 @@ EXPECTED_EVAL_SEED_ROOT = 20240117
 #: The AXIS-A strong factor as RECORDED by experiments/c12_deff_pilot.py
 #: (artifacts/c12_deff_pilot/summary.json), on its OWN -- observed-coverage -- binomial
 #: normalisation.  It is NOT this artefact's p_ref-normalised number: see reconcile_text().
+#: TE ruling 2026-12-08 (docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md): p_ref
+#: GOVERNS the prospective tolerance, so this value is retained as the p_hat-normalised
+#: HISTORICAL value -- recomputed and compared against, never substituted into the p_ref
+#: table.  The admissible frozen factor for AXIS-A strong is 5.62287795568153.
 DEFF_PILOT_RECORDED_A_STRONG = 5.6296895085774485
 
 #: The reference that identifies each component's branch: this is ``tolerance_record``'s own
@@ -550,6 +554,10 @@ def reconcile_deff_pilot(cell: dict) -> dict:
     ``tolerance_records`` divides the same sd(coverage) by the binomial SE taken at the
     OBSERVED coverage -- the normalisation the deff pilot recorded.  Same numerator, two
     denominators, so the two numbers are not interchangeable.
+
+    SETTLED by TE ruling 2026-12-08: p_ref GOVERNS the prospective tolerance, so
+    ``cell['se_inflation_factor']`` is the admissible factor and the observed-coverage value is
+    retained for comparison only, never substituted into the p_ref table.
     """
     coverage = float(cell["coverage"])
     sd_cov = float(cell["sd_coverage"])
@@ -571,14 +579,19 @@ def reconcile_deff_pilot(cell: dict) -> dict:
 
 
 def reconcile_text(cell: dict) -> str:
-    """The RECONCILE report: the recorded value, its recompute, and the emitted difference."""
+    """The RECONCILE report: the recorded value, its recompute, the emitted difference, and the
+    TE ruling that settles which of the two normalisations governs."""
     r = reconcile_deff_pilot(cell)
     verdict = "BIT-EXACT" if r["bit_exact"] else "MISMATCH"
     return (f"RECONCILE    recorded {r['recorded']!r}, recomputed {r['f_observed']!r} {verdict} "
             f"(abs diff {r['recompute_abs_diff']!r})\n"
             f"             emitted (p_ref SE) {r['emitted']!r} -- abs diff "
             f"{r['emitted_abs_diff']!r}\n"
-            f"             rel diff {r['emitted_rel_diff']!r} -- the two are NOT interchangeable")
+            f"             rel diff {r['emitted_rel_diff']!r} -- the two are NOT interchangeable\n"
+            f"             RULING 2026-12-08 (TE): p_ref GOVERNS the prospective tolerance -- "
+            f"5.62287795568153 is the admissible frozen factor, and 5.6296895085774485 is "
+            f"retained as the p_hat-normalised historical value, COMPARED against, never "
+            f"substituted in")
 
 def build_document(state: dict, eval_draws: dict, n_used: int, chunk: int, seed_overlap: int,
                    cells: dict, spreads: dict, meta: dict, smoke: bool) -> dict:
@@ -602,10 +615,16 @@ def build_document(state: dict, eval_draws: dict, n_used: int, chunk: int, seed_
         "used as an oracle anywhere; the --verify-in-sample oracle is the five v5 literals in "
         "this script.",
         "The deff pilot's AXIS-A strong factor 5.6296895085774485 is normalised by the "
-        "OBSERVED-coverage binomial SE; this artefact normalises by the PREDECLARED reference "
-        "p_ref and so emits 5.62287795568153. The observed-coverage value reproduces the "
-        "recorded number bit-exactly; the two factors differ by 0.0068115528959182825 "
-        "(1.2099e-3 relative) and are NOT interchangeable.",
+        "OBSERVED-coverage binomial SE -- a DESCRIPTIVE normalisation. It reproduces the "
+        "recorded number bit-exactly and is retained in history. TE ruling 2026-12-08 "
+        "(docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md) makes the PREDECLARED "
+        "reference p_ref the governing normalisation for the PROSPECTIVE tolerance, so the "
+        "admissible frozen factor is this artefact's 5.62287795568153; the observed-coverage "
+        "value is compared against, never substituted into the p_ref table. The two factors "
+        "differ by 0.0068115528959182825 (1.2099e-3 relative) and are NOT interchangeable. "
+        "No new pilot is required solely for the conversion while the pilot variance "
+        "estimate, branch, axis, N and K are unchanged, and the evaluation run's observed "
+        "coverage never modifies the factor.",
     ]
     if smoke:
         caveats.append(f"--smoke: only the first chunk ({n_used} draws) was used, so a chunk "

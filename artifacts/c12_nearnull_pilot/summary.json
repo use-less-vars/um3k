@@ -1,7 +1,7 @@
 {
   "_provenance": {
     "script": "experiments/c12_nearnull_pilot.py",
-    "generated_utc": "2026-12-08T02:08:46.023492+00:00",
+    "generated_utc": "2026-12-08T02:19:59.778556+00:00",
     "smoke": false,
     "pilot_draws": {
       "path": "artifacts/c12_deff_pilot/state.npz",
@@ -54,7 +54,7 @@
       "The factor is invariant to the number of draws (n cancels between sd_Y/sqrt(n) and the binomial SE), so the per-chunk values are directly comparable with the full-pass ones.",
       "A null factor or null chunk value means UNAVAILABLE (a degenerate cell, a null-space direction, or a component with no reference), never a measured zero.",
       "artifacts/c12_governed/coverage.json predates the v5 reference-denominator and is NOT used as an oracle anywhere; the --verify-in-sample oracle is the five v5 literals in this script.",
-      "The deff pilot's AXIS-A strong factor 5.6296895085774485 is normalised by the OBSERVED-coverage binomial SE; this artefact normalises by the PREDECLARED reference p_ref and so emits 5.62287795568153. The observed-coverage value reproduces the recorded number bit-exactly; the two factors differ by 0.0068115528959182825 (1.2099e-3 relative) and are NOT interchangeable."
+      "The deff pilot's AXIS-A strong factor 5.6296895085774485 is normalised by the OBSERVED-coverage binomial SE -- a DESCRIPTIVE normalisation. It reproduces the recorded number bit-exactly and is retained in history. TE ruling 2026-12-08 (docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md) makes the PREDECLARED reference p_ref the governing normalisation for the PROSPECTIVE tolerance, so the admissible frozen factor is this artefact's 5.62287795568153; the observed-coverage value is compared against, never substituted into the p_ref table. The two factors differ by 0.0068115528959182825 (1.2099e-3 relative) and are NOT interchangeable. No new pilot is required solely for the conversion while the pilot variance estimate, branch, axis, N and K are unchanged, and the evaluation run's observed coverage never modifies the factor."
     ]
   },
   "cells": {
