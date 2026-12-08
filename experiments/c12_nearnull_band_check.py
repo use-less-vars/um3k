@@ -216,7 +216,21 @@ def main(argv: list[str] | None = None) -> int:
     # The record's own ``z`` field is against its ``reference`` (the pure-quadratic limit),
     # not against p_primary, so it is NOT reproduced here: this is the same quotient with
     # p_primary as the reference, and it is labelled as such in the emitted field name.
-    z_record_sd = (observed - p_primary) / float(sd_coverage)
+    # GUARD: a degenerate cell writes a null ``sd_coverage``, and a literal 0.0 is refused
+    # rather than divided by.  Neither case is a wrong record -- the band above is still
+    # computable -- so the run continues and the missing quotient is carried as an explicit
+    # NOT COMPUTED note in the payload and the log instead of being fabricated.
+    z_record_sd: float | None = None
+    z_record_sd_uncomputable: str | None = None
+    if sd_coverage is None or float(sd_coverage) == 0.0:
+        z_record_sd_uncomputable = (
+            "the z-versus-record-sd comparison could NOT be computed: the record's "
+            f"sd_coverage at the observed row is {sd_coverage!r}.  A null sd_coverage (what a "
+            "degenerate cell writes) and a literal 0.0 are both refused rather than divided "
+            "by; no quotient is fabricated for either."
+        )
+    else:
+        z_record_sd = (observed - p_primary) / float(sd_coverage)
     inside_band = band_lo <= observed <= band_hi
 
     payload = {
@@ -268,6 +282,11 @@ def main(argv: list[str] | None = None) -> int:
         "verdict": VERDICT,
         "status": STATUS,
     }
+    # Only a NOT COMPUTED run gains a key, so the computed payload stays byte-identical.
+    if z_record_sd_uncomputable is not None:
+        payload["cross_checks"]["z_using_record_sd_coverage_not_computed"] = (
+            z_record_sd_uncomputable
+        )
 
     out_path = ROOT / args.out
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -297,6 +316,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     for label, keys in read_paths:
         block.extend(_path_lines(f"{label}:", keys))
+    if z_record_sd_uncomputable is None:
+        z_record_sd_log_lines = [f"  z using the record's own sd_coverage      {z_record_sd!r}"]
+    else:
+        z_record_sd_log_lines = textwrap.fill(
+            "z using the record's own sd_coverage      NOT COMPUTED: "
+            + z_record_sd_uncomputable,
+            width=98,
+            initial_indent="  ",
+            subsequent_indent="      ",
+            break_on_hyphens=False,
+        ).splitlines()
     block.extend(
         [
             "",
@@ -318,7 +348,7 @@ def main(argv: list[str] | None = None) -> int:
             f"  ratio halfwidth / independence_halfwidth   {ratio!r}",
             f"  record own sd_coverage {sd_coverage!r}",
             f"  record own naive_binomial {naive_binomial!r}",
-            f"  z using the record's own sd_coverage      {z_record_sd!r}",
+            *z_record_sd_log_lines,
             f"  inside_band   {inside_band!r}",
             "",
             "NOTE no verdict is issued here.  The band is a PROPOSED tolerance awaiting theory",
