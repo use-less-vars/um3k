@@ -29,13 +29,34 @@ does:
      beside their v5 successors so the DENOMINATOR change is visible rather than asserted;
   3. a summary table over all nine cells.
 
-Exit status is 0 when every reference-independent quantity matches bit-exactly and 1 otherwise.
+THE ONE DOCUMENTED EXCEPTION TO THE v4-MATCH RULE.  ``sd_coverage`` is not always a measured
+number, and the v4 record had no way to say so.  When a cell has no usable cluster-variance
+estimate -- the stored cell's own ``design_effect`` is ``None``, i.e. the design effect is not
+estimable -- then ``sd_coverage`` is UNAVAILABLE rather than zero: v5 emits ``None`` where v4
+emitted ``0.0``.  A defined ``0.0`` would assert that zero variance was measured, which is the
+opposite of what an unestimable cell knows.  This preview recognises that configuration
+STRUCTURALLY -- from the stored cell's ``design_effect`` being ``None`` and the v5 cell agreeing
+it is ``None`` -- and never from ``sd_coverage == 0.0`` alone, so a cell that genuinely measured a
+vanishing spread cannot pass as an exception.  The configuration is reported as an EXCEPTION, not
+a MISMATCH: it is counted separately, printed in full, and spends no part of the mismatch budget.
+Every other field of that cell -- ``coverage`` and ``sd_Y`` included -- is still compared
+bit-exactly, like every other cell.  The exception is not a weakening of the v4-match test; it is
+a correction of what that test claims.
+
+INVARIANTS CHECKED IN ADDITION TO THE MATCH.  On any excepted cell the derived
+``band_2sd_proposal_only`` and ``z`` must BOTH be ``None``, because a band derived from an
+unavailable ``sd_coverage`` would be an invented number; and no field of any record may be NaN or
++/-Inf.
+
+Exit status is 0 when every reference-independent quantity matches bit-exactly or is the single
+documented exception, AND every invariant holds; 1 otherwise.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import pathlib
 import sys
 
@@ -56,6 +77,30 @@ COVERAGE_JSON = ROOT / "artifacts" / "c12_governed" / "coverage.json"
 
 #: the three quantities that carry NO reference and NO branch, so v5 must reproduce v4 exactly
 REFERENCE_INDEPENDENT = ("coverage", "sd_Y", "sd_coverage")
+
+#: printed verbatim when the one documented exception to the v4-match rule fires
+EXCEPTION_TEXT = (
+    "EXCEPTION (TE \u00a73): this cell has design_effect = None, so sd_coverage = None per TE \u00a73. "
+    "This is a documented exception to the v4-match rule. v4 emitted 0.0, which was a bug: a "
+    "defined zero implies zero variance was measured. The exception is not a weakening of the "
+    "v4-match test; it is a correction of what that test claims."
+)
+
+
+def non_finite_fields(rec):
+    """Names of the record's fields whose value is a non-finite float (NaN or +/-Inf).
+
+    An empty list is the required state: an unestimated quantity is reported as ``None``, never
+    as a NaN or an infinity smuggled into a float field.
+    """
+    bad = []
+    for key, value in rec.items():
+        if isinstance(value, float) and not math.isfinite(value):
+            bad.append(key)
+        elif isinstance(value, (list, tuple)):
+            if any(isinstance(item, float) and not math.isfinite(item) for item in value):
+                bad.append(key)
+    return bad
 
 
 def parse_args(argv):
@@ -119,6 +164,9 @@ def main(argv=None):
 
     table = []
     mismatches = 0
+    exceptions = []
+    invariant_failures = []
+    cells_ok = 0
     for axis in axes:
         inside = core.model_centred_inside(axis["u"], axis["S"], err, mu_bonly)["inside"]
         v4_axis = v4[axis["tag"]]
@@ -148,13 +196,52 @@ def main(argv=None):
                   f"{'' if not absent else '   MISSING ' + repr(absent)}")
             print(f"    v5 keys added: {added!r}")
 
+            # The documented exception is recognised STRUCTURALLY -- the stored cell says its
+            # design_effect is not estimable and the v5 cell agrees it is None, and the stored
+            # cell carries a defined 0.0 for sd_coverage where v5 now reports unavailable.  It is
+            # never recognised from "v4 stored 0.0" alone, so a genuinely measured zero cannot
+            # pass as an exception.
+            excepted = (
+                v4_cell["design_effect"] is None
+                and rec["design_effect"] is None
+                and rec["sd_coverage"] is None
+                and v4_cell["sd_coverage"] == 0.0
+            )
             verdicts = []
             for key in REFERENCE_INDEPENDENT:
+                if key == "sd_coverage" and excepted:
+                    verdicts.append("sd_coverage EXCEPTION (documented, printed in full below)")
+                    exceptions.append(f"{axis['key']} / {cname}")
+                    continue
                 same = rec[key] == v4_cell[key]
                 verdicts.append(f"{key} {'MATCH' if same else 'MISMATCH'}")
                 if not same:
                     mismatches += 1
             print("    reference-independent: " + "   ".join(verdicts))
+            if excepted:
+                print(f"    {EXCEPTION_TEXT}")
+                band = rec["band_2sd_proposal_only"]
+                ratio = rec["z"]
+                if band is None and ratio is None:
+                    print("    EXCEPTION INVARIANTS OK: band_2sd_proposal_only is None and z is "
+                          "None, as required when sd_coverage is unavailable")
+                else:
+                    invariant_failures.append(
+                        f"{axis['key']} / {cname}: excepted cell must have band and z None, has "
+                        f"band {band!r} and z {ratio!r}"
+                    )
+                    print(f"    EXCEPTION INVARIANTS VIOLATED: band {band!r}  z {ratio!r}")
+            non_finite = non_finite_fields(rec)
+            if non_finite:
+                invariant_failures.append(
+                    f"{axis['key']} / {cname}: non-finite field(s) {non_finite}"
+                )
+                print(f"    FINITENESS VIOLATED: non-finite field(s) {non_finite}")
+            else:
+                print("    finiteness: every field of the record is finite (no NaN, no +/-Inf)")
+            expected_all_match = [f"{key} MATCH" for key in REFERENCE_INDEPENDENT]
+            if not non_finite and (excepted or verdicts == expected_all_match):
+                cells_ok += 1
 
             print(f"    DENOMINATOR  v4 naive_binomial {v4_cell['naive_binomial']!r}")
             print(f"                 v5 naive_binomial {rec['naive_binomial']!r}")
@@ -179,9 +266,18 @@ def main(argv=None):
         print(f"{axis_key:<8} {cname:<14} {v4_naive!r:>24} {v5_naive!r:>24} "
               f"{v4_f!r:>12} {v5_f!r:>12}  {outcome} / {status}")
 
-    print(f"\nreference-independent MISMATCHES: {mismatches} (0 required)")
+    compared_fields = len(REFERENCE_INDEPENDENT) * len(table)
+    print(f"\nCELLS satisfying the v4-match rule: {cells_ok}/{len(table)} "
+          f"({len(table) - len(exceptions)} bit-exact + {len(exceptions)} documented exception)")
+    print(f"reference-independent FIELDS compared: {compared_fields}; "
+          f"MATCH {compared_fields - len(exceptions) - mismatches}; "
+          f"documented exception {len(exceptions)}; "
+          f"unexplained MISMATCH: {mismatches} (0 required)")
+    print(f"documented exceptions: {len(exceptions)} {exceptions!r}")
+    print(f"invariant failures: {len(invariant_failures)} (0 required)"
+          f"{'' if not invariant_failures else '   ' + repr(invariant_failures)}")
     print("NOTHING WAS WRITTEN: no artefact, no directory, no log.")
-    return 0 if mismatches == 0 else 1
+    return 0 if (mismatches == 0 and not invariant_failures) else 1
 
 
 if __name__ == "__main__":
