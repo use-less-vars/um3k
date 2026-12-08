@@ -1,0 +1,73 @@
+{
+  "schema": "emfit.c12-band-adjudication/1",
+  "what_this_is": "A sibling record that records the adjudication of the band status of the frozen C12 v6 coverage artefact. It does not modify, supersede or re-derive that artefact. The adjudicated artefact's bytes are unchanged, and the historical value it stores is preserved as historical evidence.",
+  "adjudicates": {
+    "path": "artifacts/c12_governed/coverage_v6_reviewed.json",
+    "raw_byte_sha256": "eff7d101234a102b428c386f4502d7ae70c26afa58e8d6a83e81fd1f63302b17",
+    "size_bytes": 74619,
+    "canonical_payload_sha256": "cefb34a133dfaa849f9187e49cdddd7271e35db9a7a309f7fe55028d33a4f83c",
+    "digest_authority": "tests/test_c12_v6_reviewed.py pins both digests as constants; this record quotes them and does not re-derive them",
+    "stored_band_status_in_artefact": "PROSPECTIVE",
+    "stored_value_disposition": "retained as historical evidence of what was emitted at the time; the status in this record, not the stored value, is the adjudicated reading"
+  },
+  "band_status": "RETROSPECTIVE_INDEPENDENT",
+  "pilot_data_independent": true,
+  "declaration_before_draws": false,
+  "declaration_before_outcome_access": false,
+  "prospective": false,
+  "interpretation": "The evaluation coverage satisfies a tolerance derived from an independent model-side pilot. However, the tolerance was frozen after the evaluation outcomes had already been accessed. The result is therefore retrospectively declared and independently sourced, not prospectively validated.",
+  "principle": "Independence of evidence and prospectivity of a decision are separate properties. A trustworthy engineering system must report both.",
+  "status_vocabulary": {
+    "PREDECLARED": "the rule was frozen before the evaluation draws were generated",
+    "BLINDED_ANALYSIS_PLAN": "the rule was frozen after the draws were generated but before the outcomes were accessed",
+    "RETROSPECTIVE_INDEPENDENT": "the rule was frozen after the outcomes were accessed, but was derived from an independent pilot under a rule neither selected nor tuned against the evaluation outcomes. This is NOT a form of prospective.",
+    "POST_HOC": "the rule was selected, modified or tuned using the evaluation outcomes"
+  },
+  "chronology_evidence": {
+    "outcome_access": {
+      "commit": "8b1934f2f66212c4ccb2ca6b16ce9437b1c6a3c2",
+      "committer_date_utc": "2026-12-07T16:05:53Z",
+      "evidence": "newest commit to artifacts/c12_governed/coverage.json; writes the stored band for all three branches"
+    },
+    "pilot_freeze": {
+      "commit": "695d3e5e312a5447beeb16a2dd2929d32a70f0e4",
+      "committer_date_utc": "2026-12-07T23:16:08Z",
+      "evidence": "sole commit of experiments/c12_deff_core.py in the repository history"
+    },
+    "freeze_minus_outcome_access_seconds": 25815,
+    "tolerance_arithmetic_commit": {
+      "commit": "3a784906f8562d4263eb3f9d4eec28b52c7564b4",
+      "committer_date_utc": "2026-12-07T23:54:30Z",
+      "note": "the factor is frozen at the freeze commit; the rule that consumes it lands after the freeze"
+    }
+  },
+  "condition": {
+    "requirement": "the label requires more than disjoint draw seeds: it requires that the pilot configuration, estimator and selection procedure were not adjusted in response to the evaluation result. Any adjustment places the band in POST_HOC.",
+    "independence_half": "MET",
+    "adjustment_half": "PARTIALLY DISCHARGED",
+    "audit": "docs/analysis/c12_retrospective_independence_audit.md",
+    "audit_finding": "no committed modification to the driver exists in the window between outcome access and the freeze, and no evidence of outcome-informed adjustment was found in the corpus the audit names",
+    "limits": [
+      "the pilot estimator first appears at the freeze commit, so it has no history during the window to show either way",
+      "commit metadata dates commits, not authorship, so absence of a commit is not absence of an adjustment",
+      "the tolerance arithmetic that turns the factor into the band is committed after the freeze"
+    ]
+  },
+  "independent_of": {
+    "evaluation_draws": "artifacts/c12_phase_probe/errors_n4000.npz",
+    "pilot_draws": "artifacts/c12_deff_pilot/state.npz",
+    "disjointness": "distinct seed roots and zero shared draw rows, established independently of this adjudication and not re-asserted here"
+  },
+  "factors_not_interchangeable": {
+    "5.62287795568153": "F_ref of the band; from the design-effect pilot frozen at 695d3e5e; the only admissible factor for the band",
+    "5.6296895085774485": "descriptive observed-coverage factor from the later near-null pilot; NOT admissible for the band and NOT to be substituted for it"
+  },
+  "not_claimed": [
+    "that the band was prospectively validated",
+    "that the frozen artefact's stored status value was wrong when it was emitted",
+    "that the numerical coverage result or the band changed",
+    "that the adjustment half of the condition is fully discharged"
+  ],
+  "adjudicated_on": "2026-12-08",
+  "authority": "theory-engineer ruling of 2026-12-08 authorising the fourth status value"
+}
