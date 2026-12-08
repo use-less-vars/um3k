@@ -147,12 +147,25 @@ if missing:
 
 
 def num(v, fmt="%.6e"):
-    v = float(v)
-    return "NaN" if not np.isfinite(v) else fmt % v
+    """One value for a human: a complex phasor is shown as re+imj, never
+    with its imaginary part silently dropped."""
+    c = np.asarray(v)
+    if c.size != 1:
+        c = c.ravel()[0]
+    c = c[()]
+    if np.iscomplexobj(c):
+        re, im = float(np.real(c)), float(np.imag(c))
+        if not (np.isfinite(re) and np.isfinite(im)):
+            return "NaN"
+        return "(%s%+.6ej)" % (fmt % re, im)
+    x = float(c)
+    return "NaN" if not np.isfinite(x) else fmt % x
 
 
 def fin(k):
-    return bool(np.all(np.isfinite(np.asarray(z[k], dtype=float))))
+    """Finiteness of the key AS STORED -- no cast to float, which would
+    discard the imaginary part of a phasor (and warn while doing it)."""
+    return bool(np.all(np.isfinite(np.asarray(z[k]))))
 
 
 cap = np.asarray(z["cap"], dtype=float)
@@ -180,7 +193,7 @@ print("       band %s .. %s Hz, %d bins;  geometry_agree %s;  station_fit_formed
       % (num(z["band_lo"]), num(z["band_hi"]), int(z["n_bins"]), agree, formed))
 for k in ("study_v_stations", "study_i_stations", "study_v_port",
           "study_i_ground_truncated"):
-    a = np.asarray(z[k], dtype=float)
+    a = np.asarray(z[k])
     print("       %-24s %r %s" % (k, a.shape, "finite" if fin(k) else "NOT finite"))
 print("       study f0 %s Hz, beta %s rad/m, eps_eff %s"
       % (num(z["study_f0"]), num(z["study_beta"]), num(z["study_eps_eff"], "%.6f")))

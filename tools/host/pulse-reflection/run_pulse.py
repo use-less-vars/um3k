@@ -1853,11 +1853,27 @@ def capture_signal_payload(recorder, study, band, agree):
     `study_station_fit_formed` flag and NaN rather than an absent key.
     """
     def _f(v):
-        return np.float64(float("nan")) if v is None else np.float64(float(v))
+        """The study's own scalar, AS THE STUDY LEFT IT.
+
+        Coercing through float() is what cost the first full run its data:
+        `study_v_port` is a complex phasor, so float() raised TypeError after
+        the 3200-step solve and before np.savez.  A 0-d value is unwrapped to a
+        numpy scalar so a real stays np.float64 exactly as before, and a
+        complex survives as np.complex128 instead of being silently halved.
+        """
+        if v is None:
+            return np.float64(float("nan"))
+        a = np.asarray(v)
+        return a[()] if a.ndim == 0 else a
 
     def _arr(v):
-        return (np.full(1, np.nan) if v is None
-                else np.asarray(v, dtype=float))
+        """A per-station vector, complex preserved (PREREG s5's DFT check)."""
+        if v is None:
+            return np.full(1, np.nan)
+        a = np.asarray(v)
+        if np.iscomplexobj(a):
+            return np.asarray(a, dtype=complex)
+        return np.asarray(a, dtype=float)
 
     geo = getattr(study, "geometry", None) or {}
     fit = getattr(study, "station_fit", None)
