@@ -129,3 +129,35 @@ read into sections 1–5.
   digests of section 2, which is a different and weaker kind of statement than a measurement of when a file
   was written.
 
+## 7. What the 2026-12-08 ruling changes
+
+Sections 1-6 stand as written. One inference a reader could take from section 5 is now known to be
+insufficient, and the ruling that exposed it is recorded here rather than by rewriting that section.
+
+**Section 5's ordering claim remains true and remains narrow.** The pilot freeze `695d3e5` (2026-12-07
+23:16:08 +0000) precedes the v6 artefact `6bd663d` (2026-12-08 14:48:35 +0000), and section 6 already
+disowns the reading that this re-derives anything from data. What the ordering answers is *was the factor
+in the repository before the artefact was emitted*, and only that. It does not answer *was the factor fixed
+before the evaluation draws existed*, which is the question the word *prospective* requires.
+
+**The answer is now measured, and it is inverted.** `artifacts/c12_governed/coverage.json` names
+`artifacts/c12_phase_probe/errors_n4000.npz` as its draw set, with `n_trials` 4000 and seed 20240117 --
+the same draws the band judges -- and it was committed at `8b1934f`, 2026-12-07 16:05:53, **7 h 10 min
+before** the pilot freeze at `695d3e5`. The draws were consumed and their coverage recorded before the
+declaration existed. `t_declaration < t_evaluation_draws` does not hold.
+
+**What sections 2-4 still establish is not weakened.** Sections 2-4 are about *disjointness*: separate
+artefact paths, distinct seed roots (`seed_roots_distinct` true), and `n_shared_draw_rows` 0 by row-wise
+digest intersection. The ruling does not withdraw any of that, and the inversion does not touch it. What
+fails is chronology, not independence: the factor was not fitted to these draws, but it was also not frozen
+before them. Those are different failures and are kept apart here.
+
+**The two limits, carried over from the status note.** `coverage.json` pins the draw *path, seed and trial
+count* but no digest of the `.npz`; and the `.npz` is untracked -- `git log` over its path returns nothing
+at all -- so neither which bytes were on disk at 16:05:53 nor when they were generated can be read from the
+repository. This section therefore claims first recorded *use*, not byte identity and not generation time.
+
+The framework this sits in -- the chain that must hold, the vocabulary that replaces the single word
+`PROSPECTIVE`, and what a future record must carry -- is
+`docs/design/c12_tolerance_declaration_status.md`. The interim reportable form for the one cell is *a PASS
+against the recorded tolerance, with prospective status unverified*.

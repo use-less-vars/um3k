@@ -254,7 +254,8 @@ v5/v4 side.
 
 * The **C12 gate remains OPEN**. No gate is closed by this note or by v6.
 * **Nothing is promoted to canonical.** `coverage.json` keeps its status and its bytes.
-* The prospective PASS is a **containment statement about one cell**. It is not an acceptance of the model.
+* The PASS is a **containment statement about one cell**; its prospective designation is conditional (see
+  `docs/design/c12_tolerance_declaration_status.md`). It is not an acceptance of the model.
 * The near-null axis remains **PROPOSAL ONLY**, with no PASS and no FAIL.
 * FIX-1 was a **print-line defect**, not a physics defect. It removed a crash on a `None` value; it changed
   no payload byte.
@@ -289,7 +290,7 @@ The six rulings of the theory-engineering review, with the limits each attaches 
 **`docs/design/c12_v6_adjudication.md`**. They are not restated here: that file is self-contained and is
 the operative statement, so that two copies cannot drift apart. In brief, and without the conditions each
 carries: the three record roles are named and no promotion is authorised (Q1); the removed proposal-only
-bands were not meaningful and stay null, with no v6.1 (Q2); one eligible cell satisfied its predeclared
+bands were not meaningful and stay null, with no v6.1 (Q2); one eligible cell satisfied the recorded
 tolerance using an independently established reference-normalised factor, which establishes no physical
 accuracy and no gate pass (Q3); the 54-leaf delta is 46 features + 7 nullability repairs + 1 volatile, and
 the repair's seven leaves are itemised with their commit and regression test (Q4); C9 is split into an

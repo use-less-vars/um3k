@@ -75,13 +75,16 @@ the eight non-prospective strings begin `predeclared tolerance unavailable: no s
 factor`. An absent band and an unavailable band are therefore distinguishable by a reader without
 external knowledge.
 
-## Q3 — the one-cell prospective PASS
+## Q3 — the one-cell PASS, with prospective status unverified
 
 **Ruling: accept with conditions.** The review supplied the sentence this result may be reported with,
 and this is the only one:
 
-> One eligible cell satisfied its predeclared model-side coverage tolerance using an independently
+> One eligible cell satisfied the recorded model-side coverage tolerance using an independently
 > established, reference-normalised inflation factor.
+
+The sentence above is the review's, reported in its 2026-12-08 amended form: *predeclared* reads
+*recorded*. That amendment is the ruling of that date, not an editorial preference.
 
 **F_ref and F_obs are distinct quantities and must never be interchanged.** F_ref =
 `5.62287795568153`, declared and frozen from the pilot and carried into the artefact as
@@ -134,17 +137,45 @@ committed note that points to it disowns that document in its own words: "That d
 not a committed record: it is not in a clean checkout"
 (`docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md:30`–`:31`). The ordering
 therefore rests on commit metadata and timestamps and **not** on a committed pre-registration. The word
-`prospective` is retained in the record as the field name and as the band's declared status; it is not,
-on this evidence, a claim that a committed pre-registration exists.
+`prospective` remains in the record as a **stored field value**, and is read as a status the band has
+**not established**. On the theory-engineering ruling of 2026-12-08 the word is retired as a status value:
+it survives as the frozen artefact's own bytes, not as this document's endorsement. The interim reportable
+form for this cell is *a PASS against the recorded tolerance, with prospective status unverified*, and the
+standard that replaces the single word is `docs/design/c12_tolerance_declaration_status.md`.
 
 **A second, narrower caveat.** The claim that the run never used its own measured factor holds for the
 prospective band only. The same record publishes `band_predeclared_2sd` =
 `[0.6680637754134341, 0.6973362245865659]`, which is derived from this run's own measured factor, and the
 eight non-prospective `band_reason` strings say so explicitly.
 
-**Disposition.** Whether the Q3 condition is met is a governed question and is not decided in this
-document. It is escalated to the theory-engineering review. The specific question put to it: is a
-commit-metadata ordering sufficient to sustain the word `prospective` for this band?
+**Disposition.** The question was put to the theory-engineering review and answered on 2026-12-08: a
+commit-metadata ordering is **not** sufficient to sustain the word `prospective`. Three claims were
+separated, and only the second supports it. (i) An earlier commit with a later run shows only that the
+tolerance was in the repository before the evaluation *commit*, not before the evaluation *data existed*.
+(ii) Genuinely prospective means declared before the evaluation draws are *generated*, and immutable once
+they exist. (iii) A declaration made after the draws existed but before their outcomes were examined is a
+prospective analysis plan under a blinded protocol, not predeclared-before-data. The chain that must hold
+is `t_pilot < t_declaration < t_evaluation_draws < t_evaluation`, with evidence required per event. The
+framework, the vocabulary that replaces the single word, and what a future record must carry are in
+`docs/design/c12_tolerance_declaration_status.md`; that note, not this adjudication, governs future
+records.
+
+Applied here, the chain **fails by inversion**. `artifacts/c12_governed/coverage.json` names
+`artifacts/c12_phase_probe/errors_n4000.npz` as its draw set, with `n_trials` 4000 and seed 20240117 --
+the same draws this band judges -- and it was committed at `8b1934f`, 2026-12-07 16:05:53, which is 7 h
+10 min *before* the pilot freeze at `695d3e5`, 23:16:08, the only commit carrying the factor, and 22 h
+before the v6 artefact at `6bd663d`. The draws were consumed and their coverage recorded before the
+declaration existed. Two limits hold that finding to what it is. `coverage.json` pins the draw *path, seed
+and trial count* but no digest of the `.npz`, so which bytes were on disk then is unpinned. And the `.npz`
+is untracked -- `git log` over its path returns nothing at all -- so its generation time is unreadable from
+the repository. The claim is about first recorded *use*, not about which bytes were present.
+
+The numerical result is untouched: `0.683484375` lies inside `band_prospective_2sd`. It is reported as
+**a PASS against the recorded tolerance, with prospective status unverified**. Which of `PREDECLARED` /
+`BLINDED_ANALYSIS_PLAN` / `POST_HOC` names this band is **not** decided here and is escalated:
+`PREDECLARED` is excluded by the inversion; `BLINDED_ANALYSIS_PLAN` appears excluded because outcomes were
+recorded at 16:05:53, before the declaration; and `POST_HOC` -- *selected or modified* after access to
+outcomes -- fits poorly for a factor drawn from a disjoint pilot with `n_shared_draw_rows` 0.
 
 The full provenance record, including the pilot's chunk structure, is in
 `docs/design/c12_v6_q3_provenance.md`.
