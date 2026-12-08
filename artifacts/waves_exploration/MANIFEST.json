@@ -1,0 +1,355 @@
+{
+  "schema": "waves_exploration/1",
+  "what_this_is": "renders of ONE pre-existing emfit.vis/2 field dump. No solver was run, nothing was fitted, no S-parameter was extracted. Not a validated result; not quotable.",
+  "banner": "UNVALIDATED - visual exploration only. S-parameters are not yet quotable until C12 closes and C9 passes. These fields are correct as computed by the solver; the numbers extracted from them are not yet certified.",
+  "script": "scripts/render_waves_exploration.py",
+  "regenerate": "python3 scripts/render_waves_exploration.py --npz artifacts/reference_sim_volume.npz --outdir artifacts/waves_exploration",
+  "source": {
+    "path": "artifacts/reference_sim_volume.npz",
+    "bytes": 40407762,
+    "sha256": "ad7fb3692b905e6519c194e498c1e4b5ee10f21ff43c66144d7aad9b613ce7e4",
+    "npz_members_used": [
+      "ez_ycut",
+      "frame_index",
+      "t_ns",
+      "ez_xcut_near",
+      "frame_index_xcut",
+      "x_mm",
+      "y_mm",
+      "z_mm",
+      "cell_m",
+      "dt_s",
+      "nt",
+      "nsteps",
+      "j_cut",
+      "port_x_mm",
+      "load_x_mm",
+      "load_ohm",
+      "xcut_near_mm",
+      "xcut_far_mm"
+    ],
+    "schema": "emfit.vis/2",
+    "structures_json_entry": {
+      "id": "reference_sim",
+      "status": "example field dump (one-time release)",
+      "mismatch": false,
+      "run": "reference (scripts/run_reference_sim.py)"
+    }
+  },
+  "frame_range": {
+    "ycut": {
+      "steps": [
+        1,
+        720
+      ],
+      "stride": 8,
+      "n_frames": 90,
+      "fps": 15
+    },
+    "xcut": {
+      "steps": [
+        1,
+        720
+      ],
+      "stride": 20,
+      "n_frames": 36,
+      "fps": 12
+    },
+    "stills": [
+      151,
+      251,
+      331,
+      476,
+      1200
+    ],
+    "dump_nt": 2400,
+    "xcut_last_step": 2391
+  },
+  "outputs": [
+    {
+      "path": "ez_ycut_propagation.gif",
+      "kind": "gif",
+      "frames": 90,
+      "fps": 15,
+      "width": 1600,
+      "height": 540,
+      "steps": [
+        1,
+        9,
+        17,
+        25,
+        33,
+        41,
+        49,
+        57,
+        65,
+        73,
+        81,
+        89,
+        97,
+        105,
+        113,
+        121,
+        129,
+        137,
+        145,
+        153,
+        161,
+        169,
+        177,
+        185,
+        193,
+        201,
+        209,
+        217,
+        225,
+        233,
+        241,
+        249,
+        257,
+        265,
+        273,
+        281,
+        289,
+        297,
+        305,
+        313,
+        321,
+        329,
+        337,
+        345,
+        353,
+        361,
+        369,
+        377,
+        385,
+        393,
+        401,
+        409,
+        417,
+        425,
+        433,
+        441,
+        449,
+        457,
+        465,
+        473,
+        481,
+        489,
+        497,
+        505,
+        513,
+        521,
+        529,
+        537,
+        545,
+        553,
+        561,
+        569,
+        577,
+        585,
+        593,
+        601,
+        609,
+        617,
+        625,
+        633,
+        641,
+        649,
+        657,
+        665,
+        673,
+        681,
+        689,
+        697,
+        705,
+        713
+      ],
+      "stride": 8,
+      "clim": [
+        -49.99981887817385,
+        49.99981887817385
+      ],
+      "array": "ez_ycut",
+      "bytes": 846218,
+      "sha256": "16a5044ce3eb9fd714e0df48ca37c30048791959dd9605dc3d6e953e567b434f"
+    },
+    {
+      "path": "ez_xcut_near_x20.4mm.gif",
+      "kind": "gif",
+      "frames": 36,
+      "fps": 12,
+      "width": 1600,
+      "height": 540,
+      "steps": [
+        1,
+        21,
+        41,
+        61,
+        81,
+        101,
+        121,
+        141,
+        161,
+        181,
+        201,
+        221,
+        241,
+        261,
+        281,
+        301,
+        321,
+        341,
+        361,
+        381,
+        401,
+        421,
+        441,
+        461,
+        481,
+        501,
+        521,
+        541,
+        561,
+        581,
+        601,
+        621,
+        641,
+        661,
+        681,
+        701
+      ],
+      "stride": 20,
+      "clim": [
+        -30.254281997680664,
+        30.254281997680664
+      ],
+      "array": "ez_xcut_near",
+      "y_window_mm": [
+        36.39999771118164,
+        48.39999771118164
+      ],
+      "bytes": 235381,
+      "sha256": "1529e19b1a13a02843b9f62e5d6fd882840c76284cf3c7c99bac7095b5b71008"
+    },
+    {
+      "path": "ez_ycut_still_step0151.png",
+      "kind": "png",
+      "frames": 1,
+      "width": 1600,
+      "height": 540,
+      "steps": [
+        151
+      ],
+      "clim": [
+        -49.99981887817385,
+        49.99981887817385
+      ],
+      "array": "ez_ycut",
+      "t_ps": 115.16,
+      "bytes": 81493,
+      "sha256": "1b496e0f77f7609ac1222248f540cab2eff1c2d39d27e3f7af1a4b922f0c7738"
+    },
+    {
+      "path": "ez_ycut_still_step0251.png",
+      "kind": "png",
+      "frames": 1,
+      "width": 1600,
+      "height": 540,
+      "steps": [
+        251
+      ],
+      "clim": [
+        -49.99981887817385,
+        49.99981887817385
+      ],
+      "array": "ez_ycut",
+      "t_ps": 191.42,
+      "bytes": 83330,
+      "sha256": "f783b2994760dce0dbcf3aa8a189b7bb28101b15df435072967cbe9756f64945"
+    },
+    {
+      "path": "ez_ycut_still_step0331.png",
+      "kind": "png",
+      "frames": 1,
+      "width": 1600,
+      "height": 540,
+      "steps": [
+        331
+      ],
+      "clim": [
+        -49.99981887817385,
+        49.99981887817385
+      ],
+      "array": "ez_ycut",
+      "t_ps": 252.43,
+      "bytes": 82498,
+      "sha256": "1f8e652ddd15a509d32b29024b1cccc0efe216a4342da5d358bd9648939aec3a"
+    },
+    {
+      "path": "ez_ycut_still_step0476.png",
+      "kind": "png",
+      "frames": 1,
+      "width": 1600,
+      "height": 540,
+      "steps": [
+        476
+      ],
+      "clim": [
+        -49.99981887817385,
+        49.99981887817385
+      ],
+      "array": "ez_ycut",
+      "t_ps": 363.01,
+      "bytes": 82331,
+      "sha256": "0650a3096cc06abddf0009be36d3f3f716f8dcefec545bb5bf1a40e5c72e8788"
+    },
+    {
+      "path": "ez_ycut_still_step1200.png",
+      "kind": "png",
+      "frames": 1,
+      "width": 1600,
+      "height": 540,
+      "steps": [
+        1200
+      ],
+      "clim": [
+        -49.99981887817385,
+        49.99981887817385
+      ],
+      "array": "ez_ycut",
+      "t_ps": 915.16,
+      "bytes": 78755,
+      "sha256": "a6cb4972c68c5178d69661cfd5be6a3514a66969b280b7c446c9bfddb5599eb0"
+    }
+  ],
+  "geometry_mm": {
+    "x": [
+      0.0,
+      24.399999618530273
+    ],
+    "y": [
+      0.0,
+      84.4000015258789
+    ],
+    "z": [
+      0.0,
+      8.399999618530273
+    ],
+    "cell_mm": 0.4,
+    "port_x_mm": 3.2,
+    "load_x_mm": 20.0,
+    "j_cut": 106,
+    "strip_centre_y_mm": 42.39999771118164,
+    "xcut_near_mm": 20.400000000000002,
+    "xcut_far_mm": 22.000000000000004
+  },
+  "xcut_crop": {
+    "y_window_mm": [
+      36.39999771118164,
+      48.39999771118164
+    ],
+    "max_abs_ez_outside_window_v_per_m": 5.679782390594482,
+    "array_peak_abs_ez_v_per_m": 87.29051208496094
+  }
+}
