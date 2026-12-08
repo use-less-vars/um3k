@@ -79,6 +79,23 @@ N = int(nl.N_FREQ)
 CHI2_1_COVERAGE = 0.6827
 COVERAGE_TOL = 0.05
 
+#: v6: the ONE prospective cell -- AXIS-A / Sigma=cov_err (first-order, no curvature block),
+#: component strong(j=1).  ``band_status`` is a closed two-value enum and "PROSPECTIVE" is
+#: carried by exactly one cell; ``main`` asserts that count after the S7 loop.
+PROSPECTIVE_AXIS_TAG = "AXIS-A / Sigma=cov_err (first-order, no curvature block)"
+PROSPECTIVE_COMPONENT = "strong(j=1)"
+
+#: v6: the DECLARED (frozen) standard-error inflation factor F_ref for that one prospective cell.
+#: It is the near-null pilot's already-committed output
+#: (``artifacts/c12_nearnull_pilot/summary.json``, ``cells["A/strong(j=1)"]["se_inflation_factor"]``),
+#: frozen by the ruling "p_ref governs the prospective tolerance"
+#: (``docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md``): the governing
+#: normalisation of the prospective tolerance is the PREDECLARED reference probability p_ref, NOT
+#: the observed coverage, so the evaluation run's coverage can never modify this number.  It is
+#: published BESIDE the measured ``se_inflation_factor`` / ``design_effect`` and is NEVER written
+#: into them: those two stay computed from the 4000 evaluation draws.
+F_REF_DECLARED = 5.62287795568153
+
 #: v5: the reference for the NEAR-NULL (j = 0) component of every axis -- the declared cubic
 #: model's own median predicted coverage on the curvature-included near-null direction, i.e. the
 #: value computed later in this driver as ``float(np.median(s8_p["A_sens"]))`` (the S8 bridge).
@@ -183,17 +200,20 @@ def near_null_classification(S) -> str:
     experiments/c12_nonlinear.py (``lam_min > LAMBDA_RATIO_FLOOR * lam_max``, ratio taken
     eigen-value-wise per bin), evaluated on the very S the block is built from.
 
-      * no bin resolved  -> "NOT_NEAR_NULL_DOMINATED": the per-bin 2x2 is numerically
-        rank-deficient everywhere, so component j = 0 is a null-space artefact and no statistic
-        computed on it means anything (AXIS-A / Sigma=cov_err: 0 of 32 bins resolved).
-      * any bin resolved -> "NEAR_NULL_DOMINATED": the direction exists and the near-null
-        statistics are computable (AXIS-A-SENS and AXIS-B: 32 of 32 bins resolved).
+      * no bin resolved  -> "NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN": the per-bin 2x2 is
+        numerically rank-deficient everywhere, so component j = 0 is a null-space artefact and
+        no statistic computed on it means anything (AXIS-A / Sigma=cov_err: 0 of 32 bins
+        resolved).
+      * any bin resolved -> "NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN": the direction
+        exists and the near-null statistics are computable (AXIS-A-SENS and AXIS-B: 32 of 32
+        bins resolved).
 
     Both literals are in scope; the field is a classification, NOT a verdict.
     """
     w = np.linalg.eigvalsh(np.asarray(S, dtype=float))
     in_scope = w[:, 0] > nl.LAMBDA_RATIO_FLOOR * w[:, 1]
-    return "NEAR_NULL_DOMINATED" if bool(in_scope.any()) else "NOT_NEAR_NULL_DOMINATED"
+    return ("NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN" if bool(in_scope.any())
+            else "NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN")
 
 
 def stats_record(stats, classification: str | None = None):
@@ -406,7 +426,8 @@ def z_text(value) -> str:
     return UNAVAILABLE_TEXT if value is None else f"{value:+.4f}"
 
 
-def tolerance_record(coverage, sd_y, n_trials, k, ref, se_inflation_factor=None):
+def tolerance_record(coverage, sd_y, n_trials, k, ref, se_inflation_factor=None,
+                     declared_factor=None, declared_cell=None):
     """One S7-TOLERANCE cell, in the v5 vocabulary (a SUPERSET of the v4 key set).
 
     Every v4 key is still emitted, with the same name and the same JSON type.  What changed is
@@ -436,6 +457,20 @@ def tolerance_record(coverage, sd_y, n_trials, k, ref, se_inflation_factor=None)
     factor (and the quantities derived from it) instead of the in-sample one; it exists so a
     pre-declared factor can be recorded without re-deriving the statistics from the draws.
 
+    ``declared_factor`` (v6) is a DIFFERENT, SEPARATE parameter and must not be confused with it.
+    The v6 declared factor is a DECLARED (frozen) number carried in its own fields --
+    ``se_inflation_factor_declared``, ``band_prospective_2sd``, ``band_status``, ``band_reason`` --
+    and it is never routed through ``se_inflation_factor``, because supplying that hook REPLACES
+    the measured ``sd_coverage / naive`` and assigns ``design_effect`` from it.  Passing the
+    declared factor through the hook would overwrite the measured design effect with the declared
+    value and destroy the audit trail.  So ``se_inflation_factor`` and ``design_effect`` stay the
+    MEASURED values of this run, the declared factor is published beside them, and neither is
+    substituted for the other.  When ``declared_factor`` is ``None`` (every cell but the one
+    prospective cell) the record is exactly the v5 record plus the four v6 fields, with
+    ``band_status = "PREDECLARED_TOLERANCE_UNAVAILABLE"`` and ``outcome`` untouched.
+    ``declared_cell`` only labels the cell inside ``band_reason``; it defaults to
+    ``PROSPECTIVE_AXIS_TAG``, the one axis a declared factor is frozen for.
+
     A NULL ``sd_coverage`` MEANS UNAVAILABLE, NOT A MEASURED ZERO.  On a DEGENERATE cell (sd(Y)
     collapsed to 0.0, or no coverage event at all) ``sd_coverage`` and every band derived from it
     are ``null``: a defined 0.0 would claim that zero variance was MEASURED, and a zero-width
@@ -462,6 +497,38 @@ def tolerance_record(coverage, sd_y, n_trials, k, ref, se_inflation_factor=None)
 
     naive = (math.sqrt(p_ref * (1.0 - p_ref) / float(n_trials * k)) if has_ref else None)
 
+    # v6: the DECLARED factor lives in its own fields and NEVER enters se_infl / deff below.
+    declared = float(declared_factor) if declared_factor is not None else None
+    band_pros = None
+    if declared is not None:
+        assert has_ref, "a declared factor is meaningless without a reference"
+        se_pros = declared * naive
+        band_pros = [p_ref - 2.0 * se_pros, p_ref + 2.0 * se_pros]
+    band_status = ("PROSPECTIVE" if declared is not None
+                   else "PREDECLARED_TOLERANCE_UNAVAILABLE")
+    if declared is not None:
+        cell_label = declared_cell if declared_cell is not None else PROSPECTIVE_AXIS_TAG
+        band_reason = (
+            f"prospective: cell {cell_label} / {PROSPECTIVE_COMPONENT} has a DECLARED (frozen) "
+            f"SE inflation factor F_ref = {declared!r}, taken from the near-null pilot and "
+            "never modified by this run's observed coverage -- the governing normalisation is "
+            "the predeclared reference p_ref, not the observed coverage (ruling 'p_ref governs "
+            "the prospective tolerance', "
+            "docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md); the "
+            "outcome is therefore judged against band_prospective_2sd, not against "
+            "band_predeclared_2sd, and the MEASURED factor of this run is published separately "
+            "as se_inflation_factor / design_effect"
+        )
+    else:
+        band_reason = (
+            "predeclared tolerance unavailable: no standard-error inflation factor is frozen "
+            "for this cell, so no prospective band exists and none is invented; where a band "
+            "appears above it is band_predeclared_2sd, derived from THIS run's measured "
+            "factor and therefore not prospective, and where no reference exists (pooled) no "
+            "band exists at all (see the ruling 'p_ref governs the prospective tolerance', "
+            "docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
+        )
+
     se_infl = deff = var_deff = rho = ratio = se_pre = band_pre = z_pre = None
     if has_ref and not degenerate:
         if se_inflation_factor is None:
@@ -487,6 +554,12 @@ def tolerance_record(coverage, sd_y, n_trials, k, ref, se_inflation_factor=None)
         reason = ("Insufficient coverage events for a reliable cluster variance estimate; "
                   "sd(coverage) and every band derived from it are therefore null "
                   "(unavailable), not zero")
+    elif declared is not None:
+        # v6: the one prospective cell is judged against the PROSPECTIVE band, never against
+        # band_predeclared_2sd (which is derived from this run's own measured factor)
+        outcome = ("PASS" if band_pros[0] <= coverage <= band_pros[1] else "FAIL")
+        deff_status = "ESTIMABLE"
+        reason = None
     elif is_strong:
         outcome = ("PASS" if abs(coverage - CHI2_1_COVERAGE) <= COVERAGE_TOL else "FAIL")
         deff_status = "ESTIMABLE"
@@ -526,6 +599,10 @@ def tolerance_record(coverage, sd_y, n_trials, k, ref, se_inflation_factor=None)
             "INFLATION FACTOR, not a variance ratio -- for the latter see "
             "variance_design_effect = design_effect**2"
         ),
+        "se_inflation_factor_declared": declared,
+        "band_prospective_2sd": band_pros,
+        "band_status": band_status,
+        "band_reason": band_reason,
     }
 
 
@@ -1133,8 +1210,11 @@ def main(args: argparse.Namespace | None = None) -> int:
             Z = (inside[:, :, j] if j is not None else inside.reshape(n_trials, -1))
             Y = Z.mean(axis=1)
             # ONE builder for the artefact and for the printed line: they cannot disagree
+            prospective = (tag == PROSPECTIVE_AXIS_TAG and cname == PROSPECTIVE_COMPONENT)
             rec = tolerance_record(float(Y.mean()), float(Y.std(ddof=1)), n_trials,
-                                   Z.shape[1], ref)
+                                   Z.shape[1], ref,
+                                   declared_factor=(F_REF_DECLARED if prospective else None),
+                                   declared_cell=(tag if prospective else None))
             tol[cname] = rec
             pre = f"S7-TOLERANCE {tag} {cname}"
             nb, f_infl = rec["naive_binomial"], rec["se_inflation_factor"]
@@ -1161,6 +1241,21 @@ def main(args: argparse.Namespace | None = None) -> int:
                     f"; v4 PROPOSAL ONLY reference +- 2 sd(coverage) = "
                     f"{band_text(rec['band_2sd_proposal_only'])}"
                     f"{'' if why is None else '  [' + why + ']'}")
+                if rec["band_status"] == "PROSPECTIVE":
+                    # v6: the prospective cell is judged against THIS band, and the band is READ
+                    # from the record (one builder, cannot disagree with the artefact); the
+                    # implied se is the published band's half-width / 2, never re-derived from
+                    # the inputs, so the printed line and the record can never disagree either.
+                    band_pros = rec["band_prospective_2sd"]
+                    se_pros = ((band_pros[1] - band_pros[0]) / 4.0
+                               if band_pros is not None else None)
+                    say(f"{pre} (d1) PROSPECTIVE BAND (declared F_ref="
+                        f"{rec['se_inflation_factor_declared']!r}, frozen; the measured "
+                        f"factor of this run stays {f_infl:.6f}) [{band_text(band_pros)}] "
+                        f"se_prospective = "
+                        f"{('n/a' if se_pros is None else f'{se_pros:.6e}')} (implied by the "
+                        f"published band): the outcome {rec['outcome']} is judged against THIS "
+                        f"band, not against the predeclared band above")
             else:
                 say(f"{pre} (c) coverage {rec['coverage']:.10f}  no single reference is defined "
                     "for the pooled diagnostic, so no z is printed  "
@@ -1168,6 +1263,13 @@ def main(args: argparse.Namespace | None = None) -> int:
             assert rec["outcome"] in BAND_OUTCOMES, rec
 
         s7_json["tolerance"][tag] = tol
+
+    # v6: band_status is a CLOSED two-value enum and PROSPECTIVE is carried by EXACTLY one cell
+    _statuses = [_c["band_status"] for _cells in s7_json["tolerance"].values()
+                 for _c in _cells.values()]
+    assert set(_statuses) == {"PROSPECTIVE", "PREDECLARED_TOLERANCE_UNAVAILABLE"}, \
+        sorted(set(_statuses))
+    assert _statuses.count("PROSPECTIVE") == 1, _statuses
 
     # ------------------------------------------------------------- S7 summary
     say("S7 ----------------------------------------------------------------------------------")
