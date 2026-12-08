@@ -1,0 +1,1753 @@
+{
+  "script": "experiments/c12_governed_coverage.py",
+  "what_this_is": "model-centred (governing) coverage on two axes, gated on the six published zero-centred numbers; no validation verdict is requested",
+  "sources": {
+    "draws": "artifacts/c12_phase_probe/errors_n4000.npz",
+    "n_trials": 4000,
+    "seed": 20240117,
+    "s_curv": 0.010050373127401788,
+    "s_curv_source": "artifacts/c12_phase_probe/reconcile.json['s_declared_median']",
+    "cubic_grid": [
+      -0.010050373127401788,
+      -0.0067002487516011925,
+      -0.0033501243758005963,
+      0.0,
+      0.0033501243758005963,
+      0.0067002487516011925,
+      0.010050373127401788
+    ],
+    "cubic_map": "e(u) = a u + b u^2 + c u^3 fitted per bin from c12_phase_path_probe.err_at on the 7-node grid",
+    "mu_bonly": "mu_k = b_k s^2 (experiments/c12_nonlinear.py:777)",
+    "mu_stated": "RETIRED: no mean, E[u^3]=0; 3 c_k s^4 quartic moment not E[e]; superseded by mu_k=b_k s^2; never reinstate; docs/design/c12_covariance_identity.md:267",
+    "covariance_primary": "cov_error from c12_phase_path_probe.stage_declared",
+    "curvature_covariance": "emfit/c12_inversion.py:943-951 via DeclaredCurvature"
+  },
+  "component_convention": "column 0 = near-null (smaller eigenvalue), column 1 = strong; the probe's own keys are neg(j=0) and pos(j=1)",
+  "reproduction_gate": {
+    "verdict": "REPRODUCED (exact equality on all six)",
+    "rows": [
+      {
+        "block": "part_c[0] zero_centred, draws as stored (e = err)",
+        "centring": "zero_centred",
+        "draws": "as_stored",
+        "component": "near_null(j=0)",
+        "computed": 0.184375,
+        "published": 0.184375,
+        "match": true
+      },
+      {
+        "block": "part_c[0] zero_centred, draws as stored (e = err)",
+        "centring": "zero_centred",
+        "draws": "as_stored",
+        "component": "strong(j=1)",
+        "computed": 0.682703125,
+        "published": 0.682703125,
+        "match": true
+      },
+      {
+        "block": "part_c[0] zero_centred, draws as stored (e = err)",
+        "centring": "zero_centred",
+        "draws": "as_stored",
+        "component": "pooled",
+        "computed": 0.4335390625,
+        "published": 0.4335390625,
+        "match": true
+      },
+      {
+        "block": "part_c[1] zero_centred, ensemble mean subtracted (e = err - mean_t(err))",
+        "centring": "zero_centred",
+        "draws": "mean_subtracted",
+        "component": "near_null(j=0)",
+        "computed": 0.0230546875,
+        "published": 0.0230546875,
+        "match": true
+      },
+      {
+        "block": "part_c[1] zero_centred, ensemble mean subtracted (e = err - mean_t(err))",
+        "centring": "zero_centred",
+        "draws": "mean_subtracted",
+        "component": "strong(j=1)",
+        "computed": 0.682671875,
+        "published": 0.682671875,
+        "match": true
+      },
+      {
+        "block": "part_c[1] zero_centred, ensemble mean subtracted (e = err - mean_t(err))",
+        "centring": "zero_centred",
+        "draws": "mean_subtracted",
+        "component": "pooled",
+        "computed": 0.35286328125,
+        "published": 0.35286328125,
+        "match": true
+      }
+    ]
+  },
+  "declared_channels_primary": {
+    "cov_error_includes_declared_curvature": false,
+    "error_channel": "JOINT_ERROR_WITH_DECLARED_SYSTEMATIC"
+  },
+  "preregistered_band": {
+    "chi2_1_coverage": 0.6827,
+    "tolerance": 0.05,
+    "defined_at": "experiments/c12_joint.py:85-86, enforced at :340",
+    "label": "would be -- no verdict is issued here"
+  },
+  "axes": {
+    "A_model_covariance_eigenbasis_GOVERNED": {
+      "eigenvectors_of": "cov_error (P.stage_declared, first-order declared covariance, no curvature block)",
+      "covariance": "cov_error (P.stage_declared)",
+      "half_width_median": {
+        "near_null": 1.181472556522794e-09,
+        "strong": 0.02414210445880821
+      },
+      "zero_centred": {
+        "near_null": 0.0013359375,
+        "strong": 0.68271875,
+        "pooled_diagnostic": 0.34202734375,
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN"
+      },
+      "empirical_centred[diagnostic_NOT_a_governing_test]": {
+        "near_null": 0.0,
+        "strong": 0.682671875,
+        "pooled_diagnostic": 0.3413359375,
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN"
+      },
+      "model_centred[mu_bonly  b_k*s^2]": {
+        "near_null": 0.0,
+        "strong": 0.683484375,
+        "pooled_diagnostic": 0.3417421875,
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN"
+      },
+      "empirical_mean_minus_prediction[mu_bonly  b_k*s^2]": {
+        "rms_abs": 0.0003310310534096271,
+        "rms_sigma": 0.01708608573565456,
+        "rms_over_sigma": 0.01937430600145268,
+        "max_abs": 0.0004958773656791365,
+        "per_component_rms": {
+          "near_null": 4.572591991905399e-06,
+          "strong": 0.0004681262736115655
+        },
+        "empirical_mean_norm": 0.0041902743709442405,
+        "prediction_norm": 0.004116615159818203,
+        "cosine_empirical_mean_vs_prediction": 0.7968725554784769
+      },
+      "cov_error_includes_declared_curvature": false,
+      "error_channel": "JOINT_ERROR_WITH_DECLARED_SYSTEMATIC",
+      "draws_used_for": "coverage measurement only"
+    },
+    "A_sensitivity_covariance_with_declared_curvature": {
+      "eigenvectors_of": "cov_error with declared curvature (predict_third_plane(..., curvature=DeclaredCurvature))",
+      "covariance": "cov_error including the s^4 curvature block",
+      "half_width_median": {
+        "near_null": 0.0009889602496068973,
+        "strong": 0.02412404964962837
+      },
+      "zero_centred": {
+        "near_null": 0.76671875,
+        "strong": 0.682359375,
+        "pooled_diagnostic": 0.7245390625,
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN"
+      },
+      "empirical_centred[diagnostic_NOT_a_governing_test]": {
+        "near_null": 0.8849453125,
+        "strong": 0.68234375,
+        "pooled_diagnostic": 0.78364453125,
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN"
+      },
+      "model_centred[mu_bonly  b_k*s^2]": {
+        "near_null": 0.8853046875,
+        "strong": 0.6831015625,
+        "pooled_diagnostic": 0.784203125,
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN"
+      },
+      "empirical_mean_minus_prediction[mu_bonly  b_k*s^2]": {
+        "rms_abs": 0.00033103105340962706,
+        "rms_sigma": 0.017087430442070783,
+        "rms_over_sigma": 0.019372781327881748,
+        "max_abs": 0.0004958781498493178,
+        "per_component_rms": {
+          "near_null": 4.466038327849275e-06,
+          "strong": 0.000468127302284997
+        },
+        "empirical_mean_norm": 0.00419027437094424,
+        "prediction_norm": 0.004116615159818203,
+        "cosine_empirical_mean_vs_prediction": 0.7968725554784768
+      },
+      "cov_error_includes_declared_curvature": true,
+      "error_channel": "JOINT_ERROR_WITH_DECLARED_SYSTEMATIC",
+      "note": "SENSITIVITY, not the primary governed number; the primary Sigma is cov_error (axis A) because that is the covariance the published zero-centred numbers use"
+    },
+    "B_empirical_residual_covariance_eigenbasis_EXPLORATORY": {
+      "eigenvectors_of": "c_emp (empirical residual covariance from the cached draws)",
+      "covariance": "c_emp - EXPLORATORY, draw-derived",
+      "half_width_median": {
+        "near_null": 0.0009855193445037428,
+        "strong": 0.024030099107208627
+      },
+      "zero_centred": {
+        "near_null": 0.7663984375,
+        "strong": 0.68084375,
+        "pooled_diagnostic": 0.72362109375,
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN"
+      },
+      "empirical_centred[diagnostic_NOT_a_governing_test]": {
+        "near_null": 0.8839765625,
+        "strong": 0.6804921875,
+        "pooled_diagnostic": 0.782234375,
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN"
+      },
+      "model_centred[mu_bonly  b_k*s^2]": {
+        "near_null": 0.8843984375,
+        "strong": 0.680953125,
+        "pooled_diagnostic": 0.78267578125,
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN"
+      },
+      "empirical_mean_minus_prediction[mu_bonly  b_k*s^2]": {
+        "rms_abs": 0.00033103105340962706,
+        "rms_sigma": 0.017019576979164387,
+        "rms_over_sigma": 0.019450016520086256,
+        "max_abs": 0.0004958702609122915,
+        "per_component_rms": {
+          "near_null": 5.279130538027939e-06,
+          "strong": 0.000468118838996827
+        },
+        "empirical_mean_norm": 0.00419027437094424,
+        "prediction_norm": 0.004116615159818203,
+        "cosine_empirical_mean_vs_prediction": 0.7968725554784767
+      },
+      "tag": "EXPLORATORY",
+      "cov_error_includes_declared_curvature": null,
+      "draws_used_for": "both the axis and the coverage measurement",
+      "cross_check_zero_centred_matches_gate_block_0": true,
+      "cross_check_empirical_centred_matches_gate_block_1": true
+    }
+  },
+  "S6_shape_diagnostics": {
+    "estimator": {
+      "mean": "(1/n) sum x",
+      "sd": "sqrt((1/(n-1)) sum (x-mean)^2)  [sample sd, ddof=1]",
+      "skewness": "adjusted Fisher-Pearson G1 = g1*sqrt(n(n-1))/(n-2), g1 = m3/m2^1.5",
+      "excess_kurtosis": "unbiased Fisher G2 = ((n-1)/((n-2)(n-3)))((n+1)g2+6), g2 = m4/m2^2 - 3",
+      "reduction": "per bin, then min / median / max over the 32 bins",
+      "n_per_bin": 4000.0
+    },
+    "scaled_chi2_reference": {
+      "one_dof": {
+        "closed_form": "P(|X - E[X]| <= sd[X]) = P(1 - sqrt2 <= chi2_1 <= 1 + sqrt2) = erf(sqrt((1 + sqrt2)/2))   [the lower bound is negative]",
+        "value": 0.8797616593431027
+      },
+      "two_dof": {
+        "closed_form": "P(|X - E[X]| <= sd[X]) = P(0 <= chi2_2 <= 4) = 1 - exp(-2)",
+        "value": 0.8646647167633873
+      },
+      "gaussian_reference": 0.6827
+    },
+    "reports": {
+      "AXIS-A / Sigma=cov_err (first-order, no curvature block)": {
+        "axis_and_sigma": "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+        "components": {
+          "near-null(j=0)": {
+            "moments_over_bins": {
+              "mean": {
+                "min": 0.0006837013113995722,
+                "median": 0.0006948213004113557,
+                "max": 0.0006967254336434155
+              },
+              "sd": {
+                "min": 0.0009709850181378091,
+                "median": 0.0009862973328780794,
+                "max": 0.0009894212503043433
+              },
+              "skewness": {
+                "min": 2.8795019469816565,
+                "median": 2.887992063964803,
+                "max": 2.892860263696632
+              },
+              "excess_kurtosis": {
+                "min": 11.934128301456365,
+                "median": 12.037533662556703,
+                "max": 12.097393922972705
+              }
+            },
+            "m_over_sigma_over_bins": {
+              "min": 556616.7621155658,
+              "median": 591903.3456308428,
+              "max": 632711.9410198057
+            },
+            "measured_model_centred_coverage": 0.0,
+            "gaussian_reference": 0.6827,
+            "scaled_chi2_1_reference": 0.8797616593431027,
+            "abs_distance_to_gaussian": 0.6827,
+            "abs_distance_to_chi2_1": 0.8797616593431027,
+            "closer_to": "GAUSSIAN",
+            "closer_by": 0.1970616593431027,
+            "fraction_proj_negative": {
+              "pooled": 0.0,
+              "per_bin_min": 0.0,
+              "per_bin_median": 0.0,
+              "per_bin_max": 0.0
+            }
+          },
+          "strong(j=1)": {
+            "moments_over_bins": {
+              "mean": {
+                "min": 0.0002541654365724815,
+                "median": 0.0002593324723473669,
+                "max": 0.00027473466223513506
+              },
+              "sd": {
+                "min": 0.02261588811677199,
+                "median": 0.02403307657046782,
+                "max": 0.025485115412229937
+              },
+              "skewness": {
+                "min": -0.0338919135236919,
+                "median": -0.031032316954534,
+                "max": -0.021891670629646618
+              },
+              "excess_kurtosis": {
+                "min": 0.006945503729514295,
+                "median": 0.008437975115488966,
+                "max": 0.01023250402933841
+              }
+            },
+            "m_over_sigma_over_bins": {
+              "min": -0.009201378457536125,
+              "median": -0.008645891967229553,
+              "max": -0.007400454569479039
+            },
+            "measured_model_centred_coverage": 0.683484375,
+            "gaussian_reference": 0.6827,
+            "scaled_chi2_1_reference": 0.8797616593431027,
+            "abs_distance_to_gaussian": 0.0007843750000000593,
+            "abs_distance_to_chi2_1": 0.19627728434310265,
+            "closer_to": "GAUSSIAN",
+            "closer_by": 0.1954929093431026,
+            "fraction_proj_negative": {
+              "pooled": 0.493140625,
+              "per_bin_min": 0.49175,
+              "per_bin_median": 0.49325,
+              "per_bin_max": 0.4945
+            }
+          }
+        }
+      },
+      "AXIS-A-SENS / Sigma=cov_err+curvature": {
+        "axis_and_sigma": "AXIS-A-SENS / Sigma=cov_err+curvature",
+        "components": {
+          "near-null(j=0)": {
+            "moments_over_bins": {
+              "mean": {
+                "min": 0.0006837694842929024,
+                "median": 0.0006948828335224355,
+                "max": 0.000696780840155753
+              },
+              "sd": {
+                "min": 0.0009712128733461895,
+                "median": 0.0009865210720168154,
+                "max": 0.0009896288374879338
+              },
+              "skewness": {
+                "min": 2.8801705554117008,
+                "median": 2.8886652574008886,
+                "max": 2.893496896720503
+              },
+              "excess_kurtosis": {
+                "min": 11.937594110893672,
+                "median": 12.041177248064482,
+                "max": 12.101427914591781
+              }
+            },
+            "m_over_sigma_over_bins": {
+              "min": 0.7070299124972678,
+              "median": 0.7070438799331129,
+              "max": 0.7070627200836473
+            },
+            "measured_model_centred_coverage": 0.8853046875,
+            "gaussian_reference": 0.6827,
+            "scaled_chi2_1_reference": 0.8797616593431027,
+            "abs_distance_to_gaussian": 0.20260468750000005,
+            "abs_distance_to_chi2_1": 0.005543028156897334,
+            "closer_to": "chi2_1",
+            "closer_by": 0.1970616593431027,
+            "fraction_proj_negative": {
+              "pooled": 0.0044453125,
+              "per_bin_min": 0.002,
+              "per_bin_median": 0.004625,
+              "per_bin_max": 0.007
+            }
+          },
+          "strong(j=1)": {
+            "moments_over_bins": {
+              "mean": {
+                "min": 0.00025403117449457986,
+                "median": 0.00025917526489549676,
+                "max": 0.0002745649471304933
+              },
+              "sd": {
+                "min": 0.022615878332942197,
+                "median": 0.024033067387299205,
+                "max": 0.025485108329988525
+              },
+              "skewness": {
+                "min": -0.033924025820107645,
+                "median": -0.031073604105621253,
+                "max": -0.021936941653953462
+              },
+              "excess_kurtosis": {
+                "min": 0.006948147422712345,
+                "median": 0.008440702604733948,
+                "max": 0.010234621121176006
+              }
+            },
+            "m_over_sigma_over_bins": {
+              "min": -0.00921403455753623,
+              "median": -0.008659232846936291,
+              "max": -0.0074129413879692645
+            },
+            "measured_model_centred_coverage": 0.6831015625,
+            "gaussian_reference": 0.6827,
+            "scaled_chi2_1_reference": 0.8797616593431027,
+            "abs_distance_to_gaussian": 0.0004015625000000078,
+            "abs_distance_to_chi2_1": 0.1966600968431027,
+            "closer_to": "GAUSSIAN",
+            "closer_by": 0.1962585343431027,
+            "fraction_proj_negative": {
+              "pooled": 0.493140625,
+              "per_bin_min": 0.49175,
+              "per_bin_median": 0.49325,
+              "per_bin_max": 0.4945
+            }
+          }
+        }
+      },
+      "AXIS-B (EXPLORATORY) / Sigma=c_emp": {
+        "axis_and_sigma": "AXIS-B (EXPLORATORY) / Sigma=c_emp",
+        "components": {
+          "near-null(j=0)": {
+            "moments_over_bins": {
+              "mean": {
+                "min": 0.0006832548022439056,
+                "median": 0.0006944318954513423,
+                "max": 0.0006963451101771608
+              },
+              "sd": {
+                "min": 0.0009702931503115615,
+                "median": 0.0009856425575245444,
+                "max": 0.0009887584649371788
+              },
+              "skewness": {
+                "min": 2.875207105536041,
+                "median": 2.8835228038382583,
+                "max": 2.8885312177557902
+              },
+              "excess_kurtosis": {
+                "min": 11.913225881547358,
+                "median": 12.013676644595176,
+                "max": 12.072476437974995
+              }
+            },
+            "m_over_sigma_over_bins": null,
+            "measured_model_centred_coverage": 0.8843984375,
+            "gaussian_reference": 0.6827,
+            "scaled_chi2_1_reference": 0.8797616593431027,
+            "abs_distance_to_gaussian": 0.20169843750000005,
+            "abs_distance_to_chi2_1": 0.0046367781568973365,
+            "closer_to": "chi2_1",
+            "closer_by": 0.1970616593431027,
+            "fraction_proj_negative": {
+              "pooled": 0.025046875,
+              "per_bin_min": 0.023,
+              "per_bin_median": 0.02475,
+              "per_bin_max": 0.02875
+            }
+          },
+          "strong(j=1)": {
+            "moments_over_bins": {
+              "mean": {
+                "min": 0.00025518040068867444,
+                "median": 0.0002603708270567455,
+                "max": 0.00027584323999980704
+              },
+              "sd": {
+                "min": 0.022615917810653967,
+                "median": 0.024033103432919832,
+                "max": 0.02548514309582357
+              },
+              "skewness": {
+                "min": -0.03364908479753577,
+                "median": -0.030771646794707008,
+                "max": -0.02159584917060984
+              },
+              "excess_kurtosis": {
+                "min": 0.006929184452473926,
+                "median": 0.008421139868101401,
+                "max": 0.010218806964046697
+              }
+            },
+            "m_over_sigma_over_bins": null,
+            "measured_model_centred_coverage": 0.680953125,
+            "gaussian_reference": 0.6827,
+            "scaled_chi2_1_reference": 0.8797616593431027,
+            "abs_distance_to_gaussian": 0.0017468749999999256,
+            "abs_distance_to_chi2_1": 0.19880853434310264,
+            "closer_to": "GAUSSIAN",
+            "closer_by": 0.1970616593431027,
+            "fraction_proj_negative": {
+              "pooled": 0.493140625,
+              "per_bin_min": 0.49175,
+              "per_bin_median": 0.49325,
+              "per_bin_max": 0.4945
+            }
+          }
+        }
+      }
+    },
+    "control": {
+      "what": "the strong axis (j=1) of each Sigma, as an in-dataset Gaussian-like projection",
+      "why": "it is dominated by the linear term a u, so a Gaussian u projects to a Gaussian",
+      "rows": [
+        {
+          "control": "AXIS-A / Sigma=cov_err (first-order, no curvature block)",
+          "strong_skew_median": -0.031032316954534,
+          "strong_exkurt_median": 0.008437975115488966,
+          "strong_coverage": 0.683484375,
+          "verdict": "distinguishes"
+        },
+        {
+          "control": "AXIS-A-SENS / Sigma=cov_err+curvature",
+          "strong_skew_median": -0.031073604105621253,
+          "strong_exkurt_median": 0.008440702604733948,
+          "strong_coverage": 0.6831015625,
+          "verdict": "distinguishes"
+        },
+        {
+          "control": "AXIS-B (EXPLORATORY) / Sigma=c_emp",
+          "strong_skew_median": -0.030771646794707008,
+          "strong_exkurt_median": 0.008421139868101401,
+          "strong_coverage": 0.680953125,
+          "verdict": "distinguishes"
+        }
+      ],
+      "note": "a control 'distinguishes' when its own coverage is closer to the Gaussian reference than to the chi2_1 reference; if it did not, the diagnostic could not separate Gaussian from skewed directions and the near-null reading would carry no shape information"
+    }
+  },
+  "S7_independence_and_tolerance": {
+    "estimators": {
+      "cosine": "cos_k = (v_k . a_k)/|a_k|, v_k = near-null unit eigenvector of Sigma_k",
+      "variance_decomposition": "Var(v) = s^2 (a.v)^2 + 2 s^4 (b.v)^2 + 6 s^4 (a.v)(c.v) + 15 s^6 (c.v)^2",
+      "bias": "m(v) = (b.v) s^2",
+      "shares": "share_i = term_i / (term1+term2+term3+term4), summing to 1",
+      "moment_reduction": "per bin, then min / median / max over the 32 bins",
+      "cluster_mean": "Y_t = (1/32) sum_k Z_tk (pooled: (1/64) over both components)",
+      "sd_coverage": "sd(Y)/sqrt(4000), sd(Y) the SAMPLE sd (ddof=1) of the 4000 Y_t",
+      "naive": "sqrt(p_ref (1-p_ref)/(4000*32)), p_ref = the REFERENCE, never the observed coverage; null when the component has no reference (pooled).  v4 used p = coverage, which put the observation on both sides and made a cell with sd(Y) = 0 read as 0/0",
+      "se_inflation_factor": "sd(coverage)/naive_binomial -- the factor by which the clustered sd exceeds the binomial standard error.  A ratio of STANDARD ERRORS, not a variance ratio",
+      "design_effect": "v4 key name RETAINED, same value and same type as se_inflation_factor (a standard-error inflation factor).  It is NOT a survey design effect, which is a VARIANCE ratio -- that quantity is published as variance_design_effect",
+      "variance_design_effect": "se_inflation_factor**2; null when not estimable",
+      "intracluster_correlation": "(variance_design_effect - 1)/(k - 1), k = the number of indicators per draw (32 for near-null/strong, 64 for pooled)",
+      "cluster_variance_ratio": "variance_design_effect/k",
+      "se_predeclared": "se_inflation_factor * naive_binomial",
+      "band_predeclared_2sd": "reference +- 2 se_predeclared; PROPOSAL ONLY",
+      "z_predeclared": "(coverage - reference)/se_predeclared",
+      "near_null_reference": "NEAR_NULL_REFERENCE_V5 = the S8 bridge median float(np.median(s8_p['A_sens'])), which REPLACES the pure-quadratic closed form for the near-null component of every axis",
+      "outcome": "one of PASS / FAIL / DEGENERATE / NOT_APPLICABLE / NO_REFERENCE; PASS and FAIL exist only for the strong branch, because a preregistration names one branch",
+      "deff_status": "ESTIMABLE / NOT_ESTIMABLE / NO_REFERENCE -- separate from the outcome, because 'the band would say X' and 'the factor exists' are different questions",
+      "z": "(coverage - reference)/sd(coverage)"
+    },
+    "s_declared_median": 0.010050373127401788,
+    "independence": {
+      "cosine": {
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block) | near-null(j=0)": {
+          "cos_over_bins": {
+            "min": -3.242069848022652e-09,
+            "median": -2.4353206564177085e-09,
+            "max": -1.7078037729803302e-09
+          },
+          "max_abs_cos": 3.242069848022652e-09
+        },
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block) | strong(j=1)": {
+          "cos_over_bins": {
+            "min": -1.0000000000000002,
+            "median": -1.0,
+            "max": -0.9999999999999998
+          },
+          "max_abs_cos": 1.0000000000000002
+        },
+        "AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0)": {
+          "cos_over_bins": {
+            "min": -0.0002502818491846906,
+            "median": -0.00023701393418972005,
+            "max": -0.0001779505244300719
+          },
+          "max_abs_cos": 0.0002502818491846906
+        },
+        "AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1)": {
+          "cos_over_bins": {
+            "min": -0.9999999841668054,
+            "median": -0.9999999719115062,
+            "max": -0.9999999686794974
+          },
+          "max_abs_cos": 0.9999999841668054
+        },
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp | near-null(j=0)": {
+          "cos_over_bins": {
+            "min": 0.0014572216661229707,
+            "median": 0.0014942324246382092,
+            "max": 0.0016219626325379365
+          },
+          "max_abs_cos": 0.0016219626325379365
+        },
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp | strong(j=1)": {
+          "cos_over_bins": {
+            "min": -0.9999989382519443,
+            "median": -0.999998883632575,
+            "max": -0.9999986846177443
+          },
+          "max_abs_cos": 0.9999989382519443
+        }
+      },
+      "variance_decomposition": {
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block) | near-null(j=0)": {
+          "terms": {
+            "term1 s^2 (a.v)^2": {
+              "min": 1.504519217314161e-21,
+              "median": 3.457350940029103e-21,
+              "max": 6.89087849143318e-21
+            },
+            "term2 2 s^4 (b.v)^2": {
+              "min": 9.465130182633017e-07,
+              "median": 9.78006884358669e-07,
+              "max": 9.837880505841942e-07
+            },
+            "term3 6 s^4 (a.v)(c.v)": {
+              "min": 3.543619879323645e-16,
+              "median": 7.523069078463736e-16,
+              "max": 1.3895847187448816e-15
+            },
+            "term4 15 s^6 (c.v)^2": {
+              "min": 3.47764524613237e-11,
+              "median": 6.820843991441715e-11,
+              "max": 1.1675734892207298e-10
+            }
+          },
+          "shares": {
+            "term1 s^2 (a.v)^2": {
+              "min": 1.589480452175895e-15,
+              "median": 3.5348041710106087e-15,
+              "max": 7.012522717115679e-15
+            },
+            "term2 2 s^4 (b.v)^2": {
+              "min": 0.9998811801271396,
+              "median": 0.9999302625519495,
+              "max": 0.9999632593229778
+            },
+            "term3 6 s^4 (a.v)(c.v)": {
+              "min": 3.7437305308614765e-10,
+              "median": 7.691615549182006e-10,
+              "max": 1.414114966570627e-09
+            },
+            "term4 15 s^6 (c.v)^2": {
+              "min": 3.674030264763042e-05,
+              "median": 6.973667888535609e-05,
+              "max": 0.00011881845873848088
+            }
+          },
+          "bias_m": {
+            "min": 0.0006879364135816994,
+            "median": 0.000699287781906489,
+            "max": 0.0007013515703925508
+          },
+          "total_four_terms": {
+            "min": 9.465477950701265e-07,
+            "median": 9.780750935508939e-07,
+            "max": 9.838873612179606e-07
+          },
+          "share_sum_median": 1.0
+        },
+        "AXIS-A / Sigma=cov_err (first-order, no curvature block) | strong(j=1)": {
+          "terms": {
+            "term1 s^2 (a.v)^2": {
+              "min": 0.0005158480604903059,
+              "median": 0.0005828434135382568,
+              "max": 0.000655586282216781
+            },
+            "term2 2 s^4 (b.v)^2": {
+              "min": 5.6502621235109024e-08,
+              "median": 8.714005237585036e-08,
+              "max": 1.1101090613349555e-07
+            },
+            "term3 6 s^4 (a.v)(c.v)": {
+              "min": -1.2193338765611326e-06,
+              "median": -9.592764241877193e-07,
+              "max": -7.482797009942672e-07
+            },
+            "term4 15 s^6 (c.v)^2": {
+              "min": 4.522669834116401e-10,
+              "median": 6.578569323276583e-10,
+              "max": 9.449398848909334e-10
+            }
+          },
+          "shares": {
+            "term1 s^2 (a.v)^2": {
+              "min": 1.0013419698606223,
+              "median": 1.0014974360576385,
+              "max": 1.0016919995792983
+            },
+            "term2 2 s^4 (b.v)^2": {
+              "min": 0.00010968044737063803,
+              "median": 0.00014972847059520415,
+              "max": 0.00016961724117223238
+            },
+            "term3 6 s^4 (a.v)(c.v)": {
+              "min": -0.001863060625425689,
+              "median": -0.0016482948856475482,
+              "max": -0.00145252822912261
+            },
+            "term4 15 s^6 (c.v)^2": {
+              "min": 8.77921129802995e-07,
+              "median": 1.1303574138697891e-06,
+              "max": 1.4438049551281513e-06
+            }
+          },
+          "bias_m": {
+            "min": -0.00023559595299314415,
+            "median": -0.00020873139600992643,
+            "max": -0.00016808126194657903
+          },
+          "total_four_terms": {
+            "min": 0.0005151567356775301,
+            "median": 0.0005819719350233772,
+            "max": 0.0006544789041862383
+          },
+          "share_sum_median": 1.0
+        },
+        "AXIS-A-SENS / Sigma=cov_err+curvature | near-null(j=0)": {
+          "terms": {
+            "term1 s^2 (a.v)^2": {
+              "min": 2.0760050330759478e-11,
+              "median": 3.217253181822007e-11,
+              "max": 3.405697027556998e-11
+            },
+            "term2 2 s^4 (b.v)^2": {
+              "min": 9.463981586400015e-07,
+              "median": 9.778684580140905e-07,
+              "max": 9.836586214612037e-07
+            },
+            "term3 6 s^4 (a.v)(c.v)": {
+              "min": 5.1458323787393035e-11,
+              "median": 7.315046129890836e-11,
+              "max": 7.82422902344503e-11
+            },
+            "term4 15 s^6 (c.v)^2": {
+              "min": 3.4714219133895016e-11,
+              "median": 6.810806978812663e-11,
+              "max": 1.166391620615976e-10
+            }
+          },
+          "shares": {
+            "term1 s^2 (a.v)^2": {
+              "min": 2.1126971020684592e-05,
+              "median": 3.341711310588321e-05,
+              "max": 3.521740303934084e-05
+            },
+            "term2 2 s^4 (b.v)^2": {
+              "min": 0.9997825921515618,
+              "median": 0.9998220948483287,
+              "max": 0.9998753794300905
+            },
+            "term3 6 s^4 (a.v)(c.v)": {
+              "min": 5.4366030356286604e-05,
+              "median": 7.479246632470006e-05,
+              "max": 7.952989570731626e-05
+            },
+            "term4 15 s^6 (c.v)^2": {
+              "min": 3.667578250363631e-05,
+              "median": 6.963638272952491e-05,
+              "max": 0.00011870068508943521
+            }
+          },
+          "bias_m": {
+            "min": 0.0006878946716758321,
+            "median": 0.0006992382918278847,
+            "max": 0.0007013054332675613
+          },
+          "total_four_terms": {
+            "min": 9.465161140175589e-07,
+            "median": 9.780424576661948e-07,
+            "max": 9.83861741284474e-07
+          },
+          "share_sum_median": 1.0
+        },
+        "AXIS-A-SENS / Sigma=cov_err+curvature | strong(j=1)": {
+          "terms": {
+            "term1 s^2 (a.v)^2": {
+              "min": 0.0005158480287074714,
+              "median": 0.0005828433807971356,
+              "max": 0.0006555862614567307
+            },
+            "term2 2 s^4 (b.v)^2": {
+              "min": 5.6617480858409305e-08,
+              "median": 8.727847872042906e-08,
+              "max": 1.1112847179233226e-07
+            },
+            "term3 6 s^4 (a.v)(c.v)": {
+              "min": -1.2194101079971535e-06,
+              "median": -9.593495738967114e-07,
+              "max": -7.483311589636925e-07
+            },
+            "term4 15 s^6 (c.v)^2": {
+              "min": 4.5232921673906865e-10,
+              "median": 6.57957302453949e-10,
+              "max": 9.450580717514085e-10
+            }
+          },
+          "shares": {
+            "term1 s^2 (a.v)^2": {
+              "min": 1.0013418465847452,
+              "median": 1.0014973236322953,
+              "max": 1.001691936189295
+            },
+            "term2 2 s^4 (b.v)^2": {
+              "min": 0.0001099034011505081,
+              "median": 0.00014996632262019214,
+              "max": 0.00016979686826882318
+            },
+            "term3 6 s^4 (a.v)(c.v)": {
+              "min": -0.0018631770430550497,
+              "median": -0.0016484204847271237,
+              "max": -0.0014526280277762614
+            },
+            "term4 15 s^6 (c.v)^2": {
+              "min": 8.780418804519322e-07,
+              "median": 1.1305298115308807e-06,
+              "max": 1.4439854910938678e-06
+            }
+          },
+          "bias_m": {
+            "min": -0.0002357206734594277,
+            "median": -0.000208897129156896,
+            "max": -0.00016825201463639195
+          },
+          "total_four_terms": {
+            "min": 0.0005151567673585828,
+            "median": 0.0005819719676592618,
+            "max": 0.0006544789248785976
+          },
+          "share_sum_median": 1.0
+        },
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp | near-null(j=0)": {
+          "terms": {
+            "term1 s^2 (a.v)^2": {
+              "min": 1.2760588763111647e-09,
+              "median": 1.3245286002051904e-09,
+              "max": 1.4264168770997692e-09
+            },
+            "term2 2 s^4 (b.v)^2": {
+              "min": 9.472608617549888e-07,
+              "median": 9.788785682218934e-07,
+              "max": 9.84734028055703e-07
+            },
+            "term3 6 s^4 (a.v)(c.v)": {
+              "min": -6.348763153041635e-10,
+              "median": -4.6435217094247563e-10,
+              "max": -3.385184237317754e-10
+            },
+            "term4 15 s^6 (c.v)^2": {
+              "min": 3.518437875552432e-11,
+              "median": 6.884371476546645e-11,
+              "max": 1.177390536517279e-10
+            }
+          },
+          "shares": {
+            "term1 s^2 (a.v)^2": {
+              "min": 0.0013048211412438706,
+              "median": 0.0013621133484843484,
+              "max": 0.0014489947982162345
+            },
+            "term2 2 s^4 (b.v)^2": {
+              "min": 0.9988888288426353,
+              "median": 0.9990716358363683,
+              "max": 0.9991096437225927
+            },
+            "term3 6 s^4 (a.v)(c.v)": {
+              "min": -0.000644925402352821,
+              "median": -0.0004739282623413859,
+              "max": -0.00035696848194130223
+            },
+            "term4 15 s^6 (c.v)^2": {
+              "min": 3.710201097461978e-05,
+              "median": 7.026312101260132e-05,
+              "max": 0.00011960267648762769
+            }
+          },
+          "bias_m": {
+            "min": 0.0006882081304935989,
+            "median": 0.0006995993447835815,
+            "max": 0.0007016886874019358
+          },
+          "total_four_terms": {
+            "min": 9.483146015883816e-07,
+            "median": 9.797881684017297e-07,
+            "max": 9.85637695646579e-07
+          },
+          "share_sum_median": 1.0
+        },
+        "AXIS-B (EXPLORATORY) / Sigma=c_emp | strong(j=1)": {
+          "terms": {
+            "term1 s^2 (a.v)^2": {
+              "min": 0.0005158467034164276,
+              "median": 0.0005828421084296208,
+              "max": 0.0006555848557999038
+            },
+            "term2 2 s^4 (b.v)^2": {
+              "min": 5.5754777743422114e-08,
+              "median": 8.626836851262598e-08,
+              "max": 1.1003849509016845e-07
+            },
+            "term3 6 s^4 (a.v)(c.v)": {
+              "min": -1.2186989988562434e-06,
+              "median": -9.588120712644703e-07,
+              "max": -7.479411822161736e-07
+            },
+            "term4 15 s^6 (c.v)^2": {
+              "min": 4.5185905711743964e-10,
+              "median": 6.572216574766091e-10,
+              "max": 9.43958180161278e-10
+            }
+          },
+          "shares": {
+            "term1 s^2 (a.v)^2": {
+              "min": 1.0013427698211503,
+              "median": 1.00149814148861,
+              "max": 1.0016925213718664
+            },
+            "term2 2 s^4 (b.v)^2": {
+              "min": 0.00010822913708007422,
+              "median": 0.00014823110452219924,
+              "max": 0.00016813191552502723
+            },
+            "term3 6 s^4 (a.v)(c.v)": {
+              "min": -0.0018620955962568456,
+              "median": -0.0016475018623283919,
+              "max": -0.001451876090519566
+            },
+            "term4 15 s^6 (c.v)^2": {
+              "min": 8.771322891589526e-07,
+              "median": 1.1292691961909147e-06,
+              "max": 1.4423088654200847e-06
+            }
+          },
+          "bias_m": {
+            "min": -0.00023456182030561631,
+            "median": -0.00020768474611701022,
+            "max": -0.00016696523252375346
+          },
+          "total_four_terms": {
+            "min": 0.0005151549688710119,
+            "median": 0.0005819702219485265,
+            "max": 0.0006544771392543178
+          },
+          "share_sum_median": 1.0
+        }
+      },
+      "provenance": {
+        "draw_free": [
+          "v_k (near-null eigenvector of the declared Sigma_k)",
+          "Sigma_k (declared covariance)",
+          "a_k, b_k, c_k (deterministic lstsq through P.err_at on the 7-node grid)",
+          "s = s_declared_median (reconcile.json, from declared supply quantities)",
+          "m(v) and the four Var terms (algebra)"
+        ],
+        "draw_derived": [
+          "the coverage indicators Z_tk and hence every measured coverage",
+          "on AXIS-B: u_c and c_emp themselves"
+        ],
+        "claim": "no parameter of the claimed scaled-chi2_1 distribution on AXIS-A or AXIS-A-SENS is derived from the 4000 evaluation draws",
+        "caveat": "the declared supply and cov_v are committed fixtures of c12_chain.py, not these draws; any draw dependence inside the fixture is inherited"
+      }
+    },
+    "tolerance": {
+      "AXIS-A / Sigma=cov_err (first-order, no curvature block)": {
+        "near-null(j=0)": {
+          "coverage": 0.0,
+          "sd_Y": 0.0,
+          "sd_coverage": null,
+          "coverage_events": 0,
+          "naive_binomial": 0.0009090347602033982,
+          "se_inflation_factor": null,
+          "design_effect": null,
+          "variance_design_effect": null,
+          "intracluster_correlation": null,
+          "cluster_variance_ratio": null,
+          "se_predeclared": null,
+          "band_predeclared_2sd": null,
+          "reference": 0.8797735417416143,
+          "z": null,
+          "z_predeclared": null,
+          "band_2sd_proposal_only": null,
+          "outcome": "DEGENERATE",
+          "deff_status": "NOT_ESTIMABLE",
+          "reason": "Insufficient coverage events for a reliable cluster variance estimate; sd(coverage) and every band derived from it are therefore null (unavailable), not zero",
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": null,
+          "band_prospective_2sd": null,
+          "band_status": "PREDECLARED_TOLERANCE_UNAVAILABLE",
+          "band_reason": "predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
+        },
+        "strong(j=1)": {
+          "coverage": 0.683484375,
+          "sd_Y": 0.46283806039304554,
+          "sd_coverage": 0.007318112293282956,
+          "coverage_events": 87486,
+          "naive_binomial": 0.0013009032619203476,
+          "se_inflation_factor": 5.6254085199849655,
+          "design_effect": 5.6254085199849655,
+          "variance_design_effect": 31.64522101671944,
+          "intracluster_correlation": 0.988555516668369,
+          "cluster_variance_ratio": 0.9889131567724825,
+          "se_predeclared": 0.007318112293282956,
+          "band_predeclared_2sd": [
+            0.6680637754134341,
+            0.6973362245865659
+          ],
+          "reference": 0.6827,
+          "z": 0.10718269528605215,
+          "z_predeclared": 0.10718269528605215,
+          "band_2sd_proposal_only": [
+            0.6680637754134341,
+            0.6973362245865659
+          ],
+          "outcome": "PASS",
+          "deff_status": "ESTIMABLE",
+          "reason": null,
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": 5.62287795568153,
+          "band_prospective_2sd": [
+            0.6680703594521478,
+            0.6973296405478522
+          ],
+          "band_status": "PROSPECTIVE",
+          "band_reason": "prospective: cell AXIS-A / Sigma=cov_err (first-order, no curvature block) / strong(j=1) has a DECLARED (frozen) SE inflation factor F_ref = 5.62287795568153, taken from the near-null pilot and never modified by this run's observed coverage -- the governing normalisation is the predeclared reference p_ref, not the observed coverage (ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md); the outcome is therefore judged against band_prospective_2sd, not against band_predeclared_2sd, and the MEASURED factor of this run is published separately as se_inflation_factor / design_effect"
+        },
+        "pooled": {
+          "coverage": 0.3417421875,
+          "sd_Y": 0.23141903019652277,
+          "sd_coverage": 0.003659056146641478,
+          "coverage_events": 87486,
+          "naive_binomial": null,
+          "se_inflation_factor": null,
+          "design_effect": null,
+          "variance_design_effect": null,
+          "intracluster_correlation": null,
+          "cluster_variance_ratio": null,
+          "se_predeclared": null,
+          "band_predeclared_2sd": null,
+          "reference": null,
+          "z": null,
+          "z_predeclared": null,
+          "band_2sd_proposal_only": null,
+          "outcome": "NO_REFERENCE",
+          "deff_status": "NO_REFERENCE",
+          "reason": "no valid reference exists for the pooled component",
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": null,
+          "band_prospective_2sd": null,
+          "band_status": "PREDECLARED_TOLERANCE_UNAVAILABLE",
+          "band_reason": "predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
+        }
+      },
+      "AXIS-A-SENS / Sigma=cov_err+curvature": {
+        "near-null(j=0)": {
+          "coverage": 0.8853046875,
+          "sd_Y": 0.3174588042927902,
+          "sd_coverage": 0.005019464424194281,
+          "coverage_events": 113319,
+          "naive_binomial": 0.0009090347602033982,
+          "se_inflation_factor": 5.521751910863305,
+          "design_effect": 5.521751910863305,
+          "variance_design_effect": 30.48974416512256,
+          "intracluster_correlation": 0.9512820698426632,
+          "cluster_variance_ratio": 0.95280450516008,
+          "se_predeclared": 0.005019464424194281,
+          "band_predeclared_2sd": [
+            0.8697346128932257,
+            0.8898124705900028
+          ],
+          "reference": 0.8797735417416143,
+          "z": 1.1019394283830615,
+          "z_predeclared": 1.1019394283830615,
+          "band_2sd_proposal_only": [
+            0.8697346128932257,
+            0.8898124705900028
+          ],
+          "outcome": "NOT_APPLICABLE",
+          "deff_status": "ESTIMABLE",
+          "reason": "the preregistered band names the strong branch, so no PASS/FAIL is issued for the near-null direction",
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": null,
+          "band_prospective_2sd": null,
+          "band_status": "PREDECLARED_TOLERANCE_UNAVAILABLE",
+          "band_reason": "predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
+        },
+        "strong(j=1)": {
+          "coverage": 0.6831015625,
+          "sd_Y": 0.46301050836038987,
+          "sd_coverage": 0.007320838935056328,
+          "coverage_events": 87437,
+          "naive_binomial": 0.0013009032619203476,
+          "se_inflation_factor": 5.627504480425057,
+          "design_effect": 5.627504480425057,
+          "variance_design_effect": 31.668806677204092,
+          "intracluster_correlation": 0.9893163444259384,
+          "cluster_variance_ratio": 0.9896502086626279,
+          "se_predeclared": 0.007320838935056327,
+          "band_predeclared_2sd": [
+            0.6680583221298874,
+            0.6973416778701126
+          ],
+          "reference": 0.6827,
+          "z": 0.05485197851807651,
+          "z_predeclared": 0.054851978518076515,
+          "band_2sd_proposal_only": [
+            0.6680583221298874,
+            0.6973416778701126
+          ],
+          "outcome": "PASS",
+          "deff_status": "ESTIMABLE",
+          "reason": null,
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": null,
+          "band_prospective_2sd": null,
+          "band_status": "PREDECLARED_TOLERANCE_UNAVAILABLE",
+          "band_reason": "predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
+        },
+        "pooled": {
+          "coverage": 0.784203125,
+          "sd_Y": 0.3434731072824748,
+          "sd_coverage": 0.0054307866701399365,
+          "coverage_events": 200756,
+          "naive_binomial": null,
+          "se_inflation_factor": null,
+          "design_effect": null,
+          "variance_design_effect": null,
+          "intracluster_correlation": null,
+          "cluster_variance_ratio": null,
+          "se_predeclared": null,
+          "band_predeclared_2sd": null,
+          "reference": null,
+          "z": null,
+          "z_predeclared": null,
+          "band_2sd_proposal_only": null,
+          "outcome": "NO_REFERENCE",
+          "deff_status": "NO_REFERENCE",
+          "reason": "no valid reference exists for the pooled component",
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": null,
+          "band_prospective_2sd": null,
+          "band_status": "PREDECLARED_TOLERANCE_UNAVAILABLE",
+          "band_reason": "predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
+        }
+      },
+      "AXIS-B (EXPLORATORY) / Sigma=c_emp": {
+        "near-null(j=0)": {
+          "coverage": 0.8843984375,
+          "sd_Y": 0.3182152718235551,
+          "sd_coverage": 0.005031425226060183,
+          "coverage_events": 113203,
+          "naive_binomial": 0.0009090347602033982,
+          "se_inflation_factor": 5.53490960558471,
+          "design_effect": 5.53490960558471,
+          "variance_design_effect": 30.635224341993894,
+          "intracluster_correlation": 0.9559749787739966,
+          "cluster_variance_ratio": 0.9573507606873092,
+          "se_predeclared": 0.005031425226060183,
+          "band_predeclared_2sd": [
+            0.8697106912894939,
+            0.8898363921937347
+          ],
+          "reference": 0.8797735417416143,
+          "z": 0.9192019260131683,
+          "z_predeclared": 0.9192019260131683,
+          "band_2sd_proposal_only": [
+            0.8697106912894939,
+            0.8898363921937347
+          ],
+          "outcome": "NOT_APPLICABLE",
+          "deff_status": "ESTIMABLE",
+          "reason": "the preregistered band names the strong branch, so no PASS/FAIL is issued for the near-null direction",
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": null,
+          "band_prospective_2sd": null,
+          "band_status": "PREDECLARED_TOLERANCE_UNAVAILABLE",
+          "band_reason": "predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
+        },
+        "strong(j=1)": {
+          "coverage": 0.680953125,
+          "sd_Y": 0.4638048307901185,
+          "sd_coverage": 0.007333398275428836,
+          "coverage_events": 87162,
+          "naive_binomial": 0.0013009032619203476,
+          "se_inflation_factor": 5.6371588034943745,
+          "design_effect": 5.6371588034943745,
+          "variance_design_effect": 31.77755937581413,
+          "intracluster_correlation": 0.9928244959940041,
+          "cluster_variance_ratio": 0.9930487304941915,
+          "se_predeclared": 0.007333398275428836,
+          "band_predeclared_2sd": [
+            0.6680332034491423,
+            0.6973667965508576
+          ],
+          "reference": 0.6827,
+          "z": -0.23820811776348988,
+          "z_predeclared": -0.23820811776348988,
+          "band_2sd_proposal_only": [
+            0.6680332034491423,
+            0.6973667965508576
+          ],
+          "outcome": "PASS",
+          "deff_status": "ESTIMABLE",
+          "reason": null,
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": null,
+          "band_prospective_2sd": null,
+          "band_status": "PREDECLARED_TOLERANCE_UNAVAILABLE",
+          "band_reason": "predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
+        },
+        "pooled": {
+          "coverage": 0.78267578125,
+          "sd_Y": 0.3441851755340034,
+          "sd_coverage": 0.0054420454577615565,
+          "coverage_events": 200365,
+          "naive_binomial": null,
+          "se_inflation_factor": null,
+          "design_effect": null,
+          "variance_design_effect": null,
+          "intracluster_correlation": null,
+          "cluster_variance_ratio": null,
+          "se_predeclared": null,
+          "band_predeclared_2sd": null,
+          "reference": null,
+          "z": null,
+          "z_predeclared": null,
+          "band_2sd_proposal_only": null,
+          "outcome": "NO_REFERENCE",
+          "deff_status": "NO_REFERENCE",
+          "reason": "no valid reference exists for the pooled component",
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": null,
+          "band_prospective_2sd": null,
+          "band_status": "PREDECLARED_TOLERANCE_UNAVAILABLE",
+          "band_reason": "predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
+        }
+      }
+    },
+    "summary": {
+      "1_max_abs_cosine_near_null": {
+        "AXIS-A/Sigma=cov_err": 3.242069848022652e-09,
+        "AXIS-A-SENS/Sigma=cov_err+curvature": 0.0002502818491846906,
+        "AXIS-B/Sigma=c_emp": 0.0016219626325379365
+      },
+      "2_quadratic_share_of_near_null_variance": {
+        "AXIS-A/Sigma=cov_err": 0.9999302625519495,
+        "AXIS-A-SENS/Sigma=cov_err+curvature": 0.9998220948483287,
+        "AXIS-B/Sigma=c_emp": 0.9990716358363683,
+        "definition": "term2 / (term1+term2+term3+term4), median over the 32 bins"
+      },
+      "3_parameters_from_the_4000_draws": {
+        "AXIS-A/Sigma=cov_err": "none",
+        "AXIS-A-SENS/Sigma=cov_err+curvature": "none",
+        "AXIS-B/Sigma=c_emp": "the near-null direction u_c and c_emp are draw-derived (EXPLORATORY; no chi2_1 claim)"
+      },
+      "4_near_null_sd_and_design_effect": {
+        "reference": "NEAR_NULL_REFERENCE_V5 = the S8 bridge median, NOT the pure-quadratic closed form (the v4 reference)",
+        "AXIS-A-SENS/Sigma=cov_err+curvature": {
+          "sd_coverage": 0.005019464424194281,
+          "naive": 0.0009090347602033982,
+          "se_inflation_factor": 5.521751910863305,
+          "variance_design_effect": 30.48974416512256,
+          "deff_status": "ESTIMABLE",
+          "outcome": "NOT_APPLICABLE"
+        },
+        "AXIS-A/Sigma=cov_err": {
+          "sd_coverage": null,
+          "naive": 0.0009090347602033982,
+          "se_inflation_factor": null,
+          "variance_design_effect": null,
+          "deff_status": "NOT_ESTIMABLE",
+          "outcome": "DEGENERATE",
+          "reason": "Insufficient coverage events for a reliable cluster variance estimate; sd(coverage) and every band derived from it are therefore null (unavailable), not zero",
+          "supersedes": "the v4 string 'coverage 0, sd(Y) 0, naive 0, ratio undefined' -- the naive sd was 0 only because it was built from the observed coverage; against the reference it exists, but sd(Y) = 0 makes the cell DEGENERATE, so no factor is published"
+        },
+        "AXIS-B/Sigma=c_emp": {
+          "sd_coverage": 0.005031425226060183,
+          "naive": 0.0009090347602033982,
+          "se_inflation_factor": 5.53490960558471,
+          "variance_design_effect": 30.635224341993894,
+          "deff_status": "ESTIMABLE",
+          "outcome": "NOT_APPLICABLE"
+        }
+      },
+      "5_z_vs_reference": {
+        "near_null_chi2_1": {
+          "AXIS-A-SENS/Sigma=cov_err+curvature": 1.1019394283830615,
+          "AXIS-B/Sigma=c_emp": 0.9192019260131683,
+          "AXIS-A/Sigma=cov_err": "null -- DEGENERATE: sd(Y) = 0, so no z exists"
+        },
+        "strong_gaussian": {
+          "AXIS-A/Sigma=cov_err": 0.10718269528605215,
+          "AXIS-A-SENS/Sigma=cov_err+curvature": 0.05485197851807651,
+          "AXIS-B/Sigma=c_emp": -0.23820811776348988
+        }
+      },
+      "no_verdict": "the +-2 sd quantities are a PROPOSAL ONLY; nothing is applied and no PASS/FAIL is printed for the near-null axis"
+    }
+  },
+  "wall_time_s": 8.990119273075834,
+  "s8_exact_model_coverage": {
+    "what_this_is": "the DECLARED CUBIC MODEL's own predicted coverage p_k = P(|f_k(u) - m_k| <= sigma_k) of the very interval the governed tables evaluate, on four directions; a draw-free 1-D measure over the shared u",
+    "provenance": {
+      "draw_free": true,
+      "method": "exact 1-D measure: for each bin the two cubics F(z) -+ sigma are solved for their real roots, [-40, 40] is cut at those roots, one midpoint per piece decides the indicator, and the kept pieces are summed as normal-CDF differences Phi(z_b) - Phi(z_a); no Monte Carlo, no random numbers, no quadrature nodes, no interpolation of the cubic",
+      "truncation": "|z| > 40 carries normal mass < 1e-300, so dropping those roots is exact to machine precision",
+      "coefficients": "coef (3, n_bins, 2) = (a, b, c) x bin x component from main(): lstsq of c12_phase_path_probe.err_at on the 7-node grid",
+      "s": {
+        "value": 0.010050373127401788,
+        "source": "artifacts/c12_phase_probe/reconcile.json['s_declared_median']"
+      },
+      "sigma": "sigma_k = sqrt(v^T Sigma_k v) via components(u, S, err)[2] -- the same covariance objects and code path as the governed tables",
+      "m": "m_k = beta_k s^2 = E[f_k] (E[u^3] = 0)",
+      "var_closed_form": "s^2 alpha^2 + 2 s^4 beta^2 + 6 s^4 alpha gamma + 15 s^6 gamma^2",
+      "aggregation": "median (headline), mean, min, max over the bins"
+    },
+    "cubic": {
+      "A_sens": {
+        "draw_free": true,
+        "governed": true,
+        "label": "SENSITIVITY, not the primary governed number",
+        "direction": "near-null (j=0) eigenvector of cov_error WITH the declared curvature block",
+        "eigenvalue_index": 0,
+        "eigenvalue_median": 9.780424562438867e-07,
+        "s": 0.010050373127401788,
+        "degenerate_sigma": false,
+        "sigma_median": 0.0009889602496068973,
+        "m_median": 0.0006992382918278847,
+        "m_over_sigma_median": 0.7070438799331129,
+        "quadratic_degeneration_bins": 0,
+        "p": {
+          "n_bins": 32,
+          "median": 0.8797735417416143,
+          "mean": 0.8797735807747877,
+          "min": 0.8797690014203123,
+          "max": 0.8797783012026058
+        },
+        "p_per_bin": [
+          0.8797690014203123,
+          0.8797692760282241,
+          0.8797695538497974,
+          0.8797698347371935,
+          0.879770118540697,
+          0.8797704051087987,
+          0.87977069428832,
+          0.8797709859245393,
+          0.8797712798612747,
+          0.8797715759409959,
+          0.879771874004921,
+          0.8797721738931117,
+          0.8797724754445488,
+          0.8797727784972323,
+          0.8797730828882405,
+          0.8797733884538133,
+          0.8797736950294153,
+          0.8797740024498002,
+          0.8797743105490685,
+          0.8797746191607221,
+          0.8797749281177011,
+          0.8797752372524279,
+          0.8797755463968664,
+          0.8797758553825092,
+          0.8797761640404602,
+          0.8797764722014101,
+          0.879776779695675,
+          0.879777086353208,
+          0.8797773920036045,
+          0.8797776964761104,
+          0.8797779995996031,
+          0.8797783012026058
+        ]
+      },
+      "A": {
+        "draw_free": true,
+        "governed": true,
+        "label": "primary governed axis (first-order cov_error); sigma is DEGENERATE, no conclusion drawn",
+        "direction": "near-null (j=0) eigenvector of the first-order cov_error",
+        "eigenvalue_index": 0,
+        "eigenvalue_median": 1.3823577699190182e-18,
+        "s": 0.010050373127401788,
+        "degenerate_sigma": false,
+        "sigma_median": 1.181472556522794e-09,
+        "m_median": 0.000699287781906489,
+        "m_over_sigma_median": 591903.3456308427,
+        "quadratic_degeneration_bins": 0,
+        "p": {
+          "n_bins": 32,
+          "median": 8.176164496276339e-07,
+          "mean": 8.161974165560304e-07,
+          "min": 7.648717419428408e-07,
+          "max": 8.694441724355073e-07
+        },
+        "p_per_bin": [
+          7.769221724851505e-07,
+          7.670633017653472e-07,
+          7.916215055137066e-07,
+          7.648717419428408e-07,
+          7.894676217201635e-07,
+          7.800394646872988e-07,
+          7.958649035910703e-07,
+          8.032048464667874e-07,
+          8.023502622855894e-07,
+          7.933266709114761e-07,
+          8.007969679035831e-07,
+          8.000967350318966e-07,
+          8.075628777359789e-07,
+          8.149853512606775e-07,
+          8.063976392191918e-07,
+          8.218475979759887e-07,
+          8.213763414977038e-07,
+          8.050106631296572e-07,
+          8.205769660984963e-07,
+          8.202475479945903e-07,
+          8.278108629689029e-07,
+          8.35341360250208e-07,
+          8.273755169319053e-07,
+          8.34992651965738e-07,
+          8.271187827979531e-07,
+          8.539278889552193e-07,
+          8.463169975381213e-07,
+          8.425192166705564e-07,
+          8.539975502874775e-07,
+          8.653705193539807e-07,
+          8.504706304202081e-07,
+          8.694441724355073e-07
+        ]
+      },
+      "B": {
+        "draw_free": true,
+        "governed": false,
+        "label": "EXPLORATORY -- axis and covariance are draw-derived (c_emp)",
+        "direction": "near-null (j=0) eigenvector of the empirical residual covariance c_emp",
+        "eigenvalue_index": 0,
+        "eigenvalue_median": 9.712485393609276e-07,
+        "s": 0.010050373127401788,
+        "degenerate_sigma": false,
+        "sigma_median": 0.0009855193445037428,
+        "m_median": 0.0006995993447835815,
+        "m_over_sigma_median": 0.7098118011269611,
+        "quadratic_degeneration_bins": 0,
+        "p": {
+          "n_bins": 32,
+          "median": 0.879265125216814,
+          "mean": 0.8792544145709056,
+          "min": 0.8791539394126724,
+          "max": 0.8793322193301147
+        },
+        "p_per_bin": [
+          0.8793322193301147,
+          0.879266969643621,
+          0.8792654407889663,
+          0.8792401491309846,
+          0.8792301904842044,
+          0.8791932955260443,
+          0.8791646669406444,
+          0.8791539394126724,
+          0.8791702620753346,
+          0.8792150472568006,
+          0.8792222394904525,
+          0.8792224974741514,
+          0.8792423677574105,
+          0.879248409526744,
+          0.8792429943215392,
+          0.8792458628442619,
+          0.8792710265472918,
+          0.8792984721523246,
+          0.8792678480206848,
+          0.8792957038058116,
+          0.8793133324003484,
+          0.8793033450370733,
+          0.8793026445400982,
+          0.8793026821698462,
+          0.8792779093427968,
+          0.8792662211362321,
+          0.8792648096446618,
+          0.8792620781636783,
+          0.8792767785485334,
+          0.8792655527850346,
+          0.8792485599430724,
+          0.8792677500275412
+        ]
+      },
+      "strong": {
+        "draw_free": true,
+        "governed": true,
+        "label": "STRONG CONTROL (j=1, linear-dominated); expected p ~ 0.6827",
+        "direction": "strong (j=1) eigenvector of the first-order cov_error",
+        "eigenvalue_index": 1,
+        "eigenvalue_median": 0.0005828434208207849,
+        "s": 0.010050373127401788,
+        "degenerate_sigma": false,
+        "sigma_median": 0.02414210445880821,
+        "m_median": -0.00020873139600992643,
+        "m_over_sigma_median": -0.008645891967229551,
+        "quadratic_degeneration_bins": 0,
+        "p": {
+          "n_bins": 32,
+          "median": 0.6828223736769359,
+          "mean": 0.682822642890243,
+          "min": 0.6828065904712284,
+          "max": 0.6828396780968458
+        },
+        "p_per_bin": [
+          0.6828065904712284,
+          0.6828075543269977,
+          0.6828085262009219,
+          0.6828095059800454,
+          0.6828104935502652,
+          0.6828114887964563,
+          0.6828124916027066,
+          0.6828135018523862,
+          0.6828145194283363,
+          0.6828155442130062,
+          0.6828165760885654,
+          0.6828176149370386,
+          0.6828186606404648,
+          0.6828197130809881,
+          0.682820772140981,
+          0.6828218377031665,
+          0.6828229096507052,
+          0.6828239878673112,
+          0.6828250722373583,
+          0.6828261626459617,
+          0.6828272589790723,
+          0.6828283611235175,
+          0.6828294689671651,
+          0.6828305823989216,
+          0.6828317013088389,
+          0.6828328255881642,
+          0.6828339551293964,
+          0.6828350898263615,
+          0.6828362295742527,
+          0.6828373742696653,
+          0.682838523810684,
+          0.6828396780968458
+        ]
+      }
+    },
+    "pure_quadratic_limit": {
+      "definition": "alpha = gamma = 0 for every bin, beta kept, sigma = sqrt(2) s^2 |beta|",
+      "reference": 0.8797616593431027,
+      "reference_closed_form": "erf(sqrt((1+sqrt(2))/2))",
+      "max_abs_deviation": 1.1102230246251565e-16,
+      "tolerance": 1e-12,
+      "tolerance_met": true,
+      "by_block": {
+        "A_sens": {
+          "p_median": 0.8797616593431026,
+          "max_abs_deviation": 1.1102230246251565e-16,
+          "p_per_bin": [
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026
+          ]
+        },
+        "A": {
+          "p_median": 0.8797616593431026,
+          "max_abs_deviation": 1.1102230246251565e-16,
+          "p_per_bin": [
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026
+          ]
+        },
+        "B": {
+          "p_median": 0.8797616593431026,
+          "max_abs_deviation": 1.1102230246251565e-16,
+          "p_per_bin": [
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026
+          ]
+        },
+        "strong": {
+          "p_median": 0.8797616593431026,
+          "max_abs_deviation": 1.1102230246251565e-16,
+          "p_per_bin": [
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026,
+            0.8797616593431026
+          ]
+        }
+      }
+    },
+    "verification": {
+      "method": "dense midpoint Riemann sum of the same indicator on [-40, 40], weights exp(-z^2/2) normalised to 1; independent of the root finding",
+      "bins_checked": [
+        0,
+        8,
+        16,
+        24,
+        31
+      ],
+      "n_cells": 2000000,
+      "max_abs_difference_vs_midpoint_sum": 8.828548864656172e-06,
+      "by_block": {
+        "A_sens": 3.6420643081402915e-06,
+        "A": 8.828548864656172e-06,
+        "B": 3.1838486984625547e-06,
+        "strong": 6.7245042639774155e-06
+      }
+    }
+  }
+}

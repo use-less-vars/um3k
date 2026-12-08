@@ -61,7 +61,11 @@ TypeError: unsupported format string passed to NoneType.__format__
 It now uses the existing `n/a` idiom.
 
 The artefact was then regenerated. Working-tree `wall_time_s` = `8.990119273075834`, file sha256
-`eff7d101234a102b428c386f4502d7ae70c26afa58e8d6a83e81fd1f63302b17`.
+`eff7d101234a102b428c386f4502d7ae70c26afa58e8d6a83e81fd1f63302b17`. That regeneration is commit
+`2a71105` (2026-12-08 15:03:34 +0000), the first commit after the v6 emission `6bd663d`
+(2026-12-08 14:48:35 +0000). The raw digest `eff7d101…` therefore pins the **working tree** produced by
+that regeneration; it does not name the bytes of the `6bd663d` tree, whose recorded file sha is the
+truncated prefix `6376b02d…` quoted above.
 
 **Measured:** a tracked `git diff` of that one path between `6bd663d` and the working tree shows **exactly
 one changed line — `wall_time_s` — and no other byte.**
@@ -130,9 +134,14 @@ is the one recorded here.
 * 2 removed.
 * 1 added.
 
-Attribution: the cause is the "NULL MEANS UNAVAILABLE, NOT A MEASURED ZERO" change landing after the v5
-emission. **INFERRED** — this attribution could not be confirmed against git history from inside the
-worker sandbox, which has no git binary.
+Attribution (**MEASURED**, not inferred): the cause is the "NULL MEANS UNAVAILABLE, NOT A MEASURED ZERO"
+change landing after the v5 emission. The ordering is fixed by commit metadata: the v5 artefact was
+emitted at `561301` (2026-12-07 23:56:02 +0000) and the nullability repair landed at `1cf91e7`
+(2026-12-08 01:47:58 +0000), whose subject is `c12: Q2 -- a null sd_coverage MEANS UNAVAILABLE, not a
+measured zero` and whose three files are `experiments/c12_governed_coverage.py`,
+`experiments/c12_v5_preview.py` and `tests/test_c12_tolerance_record.py`. The earlier `**INFERRED**` form
+of this sentence recorded a sandbox limitation (no git binary), not a property of the record; it is
+superseded here.
 
 **(iv) volatile — 1.** `wall_time_s` `2.940501416916959` → `8.990119273075834`.
 
@@ -253,8 +262,40 @@ v5/v4 side.
 
 ## 9. Test coverage
 
-**No test asserts anything about the v6 artefact.**
+**A test now asserts things about the v6 artefact, and this section previously said the opposite.**
+The earlier text — "**No test asserts anything about the v6 artefact.**" and "The v6 file is currently
+guarded by **review, not by CI**" — described the state before `tests/test_c12_v6_reviewed.py` existed. It
+is **STALE**, and is corrected here rather than deleted, so that the change of state stays visible.
 
-`tests/test_c12_nearnull_tolerance.py` still pins `coverage.json`; its 12 tests pass. The v6 file is
-currently guarded by **review, not by CI**. A regeneration that silently changed a v6 payload byte would
-not be caught by the test suite as it stands.
+`tests/test_c12_v6_reviewed.py` (221 lines) guards the v6 record with four arms:
+
+| Arm | Line | What it pins |
+| --- | --- | --- |
+| `test_1_the_reviewed_payload_is_the_reviewed_payload` | `:122` | `CANONICAL_PAYLOAD_SHA256 = "cefb34a1…f83c"` (declared at `:70`) |
+| `test_2_the_volatile_keys_are_execution_metadata_and_nothing_else` | `:142` | `VOLATILE_EXECUTION_KEYS = frozenset({"wall_time_s"})` (declared at `:79`) |
+| `test_3_the_snapshot_and_the_band_file_are_one_record` | `:182` | that the reviewed snapshot and `coverage_v6_prospective_band.json` are one record |
+| `test_4_the_reviewed_bytes_are_pinned_raw` | `:204` | `RAW_BYTE_SHA256 = "eff7d101…b17"` (declared at `:74`) |
+
+`tests/test_c12_nearnull_tolerance.py` still pins `coverage.json`, and
+`tests/test_c12_tolerance_record.py` (191 lines) carries the nullability declarations for the DEGENERATE
+cell at `:78`–`:83` and `:93`. What has changed is the consequence stated above: a regeneration that
+silently changed a v6 **payload** byte is now caught, by the canonical-payload arm, and no longer by
+review alone. A regeneration that changes only the file sha — i.e. only `wall_time_s` — is still expected
+to pass, which is the point of the second arm.
+
+## Adjudication record
+
+The six rulings of the theory-engineering review, with the limits each attaches to itself, are recorded in
+**`docs/design/c12_v6_adjudication.md`**. They are not restated here: that file is self-contained and is
+the operative statement, so that two copies cannot drift apart. In brief, and without the conditions each
+carries: the three record roles are named and no promotion is authorised (Q1); the removed proposal-only
+bands were not meaningful and stay null, with no v6.1 (Q2); one eligible cell satisfied its predeclared
+tolerance using an independently established reference-normalised factor, which establishes no physical
+accuracy and no gate pass (Q3); the 54-leaf delta is 46 features + 7 nullability repairs + 1 volatile, and
+the repair's seven leaves are itemised with their commit and regression test (Q4); C9 is split into an
+acquisition-chain diagnostic and a governed measurement, with the launch plane repaired and verified first
+(Q5); and the reviewed snapshot is pinned by a payload digest and a raw-byte digest, neither of which
+reaches the canonical record (Q6).
+
+Read `docs/design/c12_v6_adjudication.md` before relying on any of those one-line summaries.
+

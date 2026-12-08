@@ -301,6 +301,26 @@ in section 9.
 An inferred source reflection near 0.8 with sign -1 is strong enough to act on. It says the source plane is
 not merely imperfectly matched. It is close to a reflecting wall.
 
+### Classification under the C9 sequencing ruling
+
+The control recorded in section 1 is **Experiment A** of the C9 sequencing ruling, recorded in
+`docs/design/c12_v6_adjudication.md` (Q5): an acquisition-chain diagnostic, run with the current,
+uncorrected chain.
+
+It is **not** a governed C9 verdict in either direction. It neither passes nor fails C9. It carries no C9
+weight in either direction, and it must not be cited as a C9 failure. What it establishes is what the
+acquisition chain does when driven: echo trains in every PEC-referenced record, no resolved second return
+in the PML arm, and a delay that scales with station distance while the residual stays constant.
+
+**Experiment B**, the governed C9 measurement, has not been performed. It requires two things first: the
+correction of the launch-plane termination identified in section 1, and an independent verification of the
+calibration/reference plane. The driver artefact that Experiment B specifies does not exist in this tree.
+
+The sequencing is (b) — repair and verify first — because of what section 1 establishes: if the echo train
+belongs to the near, launch end of the line, then a failed amplitude there is not attributable to the
+physics under test. A measurement taken before the chain is shown not to contaminate the record would
+measure the instrument instead.
+
 ## 2. What the source is today
 
 **A soft edge current in amperes.** The driver writes a current onto the port's strip column and hands it to
