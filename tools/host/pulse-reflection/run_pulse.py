@@ -1048,6 +1048,7 @@ RESOLVED_BOX_FROZEN = dict(
     n_pml=N_PML, n_ref=1, n_line=433, n_air=27, n_top=0,
     nx=NX, ny=NY, nz=NZ, ix_port=IX_PORT,
     x_first=18, x_last=423, n_stations=406,
+    stations=STATIONS,      # s6's station cells; capture_payload() reads THIS
     warm=2400, acc=1350,
 )
 
@@ -1098,6 +1099,24 @@ VARIANT_BOXES = {
                  j_centre=72),
     "xpad40": dict(RESOLVED_BOX_FROZEN, variant="xpad40", n_line=473, nx=480,
                    j_centre=30),
+    # C6's MEDIUM rung: cell is DT_FROZEN's cell EXACTLY halved
+    # (2.6666666666666667e-04 -> 1.3333333333333333e-04), so the grid is twice
+    # as fine on all three axes and every count below is the frozen box's
+    # doubled.  Its ``dt`` field is a DECLARATION TO VERIFY, NOT an input:
+    # solve_kwargs() strips this driver's "resolved" section, so
+    # microstrip_wave() never receives dt -- it re-derives
+    # dt = cfl_dt(grid)*dt_scale from the grid's own cell widths
+    # (emfit/studies.py:3356-3357) -- and check_variant_dt() holds this
+    # declaration to the CFL number that re-derivation must produce.  Unlike
+    # the five boxes above, this rung does NOT hold the station cells: they
+    # move with the grid to (36, 120, 240, 400), n_stations with them.
+    "k12nc60": dict(RESOLVED_BOX_FROZEN, variant="k12nc60", eps_r=1.0, n_top=0,
+                    cell=1.3333333333333333e-04, dt=2.542099826041281e-13,
+                    n_sub=12, n_pml=12, n_strip=24, n_clean=60, n_ref=2,
+                    n_air=54, n_line=866, nx=880, ny=168, nz=66, ix_port=14,
+                    k_strip=12, j_centre=84, y_half=0.009600000000000001,
+                    x_first=36, x_last=846, n_stations=811,
+                    stations=(36, 120, 240, 400)),
 }
 
 #: The two cfg sections that are NOT ``microstrip_wave`` kwargs: the layer this
@@ -1328,7 +1347,10 @@ def check_mesh_variant(cfg, box):
     VARIANT_BOXES[name] first (an ad-hoc box is refused, however plausible
     its numbers), then the builder's own shape rules against that box, then
     the cfg's counts against the same box by name.  dt is check_dt(),
-    unchanged.  Returns the shape it asserted.
+    UNCHANGED, for every box that declares DT_FROZEN -- and check_variant_dt()
+    only for a box that declares a different dt, so the frozen path executes
+    exactly the code it executed before that branch existed.  Returns the
+    shape it asserted.
     """
     name = box.get("variant")
     if not isinstance(name, str) or name not in VARIANT_BOXES:
@@ -1405,7 +1427,14 @@ def check_mesh_variant(cfg, box):
                 " gives %r, the box carries %r -- its counts and its shape"
                 " must describe the same box" % (name, what, want, have))
 
-    check_dt(cfg)
+    # dt: the FROZEN gate unchanged for every box that declares DT_FROZEN
+    # (every box but C6's medium rung); only a box declaring a different dt
+    # goes to check_variant_dt(), which holds it to the CFL number the solver
+    # will derive from that box's own cell and to DT_FROZEN/2.
+    if abs(float(box["dt"]) - DT_FROZEN) <= DT_RTOL * abs(DT_FROZEN):
+        check_dt(cfg)
+    else:
+        check_variant_dt(box)
     return shape
 
 
@@ -1419,6 +1448,48 @@ def check_dt(cfg, dt_frozen=DT_FROZEN, rtol=DT_RTOL):
             " cell, the CFL factor or the box has moved since the prereg was"
             " frozen -- REPORT it, never re-freeze the constant"
             % (dt, float(dt_frozen), rel, rtol))
+    return dt
+
+
+def check_variant_dt(box, rtol=DT_RTOL):
+    """A variant box's dt -- check_dt()'s counterpart for a box whose CELL moved.
+
+    check_dt() is UNCHANGED and still holds the frozen box: this runs only for
+    a declared box whose ``dt`` is not DT_FROZEN (check_mesh_variant() picks
+    between the two), so the frozen path keeps exactly the guard it had.  Two
+    independent statements, BOTH required:
+
+    (a) the CFL number the SOLVER itself will derive from this box's own
+        ``cell``.  The box's ``dt`` is a DECLARATION TO VERIFY, never an input:
+        solve_kwargs() strips the "resolved" section, microstrip_wave() never
+        receives dt, and it re-derives dt = cfl_dt(grid)*dt_scale from the
+        grid's own cell widths (emfit/studies.py:3356-3357).  cfl_dt() is
+        safety/(c*sqrt(sum_axis 1/d_axis^2)) (emfit/evolve.py:74-89); on the
+        uniform cubic grid this box builds every d_axis is ``cell``, so the
+        sum is three equal terms.  Neither emfit module is importable here
+        (this file imports no solver at module level), so the expression is
+        INLINED identically -- c0 is emfit.materials.C0.
+    (b) DT_FROZEN/2 -- the rung this box declares.
+
+    Returns dt.  A failure names which of the two checks failed.
+    """
+    c0 = 299792458.0                 # emfit.materials.C0, cfl_dt's default ``c``
+    dt = float(box["dt"])
+    cell = float(box["cell"])
+    inv_sq = 3.0 / cell ** 2         # uniform cubic: 1/d^2 summed over x, y, z
+    for what, want in (
+            ("the CFL number the solver derives from this box's own cell,"
+             " 0.99*cell/(c0*sqrt(3))",
+             0.99 / (c0 * math.sqrt(inv_sq))),
+            ("DT_FROZEN/2", DT_FROZEN / 2.0)):
+        want = float(want)
+        rel = abs(dt - want) / abs(want)
+        if rel > rtol:
+            raise ValueError(
+                "the declared variant box's dt %.17e is not %s = %.17e"
+                " (rel %.3e > %g): the cell, the CFL factor or the box has"
+                " moved -- REPORT it, never re-freeze the constant"
+                % (dt, what, want, rel, rtol))
     return dt
 
 
@@ -1658,6 +1729,125 @@ def selftest_arms():
            "nx %d %s; cfg shape %r"
            % (NX + 1, "refused" if refused_mesh else "ACCEPTED",
               check_mesh(cfg_pml)))
+
+    # (c7) the VARIANT dt gate and the box-driven capture provenance: k12nc60
+    # declares a dt that is NOT DT_FROZEN, so check_mesh_variant() must route it
+    # to check_variant_dt() -- and capture_payload() must file the BOX's station
+    # cells, n_pml and n_strip, not this module's frozen literals.  ONE row, but
+    # every property below is its own assertion with its own message, so a
+    # failure names the property that broke rather than the group.
+    parts = []          # (property, ok, message) -- in the order asserted
+
+    def part(prop, ok, detail):
+        parts.append((str(prop), bool(ok), str(detail)))
+
+    vname = "k12nc60"
+    vbox = dict(VARIANT_BOXES[vname])          # the declared box, COPIED
+    vcfg = build_cfg(ARM_PML, resolved=vbox)   # the call run_arm makes
+
+    # 1. the variant gate ACCEPTS this cfg and returns the variant's own shape.
+    try:
+        vshape = check_mesh_variant(vcfg, vbox)
+    except ValueError as exc:
+        vshape, vgate = None, str(exc)
+    else:
+        vgate = ""
+    part("(c7.1) check_mesh_variant(k12nc60) shape",
+         vshape == (880, 168, 66),
+         "returned %r, the box says (880, 168, 66)%s"
+         % (vshape, "" if not vgate else "; gate raised " + vgate))
+
+    # 2. the value the gate VERIFIES is the value the builder PLACED in the cfg.
+    vres = vcfg["resolved"]
+    part("(c7.2) builder resolved dt == declared dt",
+         vres["dt"] == vbox["dt"],
+         "resolved dt %.17e, declared %.17e" % (vres["dt"], vbox["dt"]))
+    part("(c7.2) builder resolved cell == declared cell",
+         vres.get("cell") == vbox["cell"],
+         "resolved cell %r, declared %.17e"
+         % (vres.get("cell"), vbox["cell"]))
+
+    # 3. check_variant_dt() ACCEPTS the declaration and returns it.
+    try:
+        vdt = check_variant_dt(vbox)
+    except ValueError as exc:
+        vdt, verd = None, str(exc)
+    else:
+        verd = ""
+    part("(c7.3) check_variant_dt returns the declared dt",
+         vdt == vbox["dt"],
+         "returned %r, declared %.17e%s"
+         % (vdt, vbox["dt"], "" if not verd else "; raised " + verd))
+
+    # 4. a 0.1% drift is REFUSED, and the refusal names the CFL statement.
+    try:
+        check_variant_dt(dict(vbox, dt=vbox["dt"] * 1.001))
+    except ValueError as exc:
+        refused_cfl = str(exc)
+    else:
+        refused_cfl = ""
+    part("(c7.4) dt*1.001 refused, the CFL check named",
+         "CFL" in refused_cfl,
+         "dt*1.001 %s" % ("refused: " + refused_cfl if refused_cfl
+                          else "ACCEPTED -- the CFL statement did not fire"))
+
+    # 5. DT_FROZEN is NOT this box's CFL number, so declaring it is refused.
+    try:
+        check_variant_dt(dict(vbox, dt=DT_FROZEN))
+    except ValueError as exc:
+        refused_frozen = str(exc)
+    else:
+        refused_frozen = ""
+    part("(c7.5) DT_FROZEN refused as k12nc60's dt",
+         bool(refused_frozen),
+         "dt=DT_FROZEN %s"
+         % ("refused: " + refused_frozen if refused_frozen
+            else "ACCEPTED -- the frozen step is not this cell's CFL number"))
+
+    # 6. the ROUTING predicate itself.  (c5) already holds check_dt() to
+    # DT_FROZEN and refuses a 0.1% drift of the frozen cfg, so what is asserted
+    # here is the BRANCH: every other declared box stays on check_dt, k12nc60
+    # alone leaves it.
+    stays_frozen = [k for k in sorted(VARIANT_BOXES) if k != vname
+                    and not (abs(float(VARIANT_BOXES[k]["dt"]) - DT_FROZEN)
+                             <= DT_RTOL * abs(DT_FROZEN))]
+    part("(c7.6) routing: the other boxes keep check_dt",
+         not stays_frozen,
+         "%d box(es) with a dt that is not DT_FROZEN: %r"
+         % (len(stays_frozen), stays_frozen))
+    part("(c7.6) routing: k12nc60 leaves check_dt",
+         not (abs(float(vbox["dt"]) - DT_FROZEN)
+              <= DT_RTOL * abs(DT_FROZEN)),
+         "|dt - DT_FROZEN| %.3e vs the tolerance %.3e"
+         % (abs(float(vbox["dt"]) - DT_FROZEN),
+            DT_RTOL * abs(DT_FROZEN)))
+
+    # 7. the capture's PROVENANCE: the box's cells, n_pml and n_strip -- and
+    # s3's literals only when there is no box at all (the synthetic cfgs of
+    # (d)/(e)).  A fresh (2, 4) record: this is about the numbers beside it.
+    vrec = np.zeros((2, 4), dtype=float)
+    boxed = capture_payload(ARM_PML, vrec, vcfg, F_PULSE, box=vbox)
+    bare = capture_payload(ARM_PML, vrec, vcfg, F_PULSE, box=None)
+    part("(c7.7) boxed capture files the box's provenance",
+         tuple(int(c) for c in boxed["cells"]) == (36, 120, 240, 400)
+         and int(boxed["n_pml"]) == 12 and int(boxed["n_strip"]) == 24,
+         "cells %r, n_pml %r, n_strip %r (want (36, 120, 240, 400), 12, 24)"
+         % (tuple(int(c) for c in boxed["cells"]), int(boxed["n_pml"]),
+            int(boxed["n_strip"])))
+    part("(c7.7) box=None files s3's literals",
+         tuple(int(c) for c in bare["cells"]) == tuple(STATIONS)
+         and int(bare["n_pml"]) == N_PML and int(bare["n_strip"]) == N_STRIP,
+         "cells %r, n_pml %r, n_strip %r (want %r, %r, %r)"
+         % (tuple(int(c) for c in bare["cells"]), int(bare["n_pml"]),
+            int(bare["n_strip"]), tuple(STATIONS), N_PML, N_STRIP))
+
+    broken = [p for p in parts if not p[1]]
+    report("(c7) variant dt gate, box provenance",
+           not broken,
+           "%d of %d properties held%s"
+           % (len(parts) - len(broken), len(parts),
+              "" if not broken else "; BROKEN " + "; ".join(
+                  "%s -> %s" % (p[0], p[2]) for p in broken)))
 
     failed = sum(1 for _n, ok in rows if not ok)
     print("selftest (c): %d check(s), %d failed" % (len(rows), failed))
@@ -1942,24 +2132,33 @@ def capture_path(arm, args):
     return os.path.join(args.out, capture_name(arm, bool(args.smoke)))
 
 
-def capture_payload(arm, rec, cfg, f_pulse):
+def capture_payload(arm, rec, cfg, f_pulse, box=None):
     """The capture npz's arrays -- ONE definition, shared by the solve and (d).
 
     ``rec`` is the WHOLE raw record and nothing is derived from it here: chunk 4
     reads |Gamma| out of this file, so it carries the trace plus the numbers
     needed to place it -- never a result.
+
+    The PROVENANCE keys -- the station cells, n_pml and n_strip -- come from the
+    BOX the cfg was built from, never from this module's frozen literals: a
+    declared variant whose absorber, strip or station cells differ from s3's
+    would otherwise be filed under the FROZEN box's numbers, which is false
+    provenance for a file chunk 4 reads.  ``box`` is optional only for the
+    synthetic cfgs of self-tests (d) and (e), which carry no box at all; with no
+    box, s3's literals ARE the answer.
     """
     res = cfg["resolved"]
+    acc = box or {}
     return dict(
         rec=np.asarray(rec, dtype=float),
-        cells=np.asarray(STATIONS, dtype=int),
+        cells=np.asarray(acc.get("stations") or STATIONS, dtype=int),
         dt=float(res["dt"]),
         f_pulse=float(f_pulse),
         arm=np.array(arm),
         walls=np.array(arm_walls(arm)),
         nsteps=np.int64(np.asarray(rec).shape[0]),
-        n_pml=np.int64(N_PML),
-        n_strip=np.int64(N_STRIP),
+        n_pml=np.int64(int(acc.get("n_pml", N_PML))),
+        n_strip=np.int64(int(acc.get("n_strip", N_STRIP))),
         nx=np.int64(res["nx"]), ny=np.int64(res["ny"]), nz=np.int64(res["nz"]),
     )
 
@@ -2163,11 +2362,12 @@ def run_arm(arm, args):
               " file was written." % (type(exc).__name__, exc), file=sys.stderr)
         return 2
 
-    recorder = RawRecorder(js=STATIONS, nsteps=nsteps, n_sub=int(cfg["n_sub"]),
+    recorder = RawRecorder(js=(box.get("stations") if box else None) or STATIONS,
+                           nsteps=nsteps, n_sub=int(cfg["n_sub"]),
                            j_centre=j_centre, capture=cap,
                            ix_port=int(cfg["resolved"]["ix_port"]) if cap else None,
                            k_strip=int(cfg["n_sub"]) if cap else None,
-                           y_half=y_half if cap else None)
+                           y_half=y_half if cap else None)  # js = per-variant sample cells; extraction formula untouched
     kwargs = solve_kwargs(cfg)
     kwargs["frame_callback"] = recorder
     res = cfg["resolved"]
@@ -2258,7 +2458,7 @@ def run_arm(arm, args):
                  recorder.peak))
         sys.stdout.flush()
 
-    payload = capture_payload(arm, recorder.rec, cfg, args.f_pulse)
+    payload = capture_payload(arm, recorder.rec, cfg, args.f_pulse, box=box)
     band = (float("nan"), float("nan"), -1, "not captured")
     if cap:
         band = capture_band(study)
