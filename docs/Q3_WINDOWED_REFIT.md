@@ -218,3 +218,19 @@ Two candidates, in order:
 
 1. **Re-run one Campaign B box recording station data**, so the same estimators can be applied to a second, independently executed solve. Everything above rests on one campaign and one code path. A second path agreeing with the first to 0.1 % on beta in the far window would make that beta trustworthy in a way nothing here is.
 2. **Characterise the near-port contamination instead of avoiding it**: fit beta over a sliding window across the whole record and locate where it settles. That turns "the near-port region contaminates the fit" into a number, and would let a longer record be used again.
+
+---
+
+## ERRATA (later, fourth): section 8 is WITHDRAWN
+
+Section 8 claimed that the clearance scan supports a plateau in `alpha` at n_clean >= 30. **That claim is withdrawn.** The mechanism in section 7 survives. The plateau does not.
+
+The withdrawal is recorded with its evidence in `docs/analysis/c12_clearance_plateau.md`, section 6. In summary:
+
+1. The values section 8 rests on are `alpha` = 0.0742164209343 / -0.002069298648 / 0.0290987661261 /m at n_clean = 30 / 45 / 60, from `far` at n_win = 150. Against the +/-0.03 /m floor that section 8 itself states, those three span 0.0763, which is 2.54 times the floor. One of them is negative, i.e. unphysical gain. A quantity that runs 0.074 -> -0.002 -> 0.029 is at the floor, oscillating. It has not stopped changing.
+
+2. The justification sentence in section 8 - that `alpha` is "measured by an estimator that is unbiased at machine precision on synthetic data" - does not hold. Section 6 of this same document gives `far`'s own `alpha` fabrication as +/-0.005624 /m at |Gamma| = 3e-4 for theta = 0/180 and +/-0.002448 /m for theta = 90/270, the same order as the scatter section 8 read as a plateau. The machine-precision figure of <= 9e-16 belongs to LINE2_150, and `docs/analysis/c6_estimator_benchmark.md` has since shown that such exactness holds only inside the two-wave family, while the real capture sits 2.968 percent outside it.
+
+3. Section 9 stands, and this errata strengthens it rather than weakening it. Section 9 argued that the choice of fitting window moves beta by 1426 ppm, hence `eps_eff` by 2.85e-3, which is larger than the entire excess over 1 that downstream work was arguing about, so that no `eps_eff` statement at the 1e-3 level survives until the window is settled. `docs/analysis/c12_clearance_plateau.md` confirms this from the other side: the far-minus-whole-record gap is not a constant, it runs from -2832.626 ppm at xbase to -2020.970 ppm at nc60, so the window cannot be settled by a single decision either.
+
+What section 8 got right, and what this errata does not touch: `alpha` collapses by a factor of 10 from n_clean = 18 to 30; `alpha`(30) = 0.0742 /m is 157 times its formal fit standard error; and xpad40 excludes the far absorber by changing `alpha` by 1.5 percent while moving only the far PML out by 40 cells. The decay at 30 cells of clearance is real. Only the claim that it has stopped changing beyond 30 is withdrawn.
