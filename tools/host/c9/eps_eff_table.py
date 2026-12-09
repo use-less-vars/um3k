@@ -41,6 +41,10 @@ QUOTED_GLOBAL = {"nc30": 1.00512, "nc45": 1.00459, "nc60": 1.00436}
 QUOTED_FAR = {"nc30": 1.00178, "nc45": 1.00147, "nc60": 1.00234}
 MATCH_TOL_PPM = 5.0
 LADDER_BOXES = ("nc30", "nc45", "nc60")
+# Ground truth for the clearance column: xbase/xpad40/pml12 are the three n_clean=18
+# boxes.  A blank n_clean there is not cosmetic - a downstream "n_clean >= 30" filter
+# would drop xbase, the box that supplies the 10190 ppm collapse.
+N_CLEAN_EXPECT = {"xbase": 18, "xpad40": 18, "pml12": 18, "nc30": 30, "nc45": 45, "nc60": 60}
 GLOBAL_PAIR = ("line2", 406)           # whole record
 FAR_PAIR = ("far", 150)                # far_window's own window
 
@@ -80,6 +84,44 @@ def f0_from_npz(path):
             return float(a.reshape(-1)[0]), "npz:%s" % key
     return None, "no frequency key (%s); dt present=%s, not a frequency" % ("/".join(FREQ_KEYS), "dt" in z.files)
 
+def n_clean_from_npz(path):
+    """(n_clean, source) from the capture; NEVER blank.  The input CSV leaves this column
+    EMPTY for the three n_clean=18 boxes, which is exactly where a blank turns into a silent
+    drop, so a blank is derived here instead.  Accepted, in this order:
+      variant_box["n_clean"]   what the variant driver stored (5 of the 6 captures; xbase
+                               carries no variant_box key at all);
+      ny, n_strip, n_pml       the transverse extent ny = n_strip + 2*(n_clean + n_pml),
+                               i.e. n_clean = (ny - n_strip - 2*n_pml) / 2 (xbase only).
+    Both rules were checked against all six captures: 18/18/18/30/45/60."""
+    try:
+        z = np.load(path, allow_pickle=False)
+    except Exception as exc:                                       # noqa: BLE001
+        return None, "npz unreadable (%s: %s)" % (type(exc).__name__, exc)
+    json_clean = None
+    if "variant_box" in z.files:
+        try:
+            vb = json.loads(str(z["variant_box"][()]))
+        except Exception:                                          # noqa: BLE001
+            vb = {}
+        if "n_clean" in vb:
+            json_clean = int(vb["n_clean"])
+    geom_clean = None
+    if all(k in z.files for k in ("ny", "n_strip", "n_pml")):
+        ny = int(np.asarray(z["ny"]).reshape(-1)[0])
+        n_strip = int(np.asarray(z["n_strip"]).reshape(-1)[0])
+        n_pml = int(np.asarray(z["n_pml"]).reshape(-1)[0])
+        num = ny - n_strip - 2 * n_pml
+        if num > 0 and num % 2 == 0:
+            geom_clean = num // 2
+    if json_clean is not None and geom_clean is not None and json_clean != geom_clean:
+        print("!! n_clean DISAGREEMENT %s: variant_box=%d geometry=%d -> using variant_box"
+              % (path, json_clean, geom_clean), flush=True)
+    if json_clean is not None:
+        return json_clean, "npz:variant_box.n_clean"
+    if geom_clean is not None:
+        return geom_clean, "npz:ny"
+    return None, "no variant_box.n_clean and no ny/n_strip/n_pml geometry"
+
 
 def build_rows(csv_path, cli_f0=None):
     """Rows with eps_eff, each tagged with the f0 that produced it and where it came from."""
@@ -111,6 +153,8 @@ def build_rows(csv_path, cli_f0=None):
         print("!" * 100, flush=True)
 
     rows = []
+    n_clean_by_box = {}
+    n_clean_src = {}
     with open(csv_path, newline="") as fh:
         for raw in csv.DictReader(fh):
             if not raw["beta"].strip():
@@ -120,11 +164,30 @@ def build_rows(csv_path, cli_f0=None):
             else:
                 hz, why = f0_by_box.get(raw["box"], (None, "box-not-in-BOXES"))
                 f0, src = (float(hz), why) if hz else (F0_CAMPAIGN_A_HZ, "assumed:shared")
+            clean = raw["n_clean"].strip()
+            if clean:
+                n_clean = clean
+            else:
+                if raw["box"] not in n_clean_by_box:
+                    n_clean_by_box[raw["box"]] = n_clean_from_npz(capture_path(raw["box"]))
+                val, n_src = n_clean_by_box[raw["box"]]
+                if val is None:
+                    raise SystemExit("blank n_clean for box %s in %s and the capture supplies none (%s)"
+                                     % (raw["box"], csv_path, n_src))
+                n_clean = str(val)
+                n_clean_src[n_src] = n_clean_src.get(n_src, 0) + 1
             beta = float(raw["beta"])
             eps = eps_eff_from_beta(beta, f0)
-            rows.append(dict(box=raw["box"], n_clean=raw["n_clean"], n_pml=raw["n_pml"], n_win=int(raw["n_win"]),
+            rows.append(dict(box=raw["box"], n_clean=n_clean, n_pml=raw["n_pml"], n_win=int(raw["n_win"]),
                              estimator=raw["estimator"], f0_hz=f0, f0_source=src, beta=beta, eps_eff=eps,
                              eps_eff_over_1_minus_1=eps - 1.0, rel_ppm=1e6 * (eps - 1.0)))
+    if n_clean_src:
+        print("N_CLEAN: %d/%d rows had a BLANK csv n_clean and took it from the capture (%s)."
+              % (sum(n_clean_src.values()), len(rows),
+                 ", ".join("%s x%d" % kv for kv in sorted(n_clean_src.items()))), flush=True)
+    else:
+        print("N_CLEAN: all %d rows carried a csv n_clean; nothing derived." % len(rows), flush=True)
+
     return rows
 
 
@@ -193,7 +256,27 @@ def selftest(rows):
           % (r["box"], r["n_win"], r["estimator"], r["beta"], eps, r["eps_eff"], back, rt), flush=True)
     ok_rt = bool(math.isfinite(rt) and rt < 1e-12 and eps == r["eps_eff"])
     print("CHECK round trip rel error %.3e < 1e-12 -> %s" % (rt, "PASS" if ok_rt else "FAIL"), flush=True)
-    ok = bool(rows) and not bad and ok_rt
+    print("\nCHECK every box has a non-empty positive integer n_clean (the clearance column):", flush=True)
+    ok_nc = True
+    got = {}
+    for box in BOXES:
+        vals = sorted({str(r["n_clean"]).strip() for r in rows if r["box"] == box})
+        v = None
+        if len(vals) == 1:
+            try:
+                v = int(vals[0])
+            except ValueError:
+                v = None
+        good = bool(v is not None and v > 0 and v == N_CLEAN_EXPECT[box])
+        ok_nc = ok_nc and good
+        got[box] = v
+        print("  %-7s n_clean=%-12s expected %-3d -> %s"
+              % (box, (vals[0] if len(vals) == 1 else (",".join(vals) or "<no rows>")),
+                 N_CLEAN_EXPECT[box], "ok" if good else "BAD"), flush=True)
+    print("CHECK six-box n_clean (%s) == (%s) -> %s"
+          % (",".join(str(got[b]) for b in BOXES), ",".join(str(N_CLEAN_EXPECT[b]) for b in BOXES),
+             "PASS" if ok_nc else "FAIL"), flush=True)
+    ok = bool(rows) and not bad and ok_rt and ok_nc
     print("SELFTEST: %s" % ("PASS" if ok else "FAIL"), flush=True)
     return 0 if ok else 1
 
