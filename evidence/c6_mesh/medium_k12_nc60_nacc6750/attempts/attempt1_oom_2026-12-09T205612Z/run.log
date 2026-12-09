@@ -1,0 +1,53 @@
+===============================================================
+HEADER   medium_k12_nc60_nacc6750
+  start    : 2026-12-09T20:56:12Z
+  run id   : medium_k12_nc60_nacc6750
+  variant  : k12nc60
+  arm      : pml
+  nsteps   : 6750
+  threads  : 6
+  npz      : /home/jojo/PycharmProjects/EE/tools/host/c9/out/variants/k12nc60/nacc6750/pulse_pml_capture.npz
+  evidence : /home/jojo/PycharmProjects/EE/evidence/c6_mesh/medium_k12_nc60_nacc6750
+  plan     : docs/design/c6_mesh_convergence_plan.md sha256 2de9a682ca31de553d64231fa4a3e6e3bff0b63d5e4ca7811467e4e5d9d2285d
+  driver   : tools/host/pulse-reflection/run_pulse.py sha256 964954d5ee8e881373d40366fe541086fc8c973f955f4792d49585fa7f7a2ef8
+  command  : ionice -c3 nice -n 19 python3 -u tools/host/pulse-reflection/run_pulse.py --arm pml --variant k12nc60 --capture-signals --nsteps 6750 --threads 6 --out /home/jojo/PycharmProjects/EE/tools/host/c9/out/variants/k12nc60/nacc6750 
+===============================================================
+cfg    pml    from the caller-supplied box: 880 x 168 x 66 = 9757440 cells, ix_port 14, cell 1.333333e-04 m, dt 2.542100e-13 s, nsteps 3200, n_warm 2400 (-> 0 on the pulse path), f_pulse 5.8300e+09 Hz, layer walls ('xmin', 'xmax', 'ymin', 'ymax')
+VARIANT k12nc60 -- a declared diagnostic box, NOT the frozen configuration:
+  cell         0.0002666666666666667 -> 0.00013333333333333334
+  dt           5.084199652082656e-13 -> 2.542099826041281e-13
+  ix_port      7 -> 14
+  j_centre     (absent in frozen) -> 84
+  k_strip      (absent in frozen) -> 12
+  n_air        27 -> 54
+  n_clean      18 -> 60
+  n_line       433 -> 866
+  n_pml        6 -> 12
+  n_ref        1 -> 2
+  n_stations   406 -> 811
+  n_strip      12 -> 24
+  n_sub        6 -> 12
+  nx           440 -> 880
+  ny           60 -> 168
+  nz           33 -> 66
+  stations     (18, 60, 120, 200) -> (36, 120, 240, 400)
+  variant      'base' -> 'k12nc60'
+  x_first      18 -> 36
+  x_last       423 -> 846
+  y_half       (absent in frozen) -> 0.009600000000000001
+  the frozen configuration is unchanged.
+==============================================================================
+RUN    arm pml -- 880 x 168 x 66 = 9757440 cells, 6750 steps, f_pulse 5.830000e+09 Hz, ix_port 14, j_centre 84, walls ('xmin', 'xmax', 'ymin', 'ymax'), 6 thread(s), layer target 0.0001 at order 2
+NOTE   6750 steps at 5.830000e+09 Hz is NOT the frozen 3200 / 5.830000e+09: this record is not the prereg's run.
+CAPTURE --capture-signals: the 11 raw study quantities are ALSO recorded per step (C9/V1, tools/host/c9/PREREG_V1_CAPTURE.md); ix_port 14, k_strip 12, y_half 0.0096000000000000009 m
+layer  forced walls ('xmin', 'xmax', 'ymin', 'ymax') (studies asked ('xmin', 'xmax', 'ymin', 'ymax')), target 0.0001 (asked 0.0001), thickness_cells 12, order 2, axes ('x', 'y')
+
+===============================================================
+FOOTER   medium_k12_nc60_nacc6750
+  start    : 2026-12-09T20:56:12Z
+  end      : 2026-12-09T20:56:53Z
+  wall     : 41 s
+  solve    : exit 137
+  verify   : exit not run
+  npz      : /home/jojo/PycharmProjects/EE/tools/host/c9/out/variants/k12nc60/nacc6750/pulse_pml_capture.npz ()
+===============================================================

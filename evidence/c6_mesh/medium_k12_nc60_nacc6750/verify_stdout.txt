@@ -1,0 +1,64 @@
+verify_c6_medium_record.py -- hard acceptance checks, ONE medium rung of the locked C6 mesh-convergence plan
+  npz      : /home/jojo/PycharmProjects/EE/tools/host/c9/out/variants/k12nc60/nacc6750/pulse_pml_capture.npz
+  manifest : /home/jojo/PycharmProjects/EE/evidence/c6_mesh/medium_k12_nc60_nacc6750/manifest.json
+  coarse   : /home/jojo/PycharmProjects/EE/tools/host/c9/out/variants/nc30/nacc3375/pulse_pml_capture.npz
+  plan     : /home/jojo/PycharmProjects/EE/docs/design/c6_mesh_convergence_plan.md
+
+  sha256   : ba20fddda43fd3b8460e0bb7426e471d819919de30af56f3c7dbbeac62f5eeb1
+  bytes    : 847802 (recorded, never assumed)
+
+PASS npz_load                   37 arrays, allow_pickle=False
+PASS manifest_json              /home/jojo/PycharmProjects/EE/evidence/c6_mesh/medium_k12_nc60_nacc6750/manifest.json parses, 14 top-level key(s): arm, environment, exit_code, implementation, npz_bytes, npz_path, npz_sha256, other_top_level_keys, record_state, record_state_note, run_id, specification, variant, verify_exit_code
+PASS manifest_npz_sha256        manifest npz_sha256='ba20fddda43fd3b8460e0bb7426e471d819919de30af56f3c7dbbeac62f5eeb1', file on disk sha256=ba20fddda43fd3b8460e0bb7426e471d819919de30af56f3c7dbbeac62f5eeb1
+PASS coarse_record              /home/jojo/PycharmProjects/EE/tools/host/c9/out/variants/nc30/nacc3375/pulse_pml_capture.npz: 37 arrays, sha256=ea88f60d1d596faf178831e259d2b1aed2b4f87fca083178d558d5a1d9f6561f
+PASS key_set                    medium record has 37 top-level key(s), the coarse record has 37; the key sets are identical
+PASS dt                         recorded dt=2.542099826041281e-13, declared dt=2.542099826041281e-13, rel dev=0.000e+00 (|rel| <= 1e-12)
+PASS nsteps                     recorded nsteps=6750 (want 6750), rec length=6750 (want 6750)
+PASS n_open                     n_open=0 (want 0), so n_acc = nsteps - n_open = 6750 (want 6750)
+PASS duration                   nsteps * recorded dt = 6750 * 2.542099826041281e-13 = 1.7159173825778647e-09 s (declared 1.7159173825778647e-09 s), rel dev=0.000e+00 (|rel| <= 1e-12)
+PASS rec_cap_shapes             rec.shape=(6750, 4) (want (6750, 4)), cap.shape=(6750, 11) (want (6750, 11)), n_stations=4 (want 4 capture stations)
+PASS capture_cells              cells=(36, 120, 240, 400) (want (36, 120, 240, 400)), station_cells=(36, 120, 240, 400)
+PASS n_pml_n_strip              recorded n_pml=12 (want 12), n_strip=24 (want 24)
+PASS capture_geometry           capture_geometry_agree=True, arm='pml', n_pml=12, n_strip=24, k_strip=12, ix_port=14, f_pulse=5830000000.0, y_half=0.009600000000000001
+PASS variant_box                n_clean=60, nx=880, ny=168, nz=66, j_centre=84, x_first=36, x_last=846, n_stations=811, n_pml=12, n_strip=24, cell=0.00013333333333333334
+PASS box_scaling                n_sub=12, n_ref=2, n_air=54, n_line=866
+PASS box_identities             ny == 2*n_pml + n_strip + 2*n_clean: 168 == 2*12 + 24 + 2*60 = 168 (want 168);  j_centre == ny // 2: 84 == 168 // 2 = 84 (want 84)
+PASS box_station_agree          variant_box['stations']=(36, 120, 240, 400) vs recorded cells=(36, 120, 240, 400)
+PASS span_invariance            medium (x_last - x_first) * cell = (846 - 36) * 0.00013333333333333334 = 108.000000000000 mm; declared 108.000000000000 mm, rel dev=0.000e+00 (|rel| <= 1e-12); coarse record gives 108.000000000000 mm, medium vs coarse rel dev=0.000e+00 (|rel| <= 1e-12)
+PASS study_f0_declared          recorded study_f0=5827786408.327395, declared study_f0=5827786408.327288, rel dev=1.849e-14 (0.000108 Hz; |rel| <= 1e-09)
+PASS study_f0_coarse            medium study_f0=5827786408.327395 vs the coarse record's own study_f0=5827786408.327288, rel dev=1.849e-14 (0.000108 Hz; |rel| <= 1e-09)
+PASS f0_baseline_anchor         hardcoded EXPECTED_F0=5827786408.327288 vs the coarse record's study_f0=5827786408.327288, rel dev=0.000e+00 (|rel| <= 1e-12); a stale baseline is fatal, not a warning
+PASS coarse_npz_sha256          coarse npz sha256=ea88f60d1d596faf178831e259d2b1aed2b4f87fca083178d558d5a1d9f6561f, declared=ea88f60d1d596faf178831e259d2b1aed2b4f87fca083178d558d5a1d9f6561f
+PASS coarse_eps_eff             coarse study_eps_eff=1.005141615171335, declared=1.005141615171335, rel dev=0.000e+00 (|rel| <= 1e-12); a mismatch means the baseline moved, which is fatal
+PASS locked_plan                /home/jojo/PycharmProjects/EE/docs/design/c6_mesh_convergence_plan.md sha256=2de9a682ca31de553d64231fa4a3e6e3bff0b63d5e4ca7811467e4e5d9d2285d, locked=2de9a682ca31de553d64231fa4a3e6e3bff0b63d5e4ca7811467e4e5d9d2285d
+PASS manifest_implementation    implementation block: driver_commit='0b1e5eacea1c45874849b8204c56e65d0c28d45f', driver_file_sha256='964954d5ee8e881373d40366fe541086fc8c973f955f4792d49585fa7f7a2ef8', kernel_name='emfit_core.fit_leapfrog', kernel_abi=2, kernel_shared_object_sha256='b32a6e4e53c59d42d807ff5cb1d0fa3313dcdcd6c946bb167538a64ad78afc0f'; other implementation keys: argv, declared_commit, driver, git_available, head_commit, kernel_shared_object, manifest_writer, threads, verifier
+PASS manifest_specification     specification block: {"arm": "pml", "cell": 0.00013333333333333334, "coarse_npz_path": "tools/host/c9/out/variants/nc30/nacc3375/pulse_pml_capture.npz", "dt": 2.542099826041281e-13, "duration": 1.7159173825778647e-09, "ix_port": 14, "j_centre": 84, "k_strip": 12, "n_acc": 6750, "n_air": 54, "n_clean": 60, "n_line": 866, "n_pml": 12, "n_ref": 2, "n_stations": 811, "n_strip": 24, "n_sub": 12, "n_warm": 0, "nsteps": 6750, "nx": 880, "ny": 168, "nz": 66, "plan": "docs/design/c6_mesh_convergence_plan.md", "plan_sections": "3 (K = 12 row), 5 (stations), 6 (one analysis bin), 8", "preregistration_sha256": "2de9a682ca31de553d64231fa4a3e6e3bff0b63d5e4ca7811467e4e5d9d2285d", "span_m": 0.108, "stations": [36, 120, 240, 400], "study_f0": 5827786408.327288, "variant": "k12nc60", "x_first": 36, "x_last": 846}
+FAIL delta_mesh                 study_eps_eff=1.0048987025453386  Delta_mesh = 1e6 * |1.0048987025453386 - 1.005141615171335| = 242.912626 ppm (threshold 147.0 ppm: ABOVE)
+PASS npz_unchanged              sha256 after the checks=ba20fddda43fd3b8460e0bb7426e471d819919de30af56f3c7dbbeac62f5eeb1, before=ba20fddda43fd3b8460e0bb7426e471d819919de30af56f3c7dbbeac62f5eeb1 (unchanged, read-only proven)
+
+RECORD VALUES (labels as in verify_c6_coarse_record.py):
+  VERIFIED               study_f0     = 5827786408.327395
+  VERIFIED               n_acc        = 6750
+  ACCEPTANCE STATISTIC   study_eps_eff= 1.0048987025453386  (Delta_mesh = 242.912626 ppm)
+  REPORTED-NOT-ACCEPTED  study_beta   = 122.44017296419108
+  REPORTED-NOT-ACCEPTED  study_beta is printed only: section 8 compares eps_eff with eps_eff, so no threshold is applied to it.
+
+NOT CLAIMED BY THIS VERIFIER
+  A PASS on this file means exactly one thing: the declared two-level
+  mesh-sensitivity criterion of docs/design/c6_mesh_convergence_plan.md
+  section 8 was satisfied at n_clean = 30 -- Delta_mesh, printed above, is at
+  or below 147 ppm -- under the estimator of section 7 and the common analysis
+  frequency of section 6, between the coarse rung and this medium rung.
+  A PASS is explicitly NOT:
+    - a demonstration of second-order convergence (two levels, no order);
+    - a demonstration of mesh independence;
+    - a statement that the residual dispersion is physically valid;
+    - a statement that the frozen computational box is certified;
+    - evidence that eps_eff is validated as an estimator of truth.
+  The estimator is the one Q2 disqualified as an estimator of truth; it is
+  admissible here ONLY because a mesh comparison asks whether the same
+  estimator moves with the mesh. A stable estimator can still be a biased one.
+  Nothing here establishes anything at n_clean 45 or 60, or across the ladder.
+  Section 12: there is no tolerance band and no near-threshold discretion.
+
+VERIFY 27/28 FAILED

@@ -72,6 +72,13 @@ tools/host/*/out/
 # exception outside tests/data/.
 !artifacts/reference_sim_volume.npz
 
+# c6 mesh-convergence campaign records. The capture npz IS the evidence that a
+# declared, single-shot solve happened: the run is authorised exactly once
+# (docs/design/c6_mesh_convergence_plan.md), so these files cannot be
+# regenerated on demand the way an ordinary *.npz field dump can. Tracked for
+# that reason only - do not widen this exemption to other evidence directories.
+!evidence/c6_mesh/**/*.npz
+
 # Cited evidence logs are exempt from the *.log rule (committed docs cite them by line)
 !evidence/logs/*.log
 !evidence/**/*.log
