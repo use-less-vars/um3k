@@ -163,7 +163,13 @@ def report_noise(rows):
             sub = [r for r in rows if near(r["alpha_true"], alpha)
                    and near(r["noise_rel"], nr)]
             for est in ("N2_full", "FAR150"):
-                nseed = len({r["seed"] for r in sub if r["estimator"] == est})
+                nseed = max((len({r["seed"] for r in sub
+                                if r["estimator"] == est
+                                and near(r["gam_abs"], g, 1e-12)
+                                and near(r["theta"], th)})
+                             for g in {r["gam_abs"] for r in sub
+                                       if r["estimator"] == est}
+                             for th in THETAS), default=0)
                 print("=== noise alpha=%g noise_rel=%g %s beta_ppm_err "
                       "mean/sd over %d seeds ===" % (alpha, nr, est, nseed))
                 print("  %-9s" % "gam_abs"
