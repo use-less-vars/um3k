@@ -40,10 +40,16 @@
 #     7  the record is not already there.  A completed record (manifest
 #        record_state completed_and_verified, exit_code 0, verifier
 #        passes) -> exit 0; nothing there at all -> the run proceeds.
-#        Anything else -- an npz with no manifest, a manifest that
-#        still says declared_solve_pending (a run was started and did
-#        not complete), a failed state, an unclassifiable state -- is
-#        REFUSED, never overwritten and never moved             -> exit 7
+#        An npz that IS there with anything else -- no manifest, a
+#        manifest that still says declared_solve_pending, a failed
+#        state, an unclassifiable state -- is REFUSED, never
+#        overwritten and never moved                            -> exit 7
+#        An ABSENT npz with leftovers in the evidence directory is NOT
+#        a record: that is the debris an attempt leaves when it dies
+#        before the npz exists (an OOM kill 40 s in).  It is MOVED into
+#        evidence_dir/attempts/attempt_<UTCSTAMP>/ and the run goes on
+#        as if the directory had been empty; if that archive cannot be
+#        made the run stops and nothing is deleted            -> exit 7
 #
 # COST.  The coarse rung (1,219,680 cells, 3375 steps) took 308 s wall at 6
 # threads and produced study_f0 5827786408.327288.  This rung is 9,757,440
@@ -149,7 +155,8 @@ env: PY=<interpreter> (default python3); NICE=0 disables the ionice/nice prefix
 exit: 0 ok | 2 usage | 3 the pre-registration is not the locked document
       | 4 another invocation holds the lock | 5 no compiled kernel
       | 6 the checkout does not agree with the pinned spec
-      | 7 a stale/unaccepted record is present (nothing was touched)
+      | 7 a stale/unaccepted record is present (no record is moved), or the
+      |   leftovers of an earlier attempt could not be archived (nothing deleted)
       | 8 the driver identity cannot be established
       | otherwise the driver's own status (then the verifier's, if it failed)
 USAGE
@@ -669,6 +676,21 @@ gate_lock() {
 # GATE 7 -- the record must not already be there, and a record that IS there
 # must be a COMPLETE, VERIFIED one.  Nothing in this script ever overwrites or
 # moves a capture: a completed record is evidence.
+#
+# THE NPZ IS THE RECORD.  Without it there is no record, whatever else is lying
+# in the evidence directory: an attempt that was OOM-killed 40 s in (solve exit
+# 137) leaves its declaring manifest and its run.log behind and writes no npz,
+# and that debris must not cost a manual archive before every retry.  So the two
+# states are told apart by the npz:
+#   npz PRESENT -> exactly the behaviour above: the record is classified and the
+#                  run exits 0 or 7.  Nothing is moved.
+#   npz ABSENT  -> what is there is archivable debris, not a record.  This
+#                  function only REPORTS it (return 3, moving nothing, so that
+#                  --check can call it read-only); the caller hands the list to
+#                  archive_leftovers(), which MOVES it into
+#                  $EVID/attempts/attempt_<UTCSTAMP>/ -- never copies, never
+#                  deletes -- and the run then proceeds as if the directory had
+#                  been empty.
 # =============================================================================
 gate_record() {
     RECORD_FOUND="absent"
@@ -677,8 +699,60 @@ gate_record() {
     if [ -f "$NPZ" ]; then HAVE_NPZ=1; fi
     if [ -f "$MANIFEST" ]; then HAVE_MANIFEST=1; fi
 
-    # --- outcome 1: nothing here.  Nothing is read beyond the two tests, and
-    # nothing is created, moved, overwritten or deleted.
+    # --- THE DELETED-RECORD ALARM, and it comes before anything can be
+    # archived: the manifest is the witness that a VERIFIED record existed (its
+    # state is only settled to $RECORD_DONE after the verifier passed on the
+    # npz), so DONE with no npz means the record was DELETED -- REFUSE, never
+    # archive the alarm away.
+    if [ "$HAVE_NPZ" -eq 0 ] && [ "$HAVE_MANIFEST" -eq 1 ]; then
+        MAN_STATE_GUARD="$("$PY" -c 'import json,sys
+try:
+    with open(sys.argv[1]) as handle:
+        man = json.load(handle)
+except Exception:
+    man = None
+print(man.get("record_state") if isinstance(man, dict) else "")' "$MANIFEST" 2>/dev/null)"
+        if [ "$MAN_STATE_GUARD" = "$RECORD_DONE" ]; then
+            RECORD_FOUND="record_state $MAN_STATE_GUARD but the npz is ABSENT: the record was DELETED"
+            echo "  record     : REFUSED -- $RECORD_FOUND (expected npz: $NPZ)"
+            return 1
+        fi
+    fi
+    unset MAN_STATE_GUARD
+
+    # --- outcome 0: NO NPZ, so this directory holds no record at all, and
+    # whatever else is in it is the debris of an attempt that did not complete.
+    # It is REPORTED here and MOVED aside by archive_leftovers().  This function
+    # stays read-only: it moves, creates and deletes nothing (--check calls it).
+    RECORD_LEFTOVERS=()
+    if [ "$HAVE_NPZ" -eq 0 ] && [ -d "$EVID" ]; then
+        for _lf in "$EVID"/* "$EVID"/.[!.]* "$EVID"/..?*; do
+            if [ ! -e "$_lf" ] && [ ! -L "$_lf" ]; then
+                continue
+            fi
+            if [ "$_lf" = "$EVID/attempts" ]; then
+                continue
+            fi
+            RECORD_LEFTOVERS+=("$_lf")
+        done
+        unset _lf
+        if [ "${#RECORD_LEFTOVERS[@]}" -gt 0 ]; then
+            RECORD_FOUND="npz absent; ${#RECORD_LEFTOVERS[@]} leftover item(s) of an attempt that did not complete"
+            echo "  record     : NO RECORD -- $RECORD_FOUND"
+            for _lf in "${RECORD_LEFTOVERS[@]}"; do
+                echo "               leftover : $_lf"
+            done
+            unset _lf
+            echo "               the record IS the npz and it is absent, so none of"
+            echo "               this is a completed record.  A real run MOVES it"
+            echo "               into $EVID/attempts/attempt_<UTCSTAMP>/ and then"
+            echo "               proceeds; nothing is ever deleted."
+            return 3
+        fi
+    fi
+
+    # --- outcome 1: nothing here (and nothing was left behind).  Nothing is
+    # created, moved, overwritten or deleted.
     if [ "$HAVE_NPZ" -eq 0 ] && [ "$HAVE_MANIFEST" -eq 0 ]; then
         echo "  record     : absent -- no npz and no manifest (this run would"
         echo "               create both)"
@@ -763,6 +837,56 @@ else:
     echo "               ${MAN_VERIFY:-?}); the known states are $RECORD_PENDING,"
     echo "               $RECORD_DONE, $RECORD_FAILED_SOLVE, $RECORD_FAILED_VERIFY"
     return 1
+}
+
+# =============================================================================
+# ARCHIVE THE DEBRIS OF AN ATTEMPT THAT DID NOT COMPLETE -- called only for
+# gate 7's outcome 3 (npz absent, evidence directory not empty).  Every item
+# directly in the evidence directory, except attempts/ itself (that is where
+# they go), is MOVED into attempts/attempt_<UTCSTAMP>/: never copied, never
+# deleted, so the history of the failed attempts survives beside the record and
+# the directory the run writes into is empty again.  A failure returns 1 and the
+# CALLER exits 7 -- a run must never start over debris it could not preserve.
+# =============================================================================
+archive_leftovers() {
+    if [ "${#RECORD_LEFTOVERS[@]}" -eq 0 ]; then
+        return 0
+    fi
+    ARCHIVE_STAMP="$(date -u +%Y-%m-%dT%H%M%SZ)"
+    ARCHIVE_DIR="$EVID/attempts/attempt_$ARCHIVE_STAMP"
+    _banner
+    echo "ARCHIVING THE LEFTOVERS OF AN ATTEMPT THAT DID NOT COMPLETE"
+    echo "  why        : the npz is absent, so no completed record exists here"
+    echo "  source     : $EVID"
+    echo "  archive    : $ARCHIVE_DIR"
+    echo "  items      : ${#RECORD_LEFTOVERS[@]} (moved, not copied, not deleted)"
+    _banner
+    if ! mkdir -p "$EVID/attempts"; then
+        echo "run_medium: cannot create $EVID/attempts" >&2
+        return 1
+    fi
+    # mkdir without -p on the leaf: an attempt stamp that already exists is a
+    # failure, never a merge into somebody else's archive.
+    if ! mkdir "$ARCHIVE_DIR"; then
+        echo "run_medium: cannot create the archive directory $ARCHIVE_DIR" >&2
+        return 1
+    fi
+    for _lf in "${RECORD_LEFTOVERS[@]}"; do
+        if ! mv -- "$_lf" "$ARCHIVE_DIR/"; then
+            echo "run_medium: cannot move $_lf into $ARCHIVE_DIR" >&2
+            echo "run_medium: NOTHING WAS DELETED -- what already reached the" >&2
+            echo "run_medium: archive stays there, and the run stops here." >&2
+            unset _lf
+            return 1
+        fi
+        echo "  moved      : $_lf"
+        echo "               -> $ARCHIVE_DIR/${_lf##*/}"
+    done
+    unset _lf
+    RECORD_FOUND="absent -- ${#RECORD_LEFTOVERS[@]} leftover item(s) archived to $ARCHIVE_DIR"
+    echo "  archived   : $ARCHIVE_DIR"
+    echo "  the run proceeds as if $EVID had been empty."
+    return 0
 }
 
 # --- the pin, exported for the gate helpers --------------------------------
@@ -1086,6 +1210,11 @@ if [ "$CHECK_ONLY" -eq 1 ]; then
     elif [ "$REC_RC" -eq 2 ]; then
         echo "  RESULT 7: the run is ALREADY COMPLETE (a real run exits 0):"
         echo "            $RECORD_FOUND"
+    elif [ "$REC_RC" -eq 3 ]; then
+        echo "  RESULT 7: PASS -- a real run would first ARCHIVE the leftovers of"
+        echo "            an attempt that did not complete, then proceed.  --check"
+        echo "            moves nothing:"
+        echo "            $RECORD_FOUND"
     else
         echo "  RESULT 7: a real run would REFUSE (exit 7) and touch nothing:"
         echo "            found $RECORD_FOUND"
@@ -1136,13 +1265,17 @@ echo "  threads    : $THREADS (OMP/MKL/OPENBLAS/NUMEXPR)"
 echo "  priority   : $PRIO_TXT"
 echo "  PYTHONPATH : $PYTHONPATH"
 
-if [ -n "$MEM_AVAILABLE_KB" ] && [ "$MEM_AVAILABLE_KB" -lt 4194304 ]; then
-    _warn "WARNING: MEMORY IS SHORT -- MemAvailable is $MEM_AVAILABLE_HUM (< 4.00 GiB)" \
-          " A twin of this run, at 2x this work, was killed mid-solve with exit -9" \
-          " (SIGKILL: the OOM killer).  Nothing here has been shown to fit in the" \
-          " memory that is left; swap and page cache are not reserves, and the" \
-          " solve below is multi-hour.  Check the number above against what this" \
-          " run needs before leaving it." \
+if [ -n "$MEM_AVAILABLE_KB" ] && [ "$MEM_AVAILABLE_KB" -lt 7000000 ]; then
+    _warn "WARNING: MEMORY IS SHORT -- MemAvailable is $MEM_AVAILABLE_HUM ($MEM_AVAILABLE_KB kB), below the 7000000 kB (~6.68 GiB) threshold" \
+          " WHAT THIS RUN MEASURED: attempt 1 was OOM-killed (solve exit 137) with" \
+          " 4384256 kB (4.18 GiB) MemAvailable, attempt 2 with 5034180 kB (4.80" \
+          " GiB); attempt 3 solved 3324 s and completed with 7371084 kB (7.03" \
+          " GiB).  Both kills happened ABOVE the 4 GiB that used to be the" \
+          " threshold, so that warning stayed silent through exactly the kills it" \
+          " exists to catch; 7000000 kB sits under the memory the successful" \
+          " attempt had, so it fires where the kills happened." \
+          " Free memory before leaving this: swap and page cache are not reserves," \
+          " and the solve below is multi-hour." \
           " THE RUN IS STILL AUTHORISED: this is a warning only.  It changes no" \
           " exit code and gates nothing; it is printed so the hours that follow" \
           " are entered with the memory in mind."
@@ -1216,6 +1349,17 @@ if [ "$REC_RC" -eq 2 ]; then
     echo "  evidence.  A re-run needs a NEW plan, not a --force here."
     _banner
     exit 0
+elif [ "$REC_RC" -eq 3 ]; then
+    if ! archive_leftovers; then
+        _warn "REFUSING TO RUN: THE LEFTOVERS OF THE EARLIER ATTEMPT COULD NOT BE ARCHIVED" \
+              "  evidence : $EVID" \
+              "  npz      : $NPZ (absent -- there is no completed record here)" \
+              "  found    : $RECORD_FOUND" \
+              " The debris is still where it was: NOTHING WAS DELETED.  A run" \
+              " must not start over leftovers it could not preserve; move them" \
+              " by hand and re-run."
+        exit 7
+    fi
 elif [ "$REC_RC" -ne 0 ]; then
     _warn "REFUSING TO RUN: A STALE OR UNACCEPTED RECORD IS PRESENT" \
           "  npz      : $NPZ" \
