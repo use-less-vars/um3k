@@ -1,0 +1,61 @@
+cfg    pml    from the caller-supplied box: 440 x 84 x 33 = 1219680 cells, ix_port 7, cell 2.666667e-04 m, dt 5.084200e-13 s, nsteps 3200, n_warm 2400 (-> 0 on the pulse path), f_pulse 5.8300e+09 Hz, layer walls ('xmin', 'xmax', 'ymin', 'ymax')
+VARIANT nc30 -- a declared diagnostic box, NOT the frozen configuration:
+  j_centre     (absent in frozen) -> 42
+  n_clean      18 -> 30
+  ny           60 -> 84
+  variant      'base' -> 'nc30'
+  the frozen configuration is unchanged.
+==============================================================================
+RUN    arm pml -- 440 x 84 x 33 = 1219680 cells, 3375 steps, f_pulse 5.830000e+09 Hz, ix_port 7, j_centre 42, walls ('xmin', 'xmax', 'ymin', 'ymax'), 6 thread(s), layer target 0.0001 at order 2
+NOTE   3375 steps at 5.830000e+09 Hz is NOT the frozen 3200 / 5.830000e+09: this record is not the prereg's run.
+CAPTURE --capture-signals: the 11 raw study quantities are ALSO recorded per step (C9/V1, tools/host/c9/PREREG_V1_CAPTURE.md); ix_port 7, k_strip 6, y_half 0.0096000000000000009 m
+layer  forced walls ('xmin', 'xmax', 'ymin', 'ymax') (studies asked ('xmin', 'xmax', 'ymin', 'ymax')), target 0.0001 (asked 0.0001), thickness_cells 6, order 2, axes ('x', 'y')
+CAPTURE ('V_stn_18', 'V_stn_60', 'V_stn_120', 'V_stn_200', 'V_port', 'I_gnd_full', 'I_gnd_trunc', 'I_stn_18', 'I_stn_60', 'I_stn_120', 'I_stn_200') -- 11 columns x 3375 steps, 0.3 MB
+  step   200/3375  t 1.016840e-10 s  |V| peak 2.305093e-05  [0 s elapsed]
+  step   400/3375  t 2.033680e-10 s  |V| peak 6.928957e+00  [19 s elapsed]
+  step   600/3375  t 3.050520e-10 s  |V| peak 4.501176e+02  [43 s elapsed]
+  step   800/3375  t 4.067360e-10 s  |V| peak 9.813362e+02  [61 s elapsed]
+  step  1000/3375  t 5.084200e-10 s  |V| peak 9.813362e+02  [80 s elapsed]
+  step  1200/3375  t 6.101040e-10 s  |V| peak 9.813362e+02  [103 s elapsed]
+  step  1400/3375  t 7.117880e-10 s  |V| peak 9.813362e+02  [120 s elapsed]
+  step  1600/3375  t 8.134719e-10 s  |V| peak 9.813362e+02  [138 s elapsed]
+  step  1800/3375  t 9.151559e-10 s  |V| peak 9.813362e+02  [154 s elapsed]
+  step  2000/3375  t 1.016840e-09 s  |V| peak 9.813362e+02  [171 s elapsed]
+  step  2200/3375  t 1.118524e-09 s  |V| peak 9.813362e+02  [188 s elapsed]
+  step  2400/3375  t 1.220208e-09 s  |V| peak 9.813362e+02  [205 s elapsed]
+  step  2600/3375  t 1.321892e-09 s  |V| peak 9.813362e+02  [221 s elapsed]
+  step  2800/3375  t 1.423576e-09 s  |V| peak 9.813362e+02  [237 s elapsed]
+  step  3000/3375  t 1.525260e-09 s  |V| peak 9.813362e+02  [254 s elapsed]
+  step  3200/3375  t 1.626944e-09 s  |V| peak 9.813362e+02  [272 s elapsed]
+GEOM   ix_port   capture 7                        study 7                        ok
+GEOM   k_strip   capture 6                        study 6                        ok
+GEOM   j_centre  capture 42                       study 42                       ok
+GEOM   y_half    capture 0.0096000000000000009    study 0.0096000000000000009    ok
+saved  /home/jojo/PycharmProjects/EE/tools/host/c9/out/variants/nc30/nacc3375/pulse_pml_capture.npz  rec (3375, 4), |V| peak 9.813362e+02, 3375 frames, 307.6 s
+       cells (18, 60, 120, 200) x, dt 5.08419965208265609e-13 s, walls ('xmin', 'xmax', 'ymin', 'ymax') -- the WHOLE raw trace, no |Gamma| (chunk 4 reads it)
+       cap (3375, 11) float64 (0.3 MB), band 2.000000e+09..1.200000e+10 Hz / 25 bins (study.geometry), geometry_agree True, y_half 0.0096000000000000009 m
+verify_c6_coarse_record.py -- hard acceptance checks
+  npz    : /home/jojo/PycharmProjects/EE/tools/host/c9/out/variants/nc30/nacc3375/pulse_pml_capture.npz
+  sha256 : ea88f60d1d596faf178831e259d2b1aed2b4f87fca083178d558d5a1d9f6561f
+
+CHECK read_record      : PASS  37 arrays, allow_pickle=False
+CHECK grid_dims        : PASS  nx=440 ny=84 nz=33 (want 440/84/33)
+CHECK nsteps           : PASS  nsteps=3375 (want 3375)
+CHECK dt               : PASS  dt=5.084199652082656e-13 (want 5.084199652082656e-13, exact float equality)
+CHECK duration         : PASS  duration = 3375 * 5.084199652082656e-13 = 1.715917382578 ns (1.7159173825778965e-09 s), rel dev from 1.7159173825778965e-09 s = 0.000e+00 (|rel| <= 1e-09)
+CHECK n_open           : PASS  n_open=0, so nothing was discarded: effective n_acc = nsteps - n_open = 3375
+CHECK record_shapes    : PASS  rec.shape=(3375, 4) (want (3375, 4)), cap.shape=(3375, 11) (want (3375, 11)), n_stations=4 (want 4)
+CHECK study_f0         : PASS  study_f0=5827786408.327288 (declared 5827786408.327288), diff_ppm=0.000000000 (|diff_ppm| <= 1.0)
+CHECK variant_box      : PASS  n_clean=30 ny=84 nx=440 nz=33 j_centre=42 x_first=18 x_last=423 n_stations=406 cell=0.0002666666666666667
+CHECK station_span     : PASS  (x_last - x_first) * cell = (423 - 18) * 0.0002666666666666667 = 108.000000000000 mm (want 108.000000000000 mm), rel dev = 0.000e+00 (|rel| <= 1e-09)
+CHECK capture_geometry : PASS  capture_geometry_agree=True arm='pml' n_pml=6 n_strip=12 k_strip=6 ix_port=7 f_pulse=5830000000.0 y_half=0.009600000000000001
+CHECK required_keys    : PASS  all 22 required names present (record has 37 arrays)
+
+REPORTED, NOT ACCEPTED (printed only, never a hard failure):
+  REPORTED, NOT ACCEPTED  study_beta = '122.45497070783007'
+  REPORTED, NOT ACCEPTED  study_eps_eff = '1.005141615171335'
+  REPORTED, NOT ACCEPTED  a single rung cannot be compared to anything: the acceptance statistic Delta_mesh needs the MEDIUM rung, which the pre-registration does NOT authorise yet.
+  REPORTED, NOT ACCEPTED  study_f0 must equal THE RECORD'S OWN value (it is the frequency that record was stepped at), not the figure in the plan; check 8 holds it to the plan to within 1.0 ppm, and the analysis must read it from the npz.
+
+SUMMARY: 12 hard check(s), 0 failed
+VERDICT: ACCEPTED -- every hard check passed

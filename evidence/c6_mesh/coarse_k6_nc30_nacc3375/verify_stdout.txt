@@ -1,0 +1,25 @@
+verify_c6_coarse_record.py -- hard acceptance checks
+  npz    : /home/jojo/PycharmProjects/EE/tools/host/c9/out/variants/nc30/nacc3375/pulse_pml_capture.npz
+  sha256 : ea88f60d1d596faf178831e259d2b1aed2b4f87fca083178d558d5a1d9f6561f
+
+CHECK read_record      : PASS  37 arrays, allow_pickle=False
+CHECK grid_dims        : PASS  nx=440 ny=84 nz=33 (want 440/84/33)
+CHECK nsteps           : PASS  nsteps=3375 (want 3375)
+CHECK dt               : PASS  dt=5.084199652082656e-13 (want 5.084199652082656e-13, exact float equality)
+CHECK duration         : PASS  duration = 3375 * 5.084199652082656e-13 = 1.715917382578 ns (1.7159173825778965e-09 s), rel dev from 1.7159173825778965e-09 s = 0.000e+00 (|rel| <= 1e-09)
+CHECK n_open           : PASS  n_open=0, so nothing was discarded: effective n_acc = nsteps - n_open = 3375
+CHECK record_shapes    : PASS  rec.shape=(3375, 4) (want (3375, 4)), cap.shape=(3375, 11) (want (3375, 11)), n_stations=4 (want 4)
+CHECK study_f0         : PASS  study_f0=5827786408.327288 (declared 5827786408.327288), diff_ppm=0.000000000 (|diff_ppm| <= 1.0)
+CHECK variant_box      : PASS  n_clean=30 ny=84 nx=440 nz=33 j_centre=42 x_first=18 x_last=423 n_stations=406 cell=0.0002666666666666667
+CHECK station_span     : PASS  (x_last - x_first) * cell = (423 - 18) * 0.0002666666666666667 = 108.000000000000 mm (want 108.000000000000 mm), rel dev = 0.000e+00 (|rel| <= 1e-09)
+CHECK capture_geometry : PASS  capture_geometry_agree=True arm='pml' n_pml=6 n_strip=12 k_strip=6 ix_port=7 f_pulse=5830000000.0 y_half=0.009600000000000001
+CHECK required_keys    : PASS  all 22 required names present (record has 37 arrays)
+
+REPORTED, NOT ACCEPTED (printed only, never a hard failure):
+  REPORTED, NOT ACCEPTED  study_beta = '122.45497070783007'
+  REPORTED, NOT ACCEPTED  study_eps_eff = '1.005141615171335'
+  REPORTED, NOT ACCEPTED  a single rung cannot be compared to anything: the acceptance statistic Delta_mesh needs the MEDIUM rung, which the pre-registration does NOT authorise yet.
+  REPORTED, NOT ACCEPTED  study_f0 must equal THE RECORD'S OWN value (it is the frequency that record was stepped at), not the figure in the plan; check 8 holds it to the plan to within 1.0 ppm, and the analysis must read it from the npz.
+
+SUMMARY: 12 hard check(s), 0 failed
+VERDICT: ACCEPTED -- every hard check passed
