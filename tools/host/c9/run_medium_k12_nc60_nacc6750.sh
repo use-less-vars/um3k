@@ -27,9 +27,11 @@
 #        nsteps*dt = the coarse duration, ...)                        -> exit 6
 #     3  the driver is the pinned file.  The sha256 below is the
 #        LOAD-BEARING identity and is always required.  The commit is
-#        provenance: if a git binary is present and HEAD resolves it
-#        must be 0b1e5ea and must hold that file; if not, the commit
-#        is DECLARED (git_available false in the manifest), not fatal -> exit 8
+#        provenance, not identity: when git is usable the driver must
+#        be clean, the last commit that TOUCHED it is recorded, and the
+#        BLOB at that commit must hash to the pin; HEAD is recorded
+#        and never compared.  Without git the commit is DECLARED
+#        (git_available false in the manifest), not fatal           -> exit 8
 #     4  the CHECKOUT agrees with the pin: run_pulse.py's
 #        VARIANT_BOXES[k12nc60], its check_variant_dt(), and
 #        verify_c6_medium_record.py's constants                     -> exit 6
@@ -341,16 +343,27 @@ PYPIN
 }
 
 # =============================================================================
-# GATE 3 -- the driver is the pinned file.  TWO identities, only ONE of them
-# load-bearing:
+# GATE 3 -- the driver that RUNS is the pinned file.  TWO identities, only ONE
+# of them load-bearing:
 #   * the driver's sha256 is what actually runs, so it is held to the pin
 #     unconditionally -- a driver that moved is exit 8, full stop;
-#   * the commit is PROVENANCE, not identity.  When a git binary is present and
-#     HEAD resolves, HEAD must be the declared commit and must hold the pinned
-#     driver (both are exit 8 otherwise).  When git/HEAD is unavailable -- a
-#     container with no git, an exported tree -- the commit is DECLARED and
-#     recorded as declared (git_available false), never invented, never fatal,
-#     because the sha256 above already binds the code that will execute.
+#   * the commit is PROVENANCE, not identity.  The question it answers is "which
+#     commit holds the bytes that run", NOT "where is HEAD now": a commit made
+#     after the driver (this runner itself, any other file) moves HEAD and says
+#     nothing about the driver.  So, when git is USABLE (a binary on PATH that
+#     also resolves a repository at $REPO):
+#       - the driver must be CLEAN against the work tree (exit 8 if not);
+#       - DRIVER_COMMIT is the last commit that touched the driver (exit 8 if
+#         none resolves);
+#       - the BLOB at that commit must hash to the pin (exit 8 if not) -- THIS
+#         is the proof, and it is taken with cat-file blob, the commit's bytes,
+#         not with `show`, which would apply working-tree filters;
+#       - HEAD is recorded beside it and NEVER compared; if DRIVER_COMMIT does
+#         not begin with the declared 0b1e5ea a LOUD note is printed and the
+#         run carries on, because the blob hash has already settled identity.
+#     When git is NOT usable -- a container with no git, an exported tree -- the
+#     commit is DECLARED and recorded as declared (git_available false), never
+#     invented, never fatal: the sha256 above already binds the code.
 # --check and the real run take this SAME path: no divergence, so a container
 # without git can still reach every other gate.
 # =============================================================================
@@ -358,52 +371,88 @@ gate_driver() {
     GIT_AVAILABLE=false
     DECLARED_COMMIT=0b1e5ea
     DRIVER_COMMIT=""
+    HEAD_COMMIT=""
+    GATE3_REASON="the driver identity did not resolve"
     if [ ! -f "$REPO/$DRIVER" ]; then
+        GATE3_REASON="the driver file is missing"
         echo "  driver     : $DRIVER (MISSING)"
         return 1
     fi
     GOT_DRIVER_SHA="$(_sha256 "$REPO/$DRIVER")"
     if [ "$GOT_DRIVER_SHA" != "$DRIVER_SHA" ]; then
+        GATE3_REASON="the driver's sha256 is not the pinned hash"
         echo "  driver     : sha256 $GOT_DRIVER_SHA != pinned $DRIVER_SHA"
         echo "               the driver has moved since this runner was pinned:"
         echo "               REPORT it, never re-pin the runner to match"
         return 1
     fi
     echo "  driver     : $DRIVER sha256 $GOT_DRIVER_SHA (pinned, load-bearing)"
-    RESOLVED_COMMIT=""
-    if command -v git >/dev/null 2>&1; then
-        RESOLVED_COMMIT="$(git -C "$REPO" rev-parse HEAD 2>/dev/null)"
+
+    # --- is git usable?  A binary on PATH is not enough: it must also resolve a
+    # --- repository at $REPO, or every git answer below would be noise.
+    GIT_USABLE=false
+    if command -v git >/dev/null 2>&1 \
+            && git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1; then
+        GIT_USABLE=true
     fi
-    if [ -n "$RESOLVED_COMMIT" ]; then
-        GIT_AVAILABLE=true
-        case "$RESOLVED_COMMIT" in
-            "$DECLARED_COMMIT"*) ;;
-            *)
-                echo "  commit     : HEAD is $RESOLVED_COMMIT, not the declared"
-                echo "               $DECLARED_COMMIT: the manifest would name a"
-                echo "               commit that does not hold the code that ran"
-                return 1
-                ;;
-        esac
-        if [ "${#RESOLVED_COMMIT}" -ne 7 ] && [ "${#RESOLVED_COMMIT}" -ne 40 ]; then
-            echo "  commit     : HEAD is '$RESOLVED_COMMIT': neither the short"
-            echo "               $DECLARED_COMMIT nor a full 40-character sha"
-            return 1
-        fi
-        HEAD_BLOB_SHA="$(git -C "$REPO" show "HEAD:$DRIVER" 2>/dev/null \
-            | "$PY" -c 'import hashlib,sys;print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())' 2>/dev/null)"
-        if [ "$HEAD_BLOB_SHA" != "$DRIVER_SHA" ]; then
-            echo "  driver     : HEAD ($RESOLVED_COMMIT) does not hold the"
-            echo "               pinned driver (blob sha ${HEAD_BLOB_SHA:-?})"
-            return 1
-        fi
-        DRIVER_COMMIT="$RESOLVED_COMMIT"
-        echo "  commit     : $DRIVER_COMMIT (git) holds the pinned driver"
-    else
+    if [ "$GIT_USABLE" != true ]; then
         DRIVER_COMMIT="$DECLARED_COMMIT"
-        echo "  commit     : declared $DECLARED_COMMIT (no git/HEAD here); the driver sha256 is the load-bearing identity"
+        echo "  commit     : declared $DECLARED_COMMIT (no usable git here: no rev-parse --git-dir) -- the driver sha256 is the load-bearing identity"
+        export GIT_AVAILABLE DECLARED_COMMIT DRIVER_COMMIT HEAD_COMMIT
+        return 0
     fi
-    export GIT_AVAILABLE DECLARED_COMMIT
+    GIT_AVAILABLE=true
+
+    # --- the driver must be exactly what its commit says: an uncommitted edit
+    # --- would make the recorded commit name bytes that never ran.
+    git -C "$REPO" diff --quiet -- "$DRIVER"
+    DIFF_RC=$?
+    if [ "$DIFF_RC" -eq 1 ]; then
+        GATE3_REASON="the driver has uncommitted modifications"
+        echo "  driver     : git reports UNCOMMITTED MODIFICATIONS to $DRIVER"
+        echo "               a dirty driver cannot be named by any commit"
+        return 1
+    elif [ "$DIFF_RC" -ne 0 ]; then
+        GATE3_REASON="git diff --quiet failed (exit $DIFF_RC)"
+        echo "  driver     : 'git diff --quiet -- $DRIVER' failed (exit $DIFF_RC)"
+        echo "               the work tree could not be compared to the commit"
+        return 1
+    fi
+
+    DRIVER_COMMIT="$(git -C "$REPO" log -1 --format=%H -- "$DRIVER" 2>/dev/null)"
+    if [ -z "$DRIVER_COMMIT" ]; then
+        GATE3_REASON="no commit touches the driver"
+        echo "  commit     : 'git log -1 -- $DRIVER' named no commit"
+        return 1
+    fi
+
+    # --- the identity that matters: the BLOB at that commit, byte for byte.
+    BLOB_SHA="$(git -C "$REPO" cat-file blob "$DRIVER_COMMIT:$DRIVER" 2>/dev/null \
+        | "$PY" -c 'import hashlib,sys;print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())' 2>/dev/null)"
+    if [ "$BLOB_SHA" != "$DRIVER_SHA" ]; then
+        GATE3_REASON="the blob at $DRIVER_COMMIT:$DRIVER does not hash to the pin"
+        echo "  driver     : blob $DRIVER_COMMIT:$DRIVER hashes to ${BLOB_SHA:-?},"
+        echo "               not the pinned $DRIVER_SHA"
+        return 1
+    fi
+
+    # --- HEAD is RECORDED, never compared: it is where the checkout stands now.
+    HEAD_COMMIT="$(git -C "$REPO" rev-parse HEAD 2>/dev/null)"
+    echo "  commit     : $DRIVER_COMMIT (git) holds the pinned driver"
+    echo "  head       : ${HEAD_COMMIT:-?} (recorded, not compared)"
+    case "$DRIVER_COMMIT" in
+        "$DECLARED_COMMIT"*) ;;
+        *)
+            echo "  !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+            echo "  NOTE       : the PINNED expectation $DECLARED_COMMIT is not the commit"
+            echo "               that holds the driver: it is $DRIVER_COMMIT"
+            echo "               NOT FATAL -- the blob at that commit hashes to the pinned"
+            echo "               driver sha256 above, so the identity is already proven."
+            echo "               The run carries on; HEAD ($HEAD_COMMIT) is recorded only."
+            echo "  !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+            ;;
+    esac
+    export GIT_AVAILABLE DECLARED_COMMIT DRIVER_COMMIT HEAD_COMMIT
     return 0
 }
 
@@ -791,6 +840,7 @@ KERNEL_NAME=""
 KERNEL_SO=""
 KERNEL_SHA=""
 DRIVER_COMMIT=""
+HEAD_COMMIT=""
 GOT_PREREG_SHA=""
 GOT_DRIVER_SHA=""
 
@@ -852,8 +902,9 @@ export RUN_ID VARIANT ARM THREADS PREREG PREREG_SHA DRIVER VERIFIER \
        PY_VERSION NUMPY_VERSION MY_HOSTNAME NPROC MEM_AVAILABLE_KB \
        START_UTC END_UTC \
        WALL_SECONDS EXIT_CODE VERIFY_EXIT NPZ_BYTES NPZ_SHA LOG_BYTES LOG_SHA \
-       ARGV_JSON OUTDIR_REL NPZ_REL LOG_REL DRIVER_COMMIT KERNEL_NAME \
-       KERNEL_SO KERNEL_ABI KERNEL_SHA GIT_AVAILABLE DECLARED_COMMIT \
+       ARGV_JSON OUTDIR_REL NPZ_REL LOG_REL DRIVER_COMMIT HEAD_COMMIT \
+       KERNEL_NAME KERNEL_SO KERNEL_ABI KERNEL_SHA GIT_AVAILABLE \
+       DECLARED_COMMIT \
        RECORD_STATE RECORD_NOTE RECORD_FOUND VERIFY_STDOUT \
        VERIFY_STDOUT_REL VERIFY_STDOUT_SHA
 export NSTEPS P_CELL P_DT P_NSUB P_NPML P_NSTRIP P_NCLEAN P_NREF P_NAIR
@@ -926,6 +977,7 @@ implementation = {
     "driver": env["DRIVER"],
     "driver_file_sha256": env["DRIVER_SHA"],
     "driver_commit": _str("DRIVER_COMMIT"),
+    "head_commit": _str("HEAD_COMMIT"),
     "declared_commit": env["DECLARED_COMMIT"],
     "git_available": env["GIT_AVAILABLE"] == "true",
     "kernel_name": _str("KERNEL_NAME"),
@@ -1116,8 +1168,8 @@ fi
 if ! gate_driver; then
     _warn "REFUSING TO RUN: THE DRIVER IDENTITY CANNOT BE ESTABLISHED" \
           "  file     : $DRIVER" \
-          "  expected : $DRIVER_SHA" \
-          "  actual   : ${GOT_DRIVER_SHA:-?}" \
+          "  pinned   : $DRIVER_SHA" \
+          "  reason   : ${GATE3_REASON:-?}" \
           " The manifest names the commit that produced the record; a commit" \
           " that does not hold this driver makes the record unverifiable."
     exit 8
