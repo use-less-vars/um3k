@@ -53,6 +53,16 @@ for _p in (HERE, REPO):
 
 from emfit import ports as PORTS
 
+try:                                   # the ONE window definition (see _window_span)
+    from far_window import derive_station_cells as _derive_cells
+    from far_window import far_window as _far_window
+    WINDOW_ROUTE = "far_window.far_window IMPORTED (%s)" % _far_window.__module__
+except Exception as _exc:              # noqa: BLE001 - report, never crash
+    _derive_cells = None
+    _far_window = None
+    WINDOW_ROUTE = ("far_window.far_window UNAVAILABLE (%s: %s) - falling back "
+                    "to X[-w:] for every window" % (type(_exc).__name__, _exc))
+
 N_STATIONS = 406
 DX = 2.6666666666666667e-04
 X0 = 18.0
@@ -60,7 +70,16 @@ X = (X0 + np.arange(N_STATIONS, dtype=float)) * DX
 
 FAR_WINDOWS = (100, 150, 200, 250, 300)
 FAR_LABELS = tuple("FAR%d" % w for w in FAR_WINDOWS)
-ESTIMATORS = FAR_LABELS + ("N1_full", "N2_full", "LINE1_full", "LINE2_full")
+LINE2_LABELS = tuple("LINE2_%d" % w for w in FAR_WINDOWS)
+ESTIMATORS = FAR_LABELS + LINE2_LABELS + ("N1_full", "N2_full", "LINE1_full",
+                                          "LINE2_full")
+
+# Geometry the far windows are defined on (far_window.analyse() defaults for the
+# Campaign A captures: nx=440, ix_port=7, n_pml=6 at cells 18..423, guard=11).
+BENCH_NX = 440
+BENCH_IX_PORT = 7
+BENCH_N_PML = 6
+FAR_GUARD = 11
 
 COLUMNS = ("beta_true", "alpha_true", "gam_abs", "gam_theta_deg", "noise_rel",
            "seed", "estimator", "beta_ppm_err", "abs_alpha_err", "extra")
@@ -79,6 +98,16 @@ NOISE_GAM_ABS = (0.0, 0.05, 0.10)
 NOISE_THETA = (0, 180)
 NOISE_REL = (1e-5, 4e-5, 4e-4, 1e-3)
 NOISE_SEEDS_PER_CELL = 8
+
+# lowgam: the range the real data actually occupies (|Gamma| = 2e-5 .. 2.3e-4),
+# bracketed so the extrapolation the bias grid needs becomes visible.
+LOWGAM_GAM_ABS = (0.0, 1e-5, 3e-5, 1e-4, 3e-4, 1e-3)
+LOWGAM_THETA = (0, 90, 180, 270)
+LOWGAM_BETAS = (129.15, 122.45)
+LOWGAM_ALPHAS = (0.0, 0.074, 0.746)
+LOWGAM_ESTIMATORS = FAR_LABELS + LINE2_LABELS + ("LINE2_full", "N2_full")
+LOWGAM_PIVOT_BETA = 129.15
+LOWGAM_PIVOT_ALPHA = 0.746
 
 
 # --------------------------------------------------------------------------
@@ -142,6 +171,32 @@ def _load_far():
 FAR_FIT, FAR_ROUTE = _load_far()
 
 
+def _window_span(n_far):
+    """``(start, end)`` index range of the LAST ``n_far`` stations.
+
+    Taken from ``far_window.far_window(js, nx, n_pml, n_far, guard)`` - the ONE
+    window definition - so FAR{w} and LINE2_{w} see byte-identical (x, v)
+    slices instead of two independently hardcoded index ranges.  Returns None
+    when the real far_window is unavailable; the caller then keeps X[-w:].
+    """
+    if _far_window is None or _derive_cells is None:
+        return None
+    js, _note = _derive_cells(BENCH_NX, BENCH_IX_PORT, N_STATIONS, DX)
+    start, end, _cutoff = _far_window(js, BENCH_NX, BENCH_N_PML, int(n_far),
+                                      FAR_GUARD)
+    if start is None or end is None:
+        return None
+    return int(start), int(end)
+
+
+def _window_arrays(n_far, v):
+    """The (x, v) slice of the trailing ``n_far`` stations."""
+    span = _window_span(n_far)
+    if span is None:
+        return X[-int(n_far):], v[-int(n_far):]
+    return X[span[0]:span[1] + 1], v[span[0]:span[1] + 1]
+
+
 # --------------------------------------------------------------------------
 # small helpers
 # --------------------------------------------------------------------------
@@ -184,19 +239,26 @@ def build_field(beta, alpha, gam_abs, theta_deg, noise_rel=0.0, rng=None):
     return np.asarray(v, dtype=complex), gamma
 
 
-def evaluate(v, beta_true, alpha_true):
-    """Run every estimator on one synthetic field.
+def evaluate(v, beta_true, alpha_true, estimators=None):
+    """Run the estimators on one synthetic field.
+
+    ``estimators=None`` runs the historical set (FAR*, N1/N2_full, LINE1/2_full)
+    exactly as before; pass a tuple of names to run a subset (lowgam stage).
 
     Returns a list of ``(estimator, beta_ppm_err, abs_alpha_err, extra)`` with
     floats (nan where an estimator reports nothing) and a compact extra string.
     """
     rows = []
+    want = None if estimators is None else set(estimators)
 
     # --- forward-only phase slope over the last w stations -----------------
     for w in FAR_WINDOWS:
         name = "FAR%d" % w
+        if want is not None and name not in want:
+            continue
+        x_w, v_w = _window_arrays(w, v)
         try:
-            f = FAR_FIT(X[-w:], v[-w:])
+            f = FAR_FIT(x_w, v_w)
             if not f.get("ok", False):
                 rows.append((name, float("nan"), float("nan"),
                              _kvs([("ok", 0), ("why", f.get("why", ""))])))
@@ -213,8 +275,37 @@ def evaluate(v, beta_true, alpha_true):
             rows.append((name, float("nan"), float("nan"),
                          _kvs([("error", "%s: %s" % (type(exc).__name__, exc))])))
 
+    # --- two-wave joint fit with FREE alpha over the SAME windows -----------
+    for w in FAR_WINDOWS:
+        name = "LINE2_%d" % w
+        if want is not None and name not in want:
+            continue
+        x_w, v_w = _window_arrays(w, v)
+        span = _window_span(w)
+        try:
+            lf = PORTS.fit_line(x_w, v_w, n_wave=2)
+            ppm = (lf.beta - beta_true) / beta_true * 1e6
+            # alpha=None is recorded as nan, never substituted by 0
+            da = float("nan") if lf.alpha is None else float(lf.alpha) - alpha_true
+            extra = _kvs([("window", int(x_w.size)),
+                          ("idx", "?" if span is None else "%d..%d" % span),
+                          ("alpha", _f(lf.alpha, "%.10e")),
+                          ("beta_sigma", _f(lf.beta_sigma, "%.6e")),
+                          ("alpha_sigma", _f(lf.alpha_sigma, "%.6e")),
+                          ("rho", _f(lf.rho, "%.6e")),
+                          ("gamma_abs", _f(abs(lf.gamma), "%.10e")),
+                          ("residual", _f(lf.residual, "%.6e")),
+                          ("span", _f(x_w[-1] - x_w[0], "%.6g")),
+                          ("n_wave", 2)])
+            rows.append((name, ppm, da, extra))
+        except Exception as exc:                  # noqa: BLE001
+            rows.append((name, float("nan"), float("nan"),
+                         _kvs([("error", "%s: %s" % (type(exc).__name__, exc))])))
+
     # --- full-span two-wave / one-wave fit_beta -----------------------------
     for name, n_wave in (("N1_full", 1), ("N2_full", 2)):
+        if want is not None and name not in want:
+            continue
         try:
             fb = PORTS.fit_beta(X, v, n_wave=n_wave)
             ppm = (fb.beta - beta_true) / beta_true * 1e6
@@ -233,6 +324,8 @@ def evaluate(v, beta_true, alpha_true):
 
     # --- full-span fit_line (alpha and beta jointly) ------------------------
     for name, n_wave in (("LINE1_full", 1), ("LINE2_full", 2)):
+        if want is not None and name not in want:
+            continue
         try:
             lf = PORTS.fit_line(X, v, n_wave=n_wave)
             ppm = (lf.beta - beta_true) / beta_true * 1e6
@@ -322,6 +415,18 @@ def selftest():
           % (far150["beta"], abs(far150["beta"] - beta) / abs(beta),
              far150["alpha"]), flush=True)
 
+    # Free (index-arithmetic only, so no runtime cost): FAR{w} and LINE2_{w}
+    # must share one window definition.  Informational, NOT a gate.
+    spans = ["%d:%s" % (w, "?" if _window_span(w) is None
+                         else "%d..%d" % _window_span(w)) for w in FAR_WINDOWS]
+    same = all(_window_span(w) is None
+               or _window_arrays(w, v)[1] is not None
+               and X[_window_span(w)[0]:_window_span(w)[1] + 1].size == w
+               and np.array_equal(X[_window_span(w)[0]:_window_span(w)[1] + 1],
+                                  X[-w:]) for w in FAR_WINDOWS)
+    print("windows (from far_window.far_window): %s  == X[-w:] for all w: %s"
+          % (", ".join(spans), same), flush=True)
+
     ok = bool(all(oks))
     print("SELFTEST: %s" % ("PASS" if ok else "FAIL"), flush=True)
     return 0 if ok else 1
@@ -393,7 +498,7 @@ def run_stage(stage, resume, base_seed):
                         print("[%s] cell %d/%d done, %.1fs elapsed, %.2fs/cell"
                               % (stage, n_cell + len(done), n_total, elapsed,
                                  elapsed / max(n_cell, 1)), flush=True)
-        else:
+        elif stage == "noise":
             cells = [(ga, th, nz) for ga in NOISE_GAM_ABS
                      for th in NOISE_THETA for nz in NOISE_REL]
             n_total = len(cells) * NOISE_SEEDS_PER_CELL
@@ -421,6 +526,27 @@ def run_stage(stage, resume, base_seed):
                     print("[noise] row %d/%d done, %.1fs elapsed, %.2fs/row"
                           % (n_cell + len(done), n_total, elapsed,
                              elapsed / max(n_cell, 1)), flush=True)
+        else:
+            # ---- lowgam: the |Gamma| range the real data occupies ----------
+            cells = [(b, a, ga, th) for b in LOWGAM_BETAS for a in LOWGAM_ALPHAS
+                     for ga in LOWGAM_GAM_ABS for th in LOWGAM_THETA]
+            n_total = len(cells)
+            for ci, (beta_true, alpha_true, gam_abs, theta_deg) in enumerate(cells):
+                seed = int(base_seed) + 7919 * ci      # 1 seed per cell, i = 0
+                key = (float(beta_true), float(alpha_true), float(gam_abs),
+                       float(theta_deg), 0.0, int(seed))
+                if key in done:
+                    continue
+                v, _g = build_field(beta_true, alpha_true, gam_abs, theta_deg, 0.0)
+                rows = evaluate(v, beta_true, alpha_true, LOWGAM_ESTIMATORS)
+                for est, ppm, da, extra in rows:
+                    _write_row(writer, fh, beta_true, alpha_true, gam_abs,
+                               theta_deg, 0.0, seed, est, ppm, da, extra)
+                n_cell += 1
+                print("[lowgam] cell %d/%d beta=%.6g alpha=%.4g gam=%.4g th=%d "
+                      "%d rows, %.1fs elapsed"
+                      % (ci + 1, n_total, beta_true, alpha_true, gam_abs,
+                         theta_deg, len(rows), time.time() - t0), flush=True)
     finally:
         fh.close()
 
@@ -431,6 +557,8 @@ def run_stage(stage, resume, base_seed):
         print_bias_tables(path)
     if stage == "noise":
         print_noise_summary(path)
+    if stage == "lowgam":
+        print_lowgam_tables(path)
 
 
 def print_bias_tables(path):
@@ -517,12 +645,80 @@ def print_noise_summary(path):
 
 # --------------------------------------------------------------------------
 
+def print_lowgam_tables(path):
+    """The pivot that answers the question: rows = |gamma| x theta, cols = estimator.
+
+    Printed twice (``abs_alpha_err`` in 1/m, ``beta_ppm_err`` in ppm) for the
+    slice the real data sits in: beta_true = 129.15 rad/m, alpha_true = 0.746.
+    Then one summary line per estimator over the whole stage.
+    """
+    rows = _read_csv(path)
+    cell = {}
+    for row in rows:
+        try:
+            key = (row["estimator"], float(row["beta_true"]),
+                   float(row["alpha_true"]), float(row["gam_abs"]),
+                   float(row["gam_theta_deg"]))
+            cell[key] = (float(row["abs_alpha_err"]), float(row["beta_ppm_err"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+
+    rule = "=" * (30 + 14 * len(LOWGAM_ESTIMATORS))
+    for idx, title, unit in ((0, "abs_alpha_err", "1/m"),
+                             (1, "beta_ppm_err", "ppm")):
+        print("", flush=True)
+        print(rule, flush=True)
+        print("### lowgam %s (%s)  rows = |gamma| x theta,  beta_true=%g, "
+              "alpha_true=%g" % (title, unit, LOWGAM_PIVOT_BETA,
+                                 LOWGAM_PIVOT_ALPHA), flush=True)
+        print(rule, flush=True)
+        print("| gam_abs | theta | " + " | ".join(LOWGAM_ESTIMATORS) + " |",
+              flush=True)
+        print("|---|---|" + "---|" * len(LOWGAM_ESTIMATORS), flush=True)
+        for gam_abs in LOWGAM_GAM_ABS:
+            for theta_deg in LOWGAM_THETA:
+                cells = []
+                for est in LOWGAM_ESTIMATORS:
+                    hit = cell.get((est, float(LOWGAM_PIVOT_BETA),
+                                    float(LOWGAM_PIVOT_ALPHA), float(gam_abs),
+                                    float(theta_deg)))
+                    val = None if hit is None else hit[idx]
+                    ok = val is not None and np.isfinite(val)
+                    cells.append("%.4g" % val if ok else "nan")
+                print("| %g | %d | %s |"
+                      % (gam_abs, theta_deg, " | ".join(cells)), flush=True)
+
+    print("", flush=True)
+    print("### lowgam max over the WHOLE stage "
+          "(every beta_true, alpha_true, |gamma|, theta)", flush=True)
+    print("| estimator | max|abs_alpha_err| (1/m) | max|beta_ppm_err| (ppm) | n |",
+          flush=True)
+    print("|---|---|---|---|", flush=True)
+    for est in LOWGAM_ESTIMATORS:
+        das, ppms = [], []
+        for row in rows:
+            if row.get("estimator") != est:
+                continue
+            try:
+                das.append(abs(float(row["abs_alpha_err"])))
+                ppms.append(abs(float(row["beta_ppm_err"])))
+            except (KeyError, TypeError, ValueError):
+                continue
+        das = [x for x in das if np.isfinite(x)]
+        ppms = [x for x in ppms if np.isfinite(x)]
+        print("| %s | %s | %s | %d |"
+              % (est, "-" if not das else "%.4g" % max(das),
+                 "-" if not ppms else "%.4g" % max(ppms), len(ppms)), flush=True)
+
+
+# --------------------------------------------------------------------------
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description="Bias benchmark of beta estimators against a known beta.")
     ap.add_argument("--selftest", action="store_true",
                     help="assert the n_wave=2 fit recovers beta and |gamma|; exit")
-    ap.add_argument("--stage", choices=("bias", "beta2", "noise"),
+    ap.add_argument("--stage", choices=("bias", "beta2", "noise", "lowgam"),
                     help="which sweep to run")
     ap.add_argument("--seed", type=int, default=20261209,
                     help="base RNG seed (default 20261209)")
@@ -531,6 +727,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     print("FAR ROUTE: %s" % FAR_ROUTE, flush=True)
+    print("WINDOW ROUTE: %s" % WINDOW_ROUTE, flush=True)
     if args.selftest:
         return selftest()
     if not args.stage:
