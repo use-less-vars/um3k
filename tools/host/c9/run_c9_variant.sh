@@ -13,7 +13,8 @@
 #   STAGES - always in this order, whatever order --stages names them:
 #     regress   the pinned driver (git show at PINNED_COMMIT) and the working
 #               driver, one arm, identical flags, then compared.
-#     variants  the three DECLARED diagnostic boxes (xpad40, pml12, nc30),
+#     variants  the five DECLARED diagnostic boxes (xpad40, pml12, nc30,
+#               nc45, nc60),
 #               CHEAPEST FIRST, smoke then full, each into its own --out,
 #               each artefact certified by check_variant_npz.py.
 #
@@ -55,13 +56,14 @@ SMOKE_CAP_NAME=pulse_pml_capture_smoke.npz
 FROZEN_GRID=440x60x33
 FROZEN_CELLS=871200
 
-# The THREE declared diagnostic boxes, CHEAPEST FIRST so an early failure is
+# The FIVE declared diagnostic boxes, CHEAPEST FIRST so an early failure is
 # paid for on the smallest grid.  This table is a COPY of run_pulse.py's
 # VARIANT_BOXES dims (name:nx:ny:nz, verified from the driver); the driver
 # itself refuses a --variant whose box disagrees with its own table, and
 # check_variant_npz.py --nx/--ny/--nz, run on EVERY artefact below, is what
 # catches a drift between this copy and the driver's.
-_VARIANTS=(xpad40:480:60:33 pml12:446:72:33 nc30:440:84:33)
+_VARIANTS=(xpad40:480:60:33 pml12:446:72:33 nc30:440:84:33 nc45:440:114:33
+           nc60:440:144:33)
 
 _usage() {
     cat <<'USAGE'
@@ -406,12 +408,14 @@ _SAY "                        measured on this host).  Watch the live meter,"
 _SAY "                        not the range."
 fi
 if [ "$_RUN_VARIANTS" -eq 1 ]; then
-_SAY "  stage variants  ON  -- THREE declared diagnostic boxes, CHEAPEST"
+_SAY "  stage variants  ON  -- FIVE declared diagnostic boxes, CHEAPEST"
 _SAY "                       FIRST, smoke then full, each its own --out:"
 _SAY "                        1. xpad40 480x60x33  (950,400 cells, +9.1%)"
 _SAY "                        2. pml12  446x72x33  (1,059,696, +21.6%)"
 _SAY "                        3. nc30   440x84x33  (1,219,680, +40.0%)"
-_SAY "                        six runs: three 200-step smokes + three full"
+_SAY "                        4. nc45   440x114x33 (1,655,280, +90.0%)"
+_SAY "                        5. nc60   440x144x33 (2,090,880, +140.0%)"
+_SAY "                        ten runs: five 200-step smokes + five full"
 _SAY "                        3200-step solves, then check_variant_npz.py"
 _SAY "                        --nx/--ny/--nz on every artefact."
 _SAY "                        COST: a RANGE, never measured on this host."
@@ -594,10 +598,10 @@ _stage_regress() {
 }
 
 # =============================================================================
-# stage variants -- the three DECLARED diagnostic boxes of run_pulse.py, each
+# stage variants -- the five DECLARED diagnostic boxes of run_pulse.py, each
 # solved smoke-first then full into its own --out and certified by
 # check_variant_npz.py.  A broken run is RECORDED and the stage continues:
-# one bad variant must not throw away the other five runs.
+# one bad variant must not throw away the other runs.
 # =============================================================================
 _pct() {   # cells -- "+9.1%" versus the frozen grid, to one decimal place
     local D S
@@ -607,13 +611,16 @@ _pct() {   # cells -- "+9.1%" versus the frozen grid, to one decimal place
     printf '%s%d.%d%%' "$S" "$(( D / 10 ))" "$(( D % 10 ))"
 }
 
-_variant_run() {   # name label nx ny nz cells pct runno-of-6
+_variant_run() {   # name label nx ny nz cells pct runno-of-2-per-variant
     local VN=$1 LB=$2 NX=$3 NY=$4 NZ=$5 CELLS=$6 PCT=$7 N=$8
-    local DIR CAP CR ARGS
+    local DIR CAP CR ARGS TOT
+    # Two runs per declared variant; the denominator is derived from the
+    # table so adding a box cannot leave an "$N/6" that no longer counts.
+    TOT=$(( 2 * ${#_VARIANTS[@]} ))
     DIR="$VARIANTS_REL/$VN/$LB"
     CAP=$CAP_NAME
     [ "$LB" = "smoke" ] && CAP=$SMOKE_CAP_NAME
-    _SAY "--- variants $N/6  $VN $LB: ${NX}x${NY}x${NZ} = $CELLS cells,"
+    _SAY "--- variants $N/$TOT  $VN $LB: ${NX}x${NY}x${NZ} = $CELLS cells,"
     _SAY "                   $PCT versus the frozen $FROZEN_GRID grid"
     # The SAME --arm and --threads as the regress pair: a thread-ordering
     # effect must not be able to masquerade as a box's own numbers.
@@ -656,7 +663,7 @@ _variant_run() {   # name label nx ny nz cells pct runno-of-6
 _stage_variants() {
     local V VN NX NY NZ CELLS PCT N
     _SAY "=== stage variants ==="
-    _SAY "  three declared diagnostic boxes, CHEAPEST FIRST; each run gets"
+    _SAY "  five declared diagnostic boxes, CHEAPEST FIRST; each run gets"
     _SAY "  its own --out because every variant writes the SAME file name."
     N=0
     for V in "${_VARIANTS[@]}"; do

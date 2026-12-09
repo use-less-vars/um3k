@@ -1065,7 +1065,7 @@ RESOLVED_BOX_FROZEN = dict(
 #   ny = 2*n_pml + n_strip + 2*n_clean
 #   ix_port = n_pml + n_ref,  j_centre = n_pml + n_clean + n_strip//2
 # The station cells (x_first 18 .. x_last 423, n_stations 406) are HELD in
-# all three, so a variant is measured on the same cells as V1.
+# all five, so a variant is measured on the same cells as V1.
 #   pml12   absorber 6 -> 12 cells on all four faces.  n_pml 12 forces
 #           nx 446 and ny 72 (2*12 + 12 + 2*18), ix_port 13, j_centre 36.
 #           n_clean 18, n_line 433 and the station cells are held, so it
@@ -1076,6 +1076,11 @@ RESOLVED_BOX_FROZEN = dict(
 #   nc30    lateral clearance 18 -> 30 cells: ny 60 -> 84, j_centre 30 ->
 #           42, n_pml and nx unchanged.  Isolates how far the ymin/ymax
 #           absorbers sit from the strip at constant thickness.
+#   nc45    the same knob, 18 -> 45 cells: ny 60 -> 114, j_centre 30 -> 57.
+#   nc60    the same knob, 18 -> 60 cells: ny 60 -> 144, j_centre 30 -> 72.
+#           nc30/nc45/nc60 are one sweep in clearance alone, so the three
+#           together say whether a drift is a trend in the absorber's
+#           distance to the strip rather than a one-off at 30.
 #   xpad40  n_line 433 -> 473: nx 440 -> 480, so 51 clean cells stand
 #           between the last station (cell 423) and the xmax absorber
 #           instead of 11.  Isolates how close the far window runs to the
@@ -1087,6 +1092,10 @@ VARIANT_BOXES = {
                   ny=72, ix_port=13, j_centre=36),
     "nc30": dict(RESOLVED_BOX_FROZEN, variant="nc30", n_clean=30, ny=84,
                  j_centre=42),
+    "nc45": dict(RESOLVED_BOX_FROZEN, variant="nc45", n_clean=45, ny=114,
+                 j_centre=57),
+    "nc60": dict(RESOLVED_BOX_FROZEN, variant="nc60", n_clean=60, ny=144,
+                 j_centre=72),
     "xpad40": dict(RESOLVED_BOX_FROZEN, variant="xpad40", n_line=473, nx=480,
                    j_centre=30),
 }

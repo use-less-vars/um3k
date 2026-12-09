@@ -39,16 +39,22 @@ import run_pulse  # noqa: E402  (needs the sys.path line above)
 
 FROZEN = run_pulse.RESOLVED_BOX_FROZEN
 BOXES = run_pulse.VARIANT_BOXES
-NAMES = ("pml12", "nc30", "xpad40")
+NAMES = ("pml12", "nc30", "nc45", "nc60", "xpad40")
 
 #: The shape each variant's own counts imply, from the rules quoted above.
 SHAPE = {"pml12": (446, 72, 33), "nc30": (440, 84, 33),
+         "nc45": (440, 114, 33), "nc60": (440, 144, 33),
          "xpad40": (480, 60, 33)}
 #: n_pml + n_clean + n_strip//2, per variant.
-J_CENTRE = {"pml12": 36, "nc30": 42, "xpad40": 30}
+J_CENTRE = {"pml12": 36, "nc30": 42, "nc45": 57, "nc60": 72, "xpad40": 30}
+#: nx*ny*nz per variant, as the run table quotes it on the console.
+CELLS = {"pml12": 1059696, "nc30": 1219680, "nc45": 1655280, "nc60": 2090880,
+         "xpad40": 950400}
 #: Exactly the keys each entry may move away from RESOLVED_BOX_FROZEN.
 MOVED = {"pml12": {"variant", "n_pml", "nx", "ny", "ix_port", "j_centre"},
          "nc30": {"variant", "n_clean", "ny", "j_centre"},
+         "nc45": {"variant", "n_clean", "ny", "j_centre"},
+         "nc60": {"variant", "n_clean", "ny", "j_centre"},
          "xpad40": {"variant", "n_line", "nx", "j_centre"}}
 #: Keys a variant may NOT move: the physics, the cells, the run length.
 HELD = ("n_sub", "n_strip", "n_ref", "n_air", "n_top", "eps_r", "cell", "dt",
@@ -103,6 +109,18 @@ def test_held_keys_are_the_frozen_ones():
             assert BOXES[name][key] == FROZEN[key], (name, key,
                                                     BOXES[name][key])
         assert "j_centre" not in FROZEN, "the frozen copy must not carry it"
+
+
+# 4b --------------------------------------------------------------- CELLS
+def test_declared_cell_count_is_nx_times_ny_times_nz():
+    """The cells a run table quotes must BE the product of the three counts."""
+    for name in NAMES:
+        box = BOXES[name]
+        assert box["nx"] * box["ny"] * box["nz"] == CELLS[name], (
+            name, box["nx"] * box["ny"] * box["nz"], CELLS[name])
+        assert box["nx"] * box["ny"] * box["nz"] == (
+            SHAPE[name][0] * SHAPE[name][1] * SHAPE[name][2]), name
+    assert FROZEN["nx"] * FROZEN["ny"] * FROZEN["nz"] == 871200
 
 
 # 5 ------------------------------------------------------------ Y-SYMMETRY
@@ -185,7 +203,7 @@ def test_a_doctored_j_centre_is_refused(monkeypatch):
 
 # 9 -------------------------------------------------------------- NO ALIASING
 def test_entries_are_copies_not_aliases():
-    assert len(set(id(BOXES[n]) for n in NAMES)) == 3
+    assert len(set(id(BOXES[n]) for n in NAMES)) == len(NAMES)
     for name in NAMES:
         assert BOXES[name] is not FROZEN, name
         copy = dict(BOXES[name])
