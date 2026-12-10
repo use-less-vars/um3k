@@ -2,7 +2,7 @@
 
 **Document kind:** evidence record. Not a plan, not a pre-registration, not a result claim.
 **Subject:** what is, and is not, recoverable from the on-disk remains of the steady-state lateral-clearance (`box_width`) sweep historically called "Campaign B".
-**Scope boundary:** this document does **not** touch, reopen, re-run, re-adjudicate or re-interpret the C6 mesh-convergence campaign. That campaign is closed — see `docs/analysis/c6_mesh_adjudication.md`, with its locked plan at `docs/design/c6_mesh_convergence_plan.md`. Nothing written here licenses a new solve, relaxes a tolerance, or authorises an exploratory run. It records only what already exists on disk and what it can support.
+**Scope boundary:** this document does **not** touch, reopen, re-run, re-adjudicate or re-interpret the C6 mesh-convergence campaign. That campaign is closed — see `docs/analysis/c6_mesh_adjudication.md`, with its locked plan at `docs/design/c6_mesh_convergence_plan.md`. Nothing written here licenses a new solve, relaxes a tolerance, or authorises an exploratory run. It records only what already exists on disk and what it can support. **Disposition:** the theory ruling that acts on these findings, and the authorised historical refit of the surviving log-reported values, are recorded in `docs/analysis/campaign_b_closure_record.md`.
 
 Evidence labels used on every factual claim:
 
@@ -171,7 +171,7 @@ The frequency is not lost. It is fixed in the code and reported by every produce
 
 - `tools/host/box/trackA_energy.py:91` sets `F0 = 5.827786408327289e9` as a module-level literal, with no command-line override.
 - `tools/host/box/boxstudy.py:1070` passes it through unchanged: `cell=cell, dt=cell_dt, f0=float(T.F0),`.
-- All eight producing runs print the resolved value in their own log — `f0 = 5.827786408 GHz   (5827786408.327289 Hz, lambda0 = 51.4419 mm)` — and then the tone actually driven: `tone: run f0=… dumped plane_f=… |df|/f=…`, which reads `0.000e+00` in seven runs and `1.833e-14` in the eighth.
+- All eight producing runs print the resolved value in their own log, in a column-aligned banner — `f0` at the left margin, padding to the `=` column, then the values `5.827786408 GHz`, `5827786408.327289 Hz` and `lambda0 = 51.4419 mm`. Each log then prints the tone actually driven, on a line indented two spaces: `tone: run f0=… dumped plane_f=… |df|/f=…`, which reads `0.000e+00` in seven runs and `1.833e-14` in the eighth.
 
 What that establishes is the **configured analysis frequency**: the value the driver was given and the value the tone stage used. It does not establish that the field oscillated at that frequency. That is a property of the captured arrays, and the arrays are gone — Finding 1. The distinction is not a formality: a configured frequency is recoverable from source and logs indefinitely, whereas a field-level check always required the data.
 
