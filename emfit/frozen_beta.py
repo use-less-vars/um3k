@@ -1,0 +1,556 @@
+"""The frozen phase constant: one beta, fixed once, refused if it is not there.
+
+What is frozen here, and why
+----------------------------
+:mod:`emfit.graded` de-embeds a graded reflection at a phase constant supplied by
+the caller.  The pre-registration fixes that constant -- ``beta_engine`` [rad/m] --
+together with its uncertainty ``U_beta_P`` [rad/m], as the free two-wave fit of the
+production load-free run, and fixes it **before any loaded result exists**.  After
+that point ``beta_engine`` is used in exactly two places, the de-embedding and the
+predicted port-plane phase, and it is **never refit per loaded check**: a beta fit
+per loaded check would choose the de-embedding against the very data the check
+grades, so the graded number would no longer be evidence.
+
+This module is the code enforcement of that freeze.  One artefact, at one fixed
+path (:data:`DEFAULT_FROZEN_BETA_PATH`), holds the number.  It is written once, by
+:func:`write_frozen_beta`, from numbers the P1/P2/P3 controls produced; it is read
+by :func:`load_frozen_beta`, which either returns the frozen value or raises.  There
+is no default beta, no analytic fallback, no fitted substitute, no tolerance on the
+geometry and no auto-created file: a loaded run that cannot find the artefact is
+refused with :class:`MissingFrozenBetaError`, and a loaded run whose geometry is not
+the geometry the freeze was taken on is refused with :class:`FrozenBetaError` naming
+both fingerprints.  Refusing to run is the deliverable; a plausible-looking beta
+standing in for a frozen one would be exactly the failure this file exists to
+prevent.
+
+The geometry is bound to the freeze by a digest, not by a tolerance
+-------------------------------------------------------------------
+:func:`geometry_fingerprint` hashes a canonicalised copy of a geometry mapping (cell
+size, station window, planes, step count, ...) with sha256.  A caller that supplies
+its geometry to :func:`load_frozen_beta` must match the stored digest **exactly**:
+there is no "close enough", because a grid that differs by one cell is a different
+dispersion and therefore a different phase constant.  A caller that supplies no
+geometry triggers no comparison -- the artefact is returned unchecked -- and that
+path is deliberate, not an oversight.
+
+Field names are frozen: a pre-registration document locks them, so they are not to
+be renamed or restructured.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+__all__ = [
+    "DEFAULT_FROZEN_BETA_PATH",
+    "FROZEN_BETA_SCHEMA",
+    "FrozenBeta",
+    "FrozenBetaError",
+    "MissingFrozenBetaError",
+    "build_frozen_beta_payload",
+    "geometry_fingerprint",
+    "load_frozen_beta",
+    "write_frozen_beta",
+]
+
+#: Identity of the artefact layout.  A reader refuses any other value: a freeze
+#: taken under a different schema is not the same declaration.
+FROZEN_BETA_SCHEMA = "frozen_beta_engine/1"
+
+#: The one place the frozen beta may live, derived from this file so that no
+#: absolute path is baked in: ``<repo_root>/docs/prereg/frozen_beta_engine.json``.
+DEFAULT_FROZEN_BETA_PATH = (
+    Path(__file__).resolve().parents[1] / "docs" / "prereg" / "frozen_beta_engine.json"
+)
+
+#: The graded **lever** is not a module constant: it is read off the frozen artefact's
+#: own stored geometry as the one-way distance ``x_load - x_c`` (station centroid to
+#: load column) doubled, in the operand order of the pre-registration's generator,
+#: ``tools/host/microstrip_load_prereg_numbers.py:524-529`` and ``:1025``:
+#: ``X_C`` = 15.2 mm, ``X_LOAD = LOAD_COLUMNS[0] * CELL = 55 * (1.6e-3 / 4)``,
+#: ``LEVER_FIT_TO_LOAD = X_LOAD - X_C`` and
+#: ``DEG_PER_RAD_PER_M = degrees(1) * 2.0 * LEVER_FIT_TO_LOAD``.  A beta error
+#: ``U_beta`` moves the graded phase by ``U_beta * that``; every consumer goes through
+#: :attr:`FrozenBeta.phase_deg_per_m_per_rad_per_m`.  For the published geometry the
+#: factor is 0.7792226013779199 deg per (rad/m), which IS ``math.degrees`` output and
+#: sits 3 ulp ABOVE ``math.degrees(0.0136)`` = 0.7792226013779195.  The whole gap is the
+#: operand: ``X_LOAD`` is one ulp above 0.022, so the lever is 0.013600000000000004 and
+#: not 0.0136.  (The generator evaluates it in the order ``57.29577951308232 * 2.0 *
+#: lever`` rather than ``degrees(2 * lever)``; here both orders land on the same
+#: double, so the order is quoted for fidelity and is not a second cause.)  The
+#: equality is pinned in the tests, not asserted here, so a drift is a test failure
+#: with a name.
+
+#: Length of a sha256 hex digest, used to sanity-check a stored fingerprint.
+_SHA256_HEX_LEN = 64
+
+
+class FrozenBetaError(RuntimeError):
+    """A frozen beta artefact exists in name only: it is unusable and refused.
+
+    Raised for a malformed or inconsistent artefact, for a payload that does not
+    state a real phase constant and a real uncertainty, for an overwrite of an
+    existing freeze, and for a geometry that is not the geometry of the freeze.
+    """
+
+
+class MissingFrozenBetaError(FrozenBetaError):
+    """The artefact is absent: a graded/loaded run is refused rather than guessed.
+
+    This is the refusal the freeze exists for.  The artefact is produced only after
+    the P1/P2/P3 controls; this loader never creates it, so a run that reaches this
+    exception has no beta and must not proceed.
+    """
+
+
+def _canonicalise(value: Any, where: str) -> Any:
+    """Return ``value`` in the digest form: floats as their ``repr``, keys kept.
+
+    ``bool`` is checked before ``int`` so that ``True`` never becomes ``1``.  A
+    numpy scalar is converted to its Python type first, so ``np.float64(0.5)`` and
+    ``0.5`` digest identically.  A string passes through unchanged, which is what
+    makes the canonicalised form -- the form the digest is taken over -- digest to
+    the same value as the geometry it was made from.  Anything else raises
+    :class:`FrozenBetaError`
+    naming ``where`` and the offending type, because a digest taken over a value
+    that has no canonical form would not be a digest of anything.
+    """
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, np.bool_):
+        return bool(value)
+    if isinstance(value, np.integer):
+        return int(value)
+    if isinstance(value, np.floating):
+        return repr(float(value))
+    if isinstance(value, float):
+        return repr(float(value))
+    if isinstance(value, int):
+        return int(value)
+    if isinstance(value, str):
+        return value
+    if isinstance(value, Mapping):
+        canonical: dict[str, Any] = {}
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise FrozenBetaError(
+                    f"geometry field {where!r} has a non-string key "
+                    f"{key!r} of type {type(key).__name__}: a digest needs string keys")
+            canonical[key] = _canonicalise(item, f"{where}.{key}")
+        return canonical
+    if isinstance(value, (list, tuple)):
+        return [_canonicalise(item, f"{where}[{index}]")
+                for index, item in enumerate(value)]
+    raise FrozenBetaError(
+        f"geometry field {where!r} has unsupported type {type(value).__name__}: "
+        f"a digest is taken over numbers, booleans, strings, sequences and mappings "
+        f"only, so this geometry cannot be fingerprinted")
+
+
+def _native(value: Any) -> Any:
+    """Return ``value`` as plain Python types: numbers stay numbers, tuples become lists.
+
+    Used for the geometry the artefact *stores*, which a human has to read: a
+    ``np.float64(0.4e-3)`` is stored as ``0.0004`` and never as the ``"0.0004"``
+    string the digest is taken over.  Mappings and sequences are copied -- not
+    aliased from the caller's mapping -- and numpy scalars become their Python type,
+    so the copy is JSON-serialisable and independent of the mapping it came from.
+    """
+    if isinstance(value, np.bool_):
+        return bool(value)
+    if isinstance(value, np.integer):
+        return int(value)
+    if isinstance(value, np.floating):
+        return float(value)
+    if isinstance(value, Mapping):
+        return {key: _native(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_native(item) for item in value]
+    return value
+
+
+def geometry_fingerprint(fields: Mapping[str, Any]) -> str:
+    """Return the sha256 hex digest of a geometry mapping, as lowercase hex.
+
+    The digest is over ``json.dumps(canonical, sort_keys=True,
+    separators=(",", ":"), ensure_ascii=False)`` in UTF-8, where ``canonical`` is
+    :func:`_canonicalise` of ``fields``.  Sorting the keys makes the digest
+    independent of insertion order; floats enter as ``repr(float(v))`` and ints stay
+    ints, so ``1`` (int) and ``1.0`` (float) MAY differ -- deliberately, since the
+    two are different geometry statements.
+
+    Raises:
+        FrozenBetaError: If ``fields`` is not a mapping, is empty, or holds a value
+            with no canonical form (the message names the key and the type).  An
+            empty geometry cannot be compared against, so it is refused rather than
+            digested into a constant.
+    """
+    if not isinstance(fields, Mapping):
+        raise FrozenBetaError(
+            f"geometry must be a mapping of field names to values, got "
+            f"{type(fields).__name__}")
+    if not fields:
+        raise FrozenBetaError(
+            "geometry is empty: an empty geometry cannot be compared against, so it "
+            "is refused rather than digested into a constant")
+    canonical = _canonicalise(fields, "geometry")
+    text = json.dumps(
+        canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _required_positive(value: Any, name: str) -> float:
+    """Return ``value`` as a finite, strictly positive float, or refuse.
+
+    Used for ``beta_engine`` and for ``U_beta_P``: a zero or negative uncertainty is
+    not an uncertainty, and a missing number is never defaulted, so both are refused
+    by name rather than substituted.
+    """
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise FrozenBetaError(
+            f"{name} must be a number, got {value!r} of type {type(value).__name__}: "
+            f"it is never defaulted") from None
+    if not math.isfinite(number):
+        raise FrozenBetaError(f"{name} must be finite [rad/m], got {number!r}")
+    if number <= 0.0:
+        raise FrozenBetaError(
+            f"{name} must be strictly positive [rad/m], got {number!r}: a zero or "
+            f"negative value is not a real phase constant and not an uncertainty")
+    return number
+
+
+def _optional_finite(value: Any, name: str) -> float | None:
+    """Return ``value`` as a finite float, ``None`` when not supplied, or refuse."""
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise FrozenBetaError(
+            f"{name} must be a number or None, got {value!r} of type "
+            f"{type(value).__name__}") from None
+    if not math.isfinite(number):
+        raise FrozenBetaError(f"{name} must be finite when supplied, got {number!r}")
+    return number
+
+
+def _string_mapping(value: Any, name: str) -> dict:
+    """Return a copied ``str -> str`` mapping, refusing anything else or empty."""
+    if not isinstance(value, Mapping):
+        raise FrozenBetaError(
+            f"{name} must be a non-empty mapping of strings, got "
+            f"{type(value).__name__}")
+    if not value:
+        raise FrozenBetaError(
+            f"{name} is empty: a freeze with no stated origin cannot be audited, so "
+            f"it is refused")
+    copied: dict[str, str] = {}
+    for key, item in value.items():
+        if not isinstance(key, str) or not isinstance(item, str):
+            raise FrozenBetaError(
+                f"{name} must map strings to strings, got key {key!r} "
+                f"({type(key).__name__}) -> {item!r} ({type(item).__name__})")
+        copied[key] = item
+    return copied
+
+
+def build_frozen_beta_payload(
+    *,
+    beta_engine_rad_per_m: float,
+    U_beta_P_rad_per_m: float,
+    sigma_beta_rad_per_m: float | None = None,
+    beta_P1_rad_per_m: float | None = None,
+    beta_P3_rad_per_m: float | None = None,
+    F_P: float | None = None,
+    U_phase_repeat_deg: float | None = None,
+    provenance: Mapping[str, str],
+    geometry: Mapping[str, Any],
+) -> dict:
+    """Validate the frozen numbers and return the JSON-shaped artefact payload.
+
+    ``beta_engine_rad_per_m`` and ``U_beta_P_rad_per_m`` are required and must be
+    finite and strictly positive; they are never defaulted.  The optional fields are
+    stored as ``None`` when not supplied and must be finite when they are;
+    ``F_P`` must also lie in ``[0, 1)``, being a load-free ``|Gamma|``.
+    ``provenance`` must be a non-empty mapping of strings (where the numbers came
+    from: the P1/P2/P3 controls) and ``geometry`` a non-empty mapping of the frozen
+    configuration, which is digested into ``geometry_fingerprint``.  The digest
+    covers the *canonical* form of the geometry (floats as their ``repr`` strings,
+    see :func:`geometry_fingerprint`), while the stored ``geometry`` is a detached
+    copy in plain Python types -- floats stay JSON numbers -- because the frozen
+    artefact is a document a human and a reviewer read, and a number rendered as
+    text would misrepresent it as a string.  :func:`load_frozen_beta` re-canonicalises
+    the geometry it reads back and refuses the artefact unless that digest equals the
+    published one, so the two forms cannot drift apart unseen.
+
+    Raises:
+        FrozenBetaError: On any missing, non-numeric, non-finite, non-positive or
+            out-of-range value, on an empty ``provenance`` or ``geometry``, and on a
+            geometry value that has no canonical form.
+    """
+    beta_engine = _required_positive(beta_engine_rad_per_m, "beta_engine_rad_per_m")
+    u_beta = _required_positive(U_beta_P_rad_per_m, "U_beta_P_rad_per_m")
+
+    f_p = _optional_finite(F_P, "F_P")
+    if f_p is not None and not (0.0 <= f_p < 1.0):
+        raise FrozenBetaError(
+            f"F_P must lie in [0, 1) when supplied -- it is a load-free |Gamma| -- "
+            f"got {f_p!r}")
+
+    if not isinstance(geometry, Mapping):
+        raise FrozenBetaError(
+            f"geometry must be a non-empty mapping, got {type(geometry).__name__}")
+    if not geometry:
+        raise FrozenBetaError(
+            "geometry is empty: the freeze would bind to no configuration, so it is "
+            "refused")
+
+    # Digest first: it validates the geometry (a value with no canonical form is
+    # refused there, by key and by type) and publishes the digest of the canonical
+    # form, which is not the form stored below.
+    fingerprint = geometry_fingerprint(geometry)
+    stored_geometry = _native(geometry)
+
+    return {
+        "schema": FROZEN_BETA_SCHEMA,
+        "frozen": True,
+        "beta_engine_rad_per_m": beta_engine,
+        "U_beta_P_rad_per_m": u_beta,
+        "sigma_beta_rad_per_m": _optional_finite(
+            sigma_beta_rad_per_m, "sigma_beta_rad_per_m"),
+        "beta_P1_rad_per_m": _optional_finite(
+            beta_P1_rad_per_m, "beta_P1_rad_per_m"),
+        "beta_P3_rad_per_m": _optional_finite(
+            beta_P3_rad_per_m, "beta_P3_rad_per_m"),
+        "F_P": f_p,
+        "U_phase_repeat_deg": _optional_finite(
+            U_phase_repeat_deg, "U_phase_repeat_deg"),
+        "provenance": _string_mapping(provenance, "provenance"),
+        "geometry": stored_geometry,
+        "geometry_fingerprint": fingerprint,
+    }
+
+
+def write_frozen_beta(path=None, *, overwrite=False, **payload_kwargs) -> dict:
+    """Freeze the numbers once: write the artefact and return the payload written.
+
+    The payload comes from :func:`build_frozen_beta_payload` and is written as UTF-8
+    JSON with ``indent=2`` and sorted keys plus a trailing newline, so the file is
+    diffable and its bytes are a function of its contents only.  Missing parent
+    directories are created; an existing artefact is **not** replaced.
+
+    Args:
+        path: Target file; defaults to :data:`DEFAULT_FROZEN_BETA_PATH`.
+        overwrite: Replace an existing artefact.  Only for a freeze that was never
+            valid -- a freeze is not re-taken because a later run disliked it.
+        **payload_kwargs: Passed to :func:`build_frozen_beta_payload`.
+
+    Raises:
+        FrozenBetaError: If the target exists and ``overwrite`` is not ``True`` (the
+            message names the path and says a freeze is not re-taken), or if the
+            payload is refused.
+    """
+    target = Path(DEFAULT_FROZEN_BETA_PATH if path is None else path)
+    if target.exists() and not overwrite:
+        raise FrozenBetaError(
+            f"a frozen beta artefact already exists at {target}: a freeze is not "
+            f"re-taken, so it is not overwritten. Pass overwrite=True only to replace "
+            f"a freeze that was never valid.")
+    payload = build_frozen_beta_payload(**payload_kwargs)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    target.write_text(text, encoding="utf-8")
+    return payload
+
+
+@dataclass(frozen=True)
+class FrozenBeta:
+    """The frozen phase constant and its published uncertainty.
+
+    ``beta_engine_rad_per_m`` is the one phase constant a graded reflection may be
+    de-embedded with; ``U_beta_P_rad_per_m`` is its uncertainty.  ``geometry`` is the
+    stored geometry the freeze was taken on, which is what the phase lever is read
+    off.  ``path`` is where the artefact was read from and ``raw`` the payload exactly
+    as parsed, so a run can cite both.
+    """
+
+    beta_engine_rad_per_m: float
+    U_beta_P_rad_per_m: float
+    sigma_beta_rad_per_m: float | None
+    beta_P1_rad_per_m: float | None
+    beta_P3_rad_per_m: float | None
+    F_P: float | None
+    U_phase_repeat_deg: float | None
+    geometry_fingerprint: str
+    geometry: dict
+    provenance: dict
+    path: str
+    raw: dict
+
+    @property
+    def phase_deg_per_m_per_rad_per_m(self) -> float:
+        """Phase lever [deg per (rad/m)]: ``degrees(1) * 2.0 * (x_load - x_c)``.
+
+        The lever is derived from this artefact's own stored geometry -- the one-way
+        distance ``x_load_m - x_centroid_m``, station centroid to load column,
+        doubled -- in the operand order of the pre-registration's generator
+        (``tools/host/microstrip_load_prereg_numbers.py:1025``), so a beta error
+        ``U_beta`` moves the graded phase by ``U_beta * this`` degrees.  For the
+        published geometry (``x_load_m = 55 * (1.6e-3 / 4)``, ``x_centroid_m =
+        0.0152``) that is 0.7792226013779199, which IS ``math.degrees`` output and 3
+        ulp ABOVE ``math.degrees(0.0136)`` = 0.7792226013779195; the whole gap is the
+        operand, ``X_LOAD`` being one ulp above 0.022 (lever 0.013600000000000004, not
+        0.0136), evaluated in the generator's order ``57.29577951308232 * 2.0 *
+        lever``.  Nothing is hard-coded: a freeze taken on another geometry yields
+        that geometry's lever.  Read-only: the lever is a property of the frozen
+        configuration, not a knob a caller may set.
+        """
+        return math.degrees(1.0) * 2.0 * (
+            self.geometry["x_load_m"] - self.geometry["x_centroid_m"])
+
+
+def _artefact_positive(raw: Mapping[str, Any], name: str, path: Path) -> float:
+    """Read a required positive number out of a parsed artefact, or refuse."""
+    if name not in raw:
+        raise FrozenBetaError(
+            f"frozen beta artefact at {path} carries no {name!r}: the freeze is "
+            f"incomplete and a loaded run is refused")
+    return _required_positive(raw[name], f"{name} in {path}")
+
+
+def _artefact_optional(raw: Mapping[str, Any], name: str, path: Path) -> float | None:
+    """Read an optional number out of a parsed artefact, ``None`` when absent."""
+    if name not in raw or raw[name] is None:
+        return None
+    return _optional_finite(raw[name], f"{name} in {path}")
+
+
+def load_frozen_beta(path=None, *, geometry=None) -> FrozenBeta:
+    """Load the frozen phase constant, refusing anything that is not a real freeze.
+
+    With ``geometry`` supplied, the caller's :func:`geometry_fingerprint` must equal
+    the stored digest **exactly**; with ``geometry`` omitted there is no comparison
+    and the artefact is returned unchecked (the deliberate "unchecked" path).  The
+    file is read and never written, created or touched.
+
+    Args:
+        path: Artefact to read; defaults to :data:`DEFAULT_FROZEN_BETA_PATH`.
+        geometry: The geometry the caller is about to run, to be matched against the
+            geometry the freeze was taken on.
+
+    Returns:
+        The frozen values, the fingerprint, the provenance, the path and the raw
+        payload.
+
+    Raises:
+        MissingFrozenBetaError: If the artefact does not exist.  This is the refusal
+            of a graded/loaded run: the artefact is produced only after the P1/P2/P3
+            controls and is never created here.
+        FrozenBetaError: If the artefact is unreadable or not valid JSON, is not a
+            JSON object, has no ``schema`` or a different one, has ``frozen`` that is
+            not the boolean ``True``, lacks a finite and strictly positive
+            ``beta_engine_rad_per_m`` or ``U_beta_P_rad_per_m``, or lacks a
+            non-empty/self-consistent ``geometry_fingerprint``; or if ``geometry`` was
+            supplied and its digest differs (the message names both digests).
+    """
+    target = Path(DEFAULT_FROZEN_BETA_PATH if path is None else path)
+    if not target.exists():
+        raise MissingFrozenBetaError(
+            f"no frozen beta artefact at {target}: a graded/loaded run is refused "
+            f"because beta_engine was never frozen. The artefact is produced only "
+            f"after the P1/P2/P3 controls; it is not created here and no fitted or "
+            f"analytic beta stands in for it.")
+
+    try:
+        text = target.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise FrozenBetaError(
+            f"frozen beta artefact at {target} is unreadable: {exc}") from exc
+    try:
+        raw = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise FrozenBetaError(
+            f"frozen beta artefact at {target} is not valid JSON: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise FrozenBetaError(
+            f"frozen beta artefact at {target} must be a JSON object, got "
+            f"{type(raw).__name__}")
+
+    if "schema" not in raw:
+        raise FrozenBetaError(
+            f"frozen beta artefact at {target} carries no 'schema': the layout of "
+            f"the freeze cannot be identified, so it is refused")
+    if raw["schema"] != FROZEN_BETA_SCHEMA:
+        raise FrozenBetaError(
+            f"frozen beta artefact at {target} declares schema {raw['schema']!r}, "
+            f"this code reads {FROZEN_BETA_SCHEMA!r}: schema drift is refused, since a "
+            f"freeze taken under another layout is not the same declaration")
+
+    frozen = raw.get("frozen")
+    if frozen is not True:
+        raise FrozenBetaError(
+            f"frozen beta artefact at {target} has 'frozen' = {frozen!r} "
+            f"({type(frozen).__name__}), not the boolean True: a value that only "
+            f"looks frozen is not a freeze, so the run is refused")
+
+    beta_engine = _artefact_positive(raw, "beta_engine_rad_per_m", target)
+    u_beta = _artefact_positive(raw, "U_beta_P_rad_per_m", target)
+
+    stored = raw.get("geometry_fingerprint")
+    if not isinstance(stored, str) or not stored.strip():
+        raise FrozenBetaError(
+            f"frozen beta artefact at {target} carries no usable "
+            f"'geometry_fingerprint' (got {stored!r}): the freeze would not be bound "
+            f"to a geometry, so it is refused")
+    if len(stored) != _SHA256_HEX_LEN or any(c not in "0123456789abcdef" for c in stored):
+        raise FrozenBetaError(
+            f"frozen beta artefact at {target} carries geometry_fingerprint "
+            f"{stored!r}, which is not a lowercase sha256 hex digest")
+    if "geometry" in raw:
+        # Self-consistency of the artefact itself, independent of any caller: the
+        # published digest must be the digest of the geometry it is published with.
+        recomputed = geometry_fingerprint(raw["geometry"])
+        if recomputed != stored:
+            raise FrozenBetaError(
+                f"frozen beta artefact at {target} is inconsistent: it publishes "
+                f"geometry_fingerprint {stored!r} beside a geometry whose digest is "
+                f"{recomputed!r}. One of the two was edited after the freeze, so the "
+                f"artefact is refused.")
+
+    if geometry is not None:
+        computed = geometry_fingerprint(geometry)
+        if computed != stored:
+            raise FrozenBetaError(
+                f"frozen beta at {target} belongs to a different geometry: its "
+                f"geometry_fingerprint is {stored!r} but the caller's geometry digests "
+                f"to {computed!r}. A loaded run against this geometry is refused -- "
+                f"there is no tolerance and no partial match, because a grid that "
+                f"differs by a cell carries a different phase constant.")
+
+    return FrozenBeta(
+        beta_engine_rad_per_m=beta_engine,
+        U_beta_P_rad_per_m=u_beta,
+        sigma_beta_rad_per_m=_artefact_optional(
+            raw, "sigma_beta_rad_per_m", target),
+        beta_P1_rad_per_m=_artefact_optional(raw, "beta_P1_rad_per_m", target),
+        beta_P3_rad_per_m=_artefact_optional(raw, "beta_P3_rad_per_m", target),
+        F_P=_artefact_optional(raw, "F_P", target),
+        U_phase_repeat_deg=_artefact_optional(raw, "U_phase_repeat_deg", target),
+        geometry_fingerprint=stored,
+        geometry=dict(raw.get("geometry") or {}),
+        provenance=dict(raw.get("provenance") or {}),
+        path=str(target),
+        raw=raw,
+    )
