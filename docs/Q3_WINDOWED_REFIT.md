@@ -234,3 +234,46 @@ The withdrawal is recorded with its evidence in `docs/analysis/c12_clearance_pla
 3. Section 9 stands, and this errata strengthens it rather than weakening it. Section 9 argued that the choice of fitting window moves beta by 1426 ppm, hence `eps_eff` by 2.85e-3, which is larger than the entire excess over 1 that downstream work was arguing about, so that no `eps_eff` statement at the 1e-3 level survives until the window is settled. `docs/analysis/c12_clearance_plateau.md` confirms this from the other side: the far-minus-whole-record gap is not a constant, it runs from -2832.626 ppm at xbase to -2020.970 ppm at nc60, so the window cannot be settled by a single decision either.
 
 What section 8 got right, and what this errata does not touch: `alpha` collapses by a factor of 10 from n_clean = 18 to 30; `alpha`(30) = 0.0742 /m is 157 times its formal fit standard error; and xpad40 excludes the far absorber by changing `alpha` by 1.5 percent while moving only the far PML out by 40 cells. The decay at 30 cells of clearance is real. Only the claim that it has stopped changing beyond 30 is withdrawn.
+
+---
+
+## Dated correction - 2026-12-10 - the "+1426 ppm" figure above is historical, not a recomputation
+
+This section is appended. Nothing above it is edited. The +1426 ppm figure at line 74, and the values 129.8105 and 129.6252 it is derived from, are preserved exactly as written.
+
+A later ledger document, `docs/analysis/c6_estimator_benchmark.md` (table at lines 194-199), records a DIFFERENT pair of betas for the same two estimators: `study_beta` 129.806783904 on 406 stations and `beta_far` 129.625592238 on 150 stations, and states their gap as 0.181191665 rad/m = 0.13978 % (1397.8 ppm of `beta_far`).
+
+Recomputed exactly for that pair:
+
+| quantity | value |
+|---|---|
+| beta_whole (`study_beta`, 406 stations) | 129.806783904 |
+| beta_far (`beta_far`, 150 stations) | 129.625592238 |
+| difference | 0.181191666 rad/m (0.181191665516619 rad/m if taken from the full-precision `BETA_WHOLE_LEDGER`; C6's quoted 0.181191665 is that value rounded) |
+| ppm of beta_far (`1e6*(W-F)/F`) | 1397.807816 |
+| ppm of beta_whole (`1e6*(W-F)/W`) | 1395.856677 |
+
+Candidate pairs, and the ppm each yields under both conventions. `W1` = 129.806783904 (C6 line 196), `W2` = 129.8105 (this document, line 74 / column 406 above), `W3` = 129.80678390351662 (`BETA_WHOLE_LEDGER`); `F1` = 129.625592238 (C6 line 197), `F2` = 129.6252 (this document, the "150" column), `F3` = 129.6214 (the "100" column), `F4` = 129.6270 (the "200" column).
+
+| pair | W | F | ppm, denominator = F | ppm, denominator = W |
+|---|---|---|---|---|
+| W1 / F1 | 129.806783904 | 129.625592238 | 1397.807816 | 1395.856677 |
+| W1 / F2 | 129.806783904 | 129.6252 | 1400.837985 | 1398.878383 |
+| W1 / F3 | 129.806783904 | 129.6214 | 1430.195199 | 1428.152662 |
+| W1 / F4 | 129.806783904 | 129.6270 | 1386.932537 | 1385.011620 |
+| W2 / F1 | 129.8105 | 129.625592238 | 1426.475735 | 1424.443801 |
+| W2 / F2 | 129.8105 | 129.6252 | 1429.505991 | 1427.465421 |
+| W2 / F3 | 129.8105 | 129.6214 | 1458.864046 | 1456.738862 |
+| W2 / F4 | 129.8105 | 129.6270 | 1415.600145 | 1413.599054 |
+| W3 / F1 | 129.80678390351662 | 129.625592238 | 1397.807812 | 1395.856673 |
+| W3 / F2 | 129.80678390351662 | 129.6252 | 1400.837981 | 1398.878380 |
+| W3 / F3 | 129.80678390351662 | 129.6214 | 1430.195196 | 1428.152658 |
+| W3 / F4 | 129.80678390351662 | 129.6270 | 1386.932533 | 1385.011616 |
+
+Reading that table: NO candidate pair reproduces 1426 ppm to within 0.05 ppm under either convention (the closest is W2 / F1 under the far denominator, 1426.475735 ppm, i.e. 0.476 ppm high). 1397.8 ppm is reproduced by exactly two entries, both under the far denominator: W1 / F1 at 1397.807816 ppm and W3 / F1 at 1397.807812 ppm. 1430 ppm is not reproduced to within 0.05 ppm by any entry either: the closest are W1 / F3 and W3 / F3 under the far denominator at 1430.195199 and 1430.195196 ppm, while the pair behind this document's own +1430 row (W2 / F2, far denominator, i.e. 129.8105 minus 129.6252 over 129.6252) is exactly 1429.505991 ppm and matches 1430 only as a rounded integer.
+
+Consequently 1426 ppm is recorded as a HISTORICAL engineering relevance threshold, not an exact reproduction of the current primary capture's whole-record-versus-far-window discrepancy. It is not changed here, and it remains the frozen decision threshold used by `docs/analysis/p1_spatial_2beta_prereg.md`.
+
+The practical consequence is nil for the P1 outcome. `Gamma+` = 3.421743753572897e-04 is approximately 4.09x smaller than the recomputed discrepancy and 4.17x smaller than the frozen threshold, so `B_DETECTED_BUT_INSUFFICIENT` is unchanged under either figure. (Both ratios are taken in the 1e-6 units in which `T_RELEVANCE` is stated: 1397.807816 / 342.174375 = 4.0851 and 1426.0 / 342.174375 = 4.1675.)
+
+For the ruling on this correction see `docs/analysis/p1_te_adjudication.md`.
