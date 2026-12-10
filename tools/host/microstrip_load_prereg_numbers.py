@@ -30,9 +30,17 @@ import argparse
 import cmath
 import json
 import math
+import random
 import re
 import sys
 from pathlib import Path
+
+# WHY numpy for one solve and nothing else: table 8 asks what a wrong beta does
+# to a 2-amplitude LINEAR least-squares fit (a design matrix of two complex
+# exponentials), and hand-rolling that solve would be a second, un-audited
+# implementation of the estimator.  numpy is already a dependency of emfit, so
+# nothing new is pulled in; every other table stays pure arithmetic.
+import numpy as np
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
@@ -481,6 +489,487 @@ def table6(brackets: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# TABLE 7 - the lever arm: WHICH distance multiplies a beta error
+# ---------------------------------------------------------------------------
+# WHY the station centroid is the lever of the GRADED comparison: the estimator
+# fits two counter-rotating exponentials across the station window and reports
+# Gamma at the window's middle, so the rotation that carries that estimate to
+# the load column is exp(+2 j beta (x_load - x_c)).  The port plane is a further
+# x_c - x_port away and takes no part in the fit: grading there instead is
+# ALGEBRAICALLY THE SAME COMPARISON, because with the same beta on both sides the
+# factor exp(-2 j beta d) multiplies the measurement and the prediction alike and
+# therefore cancels in their ratio.  So a beta error enters the graded phase
+# through two candidate levers of different length -- 2 (x_load - x_c) for the
+# graded comparison, 2 d for the table-1 de-embed -- and quoting the wrong one
+# overstates the sensitivity by d / (x_load - x_c).
+STATION_X = tuple(
+    X_FIRST + i * (X_LAST - X_FIRST) / (N_STATIONS - 1) for i in range(N_STATIONS)
+)
+X_C = sum(STATION_X) / len(STATION_X)          # station centroid, 15.2 mm
+X_LOAD = LOAD_COLUMNS[0] * CELL                # 22.0 mm, the N = 55 column
+LEVER_FIT_TO_LOAD = X_LOAD - X_C               # 6.8 mm  -- the graded lever
+LEVER_PORT_TO_LOAD = D_N55                     # 18.8 mm -- the table-1 lever
+LEVERS = (
+    ("fit_to_load", LEVER_FIT_TO_LOAD,
+     "station centroid -> load column (the graded lever)"),
+    ("port_to_load", LEVER_PORT_TO_LOAD,
+     "port plane -> load column (the table-1 de-embed lever)"),
+)
+
+# WHY the last ladder rung is not a round number: the measured engine/model beta
+# ratio recorded in the evidence file is 1.0455616..., i.e. delta = 0.045562 is
+# the delta that evidence actually implies.  It is carried in both ladders so the
+# tables can be read at the size of the discrepancy that was observed.
+DELTA_LADDER_LEVER = (0.001, 0.003, 0.01, 0.03, 0.045562)
+
+# WHY these two numbers are TYPED with a provenance string: they are a CITED
+# measurement (the reported beta of a completed build), not something this file
+# can recompute -- recomputing it would mean running the study.  Everything else
+# in table 7 is arithmetic on the constants above.
+BETA_ENGINE_CITED = 240.827412                 # rad/m, as reported
+BETA_MODEL_CITED = 230.332850                  # rad/m, as reported
+BETA_CITED_SOURCE = "evidence/termination/build_A_p51_n9600.json"
+
+
+def _common_beta_cancellation(n_samples: int = 64,
+                             seed: int = 20240501) -> tuple[float, tuple]:
+    """Max |ratio_port - ratio_load| over random loads and two different betas.
+
+    WHY a numerical check and not just the algebra: the claim that the port-plane
+    and load-plane gradings are the same comparison is the whole reason table 7
+    exists, and it is cheap to prove on data.  Two DIFFERENT betas are tried
+    because the identity has to hold for whatever beta the engine supplies, not
+    for the one this file happens to compute.
+    """
+    rng = random.Random(seed)
+    betas = (BETA, 0.98 * BETA)
+    worst = 0.0
+    for _ in range(n_samples):
+        g_meas = complex(rng.uniform(-1.0, 1.0), rng.uniform(-1.0, 1.0))
+        g_pred = complex(rng.uniform(-1.0, 1.0), rng.uniform(-1.0, 1.0))
+        if abs(g_pred) < 1e-3 or abs(g_meas) < 1e-3:
+            continue
+        g_meas /= max(1.0, abs(g_meas))        # keep |Gamma| <= 1
+        g_pred /= max(1.0, abs(g_pred))
+        for beta in betas:
+            # the measured datum sits at the station centroid, the prediction at
+            # the load column; both are rotated to the PORT plane with the SAME
+            # beta, which is the only assumption the identity needs.
+            meas_port = g_meas * cmath.exp(-2j * beta * (X_C - X_PORT))
+            pred_port = g_pred * cmath.exp(-2j * beta * (X_LOAD - X_PORT))
+            ratio_port = meas_port / pred_port
+            # the same comparison done at the LOAD plane, where beta never enters
+            ratio_load = (g_meas * cmath.exp(+2j * beta * LEVER_FIT_TO_LOAD)) / g_pred
+            worst = max(worst, abs(ratio_port - ratio_load))
+    return worst, betas
+
+
+def table7() -> dict:
+    worst, betas = _common_beta_cancellation()
+    rows = []
+    for delta in DELTA_LADDER_LEVER:
+        rows.append({
+            "delta_fraction": delta,
+            "delta_percent": 100.0 * delta,
+            "plane_rotation_deg": {
+                tag: _deg(2.0 * lever * delta * BETA) for tag, lever, _d in LEVERS
+            },
+        })
+    ratio = BETA_ENGINE_CITED / BETA_MODEL_CITED
+    return {
+        "x_port_m": X_PORT,
+        "x_c_m": X_C,
+        "x_load_m": X_LOAD,
+        "d_m": D_N55,
+        "station_x_m": list(STATION_X),
+        "levers": {
+            tag: {
+                "L_m": lever,
+                "L_mm": lever * 1e3,
+                "two_L_m": 2.0 * lever,
+                "two_L_mm": 2.0 * lever * 1e3,
+                "description": desc,
+            } for tag, lever, desc in LEVERS
+        },
+        "delta_ladder": rows,
+        "common_beta_cancels_port_vs_load": worst < 1e-12,
+        "common_beta_max_abs_deviation": worst,
+        "common_beta_check": {
+            "n_samples": 64,
+            "seed": 20240501,
+            "betas_rad_per_m": list(betas),
+            "statistic": "max over samples and betas of |meas/pred at the port plane "
+                         "- meas/pred at the load plane|",
+        },
+        "cited_beta_engine": {
+            "beta_engine_rad_per_m": BETA_ENGINE_CITED,
+            "beta_model_rad_per_m": BETA_MODEL_CITED,
+            "beta_engine_over_model_measured": ratio,
+            "delta_implied_fraction": ratio - 1.0,
+            "two_d_beta_engine_deg": _deg(2.0 * D_N55 * BETA_ENGINE_CITED),
+            "two_d_beta_engine_mod360_deg": _mod360(_deg(2.0 * D_N55 * BETA_ENGINE_CITED)),
+            "two_d_beta_model_deg": _deg(2.0 * D_N55 * BETA_MODEL_CITED),
+            "two_d_beta_model_mod360_deg": _mod360(_deg(2.0 * D_N55 * BETA_MODEL_CITED)),
+            "two_d_delta_beta_deg": _deg(
+                2.0 * D_N55 * (BETA_ENGINE_CITED - BETA_MODEL_CITED)),
+            "two_d_delta_beta_fit_lever_deg": _deg(
+                2.0 * LEVER_FIT_TO_LOAD * (BETA_ENGINE_CITED - BETA_MODEL_CITED)),
+            "status": "CITED from " + BETA_CITED_SOURCE + "; NOT recomputed here",
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# TABLE 8 - the estimator's beta-error transfer function (computed, not asserted)
+# ---------------------------------------------------------------------------
+# WHAT this is: the TRANSFER FUNCTION of the estimator used on the run, not a
+# claim about how much a beta error "matters".  Exact 9-station data are built
+# with the true beta, the same 2-amplitude linear least squares is re-run at
+# beta (1 + delta), and the recovered load-plane Gamma is differenced against the
+# truth it came from.  Every entry is therefore a property of the estimator.
+# WHY the normalized residual is the useful column: it is computed from the data
+# the run actually produced and needs no knowledge of the truth, so it is a
+# SENSITIVE IN-RUN DETECTOR of a wrong beta -- if a real fit lands on the
+# residual listed at delta = 1 %, the beta in use is off by about 1 %, and that
+# is visible before any comparison against the truth column is attempted.
+BETA_DELTA_LADDER = (0.0005, 0.001, 0.002, 0.003, 0.005, 0.01, 0.02, 0.03,
+                     0.045562, 0.1)
+BETA_TRANSFER_CASES = (("M", Z0_HJ), ("Q", 0.5 * Z0_HJ))
+
+
+def _two_amplitude_fit(u: list[float], v: list[complex],
+                      beta_used: float) -> tuple[complex, complex, float]:
+    """Solve v = A exp(-j b u) + B exp(+j b u) by linear least squares.
+
+    WHY linear: once beta is FIXED the model is linear in the two amplitudes, so
+    the fit is one closed-form least-squares solve with no iteration and no start
+    value -- i.e. the recovered B/A is a deterministic function of (data, beta),
+    which is exactly what a transfer function has to be.
+    """
+    design = np.empty((len(u), 2), dtype=complex)
+    for column, sign in enumerate((-1.0, +1.0)):
+        design[:, column] = [cmath.exp(sign * 1j * beta_used * ui) for ui in u]
+    rhs = np.asarray(v, dtype=complex)
+    solution, *_ = np.linalg.lstsq(design, rhs, rcond=None)
+    amp_a, amp_b = complex(solution[0]), complex(solution[1])
+    residual = float(np.linalg.norm(rhs - design @ solution) / np.linalg.norm(rhs))
+    return amp_a, amp_b, residual
+
+
+def _invert_ladder(rows: list[dict], key: str, limit: float) -> dict:
+    """Largest delta with |rows[i][key]| <= limit, by LINEAR INTERPOLATION.
+
+    WHY interpolate: the ladder is a coarse sample of a smooth transfer function,
+    so the crossing is quoted from the two rungs that bracket it instead of being
+    snapped to a rung; the quoted delta then describes the curve, not the ladder's
+    spacing.  |error| is used because the sign of the error is not what a
+    tolerance bounds.
+    """
+    method = "linear interpolation in (delta, |error|) between the bracketing rungs"
+    if abs(rows[0][key]) > limit:
+        return {"delta": None, "method": method,
+                "note": "limit already exceeded at the first rung "
+                        f"(delta = {rows[0]['delta_fraction']})"}
+    previous = rows[0]
+    for row in rows[1:]:
+        if abs(row[key]) > limit:
+            x0, y0 = previous["delta_fraction"], abs(previous[key])
+            x1, y1 = row["delta_fraction"], abs(row[key])
+            return {"delta": x0 + (limit - y0) * (x1 - x0) / (y1 - y0),
+                    "bracketed_by": [x0, x1], "method": method}
+        previous = row
+    return {"delta": rows[-1]["delta_fraction"], "method": method,
+            "note": "stays within the limit over the whole ladder; the quoted "
+                    "delta is the top rung, not a crossing"}
+
+
+def _beta_transfer_case(r_ohm: float) -> dict:
+    gamma_truth = gamma_series_r(r_ohm, Z0_HJ, X_CUT_NOMINAL)
+    gamma_mid = gamma_truth * cmath.exp(-2j * BETA * LEVER_FIT_TO_LOAD)
+    u = [x - X_C for x in STATION_X]
+    v = [cmath.exp(-1j * BETA * ui) + gamma_mid * cmath.exp(+1j * BETA * ui)
+         for ui in u]
+    rows = []
+    for delta in BETA_DELTA_LADDER:
+        beta_used = BETA * (1.0 + delta)
+        amp_a, amp_b, residual = _two_amplitude_fit(u, v, beta_used)
+        gamma_mid_rec = amp_b / amp_a
+        # WHY +2 j b (x_load - x_c) with the USED beta: the analysis rotates with
+        # the beta it believes in, so a wrong beta is applied twice -- once in the
+        # fit, once in the rotation -- exactly as it is on a real run.
+        gamma_load_rec = gamma_mid_rec * cmath.exp(+2j * beta_used * LEVER_FIT_TO_LOAD)
+        rows.append({
+            "delta_fraction": delta,
+            "delta_percent": 100.0 * delta,
+            "beta_used_rad_per_m": beta_used,
+            "plane_rotation_deg": _deg(2.0 * LEVER_FIT_TO_LOAD * delta * BETA),
+            "recovered_abs_Gamma": abs(gamma_load_rec),
+            "abs_error_percent_vs_truth": 100.0 * (abs(gamma_load_rec) - abs(gamma_truth))
+                                         / abs(gamma_truth),
+            "phase_error_deg_vs_truth": _wrap180(
+                _deg(cmath.phase(gamma_load_rec) - cmath.phase(gamma_truth))),
+            "normalized_residual": residual,
+        })
+    at_one_percent = next(r for r in rows if r["delta_fraction"] == 0.01)
+    return {
+        "r_ohm": r_ohm,
+        "z0_ohm": Z0_HJ,
+        "x_cut_ohm": X_CUT_NOMINAL,
+        "truth_abs_Gamma": abs(gamma_truth),
+        "truth_phase_deg": _wrap180(_deg(cmath.phase(gamma_truth))),
+        "rows": rows,
+        "delta_max_for_abs_error_0p1_percent": _invert_ladder(
+            rows, "abs_error_percent_vs_truth", 0.1),
+        "delta_max_for_phase_error_0p1_deg": _invert_ladder(
+            rows, "phase_error_deg_vs_truth", 0.1),
+        "normalized_residual_at_delta_0p01": at_one_percent["normalized_residual"],
+    }
+
+
+def table8() -> dict:
+    return {
+        "station_u_mm": [(x - X_C) * 1e3 for x in STATION_X],
+        "beta_rad_per_m": BETA,
+        "lever_mm": LEVER_FIT_TO_LOAD * 1e3,
+        "cases": {name: _beta_transfer_case(r) for name, r in BETA_TRANSFER_CASES},
+        "reading": "this is the ESTIMATOR'S BETA-ERROR TRANSFER FUNCTION; the "
+                   "normalized residual is a sensitive in-run detector of a wrong beta",
+    }
+
+
+# ---------------------------------------------------------------------------
+# TABLE 9 - full-model predictions for the declared wrong models
+# ---------------------------------------------------------------------------
+# WHY the full model in every row, series cut capacitance included: a wrong-model
+# separation quoted against an IDEAL-RESISTOR shortcut would be a separation from
+# a model nobody fits.  Every series variant below carries C_cut (X_cut over the
+# full {inf, 300, 200} set) so the comparison is full model against full model.
+# WHY the range and not the nominal centre: truth and wrong model are each known
+# only to a bracket (Z0 by two independent routes, X_cut by a "few hundred ohms"
+# statement), so the honest discriminator is whether the two RANGES overlap.  The
+# separation is therefore the MINIMUM over all (truth, wrong) pairs of the two
+# brackets -- if that minimum sits below the tolerances, some admissible pair of
+# truth and wrong model is indistinguishable whatever the centres say.
+# WHY the rule "separation > 2T": T is the PER-HYPOTHESIS uncertainty RADIUS, so
+# two hypotheses are told apart when their radii do not overlap, i.e. when the
+# separation exceeds the SUM of the two radii = 2T.  The pairwise-contrast
+# alternative (each hypothesis against a shared reference) is NOT used here
+# because it drags a third model into a two-hypothesis decision, and mixing the
+# two rules would make the same number resolved under one and unresolved under
+# the other.  Magnitude and phase are graded SEPARATELY and no overall label is
+# issued: they are independent channels with independent tolerances.
+THRESHOLDS_MAG_PCT = (1.0, 1.14, 2.25)
+THRESHOLDS_PHI_DEG = (3.0, 5.0, 10.0, 16.375)
+X_CUT_SERIES_ONLY = X_CUTS[1:]                  # (300, 200); inf would mean present
+NO_CUT = (("n/a", None),)                       # model has no series cut to sweep
+X_SERIES_SHUNT_CHECK = 1.0 / (OMEGA * C_SHUNT)  # = Z0_HJ/100 = 0.48685768 ohm
+
+
+def _gamma_of_z(z_e: complex, z0: float) -> complex:
+    return z_e / (z_e + 2.0 * z0)
+
+
+def _gamma_shunt_r(r_ohm: float, z0: float) -> complex:
+    z = 1.0 / (1.0 / r_ohm + 1.0 / z0)
+    return (z - z0) / (z + z0)
+
+
+def _gamma_series_c(x_ohm: float, z0: float) -> complex:
+    z_s = -1j * x_ohm
+    return z_s / (z_s + 2.0 * z0)
+
+
+def _model_rows(builder, x_cuts) -> list[dict]:
+    rows = []
+    for z0, tag in Z0_BRACKET:
+        for x_tag, x_cut in x_cuts:
+            g = builder(z0, x_cut)
+            rows.append({
+                "z0_ohm": z0,
+                "z0_tag": tag,
+                "x_cut_ohm": x_tag,
+                "gamma_abs": abs(g),
+                "gamma_phase_deg": _wrap180(_deg(cmath.phase(g))),
+            })
+    return rows
+
+
+def _range_block(rows: list[dict]) -> dict:
+    return {
+        "abs_Gamma_min": min(r["gamma_abs"] for r in rows),
+        "abs_Gamma_max": max(r["gamma_abs"] for r in rows),
+        "phase_deg_min": min(r["gamma_phase_deg"] for r in rows),
+        "phase_deg_max": max(r["gamma_phase_deg"] for r in rows),
+        "n_points": len(rows),
+        "rows": rows,
+    }
+
+
+def _separations(truth_rows: list[dict], wrong_rows: list[dict]) -> dict:
+    """MINIMUM separation over all (truth, wrong) range pairs.
+
+    WHY the minimum and not centre-to-centre: both models are brackets, so the
+    worst admissible pair is what decides whether the check can discriminate; a
+    centre-to-centre number would be optimistic by half the bracket widths.
+    """
+    return {
+        "mag_separation_percent": min(
+            100.0 * abs(w["gamma_abs"] - t["gamma_abs"]) / t["gamma_abs"]
+            for t in truth_rows for w in wrong_rows),
+        "phase_separation_deg": min(
+            abs(_wrap180(w["gamma_phase_deg"] - t["gamma_phase_deg"]))
+            for t in truth_rows for w in wrong_rows),
+    }
+
+
+def _verdict_rows(separation: float, thresholds) -> list[dict]:
+    return [{
+        "T": t,
+        "2T": 2.0 * t,
+        "verdict": "RESOLVED" if separation > 2.0 * t else "UNRESOLVED_AT_FLOOR",
+    } for t in thresholds]
+
+
+def _series_variants(r_ohm: float) -> list[tuple]:
+    return [
+        ("W1_element_absent",
+         "series element missing, bare cut only: Z_e = -j X_cut",
+         lambda z0, x: _gamma_of_z(-1j * x, z0), X_CUT_SERIES_ONLY),
+        ("W1b_perfect_open",
+         "series element missing entirely: Z_e = inf, Gamma_load = +1 exactly",
+         lambda z0, x: complex(1.0, 0.0), NO_CUT),
+        ("W2_transposed",
+         "same resistance applied as a SHUNT element: Z = 1/(1/R + 1/Z0)",
+         lambda z0, x: _gamma_shunt_r(r_ohm, z0), NO_CUT),
+        ("W3_value_off_R_x2",
+         "R doubled, series, with the cut capacitance",
+         lambda z0, x: gamma_series_r(2.0 * r_ohm, z0, x), X_CUTS),
+        ("W3_value_off_R_half",
+         "R halved, series, with the cut capacitance",
+         lambda z0, x: gamma_series_r(0.5 * r_ohm, z0, x), X_CUTS),
+    ]
+
+
+def _shunt_variants() -> list[tuple]:
+    return [
+        ("W1_element_absent",
+         "element absent = no capacitance at all: the perfect open, Gamma_load = +1",
+         lambda z0, x: complex(1.0, 0.0), NO_CUT),
+        ("W1b_perfect_open",
+         "no capacitance at all: Z_e = inf, Gamma_load = +1 exactly",
+         lambda z0, x: complex(1.0, 0.0), NO_CUT),
+        ("W2_transposed",
+         "capacitance applied as a SERIES element: X = 1/(omega C) = Z0_HJ/100",
+         lambda z0, x: _gamma_series_c(X_SERIES_SHUNT_CHECK, z0), NO_CUT),
+        ("W3_value_off_C_x2",
+         "C doubled (X halved), shunt",
+         lambda z0, x: gamma_shunt(z0, 2.0 * C_SHUNT), NO_CUT),
+        ("W3_value_off_C_half",
+         "C halved (X doubled), shunt",
+         lambda z0, x: gamma_shunt(z0, 0.5 * C_SHUNT), NO_CUT),
+    ]
+
+
+def table9(brackets: dict) -> dict:
+    # WHY the truth rows are lifted out of tables 2-4 rather than rebuilt: the
+    # wrong models must be differenced against the SAME truth the earlier tables
+    # print, or the pre-registration would carry two disagreeing truth columns.
+    truth_rows = {
+        "M": [{"z0_ohm": r["z0_ohm"], "x_cut_ohm": r["x_cut_ohm"],
+               "gamma_abs": r["gamma_load_abs"],
+               "gamma_phase_deg": r["gamma_load_phase_deg"]}
+              for r in brackets["M"]["rows"]],
+        "Q": [{"z0_ohm": r["z0_ohm"], "x_cut_ohm": r["x_cut_ohm"],
+               "gamma_abs": r["gamma_load_abs"],
+               "gamma_phase_deg": r["gamma_load_phase_deg"]}
+              for r in brackets["Q"]["rows"]],
+        "S": [{"z0_ohm": r["z0_ohm"], "x_cut_ohm": "n/a",
+               "gamma_abs": r["gamma_load_abs"],
+               "gamma_phase_deg": r["gamma_load_phase_deg"]}
+              for r in brackets["S"]["rows"]],
+    }
+    variant_sets = {
+        "M": _series_variants(Z0_HJ),
+        "Q": _series_variants(0.5 * Z0_HJ),
+        "S": _shunt_variants(),
+    }
+    cases = {}
+    mag_counts = {t: 0 for t in THRESHOLDS_MAG_PCT}
+    phi_counts = {t: 0 for t in THRESHOLDS_PHI_DEG}
+    n_pairs = 0
+    for name in ("M", "Q", "S"):
+        truth = truth_rows[name]
+        variants = {}
+        for key, desc, builder, x_cuts in variant_sets[name]:
+            wrong = _model_rows(builder, x_cuts)
+            sep = _separations(truth, wrong)
+            mag_verdicts = _verdict_rows(sep["mag_separation_percent"], THRESHOLDS_MAG_PCT)
+            phi_verdicts = _verdict_rows(sep["phase_separation_deg"], THRESHOLDS_PHI_DEG)
+            for verdict_row in mag_verdicts:
+                mag_counts[verdict_row["T"]] += verdict_row["verdict"] == "RESOLVED"
+            for verdict_row in phi_verdicts:
+                phi_counts[verdict_row["T"]] += verdict_row["verdict"] == "RESOLVED"
+            n_pairs += 1
+            variants[key] = {
+                "description": desc,
+                **_range_block(wrong),
+                **sep,
+                "verdict_mag": mag_verdicts,
+                "verdict_phase": phi_verdicts,
+            }
+        cases[name] = {"truth": _range_block(truth), "variants": variants}
+    m_w2 = cases["M"]["variants"]["W2_transposed"]
+    # WHY the two extra magnitudes beside the MINIMUM separation: the minimum is
+    # the discriminator (0 % here - the brackets overlap), but a reader also needs
+    # the two numbers that OVERSTATE it, or the 0 % line would look like a bug:
+    # the nominal-centre gap (both models at the pre-registration's nominal point,
+    # Z0_HJ and X_cut = 300 ohm) and the single most favourable pair in the whole
+    # range set.  Only the first of the three is admissible as a verdict.
+    m_truth_nominal = next(
+        r for r in cases["M"]["truth"]["rows"]
+        if r["z0_ohm"] == Z0_HJ and r["x_cut_ohm"] == str(int(X_CUT_NOMINAL)))
+    m_w2_nominal = next(r for r in m_w2["rows"] if r["z0_ohm"] == Z0_HJ)
+    m_w2_nominal_mag_sep = (100.0
+                            * abs(m_w2_nominal["gamma_abs"] - m_truth_nominal["gamma_abs"])
+                            / m_truth_nominal["gamma_abs"])
+    m_w2_max_pair_mag_sep = max(
+        100.0 * abs(w["gamma_abs"] - t["gamma_abs"]) / t["gamma_abs"]
+        for t in cases["M"]["truth"]["rows"] for w in m_w2["rows"])
+    return {
+        "plane": "load plane (Gamma_load); the de-embed rotation is a common factor "
+                 "and leaves both separations unchanged",
+        "range_set": {
+            "z0_ohm": [z0 for z0, _t in Z0_BRACKET],
+            "x_cut_ohm_series": [tag for tag, _x in X_CUTS],
+            "x_cut_ohm_shunt_variants": "n/a (no series cut in the model)",
+        },
+        "rule": "RESOLVED if separation > 2T, else UNRESOLVED_AT_FLOOR; T is the "
+                "per-hypothesis uncertainty RADIUS and the rule is NON-OVERLAP",
+        "thresholds_mag_pct": list(THRESHOLDS_MAG_PCT),
+        "thresholds_phase_deg": list(THRESHOLDS_PHI_DEG),
+        "cases": cases,
+        "verdict_summary": {
+            "n_case_variant_pairs": n_pairs,
+            "mag_resolved_counts": {f"{t:.2f}": c for t, c in mag_counts.items()},
+            "phase_resolved_counts": {f"{t:.3f}": c for t, c in phi_counts.items()},
+        },
+        "settles_TE_concern": {
+            "M_W2_mag_separation_percent": m_w2["mag_separation_percent"],
+            "M_W2_mag_separation_percent_nominal_centre": m_w2_nominal_mag_sep,
+            "M_W2_mag_separation_percent_worst_pair": m_w2_max_pair_mag_sep,
+            "M_W2_mag_brackets_overlap": m_w2["mag_separation_percent"] <= 0.0,
+            "M_W2_phase_separation_deg": m_w2["phase_separation_deg"],
+            "statement": "M's magnitude is not a W2 (transposed-element) discriminator: "
+                         "the admissible brackets OVERLAP, so the guaranteed magnitude "
+                         "separation is 0 %; only the nominal-centre gap "
+                         f"({m_w2_nominal_mag_sep:.4f} %) and the most favourable single "
+                         f"pair ({m_w2_max_pair_mag_sep:.4f} %) exceed the floor, and "
+                         "neither is a verdict; M's PHASE is the W2 discriminator",
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
 # assembling everything
 # ---------------------------------------------------------------------------
 def build() -> dict:
@@ -535,6 +1024,9 @@ def build() -> dict:
                     "numerical floor stands in for |Gamma| -> 0; no bracket is defined",
             "truth_gamma_mag": 0.0,
         },
+        "table7_lever_arm": table7(),
+        "table8_beta_transfer": table8(),
+        "table9_wrong_models": table9(brackets),
     }
 
 
@@ -765,6 +1257,227 @@ def render(out: dict) -> str:
                 f"{str(ch['t_m_gt_truth_width']):5s}        {str(ch['t_m_gt_1pct']):5s}"
                 f"        {ch['truth_bracket_width_deg']:9.4f} deg     "
                 f"{str(ch['t_phi_gt_truth_width']):5s}          {ch['verdict']}")
+
+    # --- table 7 -----------------------------------------------------------
+    t7 = out["table7_lever_arm"]
+    lv_fit = t7["levers"]["fit_to_load"]
+    lv_port = t7["levers"]["port_to_load"]
+    lever_ratio = lv_port["L_mm"] / lv_fit["L_mm"]
+    chk = t7["common_beta_check"]
+    cb = t7["cited_beta_engine"]
+    beta_txt = ", ".join(f"{b:.6f}" for b in chk["betas_rad_per_m"])
+    add("")
+    add("TABLE 7 - THE LEVER ARM: WHICH DISTANCE MULTIPLIES A BETA ERROR")
+    add(_rule())
+    add(f"  x_port = {t7['x_port_m'] * 1e3:.4f} mm   "
+        f"x_c (station centroid) = {t7['x_c_m'] * 1e3:.4f} mm   "
+        f"x_load = {t7['x_load_m'] * 1e3:.4f} mm (N = 55)")
+    add("  The estimator reports Gamma at the STATION CENTROID and the pre-registration")
+    add("  grades it against the LOAD COLUMN: that is the lever of the graded comparison.")
+    add(_rule())
+    add(f"  {'lever':14s} {'L [mm]':>8s} {'2L [mm]':>9s}   description")
+    add(_rule())
+    for tag in ("fit_to_load", "port_to_load"):
+        lv = t7["levers"][tag]
+        add(f"  {tag:14s} {lv['L_mm']:8.4f} {lv['two_L_mm']:9.4f}   {lv['description']}")
+    add(_rule())
+    add("  THE SAME BETA-ERROR FRACTION delta PUTS THIS MUCH ROTATION ON EACH LEVER:")
+    add(f"  {'delta [%]':>9s}   {'delta_fraction':>14s}   {'graded [deg]':>21s}   "
+        f"{'de-embed [deg]':>13s}   {'ratio':>14s}")
+    add(f"  {'':9s}   {'':14s}   {'2*beta*L*delta':>21s}   {'2*beta*d*delta':>13s}   "
+        f"{'de-embed/graded':>14s}")
+    add(_rule())
+    for r in t7["delta_ladder"]:
+        fit_deg = r["plane_rotation_deg"]["fit_to_load"]
+        port_deg = r["plane_rotation_deg"]["port_to_load"]
+        add(f"  {r['delta_percent']:9.4f}   {r['delta_fraction']:14.6f}   "
+            f"{fit_deg:21.4f}   {port_deg:13.4f}   {port_deg / fit_deg:14.4f}")
+    add(_rule())
+    add("  COMMON-BETA CANCELLATION OF THE PORT-PLANE CHOICE:")
+    add(f"    common_beta_cancels_port_vs_load = "
+        f"{t7['common_beta_cancels_port_vs_load']}")
+    add(f"    common_beta_max_abs_deviation    = "
+        f"{t7['common_beta_max_abs_deviation']:.6e}")
+    add(f"    over {chk['n_samples']} random loads x {len(chk['betas_rad_per_m'])} betas "
+        f"({beta_txt} rad/m), seed = {chk['seed']}")
+    add(f"    statistic: {chk['statistic']}")
+    add("    READ THIS AS: the de-embed factor exp(-2 j beta d) multiplies the measurement")
+    add("    and the prediction alike and cancels in their ratio, so grading at the port")
+    add("    plane is the SAME comparison as grading at the load column.  The graded lever")
+    add(f"    is 2 (x_load - x_c) = {lv_fit['two_L_mm']:.4f} mm, NOT 2 d = "
+        f"{lv_port['two_L_mm']:.4f} mm; quoting the latter")
+    add(f"    overstates a beta error by d / (x_load - x_c) = {lever_ratio:.4f}.")
+    add("")
+    add("  CITED BETA OF THE COMPLETED BUILD (a measurement; NOT recomputed here):")
+    add(f"    beta_engine = {cb['beta_engine_rad_per_m']:.6f} rad/m    "
+        f"beta_model = {cb['beta_model_rad_per_m']:.6f} rad/m    "
+        f"ratio = {cb['beta_engine_over_model_measured']:.9f}")
+    add(f"    delta implied by the measurement = "
+        f"{100.0 * cb['delta_implied_fraction']:.4f} %, i.e. the delta = 0.045562 rung")
+    add("    of the ladder above is the observed discrepancy, not a round number.")
+    add(f"    2*beta*d = {cb['two_d_beta_engine_deg']:.4f} deg (engine) vs "
+        f"{cb['two_d_beta_model_deg']:.4f} deg (analytic)   [mod 360: "
+        f"{cb['two_d_beta_engine_mod360_deg']:.4f} / "
+        f"{cb['two_d_beta_model_mod360_deg']:.4f} deg]")
+    add(f"    2*d*Delta_beta = {cb['two_d_delta_beta_deg']:.4f} deg at the table-1 lever d, "
+        f"{cb['two_d_delta_beta_fit_lever_deg']:.4f} deg at the graded lever")
+    add("    and that is a NUMERICAL-DISPERSION PHASE CONSEQUENCE (the FDTD mesh disperses")
+    add("    the tone, so the engine's beta exceeds the analytic beta), NOT an instrument")
+    add("    uncertainty: it does not belong in T_phi.")
+    add(f"    source: {cb['status']}")
+
+    # --- table 8 -----------------------------------------------------------
+    t8 = out["table8_beta_transfer"]
+    add("")
+    add("TABLE 8 - ESTIMATOR BETA-ERROR TRANSFER FUNCTION  (exact data, 2-amplitude fit)")
+    add(_rule())
+    add(f"  beta in use = {t8['beta_rad_per_m']:.6f} rad/m   graded lever 2L = "
+        f"{t8['lever_mm']:.4f} mm   fit = linear least squares on 9 stations")
+    add("  station u = x - x_c [mm]: "
+        + "  ".join(f"{u:+.4f}" for u in t8["station_u_mm"]))
+    add("  Truth data are built with the true beta; the fit and the load-plane rotation")
+    add("  are then re-run at beta (1 + delta), so a wrong beta is applied twice -- once")
+    add("  in the fit, once in the rotation -- exactly as it is on a real run.")
+    for name in ("M", "Q"):
+        cs = t8["cases"][name]
+        add(_rule())
+        add(f"  CASE {name}:  R = {cs['r_ohm']:.6f} ohm   Z0 = {cs['z0_ohm']:.6f} ohm   "
+            f"X_cut = {cs['x_cut_ohm']:.1f} ohm")
+        add(f"    truth:  |Gamma_load| = {cs['truth_abs_Gamma']:.9f}   "
+            f"phase = {cs['truth_phase_deg']:+.4f} deg")
+        for label, entry in (
+            ("|abs err|   <= 0.1 %  ", cs["delta_max_for_abs_error_0p1_percent"]),
+            ("|phase err| <= 0.1 deg", cs["delta_max_for_phase_error_0p1_deg"]),
+        ):
+            if entry["delta"] is None:
+                reach_txt = f"UNREACHABLE  ({entry['note']})"
+            else:
+                reach_txt = (f"{100.0 * entry['delta']:.6f} % of beta   "
+                             f"(delta_fraction = {entry['delta']:.9f}, bracketed by "
+                             f"{entry['bracketed_by']})")
+            add(f"    delta with {label} : {reach_txt}")
+        add(f"    {'delta [%]':>9s}  {'delta_fraction':>14s}  {'|Gam| rec':>10s}  "
+            f"{'abs err [%]':>12s}  {'phase err [deg]':>15s}  {'norm. residual':>14s}")
+        for r in cs["rows"]:
+            add(f"    {r['delta_percent']:9.4f}  {r['delta_fraction']:14.6f}  "
+                f"{r['recovered_abs_Gamma']:10.6f}  "
+                f"{r['abs_error_percent_vs_truth']:+12.6f}  "
+                f"{r['phase_error_deg_vs_truth']:+15.6f}  "
+                f"{r['normalized_residual']:14.9f}")
+    reachable = [
+        entry["delta"]
+        for name in ("M", "Q")
+        for entry in (t8["cases"][name]["delta_max_for_abs_error_0p1_percent"],
+                      t8["cases"][name]["delta_max_for_phase_error_0p1_deg"])
+        if entry["delta"] is not None
+    ]
+    tight = min(reachable)
+    loose = max(reachable)
+    slope = t8["cases"]["M"]["normalized_residual_at_delta_0p01"] / 0.01
+    add(_rule())
+    add("  (a) U_beta,P must beat the TIGHTEST delta quoted above for a 0.1 % / 0.1 deg")
+    add(f"      grade: {100.0 * tight:.4f} % of beta = "
+        f"{tight * t8['beta_rad_per_m']:.4f} rad/m.  The reachable entries span "
+        f"{100.0 * tight:.4f} .. {100.0 * loose:.4f} %")
+    add(f"      of beta = {tight * t8['beta_rad_per_m']:.4f} .. "
+        f"{loose * t8['beta_rad_per_m']:.4f} rad/m, i.e. ~0.06 % of beta, ~0.14 rad/m.")
+    add("  (b) The normalized residual is a NEAR-LINEAR in-run detector of a beta error,")
+    add("      computable from the run's own data with no knowledge of the truth:")
+    add(f"      residual ~= {slope:.4f} * delta_fraction "
+        f"(M: {t8['cases']['M']['normalized_residual_at_delta_0p01']:.9f} at delta = 1 %),")
+    add(f"      so a measured residual of 1e-4 implies delta ~ {100.0 * 1e-4 / slope:.4f} % "
+        f"of beta.")
+    add(f"  READING: {t8['reading']}")
+
+    # --- table 9 -----------------------------------------------------------
+    t9 = out["table9_wrong_models"]
+    rs = t9["range_set"]
+    vs = t9["verdict_summary"]
+    te = t9["settles_TE_concern"]
+    z0_txt = ", ".join(f"{z:.6f}" for z in rs["z0_ohm"])
+    xcut_txt = ", ".join(rs["x_cut_ohm_series"])
+    short = {
+        "W1_element_absent": "W1 element absent",
+        "W1b_perfect_open": "W1b perfect open",
+        "W2_transposed": "W2 transposed",
+        "W3_value_off_R_x2": "W3 R x2",
+        "W3_value_off_R_half": "W3 R /2",
+        "W3_value_off_C_x2": "W3 C x2",
+        "W3_value_off_C_half": "W3 C /2",
+    }
+    add("")
+    add("TABLE 9 - WRONG-MODEL SEPARATION AT THE LOAD PLANE  (minimum over all pairs)")
+    add(_rule())
+    add(f"  Z0 bracket = [{z0_txt}] ohm   X_cut (series) in [{xcut_txt}] ohm   "
+        f"shunt variants: {rs['x_cut_ohm_shunt_variants']}")
+    add(f"  plane: {t9['plane']}")
+    add(f"  rule:  {t9['rule']}")
+    add("  The separation of a case from a wrong model is the MINIMUM over every")
+    add("  (truth point, wrong point) pair -- the gap between the two SETS, not between")
+    add("  their centres.  The bracket column says whether the two |Gamma| intervals")
+    add("  intersect at all; OVERLAP means magnitude cannot discriminate at any width.")
+    for name in ("M", "Q", "S"):
+        case = t9["cases"][name]
+        tr = case["truth"]
+        add(_rule())
+        add(f"  CASE {name}   truth |Gamma_load| in [{tr['abs_Gamma_min']:.6f}, "
+            f"{tr['abs_Gamma_max']:.6f}],  phase in [{tr['phase_deg_min']:+.4f}, "
+            f"{tr['phase_deg_max']:+.4f}] deg   ({tr['n_points']} points)")
+        add(f"    {'variant':19s} {'wrong |Gamma| bracket':26s} "
+            f"{'wrong phase [deg]':>24s}  {'mag sep':>10s} {'phase sep':>11s}  "
+            f"mag brackets")
+        add(f"    {'':19s} {'':26s} {'':>24s}  {'[%]':>10s} {'[deg]':>11s}")
+        for key, var in case["variants"].items():
+            overlap = not (var["abs_Gamma_max"] < tr["abs_Gamma_min"]
+                           or var["abs_Gamma_min"] > tr["abs_Gamma_max"])
+            add(f"    {short.get(key, key):19s} "
+                f"[{var['abs_Gamma_min']:.6f}, {var['abs_Gamma_max']:.6f}]  "
+                f"[{var['phase_deg_min']:+10.4f}, {var['phase_deg_max']:+10.4f}]  "
+                f"{var['mag_separation_percent']:10.6f} "
+                f"{var['phase_separation_deg']:11.6f}  "
+                f"{'OVERLAP' if overlap else 'clear'}")
+    add(_rule())
+    add(f"  RESOLVED-VERDICT COUNTS over the {vs['n_case_variant_pairs']} case-variant "
+        f"pairs (RESOLVED iff separation > 2T):")
+    add("    magnitude, at the declared T [%]:")
+    for t, count in vs["mag_resolved_counts"].items():
+        add(f"      T = {float(t):5.2f} %  (2T = {2.0 * float(t):5.2f} %)  ->  "
+            f"{count:2d} of {vs['n_case_variant_pairs']} RESOLVED")
+    add("    phase, at the declared T [deg]:")
+    for t, count in vs["phase_resolved_counts"].items():
+        add(f"      T = {float(t):7.3f} deg (2T = {2.0 * float(t):7.3f} deg) ->  "
+            f"{count:2d} of {vs['n_case_variant_pairs']} RESOLVED")
+    add(_rule())
+    w1b_m = t9["cases"]["M"]["variants"]["W1b_perfect_open"]
+    w1b_q = t9["cases"]["Q"]["variants"]["W1b_perfect_open"]
+    m_inf = next(r for r in t9["cases"]["M"]["truth"]["rows"] if r["x_cut_ohm"] == "inf")
+    add("  CAVEATS -- read these three before quoting any number in this table:")
+    add("  (i)   The 'best single pair' number is the MAXIMUM over the (truth, wrong) pairs")
+    add(f"        (M vs W2 magnitude: "
+        f"{te['M_W2_mag_separation_percent_worst_pair']:.4f} %) and must NEVER be quoted "
+        f"as the verdict.")
+    add("        The verdict uses the MINIMUM separation between the two response SETS,")
+    add(f"        which for M vs W2 magnitude is "
+        f"{te['M_W2_mag_separation_percent']:.4f} % (the nominal-centre gap "
+        f"{te['M_W2_mag_separation_percent_nominal_centre']:.4f} % is not a verdict")
+    add("        either: it evaluates both models at one point instead of over the sets).")
+    add(f"  (ii)  M_W2_mag_brackets_overlap = {te['M_W2_mag_brackets_overlap']}: "
+        f"M's MAGNITUDE can never vote")
+    add("        against W2 -- the admissible brackets overlap, so no admissible pair is")
+    add(f"        separable by |Gamma|.  Only M's PHASE does, at "
+        f"{te['M_W2_phase_separation_deg']:.4f} deg.")
+    add(f"  (iii) W1b's {w1b_m['phase_separation_deg']:.2f} deg phase separation for M is "
+        f"CORRECT, not a bug --")
+    add(f"        and so is Q's {w1b_q['phase_separation_deg']:.2f} deg.  The truth bracket "
+        f"contains the member")
+    add(f"        X_cut = {m_inf['x_cut_ohm']} with Z0 = Z0_HJ, whose Gamma is exactly 1/3 "
+        f"({m_inf['gamma_abs']:.6f},")
+    add(f"        phase {m_inf['gamma_phase_deg']:+.4f} deg), which is "
+        f"phase-indistinguishable from W1b's perfect open")
+    add("        (Gamma = +1, phase 0).  MAGNITUDE rules W1b out: "
+        + f"{w1b_m['mag_separation_percent']:.4f} % for M,"
+        + f" {w1b_q['mag_separation_percent']:.4f} % for Q.")
+    add(_rule())
 
     # --- scenario summary --------------------------------------------------
     add("")
