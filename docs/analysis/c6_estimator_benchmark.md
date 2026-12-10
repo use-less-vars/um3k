@@ -305,7 +305,17 @@ a reflection, and reflection is bounded at 1 ppm by section 4.3. If (a) holds
 and (b) holds, the whole-record fit is contaminated by evanescent source
 structure and the remedy is a near-port exclusion or an added evanescent basis
 function, not another change of window. If (b) fails, this conclusion is wrong
-and the reflection route is reopened. This is TE part C, not yet executed.
+and the reflection route is reopened. This is TE part C; it was executed on 2026-12-10, see the update below.
+
+**Update 2026-12-10 - executed.** TE part C was executed as the pre-registered check P1 (`docs/analysis/p1_spatial_2beta_prereg.md`; its sections 13, 15 and 16 machinery was used unchanged). The first P1 run was **voided** for a defect in the estimator code and then re-run on 2026-12-10 with the corrected estimator v2.1 - see `docs/analysis/p1_spatial_2beta_prereg.md`, AMENDMENT 2026-12-10 from line 332, and the artefacts in `evidence/p1_spatial_2beta_v2/` with the results document `evidence/p1_spatial_2beta_v2/VERDICT.md`. The void record itself stands and is untouched (`evidence/p1_spatial_2beta/`, commit c689e4a).
+
+Result: **(a) holds.** The residual is concentrated at small x and decays away from the port - four bins of mean|u| across 4.8 mm to 112.8 mm read 2.535e-2, 4.827e-3, 6.732e-4 and 1.691e-4, giving Q = 149.90377550549468 against a hold threshold of 10.
+
+Result: **(b) a 2 beta line is present but insufficient.** Gamma+ = 3.421743753572897e-04 at about 5.96 sigma (p = 0.000999, the resolution floor of a 1000-draw null of 1/1001; the null's own 99th percentile is 1.500362e-04), with kappa_hat = 80.70274180764721 1/m interior to the fitted bracket [75.38781950776725, 88.12472855547146] and not at the boundary - unlike the voided run, whose kappa pinned at 20.000007528186824 and whose amplitude was therefore undetermined. So a line IS detected and its amplitude IS determined; but Gamma+ sits 4.17x below T_RELEVANCE = 1.426e-3 and cannot carry the whole-record versus far-window discrepancy, which recomputes to 1397.807809832566 ppm.
+
+Independently, the far-window residual reproduces the figure in section 3.6 of this document to 0.06 %: far_window_rms_abs_u = 2.447534722391883e-04 against 2.446e-04, from the same fit over the same 150 stations. That is what certifies the estimator evaluates the same quantity this document does; the section-13 bin comparison is a weaker check because it puts mean|u| against residual RMS over different station sets.
+
+**The Q2 conclusion above is unchanged.** The near-port concentration this section predicted is now a measured property of the residual rather than an inference, so the remedy named here - near-port exclusion, or an added evanescent basis function - remains the indicated route. The reflection route is neither confirmed nor closed: a minus-2 beta companion at 57 % of the +2 beta amplitude has no place in a one-travelling-reflection basis and is an open theory question. Nothing in this update is externally validated.
 
 ## 5. Reproduction
 

@@ -1,0 +1,41 @@
+
+====================================================================================================
+SELFTEST - synthetic only, no capture is opened
+====================================================================================================
+  axis: 406 stations, 4.800000 .. 112.800000 mm, step 0.2666667 mm, beta 129.625592238 rad/m
+  S0 PARSEVAL  |u|^2 = |fit|^2 + |resid|^2   rel 1.477e-16 (bar 1e-15)  PASS
+  S2a INJECT   amp_pos(+2beta) 1.000000000e-03  want 1.000000000e-03  rel 2.168e-16 (bar 1e-6)  stray amp_neg 2.711e-19  PASS
+  S2b CONVENT  amp_neg(-2beta) 1.000000000e-03  want 1.000000000e-03  rel 2.168e-16 (bar 1e-6)  stray amp_pos(+2beta) 1.533e-19 (rel 1.533e-16, bar 1e-9)  PASS
+  S2c PIPELINE (informational, not gated) through _u_of: +2beta -> amp_pos 1.016310e-03 (rel 1.63e-02); -2beta -> amp_neg 1.015674e-03 (rel 1.57e-02), joint gamma_abs 2.745e-05 kappa_hat 23.91 1/m
+
+  S3 LEAKAGE   kappa=100    joint gamma_abs 9.527e-01 ppm   kappa_hat   100.62 1/m   (bare one-term projection 620.27 ppm)
+  S3 LEAKAGE   kappa=200    joint gamma_abs 6.344e-04 ppm   kappa_hat   200.00 1/m   (bare one-term projection 331.75 ppm)
+  S3 LEAKAGE   kappa=400    joint gamma_abs 6.827e-06 ppm   kappa_hat   400.00 1/m   (bare one-term projection 90.01 ppm)
+  (eps = 3.0e-02, noiseless, uniform weights, near-port evanescent term only)
+LEAKAGE_FLOOR_JOINT_PPM = 9.526860e-01
+  S3b TWO-TERM kappa={100,400} joint gamma_abs 9.087e+00 ppm   kappa_hat   105.73 1/m   (bar 9.087e+00 ppm)
+SENSITIVITY_FLOOR_PPM = 9.087335e+00
+
+  S4 MASKING   gamma_abs 5.124346e-04  want 5.000000e-04  rel 2.487e-02 (bar 0.20)  PASS
+  S5 MASKING   gamma_abs 1.522144e-03  want 1.500000e-03  rel 1.476e-02 (bar 0.15)  PASS
+
+====================================================================================================
+S6 NULL ENSEMBLE - reproducibility and calibration (gated)
+====================================================================================================
+  S6 NULL      1000 draws, seed 20261, sigma(x) = 3.0e-02*exp(-200.0 x) + 2.4e-04
+               null Gamma+ median 5.204412e-05  p99 1.500362e-04  max 1.897864e-04  (bad draws 0)
+               reproducibility: gamma arrays bitwise equal AND p equal  ->  YES
+               median p_i 0.500999 (must be in [0.35, 0.65])   p_at_ensemble_max 0.001998 (must be <= 0.01)  PASS
+
+====================================================================================================
+S6b KAPPA BOUNDARY - a pinned kappa must not be read as a null (gated)
+====================================================================================================
+  S6b BOUNDARY kappa_true 3000 1/m (> KAPPA_MAX 2000): kappa_hat 1.999999e+03 1/m, grid_edge 2000.0, at_boundary YES  ->  decide_b B_INCONCLUSIVE  PASS
+
+SELFTEST PASS (S0, S2a, S2b, S4, S5, S6, S6b); S2c/S3/S3b are measurements, not checks.
+  LEAKAGE_FLOOR_JOINT_PPM = 9.526860e-01   SENSITIVITY_FLOOR_PPM = 9.087335e+00
+
+====================================================================================================
+CAPTURE evidence/c6_mesh/medium_k12_nc60_nacc6750/pulse_pml_capture.npz
+====================================================================================================
+load_capture: study_v_stations has shape (811,), expected (406,) - refusing to analyse.

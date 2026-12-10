@@ -1,0 +1,353 @@
+
+====================================================================================================
+SELFTEST - synthetic only, no capture is opened
+====================================================================================================
+  axis: 406 stations, 4.800000 .. 112.800000 mm, step 0.2666667 mm, beta 129.625592238 rad/m
+  S0 PARSEVAL  |u|^2 = |fit|^2 + |resid|^2   rel 1.477e-16 (bar 1e-15)  PASS
+  S2a INJECT   amp_pos(+2beta) 1.000000000e-03  want 1.000000000e-03  rel 2.168e-16 (bar 1e-6)  stray amp_neg 2.711e-19  PASS
+  S2b CONVENT  amp_neg(-2beta) 1.000000000e-03  want 1.000000000e-03  rel 2.168e-16 (bar 1e-6)  stray amp_pos(+2beta) 1.533e-19 (rel 1.533e-16, bar 1e-9)  PASS
+  S2c PIPELINE (informational, not gated) through _u_of: +2beta -> amp_pos 1.016310e-03 (rel 1.63e-02); -2beta -> amp_neg 1.015674e-03 (rel 1.57e-02), joint gamma_abs 2.745e-05 kappa_hat 23.91 1/m
+
+  S3 LEAKAGE   kappa=100    joint gamma_abs 9.527e-01 ppm   kappa_hat   100.62 1/m   (bare one-term projection 620.27 ppm)
+  S3 LEAKAGE   kappa=200    joint gamma_abs 6.344e-04 ppm   kappa_hat   200.00 1/m   (bare one-term projection 331.75 ppm)
+  S3 LEAKAGE   kappa=400    joint gamma_abs 6.827e-06 ppm   kappa_hat   400.00 1/m   (bare one-term projection 90.01 ppm)
+  (eps = 3.0e-02, noiseless, uniform weights, near-port evanescent term only)
+LEAKAGE_FLOOR_JOINT_PPM = 9.526860e-01
+  S3b TWO-TERM kappa={100,400} joint gamma_abs 9.087e+00 ppm   kappa_hat   105.73 1/m   (bar 9.087e+00 ppm)
+SENSITIVITY_FLOOR_PPM = 9.087335e+00
+
+  S4 MASKING   gamma_abs 5.124346e-04  want 5.000000e-04  rel 2.487e-02 (bar 0.20)  PASS
+  S5 MASKING   gamma_abs 1.522144e-03  want 1.500000e-03  rel 1.476e-02 (bar 0.15)  PASS
+
+====================================================================================================
+S6 NULL ENSEMBLE - reproducibility and calibration (gated)
+====================================================================================================
+  S6 NULL      1000 draws, seed 20261, sigma(x) = 3.0e-02*exp(-200.0 x) + 2.4e-04
+               null Gamma+ median 5.204412e-05  p99 1.500362e-04  max 1.897864e-04  (bad draws 0)
+               reproducibility: gamma arrays bitwise equal AND p equal  ->  YES
+               median p_i 0.500999 (must be in [0.35, 0.65])   p_at_ensemble_max 0.001998 (must be <= 0.01)  PASS
+
+====================================================================================================
+S6b KAPPA BOUNDARY - a pinned kappa must not be read as a null (gated)
+====================================================================================================
+  S6b BOUNDARY kappa_true 3000 1/m (> KAPPA_MAX 2000): kappa_hat 1.999999e+03 1/m, grid_edge 2000.0, at_boundary YES  ->  decide_b B_INCONCLUSIVE  PASS
+
+SELFTEST PASS (S0, S2a, S2b, S4, S5, S6, S6b); S2c/S3/S3b are measurements, not checks.
+  LEAKAGE_FLOOR_JOINT_PPM = 9.526860e-01   SENSITIVITY_FLOOR_PPM = 9.087335e+00
+
+====================================================================================================
+CAPTURE evidence/c6_mesh/coarse_k6_nc30_nacc3375/pulse_pml_capture.npz
+====================================================================================================
+  cell    : 0.00026666666666666668 m      [source: variant_box['cell']=0.0002666666666666667]
+  x_first : 18 cells      [source: variant_box['x_first']=18]
+  station axis : 4.800000 .. 112.800000 mm, 406 stations, step 0.2666667 mm
+  far window   : station idx 256..405 (150 stations), cutoff 423
+  beta_far     : 122.252053929546 rad/m   alpha_far 0.072264359871 1/m   logA 11.816179
+  fit residual : rms(log) 8.037e-05   rms(phase) 0.003535 deg
+  npz globals  : study_beta 122.454970707830   study_f0 5827786408.327288 Hz   eps_eff 1.005141615
+  (a) bins     : [lo, hi] m                 n      mean|u|    median|u|
+                 [0.0048, 0.0250]     76   2.5049e-02   2.1594e-02
+                 [0.0250, 0.0500]     94   6.3904e-03   5.9338e-03
+                 [0.0500, 0.0750]     94   1.0480e-03   9.3994e-04
+                 [0.0750, 0.1128]    141   7.7319e-05   7.0544e-05
+  (a) Q        : 323.9672   (hold >= 10.0, fail < 3.0)  
+  (a) decay    : 0.014220 m
+  (b) joint    : Gamma+ 3.997767e-04   Gamma- 2.510953e-04   kappa_hat 70.6528 1/m
+  (b) kappa    : bracket [64.491811, 75.387820] 1/m   at_boundary no   grid_edge None   at_grid_min_index no
+  (b) errors   : sigma_gamma 6.593647e-05   rms(resid) 1.309388e-03   rms(resid, one term) 8.611857e-03
+  (b) null     : n_draws 1000   seed 20261   p 0.0010   p99 1.439725e-04   median 5.182509e-05   p_at_max 0.0020
+  (b) floor    : sensitivity_floor 9.087335e-06 (amplitude fraction = 9.087335 ppm)
+  (b) verdict  : B_DETECTED_BUT_INSUFFICIENT
+      Gamma+ 3.997767e-04 < T_RELEVANCE 1.426000e-03 but p 0.0010 < P_CUT 0.01: a line IS detected against the noise-only null, just below the relevance threshold. Gamma+ 3.997767e-04, sigma_gamma 6.593647e-05, p 0.0010, sensitivity_floor 9.087335e-06, T_RELEVANCE 1.426000e-03, P_CUT 0.01
+  discrepancy  : beta_whole 129.806783903517   beta_far 122.252053929546 rad/m
+                 ppm_vs_far 61796.3440   ppm_vs_whole 58199.8086   T_RELEVANCE_ppm 1426.0000   (ledger bar, NOT edited to match)
+  gates        : NOT APPLICABLE - section 15 gates are primary-scoped (gate 4 pins the primary sha256)
+  bins repro   : near 2.504892e-02 vs ref 2.970000e-02 (ratio 1.1857) IN   far 7.731932e-05 vs ref 2.400000e-04 (ratio 3.1040) OUT   band 1.50x -> OUT OF BAND   [report only, no decision]
+  far-window   : rms|u| 1.013222e-04 vs c6 ref 2.446000e-04 (ref/meas 2.4141)   [like-for-like diagnostic, NOT a gate]
+
+RECEIPT
+{
+  "capture_path": "evidence/c6_mesh/coarse_k6_nc30_nacc3375/pulse_pml_capture.npz",
+  "sha256": "ea88f60d1d596faf178831e259d2b1aed2b4f87fca083178d558d5a1d9f6561f",
+  "cell": 0.0002666666666666667,
+  "x_first": 18,
+  "cell_source": "variant_box['cell']=0.0002666666666666667",
+  "x_first_source": "variant_box['x_first']=18",
+  "beta_far": 122.25205392954592,
+  "alpha_far": 0.07226435987122025,
+  "logA": 11.81617869247308,
+  "far_start": 256,
+  "far_end": 405,
+  "rms_log": 8.03663828439136e-05,
+  "rms_phase_deg": 0.003535054545700785,
+  "gamma_abs": 0.0003997767262245582,
+  "gamma_neg": 0.0002510952902083633,
+  "kappa_hat": 70.65280596892725,
+  "sigma_gamma": 6.593647474768916e-05,
+  "kappa_at_boundary": false,
+  "kappa_grid_edge": null,
+  "kappa_bracket": [
+    64.4918109059279,
+    75.38781950776725
+  ],
+  "kappa_at_grid_min_index": false,
+  "joint_ok": true,
+  "joint_why": "",
+  "rms_resid_joint": 0.0013093880390140306,
+  "rms_resid_one_term": 0.008611857083280482,
+  "c_ev_re": 0.039304738549897564,
+  "c_ev_im": 0.05403665122607007,
+  "p": 0.000999000999000999,
+  "p99_null": 0.0001439725346249981,
+  "null_median": 5.1825093297147554e-05,
+  "p_at_ensemble_max": 0.001998001998001998,
+  "n_draws": 1000,
+  "null_seed": 20261,
+  "null_sigma_far": 0.00024,
+  "null_a_near": 0.03,
+  "null_kappa_noise": 200.0,
+  "sensitivity_floor": 9.087335e-06,
+  "b_outcome": "B_DETECTED_BUT_INSUFFICIENT",
+  "b_bound": null,
+  "b_reason": "Gamma+ 3.997767e-04 < T_RELEVANCE 1.426000e-03 but p 0.0010 < P_CUT 0.01: a line IS detected against the noise-only null, just below the relevance threshold. Gamma+ 3.997767e-04, sigma_gamma 6.593647e-05, p 0.0010, sensitivity_floor 9.087335e-06, T_RELEVANCE 1.426000e-03, P_CUT 0.01",
+  "gamma_abs_boundary_only": null,
+  "sigma_gamma_boundary_only": null,
+  "q_ratio": 323.9671883915588,
+  "decay_length_m": 0.014219871740071137,
+  "decay_reason": "",
+  "bins": [
+    {
+      "lo": 0.0048,
+      "hi": 0.025,
+      "n": 76,
+      "mean": 0.02504892360257503,
+      "median": 0.021594048882958322
+    },
+    {
+      "lo": 0.025,
+      "hi": 0.05,
+      "n": 94,
+      "mean": 0.006390382304580356,
+      "median": 0.005933820859848714
+    },
+    {
+      "lo": 0.05,
+      "hi": 0.075,
+      "n": 94,
+      "mean": 0.0010479728023323656,
+      "median": 0.0009399403867234421
+    },
+    {
+      "lo": 0.075,
+      "hi": 0.1128,
+      "n": 141,
+      "mean": 7.731932275900721e-05,
+      "median": 7.05441065767474e-05
+    }
+  ],
+  "discrepancy_recompute": {
+    "beta_whole": 129.80678390351662,
+    "beta_far": 122.25205392954592,
+    "ppm_vs_far": 61796.343956106444,
+    "ppm_vs_whole": 58199.80856767863,
+    "T_RELEVANCE_ppm": 1426.0
+  },
+  "selftest_numbers": {
+    "s0_parseval_rel": "1.476661e-16",
+    "gate_s0": "PASS",
+    "s2a_rel": "2.168404e-16",
+    "s2a_amp_pos": "1.000000e-03",
+    "gate_s2a": "PASS",
+    "s2b_rel": "2.168404e-16",
+    "s2b_stray_rel": "1.533293e-16",
+    "gate_s2b": "PASS",
+    "leakage_floor_joint_ppm": "9.526860e-01",
+    "s3_ppm_100": "9.526860e-01",
+    "s3_ppm_200": "6.343963e-04",
+    "s3_ppm_400": "6.826884e-06",
+    "s3b_ppm": "9.087335e+00",
+    "s3b_kappa_hat": "105.731275",
+    "sensitivity_floor_ppm": "9.087335e+00",
+    "s4_rel": "2.486916e-02",
+    "s4_amp": "5.124346e-04",
+    "gate_s4": "PASS",
+    "s5_rel": "1.476250e-02",
+    "s5_amp": "1.522144e-03",
+    "gate_s5": "PASS",
+    "s6_median_p": "5.009990e-01",
+    "s6_p_at_ensemble_max": "1.998002e-03",
+    "s6_null_median": "5.204412e-05",
+    "s6_null_p99": "1.500362e-04",
+    "s6_null_max": "1.897864e-04",
+    "s6_n_bad": "0",
+    "gate_s6": "PASS",
+    "s6b_kappa_hat": "1.999999e+03",
+    "s6b_kappa_grid_edge": "2.000000e+03",
+    "s6b_kappa_at_boundary": "1",
+    "s6b_gamma_abs": "1.421434e-11",
+    "s6b_b_outcome": "B_INCONCLUSIVE",
+    "gate_s6b": "PASS",
+    "script_sha256": "58e398b884ecbe04bba23f043cc3f2a28d8cb4a1c2a092459ab12b70581d716a",
+    "LEAKAGE_FLOOR_JOINT_PPM": "9.526860e-01",
+    "SENSITIVITY_FLOOR_PPM": "9.087335e+00",
+    "gates": {
+      "all_pass": false,
+      "gate1_far_window_span": {
+        "ok": true,
+        "span_m": 0.03973333333333334,
+        "want_m": 0.03973333333333333,
+        "n_stations": 150
+      },
+      "gate2_far_fit": {
+        "ok": false,
+        "beta_far": 122.25205392954592,
+        "alpha_far": 0.07226435987122025,
+        "want_beta_far": 129.625592238,
+        "want_alpha_far": 0.746013241,
+        "digits": 9
+      },
+      "gate3_axis": {
+        "ok": true,
+        "first_index": 18,
+        "last_index": 423,
+        "want_first_index": 18,
+        "want_last_index": 423,
+        "axis_source": "variant_box x_first/n_stations"
+      },
+      "gate4_sha256": {
+        "ok": false,
+        "sha256": "ea88f60d1d596faf178831e259d2b1aed2b4f87fca083178d558d5a1d9f6561f",
+        "want_sha256": "0181496b2dff443c33cd881d5d6e7101d67720659cfdb4bfa078094818121880"
+      },
+      "gate5_selftest": {
+        "ok": true,
+        "s0": "PASS",
+        "s2a": "PASS",
+        "s2b": "PASS",
+        "s6": "PASS",
+        "s6b": "PASS",
+        "script_sha256": "58e398b884ecbe04bba23f043cc3f2a28d8cb4a1c2a092459ab12b70581d716a"
+      },
+      "applies_to_this_capture": false,
+      "scope": "primary capture only - section 15 gates reproduce the primary record"
+    }
+  },
+  "selftest_warnings": [],
+  "reproduction_gate": {
+    "all_pass": false,
+    "gate1_far_window_span": {
+      "ok": true,
+      "span_m": 0.03973333333333334,
+      "want_m": 0.03973333333333333,
+      "n_stations": 150
+    },
+    "gate2_far_fit": {
+      "ok": false,
+      "beta_far": 122.25205392954592,
+      "alpha_far": 0.07226435987122025,
+      "want_beta_far": 129.625592238,
+      "want_alpha_far": 0.746013241,
+      "digits": 9
+    },
+    "gate3_axis": {
+      "ok": true,
+      "first_index": 18,
+      "last_index": 423,
+      "want_first_index": 18,
+      "want_last_index": 423,
+      "axis_source": "variant_box x_first/n_stations"
+    },
+    "gate4_sha256": {
+      "ok": false,
+      "sha256": "ea88f60d1d596faf178831e259d2b1aed2b4f87fca083178d558d5a1d9f6561f",
+      "want_sha256": "0181496b2dff443c33cd881d5d6e7101d67720659cfdb4bfa078094818121880"
+    },
+    "gate5_selftest": {
+      "ok": true,
+      "s0": "PASS",
+      "s2a": "PASS",
+      "s2b": "PASS",
+      "s6": "PASS",
+      "s6b": "PASS",
+      "script_sha256": "58e398b884ecbe04bba23f043cc3f2a28d8cb4a1c2a092459ab12b70581d716a"
+    },
+    "applies_to_this_capture": false,
+    "scope": "primary capture only - section 15 gates reproduce the primary record"
+  },
+  "selftest": {
+    "script_sha256": "58e398b884ecbe04bba23f043cc3f2a28d8cb4a1c2a092459ab12b70581d716a",
+    "LEAKAGE_FLOOR_JOINT_PPM": "9.526860e-01",
+    "SENSITIVITY_FLOOR_PPM": "9.087335e+00",
+    "gates": {
+      "all_pass": false,
+      "gate1_far_window_span": {
+        "ok": true,
+        "span_m": 0.03973333333333334,
+        "want_m": 0.03973333333333333,
+        "n_stations": 150
+      },
+      "gate2_far_fit": {
+        "ok": false,
+        "beta_far": 122.25205392954592,
+        "alpha_far": 0.07226435987122025,
+        "want_beta_far": 129.625592238,
+        "want_alpha_far": 0.746013241,
+        "digits": 9
+      },
+      "gate3_axis": {
+        "ok": true,
+        "first_index": 18,
+        "last_index": 423,
+        "want_first_index": 18,
+        "want_last_index": 423,
+        "axis_source": "variant_box x_first/n_stations"
+      },
+      "gate4_sha256": {
+        "ok": false,
+        "sha256": "ea88f60d1d596faf178831e259d2b1aed2b4f87fca083178d558d5a1d9f6561f",
+        "want_sha256": "0181496b2dff443c33cd881d5d6e7101d67720659cfdb4bfa078094818121880"
+      },
+      "gate5_selftest": {
+        "ok": true,
+        "s0": "PASS",
+        "s2a": "PASS",
+        "s2b": "PASS",
+        "s6": "PASS",
+        "s6b": "PASS",
+        "script_sha256": "58e398b884ecbe04bba23f043cc3f2a28d8cb4a1c2a092459ab12b70581d716a"
+      },
+      "applies_to_this_capture": false,
+      "scope": "primary capture only - section 15 gates reproduce the primary record"
+    }
+  },
+  "bin_reproduction": {
+    "near_ref": 0.0297,
+    "far_ref": 0.00024,
+    "band_factor": 1.5,
+    "near_bin_mean_abs_u": 0.02504892360257503,
+    "far_bin_mean_abs_u": 7.731932275900721e-05,
+    "near_ratio": 1.1856796911204137,
+    "far_ratio": 3.1040106332545645,
+    "near_ok": true,
+    "far_ok": false,
+    "ok": false,
+    "mapping_note": "bin 1 <-> near 2.97e-2, last bin <-> far 2.4e-4; the same mapping the void record c689e4a applied verbatim, so no new mapping freedom is taken here. The references are c6 residual RMS figures (whole-record study_beta over 406 stations; far-window fit over stations 256..405) while the bins are mean|u|, so the comparison is a factor band on unlike statistics and must be disclosed as such.",
+    "far_window_rms_abs_u": 0.00010132215618908245,
+    "far_window_rms_ref": 0.0002446,
+    "far_window_rms_ratio": 2.414082064573709,
+    "far_window_rms_diagnostic_only": true
+  },
+  "check_id": "P1-spatial-2beta",
+  "check_version": "v2.1",
+  "inputs": [
+    {
+      "path": "evidence/c6_mesh/coarse_k6_nc30_nacc3375/pulse_pml_capture.npz",
+      "sha256": "ea88f60d1d596faf178831e259d2b1aed2b4f87fca083178d558d5a1d9f6561f"
+    }
+  ],
+  "command": "python3 tools/host/c9/spatial_2beta.py --selftest --run evidence/c6_mesh/coarse_k6_nc30_nacc3375/pulse_pml_capture.npz --sha256 ea88f60d1d596faf178831e259d2b1aed2b4f87fca083178d558d5a1d9f6561f --sensitivity-floor 9.087335e-6 --sigma-far 2.4e-4 --a-near 3.0e-2 --kappa-noise 200.0 --n-draws 1000",
+  "code_revision": "58e398b884ecbe04bba23f043cc3f2a28d8cb4a1c2a092459ab12b70581d716a",
+  "outcome": "B_DETECTED_BUT_INSUFFICIENT",
+  "output_path": "evidence/p1_spatial_2beta/pulse_pml_capture",
+  "timestamp_utc": "2026-12-10T03:11:28Z"
+}

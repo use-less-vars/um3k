@@ -1,0 +1,7 @@
+{
+  "label": "medium",
+  "status": "NOT_ANALYSED_BY_FROZEN_ESTIMATOR",
+  "assertion": "load_capture: study_v_stations has shape (811,), expected (406,) - refusing to analyse.",
+  "sha256": "ba20fddda43fd3b8460e0bb7426e471d819919de30af56f3c7dbbeac62f5eeb1",
+  "capture": "evidence/c6_mesh/medium_k12_nc60_nacc6750/pulse_pml_capture.npz"
+}
