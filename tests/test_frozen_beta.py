@@ -16,8 +16,11 @@ than faked if that file ever exists.
 from __future__ import annotations
 
 import dataclasses
+import importlib.util
 import json
 import math
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -26,10 +29,12 @@ from emfit.frozen_beta import (
     DEFAULT_FROZEN_BETA_PATH,
     FROZEN_BETA_SCHEMA,
     REQUIRED_GEOMETRY_KEYS,
+    RUN_INPUT_TO_GEOMETRY_KEYS,
     FrozenBetaError,
     MissingFrozenBetaError,
     build_frozen_beta_payload,
     geometry_fingerprint,
+    geometry_from_run_inputs,
     load_frozen_beta,
     write_frozen_beta,
 )
@@ -962,3 +967,334 @@ def test_the_contract_carries_no_load_state_key():
     # accepted case and the declared key set cannot drift apart.
     assert set(GEOMETRY) == set(REQUIRED_GEOMETRY_KEYS)
     assert len(REQUIRED_GEOMETRY_KEYS) == len(set(REQUIRED_GEOMETRY_KEYS))
+
+
+# ---------------------------------------------------------------------------
+# 14. The run's own inputs -> the eleven artefact names.  ``geometry_from_run_inputs``
+# is the ONE translation the contract's docstring demands, and these tests pin that it
+# translates rather than guesses: every required key is DERIVED, nothing is defaulted,
+# and a missing input is refused by name together with the key(s) it feeds.
+# ---------------------------------------------------------------------------
+#: The inputs Run A actually states, at its own defaults -- ``build_kwargs``' ``h`` /
+#: ``n_sub`` / ``nsteps`` (1.6 mm / 4 / 2400), the load at 20 mm, and the library
+#: constants the runner never passes (``MS_W``, ``MS_EPS_R``, ``MS_X_FIRST``,
+#: ``MS_X_LAST``, ``MS_N_STATIONS``, ``MS_F_TARGET``; ``emfit/studies.py:1182-1203``).
+RUN_INPUTS = {
+    "h": 1.6e-3,
+    "w_m": 3.2e-3,
+    "eps_r": 4.4,
+    "n_sub": 4,
+    "n_steps": 2400,
+    "x_first": 10.4e-3,
+    "x_last": 20.0e-3,
+    "n_stations": 9,
+    "load_position_m": 0.02,
+    "f0_hz": 6.0e9,
+}
+
+
+def test_the_run_inputs_translate_onto_exactly_the_declared_key_set():
+    """Ten inputs in, the eleven artefact names out -- derived, not copied.
+
+    Every derived value is pinned as its own statement: the cell is ``h / n_sub``, the
+    centroid is the mean of the window's own ``n_stations`` positions, the load column
+    is the column nearest the stated plane, and ``x_load_m`` is the plane the run
+    STATES (0.02 m at the default 20 mm) rather than the column it rounds to.
+    """
+    geometry = geometry_from_run_inputs(dict(RUN_INPUTS))
+
+    assert set(geometry) == set(REQUIRED_GEOMETRY_KEYS)
+    assert geometry["h_m"] == 1.6e-3
+    assert geometry["w_m"] == 3.2e-3
+    assert geometry["eps_r"] == 4.4
+    assert geometry["n_steps"] == 2400 and isinstance(geometry["n_steps"], int)
+    assert geometry["n_stations"] == 9 and isinstance(geometry["n_stations"], int)
+    assert geometry["f0_hz"] == 6.0e9
+
+    # the cell is the quotient, to the last bit: refines with n_sub, not with h
+    assert geometry["cell_m"] == 1.6e-3 / 4 == 0.4e-3
+    assert repr(geometry["cell_m"]) == "0.0004"
+
+    # the window is the stated pair, and the centroid is the mean of the stations the
+    # pre-registration's own formula places in it (X_FIRST + i*(X_LAST-X_FIRST)/(N-1))
+    assert geometry["station_window_m"] == [10.4e-3, 20.0e-3]
+    assert geometry["x_centroid_m"] == X_C == 0.0152
+    assert repr(geometry["x_centroid_m"]) == "0.0152"
+    assert geometry["x_centroid_m"] == sum(STATION_X_M) / len(STATION_X_M)
+
+    # the load: stated plane, nearest column
+    assert geometry["x_load_m"] == 0.02
+    assert geometry["load_column"] == 50
+    assert geometry["load_column"] == int(math.floor(0.02 / (1.6e-3 / 4) + 0.5))
+
+
+def test_the_translation_returns_a_fresh_mapping_each_call():
+    """No shared state: the window list is built per call, not aliased module-wide."""
+    first = geometry_from_run_inputs(dict(RUN_INPUTS))
+    second = geometry_from_run_inputs(dict(RUN_INPUTS))
+    assert first == second
+    assert first is not second
+
+    first["station_window_m"].append(1.0)
+    assert geometry_from_run_inputs(dict(RUN_INPUTS))["station_window_m"] == \
+        [10.4e-3, 20.0e-3]
+
+
+def test_every_required_key_is_fed_by_a_stated_run_input():
+    """The declared map covers the contract exactly, and names only real keys.
+
+    A required key no input feeds would be a key the run cannot state; an artefact key
+    named on the right that the contract does not carry would be a typo hashed into
+    the digest.  Both are refused here, structurally.
+    """
+    fed = {key for keys in RUN_INPUT_TO_GEOMETRY_KEYS.values() for key in keys}
+    assert fed == set(REQUIRED_GEOMETRY_KEYS)
+    for keys in RUN_INPUT_TO_GEOMETRY_KEYS.values():
+        for key in keys:
+            assert key in REQUIRED_GEOMETRY_KEYS, (
+                f"{key!r} is fed by a run input but is not a contract key")
+    # the inputs the map declares are exactly the inputs the translation reads
+    assert set(RUN_INPUT_TO_GEOMETRY_KEYS) == set(RUN_INPUTS)
+    assert set(geometry_from_run_inputs(dict(RUN_INPUTS))) == fed
+
+
+def test_the_cell_moves_with_the_substrate_count_and_carries_the_column_with_it():
+    """``n_sub`` 4 -> 8 halves the cell; the column at 20 mm doubles, the window does not.
+
+    This is what ``--refine 2`` does to the mesh, so it is the reason ``cell_m`` and
+    ``load_column`` are in the fingerprint at all: they are derived from an input the
+    run can change.
+    """
+    refined = geometry_from_run_inputs(dict(RUN_INPUTS, n_sub=8))
+
+    assert refined["cell_m"] == 1.6e-3 / 8 == 0.2e-3
+    assert refined["load_column"] == 100
+    assert refined["x_load_m"] == 0.02, "the plane is stated, not re-derived"
+    assert refined["x_centroid_m"] == X_C, "the station window does not move"
+    assert "n_sub" not in refined, "n_sub is an input, not a contract key"
+    assert geometry_fingerprint(refined) != geometry_fingerprint(
+        geometry_from_run_inputs(dict(RUN_INPUTS)))
+
+
+# The derived geometry of Run A's defaults is what the artefact builder accepts, and it
+# is what the loader accepts back: the translation produces a loadable contract, not
+# merely the right key names.
+
+def test_a_geometry_derived_from_run_inputs_round_trips_through_the_artefact(tmp_path):
+    """Freeze the derived geometry, read it back, and refuse a nudged step count."""
+    geometry = geometry_from_run_inputs(dict(RUN_INPUTS))
+    target = tmp_path / "frozen_beta_engine.json"
+    payload = write_frozen_beta(target, **_kwargs(geometry=dict(geometry)))
+
+    assert payload["geometry"]["station_window_m"] == [10.4e-3, 20.0e-3]
+    assert payload["geometry"]["load_column"] == 50
+
+    frozen = load_frozen_beta(target, geometry=dict(geometry))
+    assert frozen.geometry_fingerprint == geometry_fingerprint(geometry)
+    assert frozen.geometry == payload["geometry"]
+
+    # a run that doubled --nsteps states a different geometry, and is refused by name
+    longer = geometry_from_run_inputs(dict(RUN_INPUTS, n_steps=4800))
+    with pytest.raises(FrozenBetaError) as excinfo:
+        load_frozen_beta(target, geometry=longer)
+    assert "'n_steps'" in str(excinfo.value)
+
+
+@pytest.mark.parametrize("missing", sorted(RUN_INPUT_TO_GEOMETRY_KEYS))
+def test_a_missing_run_input_is_refused_naming_the_key_it_feeds(missing):
+    """No input has a default: an absent one refuses, and says what it would have fed.
+
+    The artefact key has to be named too, because that is what the reader needs to know
+    the freeze is now unprovable: "no 'n_sub'" alone does not say that ``cell_m`` is the
+    key that went with it.
+    """
+    inputs = dict(RUN_INPUTS)
+    del inputs[missing]
+
+    with pytest.raises(FrozenBetaError) as excinfo:
+        geometry_from_run_inputs(inputs)
+
+    message = str(excinfo.value)
+    assert repr(missing) in message, "the missing input is named"
+    for key in RUN_INPUT_TO_GEOMETRY_KEYS[missing]:
+        assert key in message, f"the artefact key {key!r} it feeds is named"
+    assert "never defaulted" in message
+
+
+def test_a_run_input_stated_as_none_is_refused_like_an_absent_one():
+    """``None`` is "not stated", not zero: a load-free call cannot state a plane."""
+    with pytest.raises(FrozenBetaError) as excinfo:
+        geometry_from_run_inputs(dict(RUN_INPUTS, load_position_m=None))
+    message = str(excinfo.value)
+    assert repr("load_position_m") in message
+    assert "x_load_m" in message and "load_column" in message
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"n_sub": 0},
+        {"n_sub": -4},
+        {"h": 0.0},
+        {"h": float("nan")},
+        {"n_stations": 1},
+        {"n_stations": 0},
+        {"load_position_m": float("nan")},
+    ],
+)
+def test_a_degenerate_input_is_refused_naming_the_key_it_feeds(bad):
+    """A cell that is not positive, or a one-station window, is not a geometry.
+
+    A zero or negative cell would make ``load_column`` a division by zero or a negative
+    column, and a single-station window has no span to average -- so both are refusals,
+    and each names the artefact key it would have filled.
+    """
+    with pytest.raises(FrozenBetaError) as excinfo:
+        geometry_from_run_inputs(dict(RUN_INPUTS, **bad))
+
+    message = str(excinfo.value)
+    name = next(iter(bad))
+    assert name in message, "the offending input is named"
+    assert any(key in message for key in RUN_INPUT_TO_GEOMETRY_KEYS[name]), \
+        "the artefact key the input feeds is named"
+
+
+def test_the_translation_takes_its_inputs_positionally_and_has_no_defaults():
+    """``geometry_from_run_inputs(inputs, /)``: no keyword, no omitted-argument path.
+
+    A keyword form would invite ``geometry_from_run_inputs(h=..., n_sub=...)`` behind
+    the one stated mapping; an omitted argument would need a default, and a defaulted
+    geometry key would digest as though the run had stated it.
+    """
+    with pytest.raises(TypeError):
+        geometry_from_run_inputs()
+    with pytest.raises(TypeError):
+        geometry_from_run_inputs(inputs=dict(RUN_INPUTS))
+    assert geometry_from_run_inputs(dict(RUN_INPUTS))["h_m"] == 1.6e-3
+
+
+# ---------------------------------------------------------------------------
+# 15. Two inputs whose STATED form and PUBLISHED form are not the same number.  Both
+# are pinned rather than smoothed over, because the fingerprint has no tolerance: a
+# freeze published on the pre-registration's doubles is not matched by a run that
+# states the same plane in millimetres, or at Run A's default 20 mm at all.
+# ---------------------------------------------------------------------------
+def test_run_as_default_load_plane_is_column_50_not_the_preregistered_55():
+    """Run A loads at 20 mm => column 50; the pre-registration's lever is column 55.
+
+    ``x_centroid_m`` matches the pre-registration exactly, but ``x_load_m`` does not:
+    the published lever point is column 55 (22 mm), while Run A's default load sits at
+    20 mm (column 50, ``--load-at-mm`` 20.0).  A freeze taken on ``GEOMETRY`` is
+    therefore NOT the geometry of a default Run A, and this test says so instead of
+    leaving it to be discovered by a refused graded block.
+    """
+    geometry = geometry_from_run_inputs(dict(RUN_INPUTS))
+
+    assert geometry["x_centroid_m"] == GEOMETRY["x_centroid_m"] == X_C
+    assert geometry["x_load_m"] == 0.02
+    assert geometry["x_load_m"] != GEOMETRY["x_load_m"]
+    assert geometry["load_column"] == 50
+    assert GEOMETRY["load_column"] == 55
+
+    differing = [key for key in REQUIRED_GEOMETRY_KEYS if geometry[key] != GEOMETRY[key]]
+    assert differing == ["x_load_m", "load_column", "f0_hz"], (
+        "the substrate, the cell, the window, the centroid and the step count agree; "
+        "the lever's load plane and the tone are the stand-ins' own values")
+    assert geometry_fingerprint(geometry) != geometry_fingerprint(GEOMETRY)
+
+
+def test_the_preregistered_load_plane_is_one_ulp_above_22_millimetres():
+    """``X_LOAD`` is the column product; ``22.0 * 1e-3`` is a different double.
+
+    The published ``x_load_m`` is ``55 * (1.6e-3 / 4)`` = 0.022000000000000002, one ulp
+    ABOVE the rounded literal 0.022 that a millimetre argument produces.  Both select
+    column 55 -- ``0.022 / cell`` is 54.99999999999999, which rounds to 55 -- so the
+    plane is the same to a micrometre, but the two mappings do NOT digest alike.  The
+    translation is faithful: it reports the plane the run states, and it is the caller
+    that must state the column product when the freeze was taken on it.
+    """
+    at_22_mm = geometry_from_run_inputs(dict(RUN_INPUTS, load_position_m=22.0 * 1e-3))
+    on_the_column = geometry_from_run_inputs(dict(RUN_INPUTS, load_position_m=X_LOAD))
+
+    assert on_the_column["x_load_m"] == X_LOAD == 55 * (1.6e-3 / 4)
+    assert repr(on_the_column["x_load_m"]) == "0.022000000000000002"
+    assert at_22_mm["x_load_m"] == 22.0e-3 == 0.022
+    assert repr(at_22_mm["x_load_m"]) == "0.022"
+    assert X_LOAD - 22.0e-3 == math.ulp(22.0e-3), "exactly one ulp apart"
+
+    # the same column either way, so the ulp moves no plane ...
+    assert at_22_mm["load_column"] == on_the_column["load_column"] == 55
+    # ... but it does move the fingerprint, and by exactly that one key
+    differing = [key for key in REQUIRED_GEOMETRY_KEYS
+                 if at_22_mm[key] != on_the_column[key]]
+    assert differing == ["x_load_m"]
+    assert geometry_fingerprint(at_22_mm) != geometry_fingerprint(on_the_column)
+
+
+# ---------------------------------------------------------------------------
+# 15. Rule 26, turned on this file.  ``RUN_INPUTS`` restates the inputs of Run A;
+# a restatement that silently stops describing the run is a hard-coded literal
+# pretending to be an independent computation.  So it is tied to the run itself --
+# the driver's own parser, its own ``build_kwargs``, its own
+# ``frozen_geometry_inputs`` -- and no default is re-typed here.
+# ---------------------------------------------------------------------------
+RUN_BUILD_A_SCRIPT = (Path(__file__).resolve().parents[1]
+                      / "evidence" / "termination" / "run_build_A.py")
+
+
+def _run_build_a_module():
+    """Import the driver by path, as ``tests/test_dr43_pulse_writer.py:61-80`` does.
+
+    By path and not by package: ``run_build_A`` is a script, and loading the file
+    reads ITS defaults instead of a copy of them.  Cheap -- its top-level imports
+    are standard library only, and ``if __name__ == "__main__":`` keeps ``main()``
+    from running on import.
+    """
+    evidence_dir = RUN_BUILD_A_SCRIPT.parent
+    if str(evidence_dir) not in sys.path:
+        sys.path.insert(0, str(evidence_dir))
+    spec = importlib.util.spec_from_file_location("run_build_A_frozen_inputs",
+                                                 RUN_BUILD_A_SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault("run_build_A_frozen_inputs", module)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_restated_run_inputs_are_the_runers_own_defaults():
+    """``RUN_INPUTS`` is the run at its defaults -- derived, then compared.
+
+    The right-hand side is the run speaking for itself: ``build_parser()``
+    (``run_build_A.py:4135``, built "so the driver's real defaults can be read
+    without being restated") parsed with no argv, ``build_kwargs``
+    (``run_build_A.py:2209``) assembling the dict the solver is handed, and
+    ``frozen_geometry_inputs`` (``run_build_A.py:2543``) re-keying that dict for
+    ``geometry_from_run_inputs``.  If the two disagree, the restatement has gone
+    stale and the fix is ``RUN_INPUTS`` or the run's defaults -- never this
+    assertion (Rule 26).
+
+    One default is not on the command line, so it is repeated as the driver makes
+    it rather than pasted: ``--load-ohm`` parses as ``None``
+    (``run_build_A.py:4175``) and the load arm's value is resolved AFTER the parse
+    by ``args.load_ohm = STRUCTURES[structure]["load_ohm"]``
+    (``run_build_A.py:4455``), which is what ``build_kwargs`` reads
+    (``run_build_A.py:2287``).  The same lookup, not the same number.
+    """
+    ra = _run_build_a_module()
+
+    args = ra.build_parser().parse_args([])
+    # Resolved after parsing, exactly as ``main`` does it (run_build_A.py:4455);
+    # ``build_kwargs`` cannot read the parser's ``None`` (run_build_A.py:2287).
+    args.load_ohm = ra.STRUCTURES[args.structure]["load_ohm"]
+
+    as_run = ra.frozen_geometry_inputs(ra.build_kwargs(args))
+
+    assert set(as_run) == set(RUN_INPUTS)
+    differing = {key: (RUN_INPUTS[key], as_run[key])
+                 for key in sorted(RUN_INPUTS) if RUN_INPUTS[key] != as_run[key]}
+    assert differing == {}, (
+        "RUN_INPUTS no longer describes the run at its own defaults "
+        "(restated, run's): " + repr(differing))
+    # ... and the freeze then sees one geometry, not two that happen to round alike.
+    assert (geometry_fingerprint(geometry_from_run_inputs(as_run))
+            == geometry_fingerprint(geometry_from_run_inputs(RUN_INPUTS)))

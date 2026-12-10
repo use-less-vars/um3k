@@ -2540,6 +2540,70 @@ def twin_kwargs_from(kwargs: dict) -> dict:
     return twin
 
 
+def frozen_geometry_inputs(kwargs: dict) -> dict:
+    """The run's own inputs, re-keyed for ``geometry_from_run_inputs``.
+
+    This is the ONLY place this script reads the inputs the frozen geometry is
+    derived from, and it reads them from the dict :func:`build_kwargs` built --
+    the same object the solver is handed -- so the geometry a run compares
+    against its freeze is the geometry it actually meshed, not a re-typed copy.
+
+    Six of the ten inputs come straight out of ``kwargs``; the other four are
+    library constants the run never passes, each of which the library itself
+    defaults when they are absent, so reading them here is reading the value the
+    call will use:
+
+    * ``w_m`` is ``MS_W`` -- ``n_strip`` is not passed (see :func:`build_kwargs`),
+      so the strip is ``MS_N_STRIP x cell = MS_W``, the width the artefact
+      records as ``geometry.w``.
+    * ``eps_r`` is ``MS_EPS_R``: the substrate is the library default
+      cross-section and ``--ms-x-window``/``--refine``/``--nsteps``/``--n-line``
+      move no material.
+    * ``n_stations`` is ``MS_N_STATIONS``: ``build_kwargs`` passes ``x_first``/
+      ``x_last`` and deliberately NOT ``n_stations`` (:2490), so the count is
+      the library's even when the window moved.
+    * ``f0_hz`` is ``MS_F_TARGET`` (``emfit/studies.py:1186``), the tone the run
+      ASKS FOR -- not a preference: the analysed tone is snapped to a bin of the
+      record length (``emfit/studies.py:2622``), so it would differ between the
+      2400- and 4800-step rungs, and ``n_steps`` is itself one of the eleven
+      frozen keys, so one freeze has to cover both.  Only the asked-for tone can
+      do that; :func:`emfit.frozen_beta.geometry_from_run_inputs` states the full
+      argument.
+
+    Nothing is defaulted that the run states: ``h``, ``n_sub``, ``nsteps`` and
+    the load position are read straight through, and a call with no load is
+    refused by :func:`geometry_from_run_inputs` (which raises
+    ``FrozenBetaError``) rather than carrying a made-up plane.
+
+    Because ``n_steps`` is one of those frozen keys, the loaded graded run must be
+    run at the FROZEN step count or the freeze refuses it by name; the load-free
+    twin does not grade, so its step count is no constraint.
+
+    Args:
+        kwargs: The run's assembled arguments, as :func:`build_kwargs` built
+            them.
+
+    Returns:
+        The ten named inputs, ready for
+        ``emfit.frozen_beta.geometry_from_run_inputs``.
+    """
+    from emfit import studies as _studies
+
+    loads = kwargs.get("loads") or ()
+    return {
+        "h": kwargs["h"],
+        "w_m": _studies.MS_W,
+        "eps_r": _studies.MS_EPS_R,
+        "n_sub": kwargs["n_sub"],
+        "n_steps": kwargs["nsteps"],
+        "x_first": kwargs.get("x_first", _studies.MS_X_FIRST),
+        "x_last": kwargs.get("x_last", _studies.MS_X_LAST),
+        "n_stations": _studies.MS_N_STATIONS,
+        "load_position_m": (float(loads[0].position) if loads else None),
+        "f0_hz": _studies.MS_F_TARGET,
+    }
+
+
 def describe_reference(reference) -> dict | None:
     """JSON-safe view of the ``LineReference`` a loaded run was given.
 
@@ -2976,7 +3040,7 @@ def published_s21_block(res, decision: dict | None = None) -> dict:
     }
 
 
-def _s11_graded_block(res) -> tuple:
+def _s11_graded_block(res, run_inputs) -> tuple:
     """The freeze-dependent graded block, or the reason there is none.
 
     The beta is read from the frozen artefact and from nowhere else -- not from
@@ -2984,6 +3048,14 @@ def _s11_graded_block(res) -> tuple:
     data -- through ``emfit.graded.build_s11_graded_block``, which adds no
     numerics of its own.  The two graded planes come off the artefact's own
     geometry, so the planes graded are the planes the freeze was taken on.
+
+    ``run_inputs`` is the run's OWN assembled arguments (the dict
+    :func:`build_kwargs` built).  The geometry the artefact is asked to match is
+    derived from them by ``frozen_geometry_inputs`` ->
+    ``emfit.frozen_beta.geometry_from_run_inputs``, so the freeze is compared
+    against what this run actually meshed instead of against nothing: the load
+    is taken with ``geometry=`` and a run whose geometry differs from the frozen
+    one is refused by name, not silently graded on the frozen planes.
 
     Returns:
         ``(block, None)`` on success; ``(None, "<type>: <message>")`` when the
@@ -2994,11 +3066,17 @@ def _s11_graded_block(res) -> tuple:
         the pipeline that makes it.  It is still never a silent fallback -- the
         caller writes the reason beside a null block and prints a warning.
     """
-    from emfit.frozen_beta import FrozenBetaError, load_frozen_beta
+    from emfit.frozen_beta import (FrozenBetaError, geometry_from_run_inputs,
+                                   load_frozen_beta)
     from emfit.graded import build_s11_graded_block
 
     try:
-        frozen = load_frozen_beta()
+        # The eleven artefact keys, from what this run states and nothing else.
+        # ``geometry_from_run_inputs`` refuses a missing input by name (and with
+        # it the artefact key(s) it feeds) rather than defaulting it, and
+        # ``load_frozen_beta`` refuses a geometry that is not the freeze's.
+        expected = geometry_from_run_inputs(frozen_geometry_inputs(run_inputs))
+        frozen = load_frozen_beta(geometry=expected)
     except FrozenBetaError as exc:
         return (None, f"{type(exc).__name__}: {exc}")
     missing = [key for key in ("x_centroid_m", "x_load_m")
@@ -4904,7 +4982,7 @@ def main(argv: list[str] | None = None) -> int:
     # The graded, freeze-dependent pair (s11_graded): NEVER emitted without the
     # frozen artefact, and never allowed to stop the run either -- see
     # ``_s11_graded_block`` for why the refusal is caught rather than raised.
-    s11_graded, s11_graded_blocked_by = _s11_graded_block(res)
+    s11_graded, s11_graded_blocked_by = _s11_graded_block(res, loaded_kwargs)
     if s11_graded_blocked_by is not None:
         print(f"WARNING: s11_graded NOT emitted -- the frozen beta refused the "
               f"graded record: {s11_graded_blocked_by}", flush=True)

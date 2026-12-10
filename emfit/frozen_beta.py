@@ -144,6 +144,156 @@ class MissingFrozenBetaError(FrozenBetaError):
     """
 
 
+#: Which frozen-geometry key(s) each INPUT of a run feeds -- the translation the
+#: contract above demands happen at ONE site.
+#:
+#: The left column is the run's own spelling (millimetres, integer counts, the load's
+#: position); the right column is the artefact's (the derived doubles the fingerprint
+#: is taken over).  One input can feed more than one artefact key -- ``n_sub`` fixes
+#: the cell, ``load_position_m`` fixes both the load plane and its column -- which is
+#: exactly why the translation is written down instead of being implied: a key that
+#: no input feeds would be a key the run cannot state.
+RUN_INPUT_TO_GEOMETRY_KEYS = {
+    "h": ("h_m",),
+    "w_m": ("w_m",),
+    "eps_r": ("eps_r",),
+    "n_sub": ("cell_m",),
+    "n_steps": ("n_steps",),
+    "x_first": ("station_window_m", "x_centroid_m"),
+    "x_last": ("station_window_m", "x_centroid_m"),
+    "n_stations": ("n_stations", "x_centroid_m"),
+    "load_position_m": ("x_load_m", "load_column"),
+    "f0_hz": ("f0_hz",),
+}
+
+
+def _run_input(inputs: Mapping[str, Any], name: str) -> Any:
+    """Read ``name`` out of a run's inputs, or refuse naming the key(s) it feeds.
+
+    There is no default.  A geometry key the run did not state is refused, never
+    filled in from a constant, because a filled-in value would digest as though the
+    run had stated it.
+    """
+    if name not in inputs or inputs[name] is None:
+        raise FrozenBetaError(
+            f"the run states no {name!r}, which feeds the frozen geometry key(s) "
+            f"{list(RUN_INPUT_TO_GEOMETRY_KEYS[name])}: those keys cannot be derived "
+            f"from the run's inputs and are never defaulted, so the geometry is "
+            f"refused rather than guessed")
+    return inputs[name]
+
+
+def geometry_from_run_inputs(inputs: Mapping[str, Any], /) -> dict:
+    """Translate a run's own inputs into the frozen geometry, key for key.
+
+    The returned mapping is exactly :data:`REQUIRED_GEOMETRY_KEYS` -- the eleven
+    artefact names -- derived only from what the run states, and validated by
+    :func:`_validate_geometry_contract` before it is returned, so it can never be a
+    geometry that every reader would refuse.  The derived values are, each quoting
+    the library line whose derivation it mirrors:
+
+    * ``cell_m = h / n_sub`` -- ``emfit/studies.py:3129`` (``cell = float(h) / n_sub``)
+    * ``station_window_m = [x_first, x_last]``, and ``x_centroid_m`` the mean of the
+      ``n_stations`` positions ``wanted = np.linspace(float(x_first), float(x_last),
+      n_stations)`` -- ``emfit/studies.py:3394``.  The library names no centroid; the
+      mean of an arithmetic window is that window's midpoint in exact arithmetic, and
+      the two are bit-identical at the published window (``10.4e-3``..``20.0e-3``, 9
+      stations -> ``0.0152`` by either route), which is not claimed in general.
+    * ``load_column = floor(load_position_m / cell_m + 0.5)`` -- ``emfit/studies.py:3230``
+      (``ix_load = int(np.floor(float(load.position) / cell + 0.5))``), the column
+      nearest the stated load plane.
+
+    Those three are restated rather than imported because the translation has to be
+    computable from a run's inputs alone, before and without a solve, and this function
+    is the single site allowed to do it -- so it cites the derivation it mirrors instead
+    of inventing a convention.
+
+    ``f0_hz`` is taken AS STATED, and that is forced rather than preferred: the
+    analysed tone is snapped to a bin of the record length (``emfit/studies.py:2622``,
+    ``f0 = max(1, int(round(float(f_target) * span))) / span``), and the record length is
+    ``n_steps * dt`` -- so a snapped tone would differ between the P1 2400-step run and
+    the P3 4800-step run, two runs that must share ONE frozen geometry, since
+    ``n_steps`` is itself one of the eleven frozen keys.  A freeze bound to a snapped
+    tone therefore could not cover both rungs, so the frozen ``f0_hz`` is the tone the
+    run ASKS FOR, which is what ``frozen_geometry_inputs`` passes.  Nothing is binned,
+    snapped or fitted here.
+
+    Args:
+        inputs: The run's inputs, positionally only, keyed by the names of
+            :data:`RUN_INPUT_TO_GEOMETRY_KEYS` (``h``, ``w_m``, ``eps_r``, ``n_sub``,
+            ``n_steps``, ``x_first``, ``x_last``, ``n_stations``,
+            ``load_position_m``, ``f0_hz``).
+
+    Returns:
+        The eleven-key geometry, ready to be passed as ``geometry=`` to
+        :func:`load_frozen_beta` or as ``geometry=`` to
+        :func:`build_frozen_beta_payload`.
+
+    Raises:
+        FrozenBetaError: If any input is missing (the message names the input and
+            the artefact key(s) it feeds), if ``n_sub``/``h`` do not make a finite
+            positive cell, or if ``n_stations < 2`` (a mean of one station is not a
+            window).
+    """
+    h_m = float(_run_input(inputs, "h"))
+    w_m = float(_run_input(inputs, "w_m"))
+    eps_r = float(_run_input(inputs, "eps_r"))
+    n_sub = int(_run_input(inputs, "n_sub"))
+    n_steps = int(_run_input(inputs, "n_steps"))
+    x_first = float(_run_input(inputs, "x_first"))
+    x_last = float(_run_input(inputs, "x_last"))
+    n_stations = int(_run_input(inputs, "n_stations"))
+    load_position_m = float(_run_input(inputs, "load_position_m"))
+    f0_hz = float(_run_input(inputs, "f0_hz"))
+
+    if n_sub < 1:
+        raise FrozenBetaError(
+            f"the run states n_sub = {n_sub}, which feeds the frozen geometry key "
+            f"'cell_m': cell_m = h / n_sub needs a positive substrate count")
+    cell_m = h_m / n_sub
+    if not math.isfinite(cell_m) or cell_m <= 0.0:
+        raise FrozenBetaError(
+            f"the run's h = {h_m!r} and n_sub = {n_sub} give cell_m = {cell_m!r}, "
+            f"which is not a finite positive cell: the frozen geometry keys 'h_m' "
+            f"and 'cell_m' cannot be stated, so the geometry is refused")
+    if n_stations < 2:
+        raise FrozenBetaError(
+            f"the run states n_stations = {n_stations}, which feeds the frozen "
+            f"geometry keys ['n_stations', 'x_centroid_m']: a station window needs at "
+            f"least two stations for a centroid")
+    if not math.isfinite(load_position_m):
+        raise FrozenBetaError(
+            f"the run states load_position_m = {load_position_m!r}, which feeds the "
+            f"frozen geometry keys ['x_load_m', 'load_column']: a non-finite load "
+            f"plane cannot be frozen")
+
+    span = x_last - x_first
+    stations = [x_first + index * span / (n_stations - 1)
+                for index in range(n_stations)]
+    x_centroid_m = sum(stations) / n_stations
+    load_column = int(math.floor(load_position_m / cell_m + 0.5))
+
+    geometry = {
+        "h_m": h_m,
+        "w_m": w_m,
+        "eps_r": eps_r,
+        "cell_m": cell_m,
+        "n_steps": n_steps,
+        "station_window_m": [x_first, x_last],
+        "n_stations": n_stations,
+        "x_centroid_m": x_centroid_m,
+        "x_load_m": load_position_m,
+        "load_column": load_column,
+        "f0_hz": f0_hz,
+    }
+    # The derived mapping is held to the same declared contract as a stored one:
+    # a translation that states the wrong key set is refused here, at the one site
+    # that translates, rather than by every reader afterwards.
+    _validate_geometry_contract(
+        geometry, "the geometry derived from this run's inputs")
+    return geometry
+
+
 def _canonicalise(value: Any, where: str) -> Any:
     """Return ``value`` in the digest form: floats as their ``repr``, keys kept.
 
