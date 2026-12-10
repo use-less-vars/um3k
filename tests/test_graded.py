@@ -24,6 +24,8 @@ import pytest
 
 from emfit.frozen_beta import (
     DEFAULT_FROZEN_BETA_PATH,
+    FrozenBetaError,
+    build_frozen_beta_payload,
     load_frozen_beta,
     write_frozen_beta,
 )
@@ -233,14 +235,24 @@ def _frozen_artefact(tmp_path, beta: float = TONE_BETA,
     The geometry carries the two lever points the block reads its planes off
     (station centroid and load plane) plus the shape keys the freeze records,
     so the artefact is self-consistent while living entirely under ``tmp_path``.
+
+    The key set is exactly the frozen geometry contract
+    (:data:`emfit.frozen_beta.REQUIRED_GEOMETRY_KEYS`) -- no ``load_free`` and no
+    ``steps``: the load state stays out of the fingerprint, and the artefact's
+    spelling of the step count is ``n_steps``.
     """
     geometry = {
+        "h_m": 1.6e-3,
+        "w_m": 3.2e-3,
+        "eps_r": 4.4,
         "cell_m": TONE_CELL,
+        "n_steps": 2400,
         "station_window_m": [10.4e-3, 20.0e-3],
+        "n_stations": 9,
         "x_centroid_m": X_MID,
         "x_load_m": X_LOAD,
-        "steps": 2400,
-        "load_free": True,
+        "load_column": 55,
+        "f0_hz": 4.9e9,
     }
     path = tmp_path / name
     write_frozen_beta(
@@ -387,4 +399,51 @@ def test_the_block_reads_only_the_artefact_it_was_given(tmp_path):
     assert Path(block["path"]) != DEFAULT_FROZEN_BETA_PATH
     assert block["path"] == str(frozen.path)
     assert block["geometry_fingerprint"] != ""
+
+
+# ---------------------------------------------------------------------------
+# The geometry contract fails closed at WRITE time, not only at load: a writer
+# cannot produce an artefact that every reader would refuse.  The eleven-key
+# contract and its refusal messages live in ``emfit/frozen_beta.py``; pinned
+# here because the ``s11_graded`` block's freeze is written from this geometry.
+# ---------------------------------------------------------------------------
+def test_a_payload_refuses_a_geometry_outside_the_contract(tmp_path):
+    """A missing required key and a load-state key are both refused at build time.
+
+    Without this, ``write_frozen_beta`` would happily write a geometry that
+    :func:`load_frozen_beta` then refuses -- an artefact that exists but can
+    never be read, which is exactly the "freeze in name only" this module
+    refuses everywhere else.  Each failure names the offending key.
+    """
+    geometry = dict(_frozen_artefact(tmp_path)[1])
+
+    missing = dict(geometry)
+    del missing["n_steps"]
+    with pytest.raises(FrozenBetaError) as excinfo:
+        build_frozen_beta_payload(
+            beta_engine_rad_per_m=TONE_BETA, U_beta_P_rad_per_m=0.512345,
+            provenance={"beta_engine": "stand-in", "U_beta_P": "stand-in"},
+            geometry=missing)
+    message = str(excinfo.value)
+    assert "n_steps" in message, "the missing required key must be named"
+    assert "missing" in message
+
+    loaded = dict(geometry, load_free=True)      # the load state is NOT geometry
+    with pytest.raises(FrozenBetaError) as excinfo:
+        build_frozen_beta_payload(
+            beta_engine_rad_per_m=TONE_BETA, U_beta_P_rad_per_m=0.512345,
+            provenance={"beta_engine": "stand-in", "U_beta_P": "stand-in"},
+            geometry=loaded)
+    message = str(excinfo.value)
+    assert "load_free" in message, "the offending load-state key must be named"
+    assert "unexpected" in message
+
+    # ... and the write path refuses too, before it creates anything on disk.
+    target = tmp_path / "never_written.json"
+    with pytest.raises(FrozenBetaError, match="n_steps"):
+        write_frozen_beta(
+            target, beta_engine_rad_per_m=TONE_BETA, U_beta_P_rad_per_m=0.512345,
+            provenance={"beta_engine": "stand-in", "U_beta_P": "stand-in"},
+            geometry=missing)
+    assert not target.exists(), "a refused geometry must never reach the disk"
 

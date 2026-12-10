@@ -23,15 +23,21 @@ both fingerprints.  Refusing to run is the deliverable; a plausible-looking beta
 standing in for a frozen one would be exactly the failure this file exists to
 prevent.
 
-The geometry is bound to the freeze by a digest, not by a tolerance
--------------------------------------------------------------------
-:func:`geometry_fingerprint` hashes a canonicalised copy of a geometry mapping (cell
-size, station window, planes, step count, ...) with sha256.  A caller that supplies
-its geometry to :func:`load_frozen_beta` must match the stored digest **exactly**:
-there is no "close enough", because a grid that differs by one cell is a different
-dispersion and therefore a different phase constant.  A caller that supplies no
-geometry triggers no comparison -- the artefact is returned unchecked -- and that
-path is deliberate, not an oversight.
+The geometry is bound to the freeze by a contract and a digest
+--------------------------------------------------------------
+:data:`REQUIRED_GEOMETRY_KEYS` declares the EXACT key set a frozen geometry must
+state -- substrate and strip, cell, step count, station window and count, the two
+lever points, the load column and the frequency -- and :func:`load_frozen_beta`
+refuses a geometry that is missing any of them or carries anything else.  It
+contains nothing about the load state, because the load-free twin and the loaded run
+must share one fingerprint (see the constant's own docstring: that is the trap).
+:func:`geometry_fingerprint` then hashes a canonicalised copy of that mapping with
+sha256.  A caller that supplies its geometry to :func:`load_frozen_beta` must match
+the stored digest **exactly**: there is no "close enough", because a grid that
+differs by one cell is a different dispersion and therefore a different phase
+constant.  A caller that supplies no geometry triggers no digest comparison -- the
+artefact is returned unchecked on that axis -- and that path is deliberate, not an
+oversight.
 
 Field names are frozen: a pre-registration document locks them, so they are not to
 be renamed or restructured.
@@ -55,6 +61,7 @@ __all__ = [
     "FrozenBeta",
     "FrozenBetaError",
     "MissingFrozenBetaError",
+    "REQUIRED_GEOMETRY_KEYS",
     "build_frozen_beta_payload",
     "geometry_fingerprint",
     "load_frozen_beta",
@@ -91,6 +98,32 @@ DEFAULT_FROZEN_BETA_PATH = (
 
 #: Length of a sha256 hex digest, used to sanity-check a stored fingerprint.
 _SHA256_HEX_LEN = 64
+
+#: The DECLARED key set of a frozen geometry: these eleven keys, and nothing else.
+#:
+#: The contract covers GEOMETRY + FREQUENCY + NUMERICAL CONFIGURATION only -- substrate
+#: and strip (``h_m``, ``w_m``, ``eps_r``), the cell (``cell_m``), the numerical
+#: configuration that produced the numbers (``n_steps``), the station window and count
+#: (``station_window_m``, ``n_stations``), the two lever points (``x_centroid_m``,
+#: ``x_load_m``, ``load_column``) and the frequency (``f0_hz``).  A geometry is refused
+#: unless its key set is EXACTLY this: by :func:`_validate_geometry_contract` on load
+#: (the stored geometry and the caller's expected one) and by
+#: :func:`build_frozen_beta_payload` at WRITE time, so a writer can never produce an
+#: artefact that every reader would refuse.
+#:
+#: It must contain NOTHING about the LOAD STATE -- no ``load_free``, no ``port_note``, no
+#: description of a load of any kind (the lever points name a load PLANE; they do not
+#: describe a load).  The load-free twin (P1) and the loaded graded run must share ONE
+#: fingerprint: the freeze is taken on the twin and cited by the run it freezes for, so
+#: hashing the load state would leave the twin unable to match that run -- the digests
+#: would differ by exactly the thing the comparison exists to ignore.
+#:
+#: The spellings are the ARTEFACT's, deliberately, and not any upstream spelling:
+#: ``n_steps`` is not the study kwarg ``nsteps``, and ``f0_hz`` is neither the study
+#: kwarg ``f_target`` nor the run artefact's key ``f_hz``.  The mapping from a run's
+#: inputs to these eleven names happens at ONE site -- the code that builds the payload
+#: -- and nowhere else, so a spelling cannot be quietly hashed instead of translated.
+REQUIRED_GEOMETRY_KEYS = ("h_m", "w_m", "eps_r", "cell_m", "n_steps", "station_window_m", "n_stations", "x_centroid_m", "x_load_m", "load_column", "f0_hz")
 
 
 class FrozenBetaError(RuntimeError):
@@ -189,6 +222,11 @@ def geometry_fingerprint(fields: Mapping[str, Any]) -> str:
     ints, so ``1`` (int) and ``1.0`` (float) MAY differ -- deliberately, since the
     two are different geometry statements.
 
+    The digest is taken over ``fields`` as given: the required key set is declared in
+    :data:`REQUIRED_GEOMETRY_KEYS` and enforced by :func:`load_frozen_beta` (on the
+    stored geometry and on the caller's expected geometry), not here, so this function
+    stays a pure digest that can fingerprint any mapping.
+
     Raises:
         FrozenBetaError: If ``fields`` is not a mapping, is empty, or holds a value
             with no canonical form (the message names the key and the type).  An
@@ -207,6 +245,60 @@ def geometry_fingerprint(fields: Mapping[str, Any]) -> str:
     text = json.dumps(
         canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _validate_geometry_contract(geometry: Any, where: str) -> None:
+    """Refuse a geometry that is not exactly the declared contract, by key.
+
+    A mapping is refused when it is missing any key of
+    :data:`REQUIRED_GEOMETRY_KEYS` or carries one that is not in it.  Both failures
+    name the offending keys, because both weaken the same comparison: a missing key
+    drops out of the digest, and an unexpected one is a typo that would otherwise be
+    hashed without ever being checked against the contract.
+
+    Raises:
+        FrozenBetaError: If ``geometry`` is not a mapping, or its key set is not
+            exactly :data:`REQUIRED_GEOMETRY_KEYS`.
+    """
+    if not isinstance(geometry, Mapping):
+        raise FrozenBetaError(
+            f"{where} must be a mapping of geometry fields, got "
+            f"{type(geometry).__name__}: the freeze is bound to the declared key set "
+            f"{list(REQUIRED_GEOMETRY_KEYS)}, so it is refused")
+
+    missing = [key for key in REQUIRED_GEOMETRY_KEYS if key not in geometry]
+    if missing:
+        raise FrozenBetaError(
+            f"{where} is missing required geometry key(s) {missing}: the declared "
+            f"contract is {list(REQUIRED_GEOMETRY_KEYS)}, and a geometry that does not "
+            f"state all of them cannot be compared against, so it is refused")
+
+    unexpected = sorted(key for key in geometry if key not in REQUIRED_GEOMETRY_KEYS)
+    if unexpected:
+        raise FrozenBetaError(
+            f"{where} carries unexpected geometry key(s) {unexpected}: the declared "
+            f"contract is {list(REQUIRED_GEOMETRY_KEYS)}. An unknown key is refused "
+            f"rather than ignored -- a typo'd key would otherwise silently drop out of "
+            f"the comparison and weaken it.")
+
+
+def _differing_geometry_keys(stored: Any, expected: Any) -> list[str]:
+    """Name every required key on which ``stored`` and ``expected`` disagree.
+
+    Values are compared in their canonical (digest) form, so a disagreement here is
+    exactly a disagreement the fingerprint saw: ``1`` (int) and ``1.0`` (float) are
+    reported as different, as they are in the digest.  Both sides must already have
+    passed :func:`_validate_geometry_contract`; the returned strings carry the two
+    values, not only the digests, so a refusal says what actually moved.
+    """
+    differences: list[str] = []
+    for key in REQUIRED_GEOMETRY_KEYS:
+        if key not in stored or key not in expected:
+            continue  # refused by the contract check before this is reached
+        if _canonicalise(stored[key], f"geometry.{key}") != \
+                _canonicalise(expected[key], f"geometry.{key}"):
+            differences.append(f"{key!r} (frozen {stored[key]!r}, expected {expected[key]!r})")
+    return differences
 
 
 def _required_positive(value: Any, name: str) -> float:
@@ -297,8 +389,10 @@ def build_frozen_beta_payload(
 
     Raises:
         FrozenBetaError: On any missing, non-numeric, non-finite, non-positive or
-            out-of-range value, on an empty ``provenance`` or ``geometry``, and on a
-            geometry value that has no canonical form.
+            out-of-range value, on an empty ``provenance`` or ``geometry``, on a
+            geometry whose key set is not exactly
+            :data:`REQUIRED_GEOMETRY_KEYS`, and on a geometry value that has no
+            canonical form.
     """
     beta_engine = _required_positive(beta_engine_rad_per_m, "beta_engine_rad_per_m")
     u_beta = _required_positive(U_beta_P_rad_per_m, "U_beta_P_rad_per_m")
@@ -317,9 +411,15 @@ def build_frozen_beta_payload(
             "geometry is empty: the freeze would bind to no configuration, so it is "
             "refused")
 
-    # Digest first: it validates the geometry (a value with no canonical form is
-    # refused there, by key and by type) and publishes the digest of the canonical
-    # form, which is not the form stored below.
+    # FAIL CLOSED AT WRITE TIME.  The same contract every reader enforces is enforced
+    # here, so a writer cannot produce an artefact that loading would refuse: a
+    # geometry that is not exactly the declared key set is refused now, by key, rather
+    # than written out and rejected by the first reader.
+    _validate_geometry_contract(geometry, "the geometry to be frozen")
+
+    # Digest next: it validates the VALUES (a value with no canonical form is refused
+    # there, by key and by type) and publishes the digest of the canonical form, which
+    # is not the form stored below.
     fingerprint = geometry_fingerprint(geometry)
     stored_geometry = _native(geometry)
 
@@ -346,7 +446,9 @@ def build_frozen_beta_payload(
 def write_frozen_beta(path=None, *, overwrite=False, **payload_kwargs) -> dict:
     """Freeze the numbers once: write the artefact and return the payload written.
 
-    The payload comes from :func:`build_frozen_beta_payload` and is written as UTF-8
+    The payload comes from :func:`build_frozen_beta_payload` -- so the geometry
+    contract (:data:`REQUIRED_GEOMETRY_KEYS`) is enforced here too, at write time, since
+    a refusal there happens before anything is written -- and is written as UTF-8
     JSON with ``indent=2`` and sorted keys plus a trailing newline, so the file is
     diffable and its bytes are a function of its contents only.  Missing parent
     directories are created; an existing artefact is **not** replaced.
@@ -417,8 +519,16 @@ class FrozenBeta:
         that geometry's lever.  Read-only: the lever is a property of the frozen
         configuration, not a knob a caller may set.
         """
-        return math.degrees(1.0) * 2.0 * (
-            self.geometry["x_load_m"] - self.geometry["x_centroid_m"])
+        try:
+            x_load_m = self.geometry["x_load_m"]
+            x_centroid_m = self.geometry["x_centroid_m"]
+        except KeyError as absent:
+            raise FrozenBetaError(
+                f"frozen beta at {self.path} carries no geometry key "
+                f"{absent.args[0]!r}: the phase lever is read off 'x_load_m' and "
+                f"'x_centroid_m', so this artefact states no lever and the run is "
+                f"refused") from None
+        return math.degrees(1.0) * 2.0 * (x_load_m - x_centroid_m)
 
 
 def _artefact_positive(raw: Mapping[str, Any], name: str, path: Path) -> float:
@@ -518,26 +628,41 @@ def load_frozen_beta(path=None, *, geometry=None) -> FrozenBeta:
         raise FrozenBetaError(
             f"frozen beta artefact at {target} carries geometry_fingerprint "
             f"{stored!r}, which is not a lowercase sha256 hex digest")
-    if "geometry" in raw:
-        # Self-consistency of the artefact itself, independent of any caller: the
-        # published digest must be the digest of the geometry it is published with.
-        recomputed = geometry_fingerprint(raw["geometry"])
-        if recomputed != stored:
-            raise FrozenBetaError(
-                f"frozen beta artefact at {target} is inconsistent: it publishes "
-                f"geometry_fingerprint {stored!r} beside a geometry whose digest is "
-                f"{recomputed!r}. One of the two was edited after the freeze, so the "
-                f"artefact is refused.")
+
+    # The stored geometry must be the DECLARED geometry: a digest over a mapping that
+    # names nothing can be matched by a mapping that names nothing, so the key set is
+    # checked here and not left to the digest to imply.
+    stored_geometry = raw.get("geometry")
+    _validate_geometry_contract(stored_geometry, f"the geometry stored in {target}")
+
+    # Self-consistency of the artefact itself, independent of any caller: the
+    # published digest must be the digest of the geometry it is published with.
+    recomputed = geometry_fingerprint(stored_geometry)
+    if recomputed != stored:
+        raise FrozenBetaError(
+            f"frozen beta artefact at {target} is inconsistent: it publishes "
+            f"geometry_fingerprint {stored!r} beside a geometry whose digest is "
+            f"{recomputed!r}. One of the two was edited after the freeze, so the "
+            f"artefact is refused.")
 
     if geometry is not None:
+        # The EXPECTED geometry is held to the same contract as the frozen one: an
+        # expected geometry that states fewer keys would otherwise be compared on a
+        # subset and could pass against a freeze taken on a different configuration.
+        _validate_geometry_contract(geometry, "the caller's expected geometry")
         computed = geometry_fingerprint(geometry)
         if computed != stored:
+            differing = "; ".join(_differing_geometry_keys(stored_geometry, geometry))
             raise FrozenBetaError(
                 f"frozen beta at {target} belongs to a different geometry: its "
-                f"geometry_fingerprint is {stored!r} but the caller's geometry digests "
-                f"to {computed!r}. A loaded run against this geometry is refused -- "
-                f"there is no tolerance and no partial match, because a grid that "
-                f"differs by a cell carries a different phase constant.")
+                f"geometry_fingerprint is {stored!r} but the expected geometry digests "
+                f"to {computed!r}. The required keys that differ are: "
+                f"{differing or 'none named individually, so the disagreement is in the '}"
+                f"{'key set or in a value no required key holds'}. "
+                f"A loaded run against this geometry is refused -- a difference in ANY "
+                f"required key is a refusal, not a warning: there is no tolerance and "
+                f"no partial match, because a grid that differs by a cell carries a "
+                f"different phase constant.")
 
     return FrozenBeta(
         beta_engine_rad_per_m=beta_engine,
@@ -549,7 +674,7 @@ def load_frozen_beta(path=None, *, geometry=None) -> FrozenBeta:
         F_P=_artefact_optional(raw, "F_P", target),
         U_phase_repeat_deg=_artefact_optional(raw, "U_phase_repeat_deg", target),
         geometry_fingerprint=stored,
-        geometry=dict(raw.get("geometry") or {}),
+        geometry=dict(stored_geometry),
         provenance=dict(raw.get("provenance") or {}),
         path=str(target),
         raw=raw,

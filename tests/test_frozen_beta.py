@@ -25,6 +25,7 @@ import pytest
 from emfit.frozen_beta import (
     DEFAULT_FROZEN_BETA_PATH,
     FROZEN_BETA_SCHEMA,
+    REQUIRED_GEOMETRY_KEYS,
     FrozenBetaError,
     MissingFrozenBetaError,
     build_frozen_beta_payload,
@@ -43,22 +44,30 @@ from emfit.frozen_beta import (
 TONE_BETA = 230.33285017781705
 U_BETA = 0.512345
 
-#: A geometry mapping of the shape the freeze records.  Floats, an int, a bool, a
-#: list and a None, so the canonicalisation is exercised by every round trip.  The two
-#: lever points are the pre-registration's own doubles
+#: A geometry mapping of exactly the DECLARED contract shape
+#: (:data:`REQUIRED_GEOMETRY_KEYS`): every required key and nothing else, so loading
+#: this geometry is the accepted case the refusal tests are contrasted against.  Floats,
+#: ints and a 2-element list, so the canonicalisation is exercised by every round trip.
+#: The two lever points are the pre-registration's own doubles
 #: (``tools/host/microstrip_load_prereg_numbers.py:524-529``): the station centroid
 #: ``X_C = sum(STATION_X) / len(STATION_X)`` = 0.0152 m, and the load column
 #: ``X_LOAD = LOAD_COLUMNS[0] * CELL`` = ``55 * (1.6e-3 / 4)`` m.  ``X_LOAD`` is
 #: written as that product and not as ``22.0e-3`` because the product is one ulp above
 #: the rounded literal (0.022000000000000002), and that ulp is part of the lever.
+#: ``f0_hz`` is the tone's nominal frequency; like ``U_BETA`` it is a stand-in, since
+#: nothing here depends on it beyond "a frequency is recorded".
 GEOMETRY = {
+    "h_m": 1.6e-3,
+    "w_m": 3.2e-3,
+    "eps_r": 4.4,
     "cell_m": 0.4e-3,
+    "n_steps": 2400,
     "station_window_m": [10.4e-3, 20.0e-3],
+    "n_stations": 9,
     "x_centroid_m": 0.0152,
     "x_load_m": 55 * (1.6e-3 / 4),
-    "steps": 2400,
-    "load_free": True,
-    "port_note": None,
+    "load_column": 55,
+    "f0_hz": 4.9e9,
 }
 
 PROVENANCE = {
@@ -186,8 +195,8 @@ def test_write_then_load_round_trips_every_field(tmp_path):
     # reads is native types, so its floats are JSON numbers and not quoted text.
     assert payload["geometry"]["cell_m"] == 0.4e-3
     assert isinstance(payload["geometry"]["cell_m"], float)
-    assert payload["geometry"]["steps"] == 2400
-    assert payload["geometry"]["load_free"] is True
+    assert payload["geometry"]["n_steps"] == 2400
+    assert payload["geometry"]["n_stations"] == 9
     assert payload["geometry"]["station_window_m"] == [10.4e-3, 20.0e-3]
     assert load_frozen_beta(target, geometry=dict(GEOMETRY)).raw == payload
 
@@ -363,11 +372,11 @@ def test_a_matching_geometry_loads_and_an_omitted_one_is_unchecked(tmp_path):
 # ---------------------------------------------------------------------------
 def test_fingerprint_is_order_independent_and_value_sensitive():
     """Insertion order cannot move the digest; a changed value must move it."""
-    forward = {"cell_m": 0.4e-3, "steps": 2400, "load_free": True}
-    backward = {"load_free": True, "steps": 2400, "cell_m": 0.4e-3}
+    forward = {"cell_m": 0.4e-3, "n_steps": 2400, "h_m": 1.6e-3}
+    backward = {"h_m": 1.6e-3, "n_steps": 2400, "cell_m": 0.4e-3}
     assert geometry_fingerprint(forward) == geometry_fingerprint(backward)
 
-    changed = dict(forward, steps=2401)
+    changed = dict(forward, n_steps=2401)
     assert geometry_fingerprint(changed) != geometry_fingerprint(forward)
 
     digest = geometry_fingerprint(forward)
@@ -377,7 +386,7 @@ def test_fingerprint_is_order_independent_and_value_sensitive():
 
     # documented: int 1 and float 1.0 are different geometry statements, so they
     # may -- and here do -- digest differently.  Neither is coerced into the other.
-    assert geometry_fingerprint({"steps": 1}) != geometry_fingerprint({"steps": 1.0})
+    assert geometry_fingerprint({"n_steps": 1}) != geometry_fingerprint({"n_steps": 1.0})
 
 
 def test_fingerprint_treats_numpy_scalars_as_their_python_values():
@@ -386,14 +395,16 @@ def test_fingerprint_treats_numpy_scalars_as_their_python_values():
         geometry_fingerprint({"cell_m": 0.25})
     assert geometry_fingerprint({"cell_m": np.float64(0.25)}) == \
         geometry_fingerprint({"cell_m": 0.25})
-    assert geometry_fingerprint({"steps": np.int64(2400)}) == \
-        geometry_fingerprint({"steps": 2400})
-    assert geometry_fingerprint({"load_free": np.bool_(True)}) == \
-        geometry_fingerprint({"load_free": True})
+    assert geometry_fingerprint({"n_steps": np.int64(2400)}) == \
+        geometry_fingerprint({"n_steps": 2400})
+    # ``load_free`` is NOT a contract key, so the boolean case is exercised on a plain
+    # nested flag rather than on a key the contract dropped.
+    assert geometry_fingerprint({"nested": {"flag": np.bool_(True)}}) == \
+        geometry_fingerprint({"nested": {"flag": True}})
 
     # nested mappings and sequences are canonicalised recursively
-    nested = {"window": {"edges": [0.25, 20.0], "steps": 2400}}
-    reordered = {"window": {"steps": 2400, "edges": [0.25, 20.0]}}
+    nested = {"window": {"edges": [0.25, 20.0], "n_steps": 2400}}
+    reordered = {"window": {"n_steps": 2400, "edges": [0.25, 20.0]}}
     assert geometry_fingerprint(nested) == geometry_fingerprint(reordered)
 
 
@@ -470,9 +481,9 @@ def test_payload_is_json_shaped_and_copied_not_aliased():
         **_kwargs(provenance=provenance, geometry=geometry))
 
     provenance["beta_engine"] = "edited after the build"
-    geometry["steps"] = 1
+    geometry["n_steps"] = 1
     assert payload["provenance"]["beta_engine"] == PROVENANCE["beta_engine"]
-    assert payload["geometry"]["steps"] == 2400
+    assert payload["geometry"]["n_steps"] == 2400
 
     reloaded = json.loads(json.dumps(payload))
     assert reloaded == payload
@@ -682,7 +693,10 @@ def test_an_artefact_whose_geometry_disagrees_with_its_own_digest_is_refused(tmp
     """The published digest must be the digest of the geometry published beside it."""
     def edit_geometry(payload):
         geometry = dict(payload["geometry"])
-        geometry["steps"] = repr(1200)          # a different, unrecorded freeze
+        # A VALUE inside the required keys is moved, not the key set: changing the key
+        # set would be refused by the contract check ('unknown key'), and this test is
+        # about the artefact disagreeing with its own published digest.
+        geometry["n_steps"] = 1200              # a different, unrecorded freeze
         return _with(payload, geometry=geometry)
 
     target = _artefact(tmp_path, edit_geometry)
@@ -707,7 +721,7 @@ def test_load_never_rewrites_the_artefact(tmp_path):
     load_frozen_beta(target)
     load_frozen_beta(target, geometry=dict(GEOMETRY))
     with pytest.raises(FrozenBetaError):
-        load_frozen_beta(target, geometry=dict(GEOMETRY, steps=4800))
+        load_frozen_beta(target, geometry=dict(GEOMETRY, n_steps=4800))
     with pytest.raises(MissingFrozenBetaError):
         load_frozen_beta(tmp_path / "elsewhere.json")
 
@@ -734,8 +748,8 @@ def test_the_written_geometry_holds_json_numbers_not_quoted_strings(tmp_path):
     cell_m = payload["geometry"]["cell_m"]
     assert isinstance(cell_m, float), "the float field must parse as a JSON number"
     assert cell_m == 0.4e-3
-    assert isinstance(payload["geometry"]["steps"], int)
-    assert isinstance(payload["geometry"]["load_free"], bool)
+    assert isinstance(payload["geometry"]["n_steps"], int)
+    assert isinstance(payload["geometry"]["n_stations"], int)
     assert payload["geometry"]["station_window_m"] == [10.4e-3, 20.0e-3]
 
     # ... and it is a bare number in the file, not the quoted repr of one
@@ -749,14 +763,18 @@ def test_the_written_geometry_holds_json_numbers_not_quoted_strings(tmp_path):
 @pytest.mark.parametrize(
     "geometry",
     [
-        {"cell_m": 0.4e-3, "third": 1 / 3, "odd": 6.009904733588},
-        {"cell_m": 6.009904733588, "window_m": [0.4e-3, 1 / 3, 20.0e-3],
-         "steps": 2400, "load_free": True},
+        dict(GEOMETRY, cell_m=1 / 3, eps_r=6.009904733588),
+        dict(GEOMETRY, station_window_m=[10.4e-3, 1 / 3], x_centroid_m=1 / 3),
     ],
 )
 def test_a_natively_stored_geometry_still_passes_the_digest_self_check(
         tmp_path, geometry):
-    """write -> load passes the artefact's own digest check, awkward floats included.
+    """A native geometry whose digest agrees with it loads: awkward floats survive.
+
+    The point of this test is the ACCEPTED case: both parametrisations are the full
+    contract key set (only the awkward values differ), so nothing here is refused for
+    a missing or unknown key -- what is pinned is that a natively stored geometry whose
+    published digest agrees with it passes the artefact's own digest self-check.
 
     A JSON float round-trips to the same ``repr``: ``json.dumps`` writes the shortest
     round-trip ``repr`` and ``json.load`` reads back the identical double, so the
@@ -777,3 +795,170 @@ def test_a_natively_stored_geometry_still_passes_the_digest_self_check(
     assert load_frozen_beta(
         target, geometry=dict(geometry)).geometry_fingerprint == \
         frozen.geometry_fingerprint
+
+
+# ---------------------------------------------------------------------------
+# 13. The reviewer's mandate: the geometry contract is enforced on the way in, and on
+# BOTH sides -- the artefact's stored geometry and the caller's expected one.  These
+# tests exist because a digest alone cannot say what was digested.
+# ---------------------------------------------------------------------------
+def test_the_reviewers_geometry_mismatch_refuses_a_deliberately_wrong_geometry(tmp_path):
+    """THE REVIEWER'S CASE: an almost-right geometry is refused; the right one loads.
+
+    A freeze is only a freeze if loading it with a geometry that is *nearly* the
+    published one fails.  ``h_m = 1.7e-3`` (substrate taken 0.1 mm thicker) and
+    ``x_load_m = 22.0e-3`` (the lever point written as its rounded decimal instead of
+    ``55 * (1.6e-3 / 4)``, which is one ulp higher) are the two mistakes a careful
+    reader of the pre-registration would actually make, and both are plausible enough
+    to have passed unnoticed under a "close enough" comparison.
+
+    Both must be refused with :class:`FrozenBetaError` whose message names BOTH
+    digests, and the CORRECT geometry on that SAME artefact must still be accepted -- so
+    this test cannot be satisfied by a loader that simply refuses everything.
+    """
+    target = _artefact(tmp_path)
+    stored = geometry_fingerprint(GEOMETRY)
+
+    wrong_thickness = dict(GEOMETRY, h_m=1.7e-3)
+    with pytest.raises(FrozenBetaError) as excinfo:
+        load_frozen_beta(target, geometry=wrong_thickness)
+    message = str(excinfo.value)
+    assert not isinstance(excinfo.value, MissingFrozenBetaError)
+    assert stored in message, "the frozen digest must be named"
+    assert geometry_fingerprint(wrong_thickness) in message, \
+        "the caller's digest must be named"
+    assert "'h_m'" in message, "the differing key must be named"
+    assert repr(1.7e-3) in message and repr(1.6e-3) in message, \
+        "both values must be shown, so a reviewer sees what moved"
+
+    wrong_lever = dict(GEOMETRY, x_load_m=22.0e-3)
+    assert 22.0e-3 != X_LOAD, "the rounded literal is a different double"
+    with pytest.raises(FrozenBetaError) as excinfo:
+        load_frozen_beta(target, geometry=wrong_lever)
+    message = str(excinfo.value)
+    assert stored in message
+    assert geometry_fingerprint(wrong_lever) in message
+    assert "'x_load_m'" in message
+    assert repr(22.0e-3) in message and repr(X_LOAD) in message
+
+    # ... and the CORRECT expected geometry on the SAME artefact is ACCEPTED.
+    accepted = load_frozen_beta(target, geometry=dict(GEOMETRY))
+    assert accepted.geometry_fingerprint == stored
+    assert accepted.geometry == dict(GEOMETRY)
+    assert accepted.beta_engine_rad_per_m == TONE_BETA
+
+
+def test_an_unknown_geometry_key_is_refused_by_name(tmp_path):
+    """An unknown key is REFUSED, not ignored, on either side of the comparison.
+
+    Unknown keys are the quiet failure mode: the digest covers whatever mapping it is
+    given, so a typo'd key (``nsteps`` -- the spelling the code path itself uses) would
+    be hashed into the stored geometry and compared against nothing in the expected one,
+    and the two mappings would then differ in a way neither digest explains.  The key
+    set is therefore checked first, and the offending key is named.
+    """
+    def add_key(payload):
+        geometry = dict(payload["geometry"])
+        geometry["nsteps"] = 2400                  # the code path's own spelling
+        return _with(payload, geometry=geometry)
+
+    stored_target = _artefact(tmp_path / "stored", add_key)
+    with pytest.raises(FrozenBetaError) as excinfo:
+        load_frozen_beta(stored_target)
+    message = str(excinfo.value)
+    assert "nsteps" in message, "the unknown key is named"
+    assert "unexpected" in message
+    assert "inconsistent" not in message, \
+        "an unknown key is not a digest disagreement: it is refused before the digest"
+
+    expected_target = _artefact(tmp_path / "expected")
+    with pytest.raises(FrozenBetaError) as excinfo:
+        load_frozen_beta(expected_target, geometry=dict(GEOMETRY, nsteps=2400))
+    message = str(excinfo.value)
+    assert "nsteps" in message
+    assert "unexpected" in message
+    assert "different geometry" not in message, \
+        "refused by the key-set contract, not by the digest comparison"
+
+
+def test_a_missing_geometry_key_is_refused_by_name(tmp_path):
+    """A missing required key is refused by name, on either side of the comparison.
+
+    A dropped key shrinks the digest silently: the stored geometry would digest a
+    shorter mapping, and an expected geometry stating fewer keys would be compared on a
+    subset and could pass against a freeze taken on a different configuration.  Both are
+    refused by name, and the message repeats the keys the contract requires.
+    """
+    def drop_h_m(payload):
+        geometry = dict(payload["geometry"])
+        del geometry["h_m"]
+        return _with(payload, geometry=geometry)
+
+    stored_target = _artefact(tmp_path / "stored", drop_h_m)
+    with pytest.raises(FrozenBetaError) as excinfo:
+        load_frozen_beta(stored_target)
+    message = str(excinfo.value)
+    assert "'h_m'" in message, "the missing key is named"
+    assert "missing" in message
+    assert "inconsistent" not in message, \
+        "a missing key is refused before the self-check, not blamed on the digest"
+
+    expected = dict(GEOMETRY)
+    del expected["h_m"]
+    target = _artefact(tmp_path / "expected")
+    with pytest.raises(FrozenBetaError) as excinfo:
+        load_frozen_beta(target, geometry=expected)
+    message = str(excinfo.value)
+    assert "'h_m'" in message
+    assert "missing" in message
+
+
+def test_the_phase_lever_refuses_a_geometry_without_a_lever_point(tmp_path):
+    """A lever point absent from the geometry is a ``FrozenBetaError``, not a ``KeyError``.
+
+    Built with :func:`dataclasses.replace` on a LOADED artefact because the loader now
+    refuses such an artefact first -- a geometry without ``x_load_m``/``x_centroid_m`` is
+    not the contract key set, so :func:`load_frozen_beta` never returns one.  This is the
+    only way to reach the property with a lever point missing, and it must hold for a
+    consumer that catches ``FrozenBetaError``: a raw ``KeyError`` would escape that
+    handler and surface as a crash instead of a refusal.
+    """
+    frozen = load_frozen_beta(_artefact(tmp_path))
+
+    for absent_key in ("x_load_m", "x_centroid_m"):
+        geometry = dict(GEOMETRY)
+        del geometry[absent_key]
+        stripped = dataclasses.replace(frozen, geometry=geometry)
+        with pytest.raises(FrozenBetaError) as excinfo:
+            stripped.phase_deg_per_m_per_rad_per_m
+        assert not isinstance(excinfo.value, KeyError), \
+            "a KeyError would slip past a caller that catches FrozenBetaError"
+        message = str(excinfo.value)
+        assert absent_key in message, "the absent key is named"
+        assert "lever" in message
+
+
+def test_the_contract_carries_no_load_state_key():
+    """The contract is geometry + frequency + step count, and NO load state.
+
+    The P1 load-free twin and the loaded graded run must share ONE fingerprint: the
+    freeze is taken on the load-free run and cited by the loaded one, so hashing the
+    load state would make the twin unable to match the very run it freezes for -- the
+    digest would differ by exactly the thing the comparison exists to ignore.  Hence
+    ``load_free``, ``port_note`` and anything else load- or port-shaped stay out; only
+    the two lever points name a load at all.
+    """
+    assert "load_free" not in REQUIRED_GEOMETRY_KEYS
+    assert "port_note" not in REQUIRED_GEOMETRY_KEYS
+    for key in REQUIRED_GEOMETRY_KEYS:
+        lowered = key.lower()
+        assert "port" not in lowered, (
+            f"{key!r} describes the port state of a run, not the geometry")
+        if "load" in lowered:
+            assert key in ("x_load_m", "load_column"), (
+                f"{key!r} is not a lever point: the contract must not hash load state")
+
+    # ... and the geometry every other test builds is exactly that contract, so the
+    # accepted case and the declared key set cannot drift apart.
+    assert set(GEOMETRY) == set(REQUIRED_GEOMETRY_KEYS)
+    assert len(REQUIRED_GEOMETRY_KEYS) == len(set(REQUIRED_GEOMETRY_KEYS))
