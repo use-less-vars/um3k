@@ -1,0 +1,127 @@
+{
+  "amended_gate": null,
+  "code": {
+    "argv": [
+      "python3",
+      "/home/jojo/PycharmProjects/EE/tools/host/box/boxstudy.py",
+      "--variant",
+      "base",
+      "--strip-cells",
+      "12",
+      "--n-pml",
+      "6",
+      "--n-clean",
+      "18",
+      "--n-sub",
+      "12",
+      "--npz-out",
+      "/home/jojo/PycharmProjects/EE/temp/box_width/dump_box_base_sub12.npz"
+    ],
+    "dirty": true,
+    "dirty_files": [
+      ".worktrees/",
+      "artifacts/playback.mp4",
+      "artifacts/playback_xcut.mp4",
+      "artifacts/poc_ids.txt",
+      "artifacts/port-mode-check/",
+      "artifacts/probe/",
+      "artifacts/profile/",
+      "artifacts/run_s59.json",
+      "artifacts/sheet-large/",
+      "artifacts/vis_run_A_resistor_20261118T174348_001.json",
+      "artifacts/vis_run_A_resistor_20261120T005702_001.json",
+      "docs/design/c2b_shapes.pdf",
+      "docs/design/c2b_shapes.png",
+      "docs/design/mispaired_metric_before.png",
+      "docs/kb/openems_manual.md",
+      "docs/report/figures/c2b_mode_shape_corrected.png",
+      "emfit/modal.py",
+      "emfit/studies.py",
+      "evidence/termination/netlists/load_stub_21p4489672822ps.json",
+      "evidence/termination/netlists/load_stub_fixed_tau.json",
+      "logs/",
+      "probes/",
+      "solves/20261127T105119Z-eigen2d-a6_s6-repro/",
+      "solves/20261127T105915Z-box3d-homog-fill-box60/",
+      "solves/20261127T162959Z-box3d-stripw-8/",
+      "solves/20261127T165558Z-box3d-stripw-16/",
+      "solves/20261127T172728Z-box3d-stripw-24/",
+      "solves/20261127T180218Z-box3d-stripw-12-pml12/",
+      "solves/20261127T190246Z-box3d-stripw-12-nc24/",
+      "solves/20261127T193316Z-box3d-stripw-12-nc30/",
+      "solves/20261127T220932Z-box3d-pec-sidewall-nc18/",
+      "solves/20261127T225631Z-box3d-mesh-k12-nc18/",
+      "solves/LEDGER.jsonl",
+      "tests/test_studies.py"
+    ],
+    "dirty_fingerprint": "426dde2497a133dd999b4bf01240874a4586426a5c335252ca2c074f232fc336",
+    "entrypoint": "python3",
+    "git_branch": "sparams/one-port-contract",
+    "git_head": "af8e6e5a6840a5cbddae073972dfed305eef067c",
+    "imported_module_sha256": {
+      "tools/host/box/box_width_verdict.py": "d75624bd8d431ee6df5694add401fbc1a35ab22698e332530fb9a2327df77544",
+      "tools/host/box/boxstudy.py": "be8b696a1a339e4f02f59be514e55ed5bf199ed8e2c4808f90fd6dea708560db",
+      "tools/host/box/trackA_energy.py": "8a4d22d5532b448a45e008707fb46fe617fc5d22d9cac05db6be6346cb830b72"
+    }
+  },
+  "config": {
+    "acc": 2700,
+    "eps_r": 1.0,
+    "n_clean": 18,
+    "n_pml": 6,
+    "n_sub": 12,
+    "ny": 120,
+    "nz": 66,
+    "strip_cells": 12,
+    "variant": "base",
+    "warm": 4800
+  },
+  "created_utc": "2026-11-27T23:12:39Z",
+  "duplicates": [],
+  "finished_utc": "2026-11-28T05:58:02Z",
+  "host": {
+    "blas_threads": null,
+    "hostname": "jojo-Swift-SFG16-71",
+    "nproc": 12,
+    "numpy": "2.5.4",
+    "python": "3.12.3",
+    "scipy": "1.18.1",
+    "user": "jojo"
+  },
+  "intent": {
+    "family": "box3d",
+    "gate_declared_utc": "2026-11-27T23:12:39Z",
+    "on_fail": "beta/k0 misses 1.0 by more than 1000 ppm at 12 cells with h halved: refining the mesh does not remove the excess, so it is not (or not only) discretisation. The ppm difference against the +6074.86 ppm K = 6 control at the same geometry is what the axis reads; a FAIL here is NOT by itself evidence against the run or the solver.",
+    "on_pass": "beta/k0 = 1.0 to 1000 ppm at 12 cells with h halved: the excess at this width was the discretisation, so the 12-cell number moves with the mesh and the recorded +6074.86 ppm at cell/1 is a mesh artefact, not a strip property.",
+    "pre_declared_gate": {
+      "kind": "abs",
+      "metric": "beta_k0",
+      "target": 1.0,
+      "tol": 0.001
+    },
+    "question": "boxstudy variant base at the PRODUCTION geometry (n_strip = 12 cells = 3.2 mm, n_clean = 18 = 4.8 mm, n_pml = 6 = 1.6 mm, n_air = 27, vacuum eps_r = 1.0) but with the mesh refined --n-sub 12 instead of 6: cell = T.H/n_sub = 1.6 mm/12 = 1.3333e-4 m (half the 2.6667e-4 m production cell), so EVERY cell count doubles and nothing physical moves: nx 880, ny 120, nz 66, n_line 866, n_stations 811, warm 4800 + acc 2700 = 7500 steps (dt halves, n_acc*dt invariant), i.e. the same box, strip, clearance, PMLs, air column and line at 8x the cells (6 969 600 vs 871 200). This is the ONE rung of the mesh axis: the recorded +6074.86 ppm at 12 cells was taken at cell/1, and this run asks whether that excess is the DISCRETISATION (the strip edge, the 1.6 mm substrate step, the PML) or the physics, by re-measuring the same box with h halved. NOTE: box_width_verdict.py's DEFAULTS (CELL = 2.6667e-4 m, N_SUB = 6, window 257:393) are the K = 6 ones, but the tool DOES take the refined mesh and the physical window on its command line: reduce the refined dump with --n-sub 12 --window-mm 68.5333333:104.8, which resolves cell 1.3333e-4 m, the station window 514:786 and ny = 120 (n_clean = (120 - 24 - 2*12)/2 = 36, derived, not stated). The strip width on --run is in CELLS, so it is 24 at n_sub = 12, not the 12 of the K = 6 row. The window is PHYSICAL (mm), identical at both meshes, so the two rows are directly comparable."
+  },
+  "outputs": [
+    {
+      "bytes": 287444,
+      "path": "solves/20261127T231239Z-box3d-mesh-k12-nc18/run.log",
+      "sha256": "60512965b5389399f9c80fad692f19d5bd9db8bd046a14efb5d970d26cd325e9"
+    },
+    {
+      "bytes": 623902515,
+      "path": "temp/box_width/dump_box_base_sub12.npz",
+      "sha256": "9f61440f94dc89149cfe7cc92eab27f6b95a91b56309a93ddbd4eb1331653c03"
+    }
+  ],
+  "schema": "solve-manifest/1",
+  "solve_id": "20261127T231239Z-box3d-mesh-k12-nc18",
+  "status": "finished",
+  "superseded_by": [],
+  "supersedes": [],
+  "verdict": {
+    "measured": null,
+    "note": "",
+    "passed": null
+  },
+  "wall_s": 24323.042
+}

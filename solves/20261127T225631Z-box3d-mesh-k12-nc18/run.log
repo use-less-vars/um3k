@@ -1,0 +1,45 @@
+========================================================================
+[n-sub] --n-sub 12 (variant 'base' pre-registers 6): cell = T.H/n_sub = 0.0002666666666666667 -> 0.00013333333333333334 m (x2); nx=880 ny=120 nz=66 (production 440/60/33 x2); nx/ny/nz FOLLOW the factor, not just nz
+[n-sub] which dims follow (all as CELL COUNTS x 2): n_strip 24, n_clean 36, n_pml 12, n_ref 2, n_air 54, n_top 0, the x line (nx 880) and the station window; only n_sub itself sets the cell
+[n-sub]   substrate h           12 cells =   1.600000 mm   (was      6 cells =   1.600000 mm)  ok
+[n-sub]   strip w               24 cells =   3.200000 mm   (was     12 cells =   3.200000 mm)  ok
+[n-sub]   y clearance           36 cells =   4.800000 mm   (was     18 cells =   4.800000 mm)  ok
+[n-sub]   y PML inner face      48 cells =   6.400000 mm   (was     24 cells =   6.400000 mm)  ok
+[n-sub]   y PML thickness       12 cells =   1.600000 mm   (was      6 cells =   1.600000 mm)  ok
+[n-sub]   air column            54 cells =   7.200000 mm   (was     27 cells =   7.200000 mm)  ok
+[n-sub]   PEC lid (nz)          66 cells =   8.800000 mm   (was     33 cells =   8.800000 mm)  ok
+[n-sub]   x PML inner face      12 cells =   1.600000 mm   (was      6 cells =   1.600000 mm)  ok
+[n-sub]   x port plane          14 cells =   1.866667 mm   (was      7 cells =   1.866667 mm)  ok
+[n-sub]   x line               866 cells = 115.466667 mm   (was    433 cells = 115.466667 mm)  ok
+[n-sub]   x PML thickness       12 cells =   1.600000 mm   (was      6 cells =   1.600000 mm)  ok
+[n-sub] dt = 2.542099826041281e-13 s (was 5.084199652082562e-13, x1/2); same physical duration needs warm 4800 + acc 2700 = 7500 steps (was 2400 + 1350 = 3750): the 2400/1350 split is held and n_acc*dt is INVARIANT, so the tone the builder snaps does not move
+========================================================================
+========================================================================
+boxstudy   variant=base   eps_r = 1.0 (source: default)
+           control: production box (ny=60, nz=33)
+------------------------------------------------------------------------
+n_strip         = 24   (3.2000 mm strip, cells j 48..71)
+n_clean         = 36   (clear cells each side, to the y PML inner face)
+n_air           = 54   (air cells between strip and zmax)
+n_sub           = 12   (substrate cells, strip on node k=12)
+n_pml           = 12   n_ref = 2   n_top = 0 (plain PEC lid)
+ny              = 2*12 + 24 + 2*36 = 120   (production 60, delta +60)
+nz              = 12 + 54 + 0 = 66   (production 33, delta +33)
+nx              = n_pml + n_ref + n_line = 880   (production 119, delta +761)
+iy_node         = j0 + (n_strip-1)//2 = 48 + 11 = 59   (production 29; strip centre y node)
+j_centre        = 60   (studies' j0 + n_strip//2)
+lid above strip = nz - n_sub = 54 z cells (strip top node k=12, lid k=66)
+cell            = 0.00013333333333333334 m   (h=0.0016 m, n_sub=12)
+dt              = 2.542099826041281e-13 s   (= cfl_dt(grid), 0.99*cell/(c0*sqrt3))
+f0              = 5.827786408 GHz   (5827786408.327289 Hz, lambda0 = 51.4419 mm)
+------------------------------------------------------------------------
+ix_port         = 14   x_first = 36 cells = 4.8000 mm
+x_last          = 846 cells = 112.8000 mm   n_stations = 811
+span            = 108.0000 mm = 2.0995 lambda0(eps_r=1.0)
+total cells     = 6969600   (nx=440 with the production box 871200, ratio 8.000)
+nsteps          = warm 4800 + acc 2700 = 7500   source=lumped
+npz_out         = /home/jojo/PycharmProjects/EE/temp/box_width/dump_box_base_sub12.npz
+========================================================================
+[box] overrides applied: eps_r=1.0 n_strip=24 n_clean=36 n_clean_lo=36 n_clean_hi=36 w=0.0032
+step 25/7500  0.33%  elapsed 212.8 s  eta 63623 s
+step 50/7500  0.67%  elapsed 351.8 s  eta 52418 s

@@ -1,0 +1,113 @@
+{
+  "amended_gate": null,
+  "code": {
+    "argv": [
+      "python3",
+      "/home/jojo/PycharmProjects/EE/tools/host/box/boxstudy.py",
+      "--variant",
+      "base",
+      "--strip-cells",
+      "24",
+      "--npz-out",
+      "/home/jojo/PycharmProjects/EE/temp/box_width/dump_box_base_w24.npz"
+    ],
+    "dirty": true,
+    "dirty_files": [
+      ".worktrees/",
+      "artifacts/playback.mp4",
+      "artifacts/playback_xcut.mp4",
+      "artifacts/poc_ids.txt",
+      "artifacts/port-mode-check/",
+      "artifacts/probe/",
+      "artifacts/profile/",
+      "artifacts/run_s59.json",
+      "artifacts/sheet-large/",
+      "artifacts/vis_run_A_resistor_20261118T174348_001.json",
+      "artifacts/vis_run_A_resistor_20261120T005702_001.json",
+      "docs/design/c2b_shapes.pdf",
+      "docs/design/c2b_shapes.png",
+      "docs/design/mispaired_metric_before.png",
+      "docs/kb/openems_manual.md",
+      "docs/report/figures/c2b_mode_shape_corrected.png",
+      "emfit/modal.py",
+      "emfit/studies.py",
+      "evidence/termination/netlists/load_stub_21p4489672822ps.json",
+      "evidence/termination/netlists/load_stub_fixed_tau.json",
+      "logs/",
+      "probes/",
+      "solves/20261127T105119Z-eigen2d-a6_s6-repro/",
+      "solves/20261127T105915Z-box3d-homog-fill-box60/",
+      "solves/20261127T162959Z-box3d-stripw-8/",
+      "solves/20261127T165558Z-box3d-stripw-16/",
+      "solves/LEDGER.jsonl",
+      "tests/test_studies.py"
+    ],
+    "dirty_fingerprint": "337b08f5300e97553e08cf43591cc62dee9a946a3e6a0d819318cd989aa2b8eb",
+    "entrypoint": "python3",
+    "git_branch": "sparams/one-port-contract",
+    "git_head": "eea31bf5f4be41a7375118aac69f3ecdd73cbeb3",
+    "imported_module_sha256": {
+      "tools/host/box/box_width_verdict.py": "4806f043896af79aa4241df66bcb489086dc1c35c3cb28e222f5a04d39531657",
+      "tools/host/box/boxstudy.py": "69f991bb881a4cea0898a178e9b561726b09c3132db254552c48926ef7abfbaa",
+      "tools/host/box/trackA_energy.py": "8a4d22d5532b448a45e008707fb46fe617fc5d22d9cac05db6be6346cb830b72"
+    }
+  },
+  "config": {
+    "acc": 1350,
+    "eps_r": 1.0,
+    "n_clean": 18,
+    "ny": 72,
+    "nz": 33,
+    "strip_cells": 24,
+    "variant": "base",
+    "warm": 2400
+  },
+  "created_utc": "2026-11-27T17:27:28Z",
+  "duplicates": [],
+  "finished_utc": "2026-11-27T18:02:18Z",
+  "host": {
+    "blas_threads": null,
+    "hostname": "jojo-Swift-SFG16-71",
+    "nproc": 12,
+    "numpy": "2.5.4",
+    "python": "3.12.3",
+    "scipy": "1.18.1",
+    "user": "jojo"
+  },
+  "intent": {
+    "family": "box3d",
+    "gate_declared_utc": "2026-11-27T17:27:28Z",
+    "on_fail": "beta/k0 misses 1.0 by more than 1000 ppm at 24 cells: doubling the strip width did not remove the excess, which points at the solver (dispersion of the driven port / material averaging) rather than at the two PEC edges. The size of the excess (printed as ppm by box_width_verdict.py) is what the sweep compares; a FAIL here is the expected outcome for a solver-side error and is NOT by itself evidence against the run.",
+    "on_pass": "beta/k0 = 1.0 to 1000 ppm at 24 cells: the TEM closed form is recovered at twice the control width, so the 12-cell excess is a strip-width effect and not an intrinsic property of the solver.",
+    "pre_declared_gate": {
+      "kind": "abs",
+      "metric": "beta_k0",
+      "target": 1.0,
+      "tol": 0.001
+    },
+    "question": "boxstudy variant base with the PEC sheet widened from 12 to 24 cells (n_clean held at 18, so ny is DERIVED = 2*6 + 24 + 2*18 = 72, nz stays 33) at eps_r = 1.0: does the propagation constant of two ideal conductors in a uniform vacuum medium come out at the TEM closed form beta/k0 = 1.0 to within 1000 ppm, or does this width reproduce the +6074.86 ppm excess measured at 12 cells / ny=60? This is the widest point of the sweep -- twice the control strip -- so it is where an edge-driven error should be most diluted."
+  },
+  "outputs": [
+    {
+      "bytes": 163911,
+      "path": "solves/20261127T172728Z-box3d-stripw-24/run.log",
+      "sha256": "b4a270efda70bad09dc317eafe822fb230452c61add91d36e0a2dfa9aa6ffd0e"
+    },
+    {
+      "bytes": 94679403,
+      "path": "temp/box_width/dump_box_base_w24.npz",
+      "sha256": "6bde169e9b654e6a6a640482a274a7f1e42d6ba537a189a5ef8b1792d67c6f4b"
+    }
+  ],
+  "schema": "solve-manifest/1",
+  "solve_id": "20261127T172728Z-box3d-stripw-24",
+  "status": "finished",
+  "superseded_by": [],
+  "supersedes": [],
+  "verdict": {
+    "measured": null,
+    "note": "",
+    "passed": null
+  },
+  "wall_s": 2089.378
+}

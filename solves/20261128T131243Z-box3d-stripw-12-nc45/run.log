@@ -1,0 +1,35 @@
+Traceback (most recent call last):
+  File "/home/jojo/PycharmProjects/EE/emfit/evolve.py", line 253, in _load_kernel
+    kernel = _import_kernel()
+             ^^^^^^^^^^^^^^^^
+  File "/home/jojo/PycharmProjects/EE/emfit/evolve.py", line 223, in _import_kernel
+    import emfit_core
+ModuleNotFoundError: No module named 'emfit_core'
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/jojo/PycharmProjects/EE/tools/host/box/boxstudy.py", line 105, in <module>
+    import emfit.studies as S          # noqa: E402
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/jojo/PycharmProjects/EE/emfit/studies.py", line 49, in <module>
+    from . import nearfield
+  File "/home/jojo/PycharmProjects/EE/emfit/nearfield.py", line 119, in <module>
+    from . import scatter
+  File "/home/jojo/PycharmProjects/EE/emfit/scatter.py", line 87, in <module>
+    from .evolve import FITStepper, RickerSource, cfl_dt
+  File "/home/jojo/PycharmProjects/EE/emfit/evolve.py", line 324, in <module>
+    _KERNEL = _load_kernel()
+              ^^^^^^^^^^^^^^
+  File "/home/jojo/PycharmProjects/EE/emfit/evolve.py", line 259, in _load_kernel
+    raise RuntimeError(
+RuntimeError: emfit_core exists on disk but could not be imported, so this process would have run the Python reference and recorded step_engine='python' with a compiled kernel sitting beside it.
+  extension file(s) found:
+    /home/jojo/PycharmProjects/EE/.venv/lib/python3.12/site-packages/emfit_core.cpython-312-x86_64-linux-gnu.so
+    /home/jojo/PycharmProjects/EE/build/cpp/emfit_core.cpython-312-x86_64-linux-gnu.so
+    /home/jojo/PycharmProjects/EE/build/phase2/o2/emfit_core.cpython-312-x86_64-linux-gnu.so
+    /home/jojo/PycharmProjects/EE/build/phase2/o2lto/emfit_core.cpython-312-x86_64-linux-gnu.so
+    /home/jojo/PycharmProjects/EE/build/phase2/o3/emfit_core.cpython-312-x86_64-linux-gnu.so
+  import failed with ModuleNotFoundError: No module named 'emfit_core'
+  either put the venv site-packages on PYTHONPATH (e.g. PYTHONPATH=.venv/lib/python3.12/site-packages) so this interpreter can import the build, or rebuild it; or
+  pass --force-python / set EMFIT_FORCE_PYTHON=1 to run the Python reference deliberately.

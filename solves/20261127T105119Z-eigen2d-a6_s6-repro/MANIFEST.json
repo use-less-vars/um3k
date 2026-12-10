@@ -1,0 +1,100 @@
+{
+  "amended_gate": null,
+  "code": {
+    "argv": [
+      "python3",
+      "temp/sheet-large/host_runs/eigen2d_dense2.py",
+      "60",
+      "6",
+      "6",
+      "230",
+      "400",
+      "1"
+    ],
+    "dirty": true,
+    "dirty_files": [
+      ".worktrees/",
+      "artifacts/playback.mp4",
+      "artifacts/playback_xcut.mp4",
+      "artifacts/poc_ids.txt",
+      "artifacts/port-mode-check/",
+      "artifacts/probe/",
+      "artifacts/profile/",
+      "artifacts/run_s59.json",
+      "artifacts/sheet-large/",
+      "artifacts/vis_run_A_resistor_20261118T174348_001.json",
+      "artifacts/vis_run_A_resistor_20261120T005702_001.json",
+      "docs/design/c2b_shapes.pdf",
+      "docs/design/c2b_shapes.png",
+      "docs/design/mispaired_metric_before.png",
+      "docs/kb/openems_manual.md",
+      "docs/report/figures/c2b_mode_shape_corrected.png",
+      "emfit/modal.py",
+      "emfit/studies.py",
+      "evidence/termination/netlists/load_stub_21p4489672822ps.json",
+      "evidence/termination/netlists/load_stub_fixed_tau.json",
+      "logs/",
+      "probes/",
+      "tests/test_studies.py"
+    ],
+    "dirty_fingerprint": "604ad4aa9809090dd9a7f983eb55d3136932b6dc8090fdbe66a21d1a8301b89b",
+    "entrypoint": "python3",
+    "git_branch": "sparams/one-port-contract",
+    "git_head": "abc773f4ce74c6895a8595f7acc8b04987fe975c",
+    "imported_module_sha256": {
+      "temp/sheet-large/host_runs/eigen2d_dense2.py": "f8cebf0eeb5ff0d1de5099b8b8c8b4d35fb54a9cca964241bfe745b9b3a6cb4a"
+    }
+  },
+  "config": {
+    "beta": 230,
+    "dy_mult": 1,
+    "eps_sub": 4.4,
+    "n_air": 6,
+    "n_sub": 6,
+    "nb": 400,
+    "ny": 60
+  },
+  "created_utc": "2026-11-27T10:51:19Z",
+  "duplicates": [],
+  "finished_utc": "2026-11-27T10:51:43Z",
+  "host": {
+    "blas_threads": null,
+    "hostname": "jojo-Swift-SFG16-71",
+    "nproc": 12,
+    "numpy": "2.5.4",
+    "python": "3.12.3",
+    "scipy": "1.18.1",
+    "user": "jojo"
+  },
+  "intent": {
+    "family": "eigen2d",
+    "gate_declared_utc": "2026-11-27T10:51:19Z",
+    "on_fail": "The identical command did not reproduce its own recorded number, so the solve is non-deterministic here (eigh against a different BLAS or interpreter, or a different tree) or the recorder captured the wrong command; no eps_eff from this family may be trusted until that is explained.",
+    "on_pass": "Solver and extraction are bit-reproducible on this host: the recorded eps_eff can be cited as reproduced, and the recording loop is validated end to end.",
+    "pre_declared_gate": {
+      "kind": "abs",
+      "metric": "eps_eff",
+      "target": 3.425216,
+      "tol": 1.71e-05
+    },
+    "question": "Re-running host ladder stage a6_s6 (ny=60, n_air=6, n_sub=6, beta=230) with the very same script and command, does eps_eff reproduce the recorded 3.425216 (lam 15444.279896, the dimensionless k0^2 eigenvalue -- not a length) to within 5e-6 relative? The engine file is currently untracked under temp/, so this manifest pins its bytes but cannot diff them against a commit."
+  },
+  "outputs": [
+    {
+      "bytes": 27848,
+      "path": "solves/20261127T105119Z-eigen2d-a6_s6-repro/run.log",
+      "sha256": "f91bb7c0dca3efd30f2c1e6accf55b97a317a06e56e19670f9e5ee8726ad1c9d"
+    }
+  ],
+  "schema": "solve-manifest/1",
+  "solve_id": "20261127T105119Z-eigen2d-a6_s6-repro",
+  "status": "finished",
+  "superseded_by": [],
+  "supersedes": [],
+  "verdict": {
+    "measured": 3.425216,
+    "note": "measured 3.425216 abs(err) 0.0e+00 <= 1.71e-05 tolerance on 3.425216",
+    "passed": true
+  },
+  "wall_s": 23.756
+}

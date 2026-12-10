@@ -82,6 +82,11 @@ tools/host/*/out/
 # Cited evidence logs are exempt from the *.log rule (committed docs cite them by line)
 !evidence/logs/*.log
 !evidence/**/*.log
+# Solve-directory records. A solve's run.log is often the ONLY surviving artefact:
+# campaign B (2026-11) wrote every array to the ignored temp/ scratch path with a
+# blanket *.npz rule in force, so nothing but MANIFEST.json and run.log remains
+# (docs/analysis/campaign_b_provenance_recovery.md). Keep the logs.
+!solves/**/*.log
 # CMake build tree under artifacts/ (machine output; the importable .so is
 # reproducible from build/, and this tree is what makes artifacts/ look dirty)
 /artifacts/cpp_build_e3/

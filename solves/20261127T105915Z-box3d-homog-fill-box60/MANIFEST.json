@@ -1,0 +1,116 @@
+{
+  "amended_gate": null,
+  "code": {
+    "argv": [
+      "python3",
+      "tools/host/box/homog_run.py"
+    ],
+    "dirty": true,
+    "dirty_files": [
+      ".worktrees/",
+      "artifacts/playback.mp4",
+      "artifacts/playback_xcut.mp4",
+      "artifacts/poc_ids.txt",
+      "artifacts/port-mode-check/",
+      "artifacts/probe/",
+      "artifacts/profile/",
+      "artifacts/run_s59.json",
+      "artifacts/sheet-large/",
+      "artifacts/vis_run_A_resistor_20261118T174348_001.json",
+      "artifacts/vis_run_A_resistor_20261120T005702_001.json",
+      "docs/design/c2b_shapes.pdf",
+      "docs/design/c2b_shapes.png",
+      "docs/design/mispaired_metric_before.png",
+      "docs/kb/openems_manual.md",
+      "docs/report/figures/c2b_mode_shape_corrected.png",
+      "emfit/modal.py",
+      "emfit/studies.py",
+      "evidence/termination/netlists/load_stub_21p4489672822ps.json",
+      "evidence/termination/netlists/load_stub_fixed_tau.json",
+      "logs/",
+      "probes/",
+      "solves/20261127T105119Z-eigen2d-a6_s6-repro/",
+      "solves/LEDGER.jsonl",
+      "tests/test_studies.py"
+    ],
+    "dirty_fingerprint": "61ef4a85de758c35cf82502770f07ade60d94b10595f8e72411aab8fc31cea21",
+    "entrypoint": "python3 tools/host/box/homog_run.py",
+    "git_branch": "sparams/one-port-contract",
+    "git_head": "30e9856d0be8bc7376da3a8d1df98983116acfa9",
+    "imported_module_sha256": {
+      "tools/host/box/boxstudy.py": "7ce4a202b65210f88319a78be3c7c706afe0b6eb9328c01bb3fc250c70672767",
+      "tools/host/box/homog_check.py": "83e14d0b1c3570e4793701fc737f8d3328ee40deb36f39d38f501366c1e61128",
+      "tools/host/box/homog_run.py": "e88f53555562b2252c5c3d648c11096ef8060334f7a1bac8382534cc9aff9864",
+      "tools/host/box/trackA_energy.py": "8a4d22d5532b448a45e008707fb46fe617fc5d22d9cac05db6be6346cb830b72",
+      "tools/host/fit/portsolve3.py": "96e5c44598c7664baf97530fa24a785d142fc2da2a201bacafae992e50779414"
+    }
+  },
+  "config": {
+    "eps_r": 4.4,
+    "eps_top": 4.4,
+    "exact_beta_over_k0": 2.0976177,
+    "gate": 0.001,
+    "n_air": 27,
+    "n_pml": 6,
+    "n_ref": 1,
+    "n_strip": 12,
+    "n_sub": 6,
+    "n_top": 0,
+    "ny": 60,
+    "nz": 33,
+    "variant": "homog",
+    "verdict_iy": 29,
+    "window_cells": [
+      257,
+      393
+    ]
+  },
+  "created_utc": "2026-11-27T10:59:15Z",
+  "duplicates": [],
+  "finished_utc": "2026-11-27T11:24:33Z",
+  "host": {
+    "blas_threads": null,
+    "hostname": "jojo-Swift-SFG16-71",
+    "nproc": 12,
+    "numpy": "2.5.4",
+    "python": "3.12.3",
+    "scipy": "1.18.1",
+    "user": "jojo"
+  },
+  "intent": {
+    "family": "box3d",
+    "gate_declared_utc": "2026-11-27T10:59:15Z",
+    "on_fail": "The extracted beta/k0 of a TEM mode in a uniform dielectric is outside 0.1 % of sqrt(4.4). Both sides matter: too low means the fill did not reach material_matrices (m_eps is frozen into the compiled kernel at studies.py:3321, so a late eps edit is silently ignored) or the wrong column/mode was read; too high means the same solver bias that the vacuum runs show is NOT box loading. Until this is explained no dielectric-filled box result from this campaign may be trusted.",
+    "on_pass": "Pipeline B (build -> record V(x) -> global fit) is confirmed on a filled box to 0.1 %: the vacuum excesses measured on the same boxes are attributable to the vacuum case itself, not to a systematic error of the extractor, and beta from a homogeneous fill can be cited as validated.",
+    "pre_declared_gate": {
+      "kind": "abs",
+      "metric": "beta_over_k0",
+      "target": 2.0976177,
+      "tol": 0.0021
+    },
+    "question": "Production box (ny=60, nz=33): a 12-cell strip at z=1.6 mm inside a box whose WHOLE 8.8 mm cross-section is eps_r=4.4. The mode is then TEM in a uniform medium, so the exact answer is beta/k0 = sqrt(4.4) = 2.0976177 for ANY strip width and position. Gate: 0.1 % (tol 2.1e-3 absolute, two-sided). Verdict column is the strip-centre y node iy=29 over station cells 257..393. This is the ONE case in the campaign where Pipeline B is validated with a dielectric in the box: with vacuum the same estimator is biased +6075 ppm (box_base) and the fill is the ground truth that says whether that bias is box loading (it is not) or solver error."
+  },
+  "outputs": [
+    {
+      "bytes": 168091,
+      "path": "solves/20261127T105915Z-box3d-homog-fill-box60/run.log",
+      "sha256": "a62ddc3322d2317ebe763c8fe01ab9342b99bac1fac0c66325197dda1728edd2"
+    },
+    {
+      "bytes": 79011051,
+      "path": "temp/sheet-large/host_runs/dump_box_homog.npz",
+      "sha256": "95aaa9fb9f59bc325ec722d8d47e58d51d27615f29273f2aca21e9480a9f8e72"
+    }
+  ],
+  "schema": "solve-manifest/1",
+  "solve_id": "20261127T105915Z-box3d-homog-fill-box60",
+  "status": "finished",
+  "superseded_by": [],
+  "supersedes": [],
+  "verdict": {
+    "measured": 2.100669675,
+    "note": "measured 2.100669675 abs(err) 3.1e-03 <= 0.0021 tolerance on 2.0976177",
+    "passed": false
+  },
+  "wall_s": 1518.341
+}

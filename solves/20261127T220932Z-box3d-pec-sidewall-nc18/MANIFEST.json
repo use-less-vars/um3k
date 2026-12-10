@@ -1,0 +1,123 @@
+{
+  "amended_gate": null,
+  "code": {
+    "argv": [
+      "python3",
+      "/home/jojo/PycharmProjects/EE/tools/host/box/boxstudy.py",
+      "--variant",
+      "base",
+      "--strip-cells",
+      "12",
+      "--n-pml",
+      "6",
+      "--n-clean",
+      "18",
+      "--pec-walls",
+      "--npz-out",
+      "/home/jojo/PycharmProjects/EE/temp/box_width/dump_box_base_pec.npz"
+    ],
+    "dirty": true,
+    "dirty_files": [
+      ".worktrees/",
+      "artifacts/playback.mp4",
+      "artifacts/playback_xcut.mp4",
+      "artifacts/poc_ids.txt",
+      "artifacts/port-mode-check/",
+      "artifacts/probe/",
+      "artifacts/profile/",
+      "artifacts/run_s59.json",
+      "artifacts/sheet-large/",
+      "artifacts/vis_run_A_resistor_20261118T174348_001.json",
+      "artifacts/vis_run_A_resistor_20261120T005702_001.json",
+      "docs/design/c2b_shapes.pdf",
+      "docs/design/c2b_shapes.png",
+      "docs/design/mispaired_metric_before.png",
+      "docs/kb/openems_manual.md",
+      "docs/report/figures/c2b_mode_shape_corrected.png",
+      "emfit/modal.py",
+      "emfit/studies.py",
+      "evidence/termination/netlists/load_stub_21p4489672822ps.json",
+      "evidence/termination/netlists/load_stub_fixed_tau.json",
+      "logs/",
+      "probes/",
+      "solves/20261127T105119Z-eigen2d-a6_s6-repro/",
+      "solves/20261127T105915Z-box3d-homog-fill-box60/",
+      "solves/20261127T162959Z-box3d-stripw-8/",
+      "solves/20261127T165558Z-box3d-stripw-16/",
+      "solves/20261127T172728Z-box3d-stripw-24/",
+      "solves/20261127T180218Z-box3d-stripw-12-pml12/",
+      "solves/20261127T190246Z-box3d-stripw-12-nc24/",
+      "solves/20261127T193316Z-box3d-stripw-12-nc30/",
+      "solves/LEDGER.jsonl",
+      "tests/test_studies.py"
+    ],
+    "dirty_fingerprint": "5b934d5927734f69ac848e0becc7ecd250c910a37553cf8157d7d9b6b00cd995",
+    "entrypoint": "python3",
+    "git_branch": "sparams/one-port-contract",
+    "git_head": "881f2778652eada43dc57177767330765af66193",
+    "imported_module_sha256": {
+      "tools/host/box/box_width_verdict.py": "d75624bd8d431ee6df5694add401fbc1a35ab22698e332530fb9a2327df77544",
+      "tools/host/box/boxstudy.py": "405be435297fdd6e72c49988cdd5c665c06b316f2b678493831b7bba85908512",
+      "tools/host/box/trackA_energy.py": "8a4d22d5532b448a45e008707fb46fe617fc5d22d9cac05db6be6346cb830b72"
+    }
+  },
+  "config": {
+    "acc": 1350,
+    "eps_r": 1.0,
+    "n_clean": 18,
+    "n_pml": 6,
+    "ny": 48,
+    "nz": 33,
+    "strip_cells": 12,
+    "variant": "base",
+    "warm": 2400
+  },
+  "created_utc": "2026-11-27T22:09:32Z",
+  "duplicates": [],
+  "finished_utc": "2026-11-27T22:37:01Z",
+  "host": {
+    "blas_threads": null,
+    "hostname": "jojo-Swift-SFG16-71",
+    "nproc": 12,
+    "numpy": "2.5.4",
+    "python": "3.12.3",
+    "scipy": "1.18.1",
+    "user": "jojo"
+  },
+  "intent": {
+    "family": "box3d",
+    "gate_declared_utc": "2026-11-27T22:09:32Z",
+    "on_fail": "beta/k0 misses 1.0 by more than 1000 ppm at 12 cells with PEC y walls: with no lateral absorber the standing wave it sets up displaces beta, which is the expected outcome of replacing an absorber with a reflector -- a FAIL here is NOT by itself evidence against the run or the solver, and it does not contradict the PML controls. What the run reads is the ppm offset against the n_clean = 18 / n_pml = 6 PML control at the same nx, nz and n_strip, i.e. how much of the boundary's contribution is not absorbed.",
+    "on_pass": "beta/k0 = 1.0 to 1000 ppm at 12 cells with PEC y walls: closing the lateral boundary with a reflector moves the width by less than the gate, so the recorded +6074.86 ppm is carried by the strip (its edge or the substrate step) and not by the lateral absorber at all.",
+    "pre_declared_gate": {
+      "kind": "abs",
+      "metric": "beta_k0",
+      "target": 1.0,
+      "tol": 0.001
+    },
+    "question": "boxstudy variant base at the production in-plane counts (n_strip = 12 cells = 3.2 mm, n_clean = 18 = 4.8 mm, n_pml = 6 = 1.6 mm, n_air = 27, vacuum eps_r = 1.0, nx 440, nz 33) but with the two LATERAL (y) faces closed by PEC WALLS instead of absorbing PML -- boxstudy --pec-walls. No y layer is built, so the wall stands where the layer's inner face did and ny = n_strip + 2*n_clean = 48 instead of the registered 60; the strip keeps its 18 cells of clearance, now against a reflector, while the x layers, nx, nz and every station are untouched. This is a different QUESTION from the clearance sweep (nc24/nc30) and from the mesh refinement (k12): those ask whether the recorded +6074.86 ppm is the absorber or the discretisation, and this one removes the absorbing y boundary altogether. A reflected lateral wave is now physically present -- there is nowhere for it to go -- so the measured beta/k0 carries a standing-wave contribution that the PML geometry does not have, and the ppm difference against the PML control at the same in-plane geometry is an UPPER bound on the boundary's influence, not a clean width measurement. NOTE: box_width_verdict.py must be told the run is PEC (--pec pec48 with --n-clean 18); it derives ny = n_strip + 2*n_clean and refuses a dump whose y axis disagrees, and it keeps the PEC row out of every PML SPREAD axis because its n_clean is not comparable to a PML clearance."
+  },
+  "outputs": [
+    {
+      "bytes": 157913,
+      "path": "solves/20261127T220932Z-box3d-pec-sidewall-nc18/run.log",
+      "sha256": "d9d8b3cd2f41763aaefa55b8c4557f3de9b5ebe41f310b6ad770702f638a39e9"
+    },
+    {
+      "bytes": 63342699,
+      "path": "temp/box_width/dump_box_base_pec.npz",
+      "sha256": "5f6b10b049cb238e24037996224db6a6c246637fa5e4070c13f54d9c32a383b5"
+    }
+  ],
+  "schema": "solve-manifest/1",
+  "solve_id": "20261127T220932Z-box3d-pec-sidewall-nc18",
+  "status": "finished",
+  "superseded_by": [],
+  "supersedes": [],
+  "verdict": {
+    "measured": null,
+    "note": "",
+    "passed": null
+  },
+  "wall_s": 1649.633
+}

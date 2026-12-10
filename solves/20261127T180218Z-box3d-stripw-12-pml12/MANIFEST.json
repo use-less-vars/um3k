@@ -1,0 +1,117 @@
+{
+  "amended_gate": null,
+  "code": {
+    "argv": [
+      "python3",
+      "/home/jojo/PycharmProjects/EE/tools/host/box/boxstudy.py",
+      "--variant",
+      "base",
+      "--strip-cells",
+      "12",
+      "--n-pml",
+      "12",
+      "--npz-out",
+      "/home/jojo/PycharmProjects/EE/temp/box_width/dump_box_base_w12_pml12.npz"
+    ],
+    "dirty": true,
+    "dirty_files": [
+      ".worktrees/",
+      "artifacts/playback.mp4",
+      "artifacts/playback_xcut.mp4",
+      "artifacts/poc_ids.txt",
+      "artifacts/port-mode-check/",
+      "artifacts/probe/",
+      "artifacts/profile/",
+      "artifacts/run_s59.json",
+      "artifacts/sheet-large/",
+      "artifacts/vis_run_A_resistor_20261118T174348_001.json",
+      "artifacts/vis_run_A_resistor_20261120T005702_001.json",
+      "docs/design/c2b_shapes.pdf",
+      "docs/design/c2b_shapes.png",
+      "docs/design/mispaired_metric_before.png",
+      "docs/kb/openems_manual.md",
+      "docs/report/figures/c2b_mode_shape_corrected.png",
+      "emfit/modal.py",
+      "emfit/studies.py",
+      "evidence/termination/netlists/load_stub_21p4489672822ps.json",
+      "evidence/termination/netlists/load_stub_fixed_tau.json",
+      "logs/",
+      "probes/",
+      "solves/20261127T105119Z-eigen2d-a6_s6-repro/",
+      "solves/20261127T105915Z-box3d-homog-fill-box60/",
+      "solves/20261127T162959Z-box3d-stripw-8/",
+      "solves/20261127T165558Z-box3d-stripw-16/",
+      "solves/20261127T172728Z-box3d-stripw-24/",
+      "solves/LEDGER.jsonl",
+      "tests/test_studies.py"
+    ],
+    "dirty_fingerprint": "a7ac82d926f3db12859311b519019417fcbcee8732730984e1a099a9eb690dee",
+    "entrypoint": "python3",
+    "git_branch": "sparams/one-port-contract",
+    "git_head": "eea31bf5f4be41a7375118aac69f3ecdd73cbeb3",
+    "imported_module_sha256": {
+      "tools/host/box/box_width_verdict.py": "4806f043896af79aa4241df66bcb489086dc1c35c3cb28e222f5a04d39531657",
+      "tools/host/box/boxstudy.py": "69f991bb881a4cea0898a178e9b561726b09c3132db254552c48926ef7abfbaa",
+      "tools/host/box/trackA_energy.py": "8a4d22d5532b448a45e008707fb46fe617fc5d22d9cac05db6be6346cb830b72"
+    }
+  },
+  "config": {
+    "acc": 1350,
+    "eps_r": 1.0,
+    "n_clean": 18,
+    "n_pml": 12,
+    "ny": 72,
+    "nz": 33,
+    "strip_cells": 12,
+    "variant": "base",
+    "warm": 2400
+  },
+  "created_utc": "2026-11-27T18:02:18Z",
+  "duplicates": [],
+  "finished_utc": "2026-11-27T18:28:59Z",
+  "host": {
+    "blas_threads": null,
+    "hostname": "jojo-Swift-SFG16-71",
+    "nproc": 12,
+    "numpy": "2.5.4",
+    "python": "3.12.3",
+    "scipy": "1.18.1",
+    "user": "jojo"
+  },
+  "intent": {
+    "family": "box3d",
+    "gate_declared_utc": "2026-11-27T18:02:18Z",
+    "on_fail": "beta/k0 misses 1.0 by more than 1000 ppm at 12 cells with a 12-cell PML: thickening the PML does not remove the excess, so it is not a reflection artefact of the default layer. The size of the ppm difference against the n_pml = 6 control at the same width is what the sweep reads; a FAIL here is expected if the error is solver-side and is NOT by itself evidence against the run.",
+    "on_pass": "beta/k0 = 1.0 to 1000 ppm at 12 cells with a 12-cell PML: the excess at this width was PML-side and the default 6-cell layer is too thin for the vacuum box.",
+    "pre_declared_gate": {
+      "kind": "abs",
+      "metric": "beta_k0",
+      "target": 1.0,
+      "tol": 0.001
+    },
+    "question": "boxstudy variant base at the 12-cell PEC sheet (n_strip = 12, n_clean held at 18) but with the PML thickened from 6 to 12 cells on every side: nx stays 440 because the extra PML is taken out of the interior line count (n_line = nx - n_pml - n_ref), while ny is DERIVED = 2*12 + 12 + 2*18 = 72 and nz stays 33. eps_r = 1.0. Does the +6074.86 ppm excess measured for this exact width at n_pml = 6 shrink when the absorbing layer is doubled, i.e. is any part of it reflection off a too-thin PML? This is the ONE point on the PML axis of the width/PML sweep; it is not a width point and box_width_verdict.py deliberately refuses to pair it with the n_pml = 6 widths."
+  },
+  "outputs": [
+    {
+      "bytes": 163395,
+      "path": "solves/20261127T180218Z-box3d-stripw-12-pml12/run.log",
+      "sha256": "29d5e6b8a7835b7b4d9234c11127711b354e1a7252e29d6443064005680af5cb"
+    },
+    {
+      "bytes": 94679403,
+      "path": "temp/box_width/dump_box_base_w12_pml12.npz",
+      "sha256": "4c9379a5ba9da21f4a0bdbfb5ea2ae76d865a83b0494308e74cb9d327c412d6e"
+    }
+  ],
+  "schema": "solve-manifest/1",
+  "solve_id": "20261127T180218Z-box3d-stripw-12-pml12",
+  "status": "finished",
+  "superseded_by": [],
+  "supersedes": [],
+  "verdict": {
+    "measured": null,
+    "note": "",
+    "passed": null
+  },
+  "wall_s": 1600.832
+}

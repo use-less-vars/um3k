@@ -1,0 +1,465 @@
+##############################################################################
+# eigen2d_dense2.py ny=60 n_air=6 n_sub=6 beta=230 dy_mult=1   2026-11-27 11:51:19
+# dy = dy_mult*CELL = 2.666667e-04 m (1 x CELL) ; W = ny*dy = 16.0000 mm ; strip sc = 12 CELLS = 3.2000 mm
+# threads=None ; dense reduced pencil, no ARPACK, no shift-invert, search-free
+##############################################################################
+beta = 230.0 rad/m ; beta^2 = 52900.000000 ; candidate window centre beta^2/3.3 = 16030.303030 ; wide window [0,40000]
+reference physical branch (comparison only, NEVER a target): lam=15085.01053333 eps_eff=3.506792 kappa=4.140e-02 e_x=7.170e-04 f_sub_eps=0.932790 f_col_eps=0.634150 resid=4.2e-12
+eps: 4.4 below z=6*CELL (1.6000 mm), 1 above ; substrate-gradient lam = beta^2/4.4 = 12022.727273
+
+mesh: ny_cells=60 dy=2.666667e-04 m (1 x CELL) W=16.0000 mm ; nz_cells=12 z=0..8.8000 mm
+      dz_sub=0.266667 mm (6 layers over 0..1.6000 mm) ; dz_air=1.200000 mm (6 layers over 1.6000..8.8000 mm)
+      izi=6 (substrate/air interface node, |dz|=0.0e+00)
+      nodes=793 triangles=1440 edges=2232 (h 780, v 732)
+      strip = 12 CELLS, node line iy 24..36, y 6.4000..9.6000 mm (width 3.2000 mm) at iz=6 z=1.6000 mm
+
+reduced: nfree=2712 = 2076 free edge DOFs + 636 free node DOFs ; fixed=313
+assembly+reduction (system): 0.15 s (elapsed 0.15 s)
+  mask mass eps-weighted 'sub' 0.13 s (elapsed 0.29 s)
+  mask mass eps-weighted 'air' 0.14 s (elapsed 0.42 s)
+  mask mass eps-weighted 'col' 0.13 s (elapsed 0.55 s)
+  mask mass raw 0/1     'sub' 0.14 s (elapsed 0.69 s)
+  mask mass raw 0/1     'col' 0.13 s (elapsed 0.82 s)
+  [mem] after the mask operators, before the dense materialisation: peak RSS 71.9 MiB ; current 69.2 MiB
+WALL PROJECTION: anchoring the reference FULL dense cubic solve (26.8 s at nfree=1816) gives 89.3 s at nfree=2712 (TREF*(nfree/1816)^3); upper bound, the subspace is retired and the solve is the full dense eigh
+WALL GUARD: nfree cap 3100 (default), projected-time cap 165.0 s (default)
+  retained sparse operator K (sparse)     2712x2712 nnz=27948 data=0.426 MiB
+  retained sparse operator M (sparse)     2712x2712 nnz=13864 data=0.106 MiB
+  retained sparse operator mask e_w sub   2712x2712 nnz=6871 data=0.052 MiB
+  retained sparse operator mask e_w air   2712x2712 nnz=7175 data=0.055 MiB
+  retained sparse operator mask e_w col   2712x2712 nnz=2682 data=0.020 MiB
+  retained sparse operator mask raw sub   2712x2712 nnz=6871 data=0.052 MiB
+  retained sparse operator mask raw col   2712x2712 nnz=2682 data=0.020 MiB
+  retained sparse operator K0             2712x2712 nnz=13060 data=0.100 MiB
+  retained sparse operator K2             2712x2712 nnz=9744 data=0.074 MiB
+  retained sparse operators total 0.907 MiB (data only); these survive the solve and carry every post-solve mat-vec
+
+dense: K,M materialised in 0.12 s ; shape (2712, 2712) complex (112.2 + 56.1 MiB) (elapsed 0.95 s)
+  [mem] dense K,M materialised: peak RSS 228.9 MiB ; current 228.9 MiB
+
+SANITY CHECKS
+ (a) max|K-K^H|/max|K| = 0.000e+00 ; max|M-M^H|/max|M| = 0.000e+00
+ (b) masked masses on a random x: sub 5.003557563868e+03 + air 2.433738953681e+03 = 7.437296517548e+03 vs total 7.437296517548e+03 ; rel.dev +1.223e-16
+     M_col (|y-W/2| <= 1.60 mm) = 1.508549036587e+03 (20.28 % of M) ; raw sub +0.152901 ; raw col +0.103233
+
+FULL dense generalised solve sla.eigh(K, M) on nfree=2712 -- the verified reference path: search-free, no subspace, no ARPACK, no shift-invert
+  overwrite_a=True overwrite_b=True check_finite=False (no nfree^2 copies)
+  [mem] before the full eigensolve: peak RSS 452.8 MiB ; current 229.2 MiB
+[heartbeat] eigh running: +22s (nfree=2712)[heartbeat] eigh wall: 22.05 s
+
+full eigh returned 2712 eigenpairs in 22.05 s (elapsed 23.39 s) ; Kd/Md destroyed by the solve and released ; V = 112.2 MiB kept
+  [mem] after the full eigensolve: peak RSS 695.8 MiB ; current 200.1 MiB
+
+SPECTRUM: 2712 eigenvalues, min -1.300585e-07 ; max +1.935047e+08
+COUNTS over all 2712 eigenvalues: lam < 0: 333 ; |lam| <= 1e-6 (K-nullspace cluster): 636 ; in [0,40000]: 304 ; above 40000: 2075 ; total 2712
+the 20 SMALLEST |lam| (i = full-spectrum index) : 333:+1.611e-10 332:-6.428e-10 331:-7.968e-10 334:+7.970e-10 330:-8.752e-10 329:-8.863e-10 335:+1.371e-09 336:+1.751e-09 337:+1.806e-09 328:-1.825e-09 327:-2.032e-09 338:+2.098e-09 326:-2.309e-09 325:-2.497e-09 324:-2.925e-09 339:+3.025e-09 340:+3.032e-09 323:-3.068e-09 341:+3.169e-09 342:+3.327e-09
+  [mem] after the COUNTS line, before the candidate loop: peak RSS 695.8 MiB ; current 200.3 MiB
+*** PEAK RSS NEAR LIMIT ***
+metrics for the 12 candidates with sparse operators: 0.01 s (elapsed 23.40 s)
+
+CANDIDATES: the 12 of 2712 eigenvalues nearest lamT = beta^2/3.3 = 16030.303030, listed ascending in lam
+   #      lam         eps_eff    resid      kappa      e_x        f_sub_eps   f_col_eps   f_sub_raw   f_col_raw   compl-dev   labels
+   1      0.000000  490949947206.840393  1.73e+00  2.6722e-15  1.980e-03    0.600380    0.185991  +0.136450  +0.103982  +0.00e+00   UNCONVERGED
+   2      0.000000  488896571740.460266  1.73e+00  -7.8961e-16  2.332e-03    0.597272    0.194846  +0.135744  +0.099131  +0.00e+00   UNCONVERGED
+   3      0.000000  482687570323.327820  1.71e+00  1.7975e-15  2.088e-03    0.605131    0.174264  +0.137530  +0.095395  +0.00e+00   UNCONVERGED
+   4      0.000000  470806742377.160522  1.74e+00  1.0247e-15  1.818e-03    0.549091    0.228456  +0.124793  +0.120424  +2.22e-16   UNCONVERGED
+   5      0.000000  470735931034.406372  1.78e+00  -9.0174e-16  1.852e-03    0.668976    0.200892  +0.152040  +0.100122  -5.55e-16   UNCONVERGED
+   6      0.000000  470656315917.706299  1.76e+00  2.4759e-15  1.830e-03    0.631250    0.225416  +0.143466  +0.112857  +2.22e-16   UNCONVERGED
+   7      0.000000  454433720606.139832  1.84e+00  4.8238e-16  1.567e-03    0.563673    0.165920  +0.128107  +0.093275  -2.22e-16   UNCONVERGED
+   8      0.000000  452806540975.773865  1.87e+00  -2.5646e-16  1.665e-03    0.601243    0.194342  +0.136646  +0.117861  -1.11e-16   UNCONVERGED
+   9      0.000000  450749902302.618713  1.78e+00  -9.6289e-16  1.737e-03    0.610273    0.222552  +0.138698  +0.122148  -2.22e-16   UNCONVERGED
+  10      0.000000  436665445224.920044  1.82e+00  1.3162e-15  2.092e-03    0.553648    0.169540  +0.125829  +0.104883  -2.22e-16   UNCONVERGED
+  11      0.000000  421296014194.311157  1.86e+00  2.1249e-15  1.768e-03    0.614360    0.211403  +0.139627  +0.123193  +2.22e-16   UNCONVERGED
+  12  15444.279896   3.425216  6.24e-12  4.2377e-02  1.027e-03    0.919610    0.652747  +0.209002  +0.163084  +0.00e+00   
+
+==============================================================================
+candidate 1/12   spectrum index 625 of 2712   (eps_eff 490949947206.840393)
+==============================================================================
+  lam               = 0.000000
+  eps_eff = beta^2/lam = 490949947206.840393
+  full-matrix residual ||Kx-lam Mx||/||Kx|| = 1.731e+00   (NOT RESOLVED -- not an eigenpair)
+  kappa (E_z vs E_parallel content) = 2.672225e-15
+  e_x (x-component M-fraction)      = 1.980e-03
+  M-norm x^H M x                    = 1.000000000e+00
+  masked masses, eps-weighted (exact partition of M):
+    f_sub_eps = 0.600379560 ; f_air_eps = 0.399620440 ; f_col_eps = 0.185990628
+    completeness f_sub_eps + f_air_eps - 1 = +0.000e+00 (OK)
+  masked masses, raw 0/1 (NOT a partition; substrate geometry only):
+    f_sub_raw = +0.136449900 ; f_col_raw = +0.103982158
+  max|E_z| = 6.180795e-02 ; max|all DOF| = 1.418520e+01 ; ratio = 4.357e-03
+  peak |E_z| at (iy=7, iz=7) = y 1.8667 mm, z 2.8000 mm -> OFF the strip line
+  labels: UNCONVERGED
+  branch test (INFO ONLY -- a consistency screen, not a selection rule):
+    resid <= 1e-8: no ; f_sub_eps > 0.85: no ; f_col_eps > 0.45: no ; kappa < 0.5: yes ; peak on strip: no
+    conditions met: 1/5
+  |E_z| map, whole cross-section: y horizontal (24 bins), z vertical every 2nd node, top row z = 8.8000 mm
+   | -=-:+=+:.:-+:-.:- ..:::|
+   |.-+#-+#=::+-:+=+::: :---|
+   |.+:@+===##*#:.=--::-:. :|
+   |:-.-::.::..::...:-= :..-|
+   |:::=:=..=:..--:..::::..+|
+   | :--:-:: -=-::..:::.::.:|
+   +------------------------+
+   strip bins (S): .........SSSSSS.........
+   chars ' .:-=+*#%@' = 0 -> max of the max-binned |E_z|
+   strip y = 6.4000..9.6000 mm at iz=6 z=1.6000 mm
+
+==============================================================================
+candidate 2/12   spectrum index 626 of 2712   (eps_eff 488896571740.460266)
+==============================================================================
+  lam               = 0.000000
+  eps_eff = beta^2/lam = 488896571740.460266
+  full-matrix residual ||Kx-lam Mx||/||Kx|| = 1.734e+00   (NOT RESOLVED -- not an eigenpair)
+  kappa (E_z vs E_parallel content) = -7.896073e-16
+  e_x (x-component M-fraction)      = 2.332e-03
+  M-norm x^H M x                    = 1.000000000e+00
+  masked masses, eps-weighted (exact partition of M):
+    f_sub_eps = 0.597271762 ; f_air_eps = 0.402728238 ; f_col_eps = 0.194845667
+    completeness f_sub_eps + f_air_eps - 1 = +0.000e+00 (OK)
+  masked masses, raw 0/1 (NOT a partition; substrate geometry only):
+    f_sub_raw = +0.135743582 ; f_col_raw = +0.099131176
+  max|E_z| = 6.060172e-02 ; max|all DOF| = 1.211820e+01 ; ratio = 5.001e-03
+  peak |E_z| at (iy=12, iz=10) = y 3.2000 mm, z 6.4000 mm -> OFF the strip line
+  labels: UNCONVERGED
+  branch test (INFO ONLY -- a consistency screen, not a selection rule):
+    resid <= 1e-8: no ; f_sub_eps > 0.85: no ; f_col_eps > 0.45: no ; kappa < 0.5: yes ; peak on strip: no
+    conditions met: 1/5
+  |E_z| map, whole cross-section: y horizontal (24 bins), z vertical every 2nd node, top row z = 8.8000 mm
+   |:-.=+*+-+.:.===:-.- ..=:|
+   |:#+: :-+:-.:=:=.-:=+ =:-|
+   |=#--+=#=+++=:--#--=::.- |
+   |.- .:-+-+-:::.:.:.. ...:|
+   |.=-:::.=:==--..::-..- :.|
+   | =+%.:=-::-.:=.:.:: .-..|
+   +------------------------+
+   strip bins (S): .........SSSSSS.........
+   chars ' .:-=+*#%@' = 0 -> max of the max-binned |E_z|
+   strip y = 6.4000..9.6000 mm at iz=6 z=1.6000 mm
+
+==============================================================================
+candidate 3/12   spectrum index 627 of 2712   (eps_eff 482687570323.327820)
+==============================================================================
+  lam               = 0.000000
+  eps_eff = beta^2/lam = 482687570323.327820
+  full-matrix residual ||Kx-lam Mx||/||Kx|| = 1.715e+00   (NOT RESOLVED -- not an eigenpair)
+  kappa (E_z vs E_parallel content) = 1.797484e-15
+  e_x (x-component M-fraction)      = 2.088e-03
+  M-norm x^H M x                    = 1.000000000e+00
+  masked masses, eps-weighted (exact partition of M):
+    f_sub_eps = 0.605131268 ; f_air_eps = 0.394868732 ; f_col_eps = 0.174264372
+    completeness f_sub_eps + f_air_eps - 1 = +0.000e+00 (OK)
+  masked masses, raw 0/1 (NOT a partition; substrate geometry only):
+    f_sub_raw = +0.137529834 ; f_col_raw = +0.095394784
+  max|E_z| = 5.988175e-02 ; max|all DOF| = 1.137781e+01 ; ratio = 5.263e-03
+  peak |E_z| at (iy=29, iz=7) = y 7.7333 mm, z 2.8000 mm -> OFF the strip line
+  labels: UNCONVERGED
+  branch test (INFO ONLY -- a consistency screen, not a selection rule):
+    resid <= 1e-8: no ; f_sub_eps > 0.85: no ; f_col_eps > 0.45: no ; kappa < 0.5: yes ; peak on strip: no
+    conditions met: 1/5
+  |E_z| map, whole cross-section: y horizontal (24 bins), z vertical every 2nd node, top row z = 8.8000 mm
+   |::-:-::-:+-:+.-.=.. ...-|
+   | :.-.*==*+-=:=.:=-=::::-|
+   |-#:-*++=+%=@:==::=-====:|
+   |-*-:-::::-.:. ::=  .:. .|
+   |..:.=.:+-::.-.:::..:.::=|
+   |.*.-=#:...--..-:..:.:.. |
+   +------------------------+
+   strip bins (S): .........SSSSSS.........
+   chars ' .:-=+*#%@' = 0 -> max of the max-binned |E_z|
+   strip y = 6.4000..9.6000 mm at iz=6 z=1.6000 mm
+
+==============================================================================
+candidate 4/12   spectrum index 628 of 2712   (eps_eff 470806742377.160522)
+==============================================================================
+  lam               = 0.000000
+  eps_eff = beta^2/lam = 470806742377.160522
+  full-matrix residual ||Kx-lam Mx||/||Kx|| = 1.738e+00   (NOT RESOLVED -- not an eigenpair)
+  kappa (E_z vs E_parallel content) = 1.024745e-15
+  e_x (x-component M-fraction)      = 1.818e-03
+  M-norm x^H M x                    = 1.000000000e+00
+  masked masses, eps-weighted (exact partition of M):
+    f_sub_eps = 0.549090523 ; f_air_eps = 0.450909477 ; f_col_eps = 0.228456377
+    completeness f_sub_eps + f_air_eps - 1 = +2.220e-16 (OK)
+  masked masses, raw 0/1 (NOT a partition; substrate geometry only):
+    f_sub_raw = +0.124793301 ; f_col_raw = +0.120423644
+  max|E_z| = 5.199929e-02 ; max|all DOF| = 9.614873e+00 ; ratio = 5.408e-03
+  peak |E_z| at (iy=17, iz=6) = y 4.5333 mm, z 1.6000 mm -> OFF the strip line
+  labels: UNCONVERGED
+  branch test (INFO ONLY -- a consistency screen, not a selection rule):
+    resid <= 1e-8: no ; f_sub_eps > 0.85: no ; f_col_eps > 0.45: no ; kappa < 0.5: yes ; peak on strip: no
+    conditions met: 1/5
+  |E_z| map, whole cross-section: y horizontal (24 bins), z vertical every 2nd node, top row z = 8.8000 mm
+   | .-::=-#:.:-=-.:+-:..-:.|
+   |=+#+:++*=+=++==-=== .:-.|
+   |:*-=:*#+*##*.=-==+--:::-|
+   |=:-:-:::-.....::--: :.-:|
+   |:--::=:.+:--=.::-:..:-::|
+   | .::.==:::+-:---.=::-= :|
+   +------------------------+
+   strip bins (S): .........SSSSSS.........
+   chars ' .:-=+*#%@' = 0 -> max of the max-binned |E_z|
+   strip y = 6.4000..9.6000 mm at iz=6 z=1.6000 mm
+
+==============================================================================
+candidate 5/12   spectrum index 629 of 2712   (eps_eff 470735931034.406372)
+==============================================================================
+  lam               = 0.000000
+  eps_eff = beta^2/lam = 470735931034.406372
+  full-matrix residual ||Kx-lam Mx||/||Kx|| = 1.777e+00   (NOT RESOLVED -- not an eigenpair)
+  kappa (E_z vs E_parallel content) = -9.017437e-16
+  e_x (x-component M-fraction)      = 1.852e-03
+  M-norm x^H M x                    = 1.000000000e+00
+  masked masses, eps-weighted (exact partition of M):
+    f_sub_eps = 0.668976140 ; f_air_eps = 0.331023860 ; f_col_eps = 0.200892297
+    completeness f_sub_eps + f_air_eps - 1 = -5.551e-16 (OK)
+  masked masses, raw 0/1 (NOT a partition; substrate geometry only):
+    f_sub_raw = +0.152040032 ; f_col_raw = +0.100122444
+  max|E_z| = 6.438399e-02 ; max|all DOF| = 1.207272e+01 ; ratio = 5.333e-03
+  peak |E_z| at (iy=5, iz=1) = y 1.3333 mm, z 0.2667 mm -> OFF the strip line
+  labels: UNCONVERGED
+  branch test (INFO ONLY -- a consistency screen, not a selection rule):
+    resid <= 1e-8: no ; f_sub_eps > 0.85: no ; f_col_eps > 0.45: no ; kappa < 0.5: yes ; peak on strip: no
+    conditions met: 1/5
+  |E_z| map, whole cross-section: y horizontal (24 bins), z vertical every 2nd node, top row z = 8.8000 mm
+   |:-.--=  :. .--- ...-..:-|
+   | +:.. :.+%----=:+-::. :*|
+   |.*:--+=:..-..+-::-..:-. |
+   |-..+:%---. =:::...- ::::|
+   | =-:-: +..--.   . :...:.|
+   | *@..-:- ----:  :.:.:.. |
+   +------------------------+
+   strip bins (S): .........SSSSSS.........
+   chars ' .:-=+*#%@' = 0 -> max of the max-binned |E_z|
+   strip y = 6.4000..9.6000 mm at iz=6 z=1.6000 mm
+
+==============================================================================
+candidate 6/12   spectrum index 630 of 2712   (eps_eff 470656315917.706299)
+==============================================================================
+  lam               = 0.000000
+  eps_eff = beta^2/lam = 470656315917.706299
+  full-matrix residual ||Kx-lam Mx||/||Kx|| = 1.757e+00   (NOT RESOLVED -- not an eigenpair)
+  kappa (E_z vs E_parallel content) = 2.475854e-15
+  e_x (x-component M-fraction)      = 1.830e-03
+  M-norm x^H M x                    = 1.000000000e+00
+  masked masses, eps-weighted (exact partition of M):
+    f_sub_eps = 0.631250216 ; f_air_eps = 0.368749784 ; f_col_eps = 0.225415846
+    completeness f_sub_eps + f_air_eps - 1 = +2.220e-16 (OK)
+  masked masses, raw 0/1 (NOT a partition; substrate geometry only):
+    f_sub_raw = +0.143465958 ; f_col_raw = +0.112856638
+  max|E_z| = 6.818790e-02 ; max|all DOF| = 1.239427e+01 ; ratio = 5.502e-03
+  peak |E_z| at (iy=3, iz=10) = y 0.8000 mm, z 6.4000 mm -> OFF the strip line
+  labels: UNCONVERGED
+  branch test (INFO ONLY -- a consistency screen, not a selection rule):
+    resid <= 1e-8: no ; f_sub_eps > 0.85: no ; f_col_eps > 0.45: no ; kappa < 0.5: yes ; peak on strip: no
+    conditions met: 1/5
+  |E_z| map, whole cross-section: y horizontal (24 bins), z vertical every 2nd node, top row z = 8.8000 mm
+   | : --..:.: :.:..:.  :-:.|
+   |.:-::+-==#.%+.-::::-..-:|
+   |*+-+##*-:=#-=--*=:-:=-..|
+   |.= :.-=:.-::-::..=..-:-:|
+   |....-.::.-+-::.... ..*:-|
+   | :-::::. :::.=-.-:-.-:.:|
+   +------------------------+
+   strip bins (S): .........SSSSSS.........
+   chars ' .:-=+*#%@' = 0 -> max of the max-binned |E_z|
+   strip y = 6.4000..9.6000 mm at iz=6 z=1.6000 mm
+
+==============================================================================
+candidate 7/12   spectrum index 631 of 2712   (eps_eff 454433720606.139832)
+==============================================================================
+  lam               = 0.000000
+  eps_eff = beta^2/lam = 454433720606.139832
+  full-matrix residual ||Kx-lam Mx||/||Kx|| = 1.838e+00   (NOT RESOLVED -- not an eigenpair)
+  kappa (E_z vs E_parallel content) = 4.823844e-16
+  e_x (x-component M-fraction)      = 1.567e-03
+  M-norm x^H M x                    = 1.000000000e+00
+  masked masses, eps-weighted (exact partition of M):
+    f_sub_eps = 0.563672920 ; f_air_eps = 0.436327080 ; f_col_eps = 0.165920085
+    completeness f_sub_eps + f_air_eps - 1 = -2.220e-16 (OK)
+  masked masses, raw 0/1 (NOT a partition; substrate geometry only):
+    f_sub_raw = +0.128107482 ; f_col_raw = +0.093274664
+  max|E_z| = 6.655101e-02 ; max|all DOF| = 1.123525e+01 ; ratio = 5.923e-03
+  peak |E_z| at (iy=9, iz=10) = y 2.4000 mm, z 6.4000 mm -> OFF the strip line
+  labels: UNCONVERGED
+  branch test (INFO ONLY -- a consistency screen, not a selection rule):
+    resid <= 1e-8: no ; f_sub_eps > 0.85: no ; f_col_eps > 0.45: no ; kappa < 0.5: yes ; peak on strip: no
+    conditions met: 1/5
+  |E_z| map, whole cross-section: y horizontal (24 bins), z vertical every 2nd node, top row z = 8.8000 mm
+   | .=*+-= ::::::::: ..:-:.|
+   |.-+*:--+:==:-::-=--..-- |
+   |+=:%+++-+:::*.::-*::-.-:|
+   |::..-==-.=... -:..:.:.:.|
+   | ..-.:==.:.::-......::.-|
+   | -:::---:::..:: -:......|
+   +------------------------+
+   strip bins (S): .........SSSSSS.........
+   chars ' .:-=+*#%@' = 0 -> max of the max-binned |E_z|
+   strip y = 6.4000..9.6000 mm at iz=6 z=1.6000 mm
+
+==============================================================================
+candidate 8/12   spectrum index 632 of 2712   (eps_eff 452806540975.773865)
+==============================================================================
+  lam               = 0.000000
+  eps_eff = beta^2/lam = 452806540975.773865
+  full-matrix residual ||Kx-lam Mx||/||Kx|| = 1.870e+00   (NOT RESOLVED -- not an eigenpair)
+  kappa (E_z vs E_parallel content) = -2.564615e-16
+  e_x (x-component M-fraction)      = 1.665e-03
+  M-norm x^H M x                    = 1.000000000e+00
+  masked masses, eps-weighted (exact partition of M):
+    f_sub_eps = 0.601242509 ; f_air_eps = 0.398757491 ; f_col_eps = 0.194341641
+    completeness f_sub_eps + f_air_eps - 1 = -1.110e-16 (OK)
+  masked masses, raw 0/1 (NOT a partition; substrate geometry only):
+    f_sub_raw = +0.136646025 ; f_col_raw = +0.117860658
+  max|E_z| = 5.339681e-02 ; max|all DOF| = 1.116240e+01 ; ratio = 4.784e-03
+  peak |E_z| at (iy=44, iz=7) = y 11.7333 mm, z 2.8000 mm -> OFF the strip line
+  labels: UNCONVERGED
+  branch test (INFO ONLY -- a consistency screen, not a selection rule):
+    resid <= 1e-8: no ; f_sub_eps > 0.85: no ; f_col_eps > 0.45: no ; kappa < 0.5: yes ; peak on strip: no
+    conditions met: 1/5
+  |E_z| map, whole cross-section: y horizontal (24 bins), z vertical every 2nd node, top row z = 8.8000 mm
+   |--:::-===:+--..:*:-::-. |
+   |:%--=+-=.#-+==-=:.+-.---|
+   |-#=#=::*-=.%--*-:@::=:--|
+   |:-:- :-=:-.::..:=-.::...|
+   |.++#:-+*::+::: .::.:--:#|
+   | .=*.-.::=:.:-=:=-::::::|
+   +------------------------+
+   strip bins (S): .........SSSSSS.........
+   chars ' .:-=+*#%@' = 0 -> max of the max-binned |E_z|
+   strip y = 6.4000..9.6000 mm at iz=6 z=1.6000 mm
+
+==============================================================================
+candidate 9/12   spectrum index 633 of 2712   (eps_eff 450749902302.618713)
+==============================================================================
+  lam               = 0.000000
+  eps_eff = beta^2/lam = 450749902302.618713
+  full-matrix residual ||Kx-lam Mx||/||Kx|| = 1.779e+00   (NOT RESOLVED -- not an eigenpair)
+  kappa (E_z vs E_parallel content) = -9.628895e-16
+  e_x (x-component M-fraction)      = 1.737e-03
+  M-norm x^H M x                    = 1.000000000e+00
+  masked masses, eps-weighted (exact partition of M):
+    f_sub_eps = 0.610273050 ; f_air_eps = 0.389726950 ; f_col_eps = 0.222552173
+    completeness f_sub_eps + f_air_eps - 1 = -2.220e-16 (OK)
+  masked masses, raw 0/1 (NOT a partition; substrate geometry only):
+    f_sub_raw = +0.138698420 ; f_col_raw = +0.122148075
+  max|E_z| = 8.214932e-02 ; max|all DOF| = 1.407303e+01 ; ratio = 5.837e-03
+  peak |E_z| at (iy=6, iz=7) = y 1.6000 mm, z 2.8000 mm -> OFF the strip line
+  labels: UNCONVERGED
+  branch test (INFO ONLY -- a consistency screen, not a selection rule):
+    resid <= 1e-8: no ; f_sub_eps > 0.85: no ; f_col_eps > 0.45: no ; kappa < 0.5: yes ; peak on strip: no
+    conditions met: 1/5
+  |E_z| map, whole cross-section: y horizontal (24 bins), z vertical every 2nd node, top row z = 8.8000 mm
+   | :-=-=:..:.-  . ..:. .. |
+   |.::=.=.:-=.::..:.-:.:-..|
+   |.-@:..*--.-*.:.:+=:..-..|
+   | - .:=...   . . ....  .:|
+   | -:-=:-...=. .:..:- .: .|
+   | .:..= :-:=.:.-: ...... |
+   +------------------------+
+   strip bins (S): .........SSSSSS.........
+   chars ' .:-=+*#%@' = 0 -> max of the max-binned |E_z|
+   strip y = 6.4000..9.6000 mm at iz=6 z=1.6000 mm
+
+==============================================================================
+candidate 10/12   spectrum index 634 of 2712   (eps_eff 436665445224.920044)
+==============================================================================
+  lam               = 0.000000
+  eps_eff = beta^2/lam = 436665445224.920044
+  full-matrix residual ||Kx-lam Mx||/||Kx|| = 1.822e+00   (NOT RESOLVED -- not an eigenpair)
+  kappa (E_z vs E_parallel content) = 1.316212e-15
+  e_x (x-component M-fraction)      = 2.092e-03
+  M-norm x^H M x                    = 1.000000000e+00
+  masked masses, eps-weighted (exact partition of M):
+    f_sub_eps = 0.553647892 ; f_air_eps = 0.446352108 ; f_col_eps = 0.169539875
+    completeness f_sub_eps + f_air_eps - 1 = -2.220e-16 (OK)
+  masked masses, raw 0/1 (NOT a partition; substrate geometry only):
+    f_sub_raw = +0.125829066 ; f_col_raw = +0.104882800
+  max|E_z| = 9.872195e-02 ; max|all DOF| = 1.728390e+01 ; ratio = 5.712e-03
+  peak |E_z| at (iy=15, iz=7) = y 4.0000 mm, z 2.8000 mm -> OFF the strip line
+  labels: UNCONVERGED
+  branch test (INFO ONLY -- a consistency screen, not a selection rule):
+    resid <= 1e-8: no ; f_sub_eps > 0.85: no ; f_col_eps > 0.45: no ; kappa < 0.5: yes ; peak on strip: no
+    conditions met: 1/5
+  |E_z| map, whole cross-section: y horizontal (24 bins), z vertical every 2nd node, top row z = 8.8000 mm
+   |. :::--: :..-.. .  ..:  |
+   | ::=:.==.-- =.:.-.: ..:.|
+   | .:+++@.:-:.:.:-:==.. ..|
+   |  .:::: .:. . ....: .  .|
+   | ..:...-.:. :    . ... .|
+   | :-::..-.:.:  . ..   .  |
+   +------------------------+
+   strip bins (S): .........SSSSSS.........
+   chars ' .:-=+*#%@' = 0 -> max of the max-binned |E_z|
+   strip y = 6.4000..9.6000 mm at iz=6 z=1.6000 mm
+
+==============================================================================
+candidate 11/12   spectrum index 635 of 2712   (eps_eff 421296014194.311157)
+==============================================================================
+  lam               = 0.000000
+  eps_eff = beta^2/lam = 421296014194.311157
+  full-matrix residual ||Kx-lam Mx||/||Kx|| = 1.856e+00   (NOT RESOLVED -- not an eigenpair)
+  kappa (E_z vs E_parallel content) = 2.124949e-15
+  e_x (x-component M-fraction)      = 1.768e-03
+  M-norm x^H M x                    = 1.000000000e+00
+  masked masses, eps-weighted (exact partition of M):
+    f_sub_eps = 0.614360304 ; f_air_eps = 0.385639696 ; f_col_eps = 0.211402845
+    completeness f_sub_eps + f_air_eps - 1 = +2.220e-16 (OK)
+  masked masses, raw 0/1 (NOT a partition; substrate geometry only):
+    f_sub_raw = +0.139627342 ; f_col_raw = +0.123192876
+  max|E_z| = 8.322283e-02 ; max|all DOF| = 1.305758e+01 ; ratio = 6.374e-03
+  peak |E_z| at (iy=27, iz=8) = y 7.2000 mm, z 4.0000 mm -> OFF the strip line
+  labels: UNCONVERGED
+  branch test (INFO ONLY -- a consistency screen, not a selection rule):
+    resid <= 1e-8: no ; f_sub_eps > 0.85: no ; f_col_eps > 0.45: no ; kappa < 0.5: yes ; peak on strip: no
+    conditions met: 1/5
+  |E_z| map, whole cross-section: y horizontal (24 bins), z vertical every 2nd node, top row z = 8.8000 mm
+   |....:.-: .:-.....     ..|
+   |-:.=-=--.-.:=..=:-. . .:|
+   | :-+-+-..=*==:=:::- ....|
+   | :-:.:.=:* ... . ::.-   |
+   | -..: .--:..= .  ..  :.:|
+   |. .. .:...:=:- .. ...:..|
+   +------------------------+
+   strip bins (S): .........SSSSSS.........
+   chars ' .:-=+*#%@' = 0 -> max of the max-binned |E_z|
+   strip y = 6.4000..9.6000 mm at iz=6 z=1.6000 mm
+
+==============================================================================
+candidate 12/12   spectrum index 636 of 2712   (eps_eff 3.425216)
+==============================================================================
+  lam               = 15444.279896
+  eps_eff = beta^2/lam = 3.425216
+  full-matrix residual ||Kx-lam Mx||/||Kx|| = 6.237e-12   (resolved)
+  kappa (E_z vs E_parallel content) = 4.237729e-02
+  e_x (x-component M-fraction)      = 1.027e-03
+  M-norm x^H M x                    = 1.000000000e+00
+  masked masses, eps-weighted (exact partition of M):
+    f_sub_eps = 0.919609729 ; f_air_eps = 0.080390271 ; f_col_eps = 0.652747150
+    completeness f_sub_eps + f_air_eps - 1 = +0.000e+00 (OK)
+  masked masses, raw 0/1 (NOT a partition; substrate geometry only):
+    f_sub_raw = +0.209002211 ; f_col_raw = +0.163084217
+  max|E_z| = 8.836931e-02 ; max|all DOF| = 7.618157e+00 ; ratio = 1.160e-02
+  peak |E_z| at (iy=36, iz=6) = y 9.6000 mm, z 1.6000 mm -> ON the strip line
+  labels: none of the three flags
+  branch test (INFO ONLY -- a consistency screen, not a selection rule):
+    resid <= 1e-8: yes ; f_sub_eps > 0.85: yes ; f_col_eps > 0.45: yes ; kappa < 0.5: yes ; peak on strip: yes
+    conditions met: 5/5   -> candidate consistent with the strip branch
+  |E_z| map, whole cross-section: y horizontal (24 bins), z vertical every 2nd node, top row z = 8.8000 mm
+   |                        |
+   |          ....          |
+   |    ...  :-----. ...    |
+   |         #+==+#.        |
+   |       ..======:.       |
+   |       .:-====-:.       |
+   +------------------------+
+   strip bins (S): .........SSSSSS.........
+   chars ' .:-=+*#%@' = 0 -> max of the max-binned |E_z|
+   strip y = 6.4000..9.6000 mm at iz=6 z=1.6000 mm
+  [mem] after the candidate loop: peak RSS 695.8 MiB ; current 200.4 MiB
+
+==============================================================================
+RESULT: 1 of 12 candidates passes all five branch-test conditions.
+  This is an INFO screen only -- every candidate above is reported in full, and no candidate is selected or ranked as the mode.
+
+[eigen2d_dense2 ny=60 n_air=6 n_sub=6 beta=230 done in 23.4 s]
+  [mem] end: peak RSS 695.8 MiB ; current 200.4 MiB
