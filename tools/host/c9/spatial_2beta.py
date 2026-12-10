@@ -60,6 +60,7 @@ CHANGELOG - pre-registration amendments, recorded rather than silent
 """
 
 import argparse
+import datetime
 import hashlib
 import json
 import os
@@ -111,6 +112,23 @@ NULL_SEED = 20261
 #: discrepancy is 1426 ppm, so a 2beta ripple of that size or more is large
 #: enough to matter against the discrepancy this analysis exists to explain.
 T_RELEVANCE = 1426e-6
+
+#: Section 12 reconciliation: the LEDGER's whole-record beta, quoted here only so
+#: the run can reprint the discrepancy arithmetic next to the bar it set.  It is
+#: NOT used to decide anything, and T_RELEVANCE above is NOT edited to match it -
+#: 1426 ppm stays the frozen bar, which can only make the test stricter.
+BETA_WHOLE_LEDGER = 129.80678390351662
+
+#: Section 15 reproduction gates - the frozen reference values the receipt's
+#: selftest.gates block is measured against.  None of these is fitted here.
+GATE_FAR_SPAN_M = 0.03973333333333333       # 149 * 2.6666666666666667e-04 m
+GATE_BETA_FAR = 129.625592238               # c6 section 3.6, to printed digits
+GATE_ALPHA_FAR = 0.746013241                # c6 section 3.6, to printed digits
+GATE_DIGITS = 9                             # decimals quoted in c6 section 3.6
+GATE_SHA256_PRIMARY = ("0181496b2dff443c33cd881d5d6e7101d67720659cfdb4bfa07"
+                       "8094818121880")       # section 5 table row for the primary
+GATE_MANIFEST_X_FIRST = 18                  # section 6: manifest axis 18+arange(406)
+
 P_CUT = 0.01                # empirical p-value cut (null_ensemble) for DETECTED
 Q_HOLD = 10.0               # (a) holds if Q >= this
 Q_FAIL = 3.0                # (a) fails if Q < this
@@ -254,18 +272,27 @@ def fit_model(x, v, far_idx=None, nx=440, n_pml=6):
     if not fit["ok"]:
         raise SystemExit("fit_model: far-window fit failed: %s" % (fit["why"],))
     return dict(beta=float(fit["beta"]), alpha=float(fit["alpha"]),
-                logA=float(fit["logA"]), n=int(fit["n"]),
+                logA=float(fit["logA"]), phi0=float(fit["phi0"]),
+                n=int(fit["n"]),
                 rms_log=float(fit["rms_log"]),
                 rms_phase_deg=float(fit["rms_phase_deg"]),
                 se_beta=float(fit["se_beta"]), se_alpha=float(fit["se_alpha"]),
                 start=int(start), end=int(end), cutoff=int(cutoff))
 
 
-def fractional_residual(x, v, beta, alpha, logA):
-    """u(x) = v / [exp(logA - alpha x) exp(-i beta x)] - 1."""
+def fractional_residual(x, v, beta, alpha, logA, phi0=0.0):
+    """u(x) = v / [exp(logA - alpha x) exp(-i beta x + i phi0)] - 1.
+
+    phi0 is the fitted phase intercept of the far window (fw.fit_far's a_f).
+    Without it the residual of a GOOD fit is not small: |u| = 2|sin(phi0/2)|
+    flat across every station.  The default 0.0 keeps the synthetic selftests'
+    model identical to theirs (their base carries no phase offset).
+    """
     x = np.asarray(x, dtype=float)
     v = np.asarray(v, dtype=complex)
     model = np.exp(logA - alpha * x) * np.exp(-1j * beta * x)
+    if phi0:
+        model = model * np.exp(1j * float(phi0))
     return v / model - 1.0
 
 
@@ -352,11 +379,17 @@ def joint_line(x, u, k, kappa=None):
     standard error of Re/Im G+ from V = sigma^2 (X'X)^-1 with
     sigma^2 = rss/(2n - 6).  rms_resid_one_term is the residual of the same
     data on the two-column (no evanescent) model, reported so the improvement
-    from the third column is visible.
+    from the third column is visible.  kappa_at_boundary reports that the rms
+    minimum sits ON the first or last grid point, i.e. the data want a decay
+    outside [KAPPA_MIN, KAPPA_MAX] and the grid - not the data - ended the
+    search; kappa_grid_edge names that edge, kappa_bracket is the refinement
+    bracket and kappa_at_grid_min_index says it was the slow-decay edge.
 
     Never raises: failure comes back as ok=False with why set.
     """
     out = dict(ok=False, why="", n=0, kappa_hat=None, kappa_profile=None,
+               kappa_at_boundary=False, kappa_grid_edge=None,
+               kappa_bracket=None, kappa_at_grid_min_index=False,
                gamma_abs=None, gamma_re=None, gamma_im=None, amp_neg=None,
                c_ev_re=None, c_ev_im=None, sigma_gamma=None,
                rms_resid=None, rms_resid_one_term=None)
@@ -391,6 +424,11 @@ def joint_line(x, u, k, kappa=None):
             lo_i = max(i0 - 1, 0)
             hi_i = min(i0 + 1, KAPPA_GRID - 1)
             kappa_hat = float(kappas[i0])
+            out["kappa_bracket"] = [float(kappas[lo_i]), float(kappas[hi_i])]
+            out["kappa_at_grid_min_index"] = bool(i0 == 0)
+            out["kappa_at_boundary"] = bool(i0 == 0 or i0 == KAPPA_GRID - 1)
+            if out["kappa_at_boundary"]:
+                out["kappa_grid_edge"] = float(kappas[i0])
             if hi_i > lo_i:
                 gr = (np.sqrt(5.0) - 1.0) / 2.0
                 lA = float(np.log(kappas[lo_i]))
@@ -510,12 +548,19 @@ def decide_b(res):
     1. sensitivity_floor missing            -> B_INCONCLUSIVE, explicit ERROR.
     2. sensitivity_floor >= T_RELEVANCE      -> B_INCONCLUSIVE: the method
        cannot resolve the threshold, so neither "holds" nor "fails" is sayable.
-    3. gamma_abs >= T_RELEVANCE              -> B_FAILS.
-    4. p < P_CUT and gamma_abs < T_RELEVANCE -> B_DETECTED.
-    5. otherwise                             -> B_HOLDS, bound = gamma + 2 sigma.
+    3. kappa_at_boundary                      -> B_INCONCLUSIVE: kappa is pinned
+       on the edge of the search grid, so Gamma+ is not determined.
+    4. gamma_abs >= T_RELEVANCE              -> B_FAILS.
+    5. p < P_CUT and gamma_abs < T_RELEVANCE -> B_DETECTED.
+    6. otherwise                             -> B_HOLDS, bound = gamma + 2 sigma.
 
     A non-finite gamma_abs (failed joint fit) is B_INCONCLUSIVE, never a silent
-    pass.  Every branch echoes the numbers it was decided on.
+    pass.  Every branch echoes the numbers it was decided on.  A pinned kappa
+    cannot support any of the three answers: the evanescent column the fit was
+    given does not describe the data, so the amplitude it leaves for Gamma+ is
+    whatever the missing basis had to carry.  That number is still REPORTED, as
+    gamma_abs_boundary_only / sigma_gamma_boundary_only, but it decides
+    nothing.
     """
     gamma = res.get("gamma_abs")
     sigma = res.get("sigma_gamma")
@@ -548,6 +593,23 @@ def decide_b(res):
                     why="ERROR: gamma_abs is missing or non-finite (the joint "
                         "fit did not produce a result), so (b) cannot be "
                         "decided. " + echo)
+    if res.get("kappa_at_boundary"):
+        edge = res.get("kappa_grid_edge")
+        return dict(name=B_INCONCLUSIVE, bound=None, echo=echo,
+                    gamma_abs_boundary_only=g,
+                    sigma_gamma_boundary_only=None if sigma is None
+                    else float(sigma),
+                    kappa_grid_edge=edge,
+                    kappa_bracket=res.get("kappa_bracket"),
+                    kappa_at_grid_min_index=res.get("kappa_at_grid_min_index"),
+                    why="ERROR: kappa pinned at grid edge (%s 1/m) - amplitude "
+                        "not determined: the evanescent search ended on the "
+                        "boundary of [KAPPA_MIN, KAPPA_MAX] = [%g, %g] 1/m, "
+                        "not at an interior minimum, so the +k amplitude is "
+                        "set by the missing basis rather than by the data. "
+                        "No B_HOLDS/B_FAILS/B_DETECTED may be read off it. %s"
+                        % ("None" if edge is None else "%.6e" % float(edge),
+                           KAPPA_MIN, KAPPA_MAX, echo))
     if g >= T_RELEVANCE:
         return dict(name=B_FAILS, bound=None, echo=echo,
                     why="Gamma+ %.6e >= T_RELEVANCE %.6e: a 2*beta reflection "
@@ -605,16 +667,94 @@ def concentration(x, u):
                         % (int(sel.sum()), nblk, BLOCK, far_))
     else:
         _a, slope, _se, _res = fw.lsq_line(bx[sel], np.log(bv[sel]))
-        if not np.isfinite(slope) or slope <= 0.0:
-            decay_reason = ("log(mean|u|) vs x slope %+.6e is not positive and "
+        # log|u| = -b*x  =>  the decay length is 1/b = -1/slope.  A DECAYING
+        # |u| therefore has a NEGATIVE slope, so the guard must reject
+        # slope >= 0; asking for slope > 0 asked for a growing |u|.
+        if not np.isfinite(slope) or slope >= 0.0:
+            decay_reason = ("log(mean|u|) vs x slope %+.6e is not negative and "
                             "finite, so |u| does not decay with x" % slope)
         else:
-            decay = 1.0 / slope
+            decay = -1.0 / slope
 
     return dict(bins=bins, Q=float(q), Q_reason=q_reason,
                 n_blocks=int(nblk), n_selected=int(sel.sum()),
                 decay_length_m=decay, decay_reason=decay_reason,
                 block_x=bx, block_v=bv, block_selected=sel)
+
+
+# ---------------------------------------- bin reproduction (REPORT ONLY)
+#: v2.1 CHANGE 3.  This block re-measures the void record's bin<->reference
+#: mapping in the same code that produces the receipt.  It is REPORTED ONLY:
+#: nothing here is consulted by decide_b(), by the (a) Q rule or by any gate,
+#: so the (a) decision is still Q_HOLD / Q_FAIL and nothing else.
+CHECK_ID = "P1-spatial-2beta"
+CHECK_VERSION = "v2.1"
+
+BIN_NEAR_REF = 2.97e-2      # c6 residual RMS, whole-record study_beta, 406 stn
+BIN_FAR_REF = 2.4e-4        # c6 residual RMS, far-window fit, stations 256..405
+BIN_BAND_FACTOR = 1.5       # factor band applied to each ratio
+FAR_WINDOW_RMS_REF = 2.446e-4   # like-for-like far-window rms|u| reference
+
+BIN_MAPPING_NOTE = ("bin 1 <-> near 2.97e-2, last bin <-> far 2.4e-4; the same "
+                    "mapping the void record c689e4a applied verbatim, so no "
+                    "new mapping freedom is taken here. The references are c6 "
+                    "residual RMS figures (whole-record study_beta over 406 "
+                    "stations; far-window fit over stations 256..405) while "
+                    "the bins are mean|u|, so the comparison is a factor band "
+                    "on unlike statistics and must be disclosed as such.")
+
+
+def _in_band(ratio, band):
+    """True when ratio lies inside the factor band [1/band, band]."""
+    if ratio is None or not np.isfinite(float(ratio)):
+        return False
+    return bool(1.0 / float(band) <= float(ratio) <= float(band))
+
+
+def bin_reproduction_gate(bins, u):
+    """Report the (a) bins against the c6 residual RMS references.
+
+    bin 1 is mapped to the near reference and the LAST bin to the far
+    reference - the mapping the void record c689e4a applied verbatim.  Each
+    ratio is near_ref / measured (so > 1 means the record is smaller than the
+    reference) and each is checked against the factor band BIN_BAND_FACTOR.
+
+    THIS CHANGES NO DECISION.  The (a) decision stays Q_HOLD / Q_FAIL; "ok"
+    below is a report of agreement with the references, not a verdict.  The
+    comparison is unlike statistics (residual RMS vs mean|u|), so the
+    far_window_rms_* entries add a like-for-like diagnostic
+    (sqrt(mean|u|^2) over the far window, stations 256..405) which is also
+    reported, never gated.  Its ratio is far_window_rms_ref / measured - the
+    same direction as near_ratio and far_ratio, so every ratio in the
+    returned dict reads ref / measured.
+    """
+    au = np.abs(np.asarray(u, dtype=complex))
+    near = float(bins[0]["mean"]) if bins else float("nan")
+    far = float(bins[-1]["mean"]) if bins else float("nan")
+    near_ratio = (BIN_NEAR_REF / near) if (np.isfinite(near) and near > 0.0) \
+        else float("nan")
+    far_ratio = (BIN_FAR_REF / far) if (np.isfinite(far) and far > 0.0) \
+        else float("nan")
+    near_ok = _in_band(near_ratio, BIN_BAND_FACTOR)
+    far_ok = _in_band(far_ratio, BIN_BAND_FACTOR)
+
+    far_slice = au[-int(FAR_N):]
+    fw_rms = (float(np.sqrt(np.mean(np.abs(far_slice) ** 2)))
+              if far_slice.size else float("nan"))
+    fw_ratio = ((FAR_WINDOW_RMS_REF / fw_rms)
+                if (np.isfinite(fw_rms) and fw_rms > 0.0) else float("nan"))
+
+    return dict(near_ref=BIN_NEAR_REF, far_ref=BIN_FAR_REF,
+                band_factor=BIN_BAND_FACTOR,
+                near_bin_mean_abs_u=near, far_bin_mean_abs_u=far,
+                near_ratio=float(near_ratio), far_ratio=float(far_ratio),
+                near_ok=bool(near_ok), far_ok=bool(far_ok),
+                ok=bool(near_ok and far_ok),
+                mapping_note=BIN_MAPPING_NOTE,
+                far_window_rms_abs_u=fw_rms,
+                far_window_rms_ref=FAR_WINDOW_RMS_REF,
+                far_window_rms_ratio=float(fw_ratio),
+                far_window_rms_diagnostic_only=True)
 
 
 # ------------------------------------------------------------------ selftest
@@ -625,7 +765,8 @@ def _base(beta):
 
 def _u_of(v, x, beta, alpha_want=0.0):
     fit = fit_model(x, v)
-    return fractional_residual(x, v, fit["beta"], fit["alpha"], fit["logA"]), fit
+    return fractional_residual(x, v, fit["beta"], fit["alpha"], fit["logA"],
+                              fit["phi0"]), fit
 
 
 def selftest():
@@ -634,8 +775,8 @@ def selftest():
     Returns (rc, warnings, nums).  nums holds every reported number as a
     STRING, so the S3/S3b floors and the S4/S5/S6 statistics still reach the
     receipt when a later gated test fails.  Gated (fail-closed): S0, S2a, S2b,
-    S4, S5, S6.  Informational only: S2c, S3, S3b - they MEASURE the leakage,
-    they do not assert it away.
+    S4, S5, S6, S6b.  Informational only: S2c, S3, S3b - they MEASURE the
+    leakage, they do not assert it away.
     """
     warnings = []
     nums = {}
@@ -675,6 +816,7 @@ def selftest():
     s0_ok = rel_s0 < 1e-15
     ok_all = ok_all and s0_ok
     nums["s0_parseval_rel"] = "%.6e" % rel_s0
+    nums["gate_s0"] = "PASS" if s0_ok else "FAIL"
     print("  S0 PARSEVAL  |u|^2 = |fit|^2 + |resid|^2   rel %.3e (bar 1e-15)  %s"
           % (rel_s0, "PASS" if s0_ok else "FAIL"))
 
@@ -688,6 +830,7 @@ def selftest():
     ok_all = ok_all and s2a_ok
     nums["s2a_rel"] = "%.6e" % rel_s2a
     nums["s2a_amp_pos"] = "%.6e" % la["amp_pos"]
+    nums["gate_s2a"] = "PASS" if s2a_ok else "FAIL"
     print("  S2a INJECT   amp_pos(+2beta) %.9e  want 1.000000000e-03  "
           "rel %.3e (bar 1e-6)  stray amp_neg %.3e  %s"
           % (la["amp_pos"], rel_s2a, la["amp_neg"],
@@ -704,6 +847,7 @@ def selftest():
     ok_all = ok_all and s2b_ok
     nums["s2b_rel"] = "%.6e" % rel_s2b
     nums["s2b_stray_rel"] = "%.6e" % stray_s2b
+    nums["gate_s2b"] = "PASS" if s2b_ok else "FAIL"
     print("  S2b CONVENT  amp_neg(-2beta) %.9e  want 1.000000000e-03  "
           "rel %.3e (bar 1e-6)  stray amp_pos(+2beta) %.3e "
           "(rel %.3e, bar 1e-9)  %s"
@@ -772,6 +916,7 @@ def selftest():
     ok_all = ok_all and s4_ok
     nums["s4_rel"] = "%.6e" % rel_s4
     nums["s4_amp"] = "%.6e" % jl4["gamma_abs"]
+    nums["gate_s4"] = "PASS" if s4_ok else "FAIL"
     print("")
     print("  S4 MASKING   gamma_abs %.6e  want 5.000000e-04  rel %.3e "
           "(bar 0.20)  %s"
@@ -794,6 +939,7 @@ def selftest():
     ok_all = ok_all and s5_ok
     nums["s5_rel"] = "%.6e" % rel_s5
     nums["s5_amp"] = "%.6e" % jl5["gamma_abs"]
+    nums["gate_s5"] = "PASS" if s5_ok else "FAIL"
     print("  S5 MASKING   gamma_abs %.6e  want 1.500000e-03  rel %.3e "
           "(bar 0.15)  %s"
           % (jl5["gamma_abs"], rel_s5, "PASS" if s5_ok else "FAIL"))
@@ -833,6 +979,7 @@ def selftest():
     nums["s6_null_p99"] = "%.6e" % ne1["p99"]
     nums["s6_null_max"] = "%.6e" % ne1["max_stat"]
     nums["s6_n_bad"] = "%d" % ne1["n_bad"]
+    nums["gate_s6"] = "PASS" if s6_ok else "FAIL"
     print("  S6 NULL      %d draws, seed %d, sigma(x) = %.1e*exp(-%.1f x) "
           "+ %.1e" % (n_draws, NULL_SEED, A_NEAR_NOISE, KAPPA_NOISE,
                       SIGMA_AMP_NOISE))
@@ -846,17 +993,73 @@ def selftest():
           % (med_p, p_at_max if p_at_max is not None else float("nan"), P_CUT,
              "PASS" if s6_ok else "FAIL"))
 
+    # ---- S6b KAPPA BOUNDARY: a pinned kappa is not a null (gated) -------
+    _hr("S6b KAPPA BOUNDARY - a pinned kappa must not be read as a null "
+        "(gated)")
+    # An evanescent term decaying faster than the fastest grid decay
+    # (kappa = 3000 1/m is a 0.33 mm decay length, below the 0.2667 mm station
+    # pitch) cannot be resolved: the rms falls monotonically to the END of the
+    # grid, so the search stops on KAPPA_MAX and the amplitude left for Gamma+
+    # is whatever the missing basis had to carry.  joint_line must flag it and
+    # decide_b must refuse to decide, reporting the number as boundary-only.
+    v6 = base * (1.0 + eps * np.exp(-3000.0 * x))
+    u6, _fit6 = _u_of(v6, x, beta)
+    jl6 = joint_line(x, u6, 2.0 * beta)
+    dec6 = decide_b(dict(gamma_abs=jl6["gamma_abs"],
+                         sigma_gamma=jl6["sigma_gamma"], p=0.5,
+                         sensitivity_floor=1.0e-6,
+                         kappa_at_boundary=jl6["kappa_at_boundary"],
+                         kappa_grid_edge=jl6["kappa_grid_edge"],
+                         kappa_bracket=jl6["kappa_bracket"],
+                         kappa_at_grid_min_index=jl6["kappa_at_grid_min_index"]))
+    edge6 = jl6["kappa_grid_edge"]
+    s6b_ok = (bool(jl6["ok"])
+              and bool(jl6["kappa_at_boundary"])
+              and edge6 is not None
+              and abs(float(edge6) - KAPPA_MAX) <= 1e-9
+              and not bool(jl6["kappa_at_grid_min_index"])
+              and dec6["name"] == B_INCONCLUSIVE
+              and "pinned at grid edge" in dec6["why"]
+              and dec6.get("gamma_abs_boundary_only") == jl6["gamma_abs"])
+    ok_all = ok_all and s6b_ok
+    nums["s6b_kappa_hat"] = "%.6e" % jl6["kappa_hat"]
+    nums["s6b_kappa_grid_edge"] = ("%.6e" % float(edge6) if edge6 is not None
+                                   else "None")
+    nums["s6b_kappa_at_boundary"] = "1" if jl6["kappa_at_boundary"] else "0"
+    nums["s6b_gamma_abs"] = "%.6e" % jl6["gamma_abs"]
+    nums["s6b_b_outcome"] = dec6["name"]
+    nums["gate_s6b"] = "PASS" if s6b_ok else "FAIL"
+    print("  S6b BOUNDARY kappa_true 3000 1/m (> KAPPA_MAX %g): kappa_hat "
+          "%.6e 1/m, grid_edge %s, at_boundary %s  ->  decide_b %s  %s"
+          % (KAPPA_MAX, jl6["kappa_hat"],
+             "None" if edge6 is None else "%.1f" % float(edge6),
+             "YES" if jl6["kappa_at_boundary"] else "no",
+             dec6["name"], "PASS" if s6b_ok else "FAIL"))
+    if not s6b_ok:
+        msg = ("S6b KAPPA BOUNDARY FAILED: an unresolvable evanescent term "
+               "(kappa 3000 1/m) gave kappa_at_boundary=%r, "
+               "kappa_grid_edge=%r and decide_b %r; a pinned kappa must come "
+               "back as %s with the amplitude reported boundary-only."
+               % (jl6["kappa_at_boundary"], edge6, dec6["name"],
+                  B_INCONCLUSIVE))
+        warnings.append(msg)
+        print("  " + msg)
+
     print("")
     if not ok_all:
         print("#" * 100)
-        print("SELFTEST FAILED - a gated check (S0, S2a, S2b, S4, S5, S6) "
-              "failed, so this estimator may not be pointed at real data.")
+        print("SELFTEST FAILED - a gated check (S0, S2a, S2b, S4, S5, S6, "
+              "S6b) failed, so this estimator may not be pointed at real "
+              "data.")
         print("#" * 100)
     else:
-        print("SELFTEST PASS (S0, S2a, S2b, S4, S5, S6); S2c/S3/S3b are "
+        print("SELFTEST PASS (S0, S2a, S2b, S4, S5, S6, S6b); S2c/S3/S3b are "
               "measurements, not checks.")
     print("  LEAKAGE_FLOOR_JOINT_PPM = %.6e   SENSITIVITY_FLOOR_PPM = %.6e"
           % (leak_ppm, sens_ppm))
+    nums["script_sha256"] = _sha256_file(os.path.abspath(__file__))
+    nums["LEAKAGE_FLOOR_JOINT_PPM"] = "%.6e" % leak_ppm
+    nums["SENSITIVITY_FLOOR_PPM"] = "%.6e" % sens_ppm
     return (0 if ok_all else 1), tuple(warnings), nums
 
 
@@ -865,8 +1068,87 @@ def selftest():
 LAST_SELFTEST_NUMBERS = {}
 
 
+def discrepancy_recompute(fit):
+    """Section 12: reprint the whole-record versus far-window beta arithmetic.
+
+    The ledger's 1426 ppm does not come out of the two quoted betas; the
+    recomputed figures are reported verbatim next to the frozen bar so the gap
+    is on the record from the first run.  Nothing here decides anything and
+    T_RELEVANCE is not touched.
+    """
+    beta_far = float(fit["beta"])
+    diff = float(BETA_WHOLE_LEDGER) - beta_far
+    return dict(beta_whole=float(BETA_WHOLE_LEDGER), beta_far=beta_far,
+                ppm_vs_far=float(diff / beta_far * 1e6),
+                ppm_vs_whole=float(diff / float(BETA_WHOLE_LEDGER) * 1e6),
+                T_RELEVANCE_ppm=float(T_RELEVANCE * 1e6))
+
+
+def reproduction_gates(c, x, fit, expect_sha256):
+    """Section 15 gates 1-5, as booleans plus the numbers they were read from.
+
+    A failed gate VOIDS the run (section 13); it is never retried with other
+    settings, so all five are measured here and none of them is derived from
+    the record under test except through the frozen references below.
+    """
+    span = float(x[fit["end"]] - x[fit["start"]])
+    g1 = bool(abs(span - GATE_FAR_SPAN_M) <= 1e-15)
+
+    beta_far = float(fit["beta"])
+    alpha_far = float(fit["alpha"])
+    g2 = bool(round(beta_far, GATE_DIGITS) == GATE_BETA_FAR
+              and round(alpha_far, GATE_DIGITS) == GATE_ALPHA_FAR)
+
+    idx = np.rint(np.asarray(x, dtype=float) / float(c["cell"])).astype(int)
+    vb = c["variant_box"] if isinstance(c.get("variant_box"), dict) else {}
+    if vb:
+        n_box = int(vb.get("n_stations", N_EXPECT))
+        first = int(vb.get("x_first", c["x_first"]))
+        axis_src = "variant_box x_first/n_stations"
+    else:
+        n_box = N_EXPECT
+        first = GATE_MANIFEST_X_FIRST
+        axis_src = "manifest axis %d + arange(%d)" % (GATE_MANIFEST_X_FIRST,
+                                                       N_EXPECT)
+    want = first + np.arange(n_box, dtype=int)
+    g3 = bool(want.size == idx.size and np.array_equal(idx, want))
+    if vb:
+        if "x_last" in vb:
+            g3 = bool(g3 and int(vb["x_last"]) == int(want[-1]))
+        if "stations" in vb and "station_cells" in vb:
+            g3 = bool(g3 and list(vb["stations"]) == list(vb["station_cells"]))
+
+    got_sha = "" if expect_sha256 is None else str(expect_sha256).strip().lower()
+    g4 = bool(got_sha == GATE_SHA256_PRIMARY)
+
+    sn = dict(LAST_SELFTEST_NUMBERS)
+    # v2.1: S6b joins gate 5, so a failing S6b voids the run as well.
+    flags = [sn.get(k) for k in ("gate_s0", "gate_s2a", "gate_s2b",
+                                 "gate_s6", "gate_s6b")]
+    g5 = bool(all(f == "PASS" for f in flags))
+
+    return dict(all_pass=bool(g1 and g2 and g3 and g4 and g5),
+                gate1_far_window_span=dict(
+                    ok=g1, span_m=span, want_m=GATE_FAR_SPAN_M,
+                    n_stations=int(fit["end"] - fit["start"] + 1)),
+                gate2_far_fit=dict(
+                    ok=g2, beta_far=beta_far, alpha_far=alpha_far,
+                    want_beta_far=GATE_BETA_FAR, want_alpha_far=GATE_ALPHA_FAR,
+                    digits=GATE_DIGITS),
+                gate3_axis=dict(
+                    ok=g3, first_index=int(idx[0]), last_index=int(idx[-1]),
+                    want_first_index=int(want[0]),
+                    want_last_index=int(want[-1]), axis_source=axis_src),
+                gate4_sha256=dict(ok=g4, sha256=got_sha,
+                                  want_sha256=GATE_SHA256_PRIMARY),
+                gate5_selftest=dict(ok=g5, s0=flags[0], s2a=flags[1],
+                                    s2b=flags[2], s6=flags[3],
+                                    s6b=flags[4],
+                                    script_sha256=sn.get("script_sha256")))
+
+
 def run(capture_path, expect_sha256, sensitivity_floor, sigma_far, a_near,
-        kappa_noise, n_draws=1000, verbose=True):
+        kappa_noise, n_draws=1000, verbose=True, command=None):
     """Analyse one capture and return a receipt dict.  No files are written.
 
     The four scalars are REQUIRED and have no defaults: sensitivity_floor is
@@ -874,6 +1156,9 @@ def run(capture_path, expect_sha256, sensitivity_floor, sigma_far, a_near,
     (ppm * 1e-6), and sigma_far / a_near / kappa_noise parameterise the null
     ensemble's near-port noise model.  None of them may be derived from the
     record being tested - that would be tuning the threshold to the answer.
+
+    command is the invocation recorded in the receipt (section 16 / rule 23);
+    it is a string for provenance only and decides nothing here.
     """
     if (sensitivity_floor is None or sigma_far is None or a_near is None
             or kappa_noise is None):
@@ -888,7 +1173,8 @@ def run(capture_path, expect_sha256, sensitivity_floor, sigma_far, a_near,
     c = load_capture(capture_path, expect_sha256)
     x = x_axis(N_EXPECT, c["x_first"], c["cell"])
     fit = fit_model(x, c["v"], None, c["nx"], c["n_pml"])
-    u = fractional_residual(x, c["v"], fit["beta"], fit["alpha"], fit["logA"])
+    u = fractional_residual(x, c["v"], fit["beta"], fit["alpha"], fit["logA"],
+                            fit["phi0"])
 
     k = 2.0 * fit["beta"]
     jl = joint_line(x, u, k)
@@ -898,9 +1184,27 @@ def run(capture_path, expect_sha256, sensitivity_floor, sigma_far, a_near,
                        seed=NULL_SEED,
                        obs=(jl["gamma_abs"] if jl["ok"] else None))
     res = dict(gamma_abs=jl["gamma_abs"], sigma_gamma=jl["sigma_gamma"],
-               p=ne["p"], sensitivity_floor=float(sensitivity_floor))
+               p=ne["p"], sensitivity_floor=float(sensitivity_floor),
+               kappa_at_boundary=bool(jl["kappa_at_boundary"]),
+               kappa_grid_edge=jl["kappa_grid_edge"],
+               kappa_bracket=jl["kappa_bracket"],
+               kappa_at_grid_min_index=bool(jl["kappa_at_grid_min_index"]))
     verdict = decide_b(res)
     conc = concentration(x, u)
+    bing = bin_reproduction_gate(conc["bins"], u)
+    disc = discrepancy_recompute(fit)
+    gates = reproduction_gates(c, x, fit, expect_sha256)
+    # Section 15 gates are PRIMARY-scoped: gate 4 pins the primary capture's
+    # sha256, so this block reproduces the primary record and nothing else.
+    # all_pass is therefore scoped too - it means "all five pass for the
+    # primary capture", never a verdict on another capture.
+    gates["applies_to_this_capture"] = bool(
+        str(expect_sha256 if expect_sha256 is not None else "").strip().lower()
+        == GATE_SHA256_PRIMARY)
+    gates["scope"] = ("primary capture only - section 15 gates reproduce the "
+                      "primary record")
+    selftest_numbers = dict(LAST_SELFTEST_NUMBERS)
+    selftest_numbers["gates"] = gates
 
     if verbose:
         print("  station axis : %.6f .. %.6f mm, %d stations, step %.7f mm"
@@ -928,6 +1232,16 @@ def run(capture_path, expect_sha256, sensitivity_floor, sigma_far, a_near,
               % (jl["gamma_abs"] if jl["gamma_abs"] is not None else float("nan"),
                  jl["amp_neg"] if jl["amp_neg"] is not None else float("nan"),
                  jl["kappa_hat"] if jl["kappa_hat"] is not None else float("nan")))
+        print("  (b) kappa    : bracket [%s, %s] 1/m   at_boundary %s   "
+              "grid_edge %s   at_grid_min_index %s"
+              % ("None" if jl["kappa_bracket"] is None
+                 else "%.6f" % jl["kappa_bracket"][0],
+                 "None" if jl["kappa_bracket"] is None
+                 else "%.6f" % jl["kappa_bracket"][1],
+                 "YES" if jl["kappa_at_boundary"] else "no",
+                 "None" if jl["kappa_grid_edge"] is None
+                 else "%.6f" % jl["kappa_grid_edge"],
+                 "YES" if jl["kappa_at_grid_min_index"] else "no"))
         print("  (b) errors   : sigma_gamma %.6e   rms(resid) %.6e   "
               "rms(resid, one term) %.6e"
               % (jl["sigma_gamma"] if jl["sigma_gamma"] is not None
@@ -948,6 +1262,56 @@ def run(capture_path, expect_sha256, sensitivity_floor, sigma_far, a_near,
               % (float(sensitivity_floor), float(sensitivity_floor) * 1e6))
         print("  (b) verdict  : %s" % verdict["name"])
         print("      %s" % verdict["why"])
+        print("  discrepancy  : beta_whole %.12f   beta_far %.12f rad/m"
+              % (disc["beta_whole"], disc["beta_far"]))
+        print("                 ppm_vs_far %.4f   ppm_vs_whole %.4f   "
+              "T_RELEVANCE_ppm %.4f   (ledger bar, NOT edited to match)"
+              % (disc["ppm_vs_far"], disc["ppm_vs_whole"],
+                 disc["T_RELEVANCE_ppm"]))
+        if gates["applies_to_this_capture"]:
+            print("  gates        : 1 far-span %s  2 far-fit %s  3 axis %s  "
+                  "4 sha256 %s  5 selftest %s   -> %s"
+                  % ("PASS" if gates["gate1_far_window_span"]["ok"] else "FAIL",
+                     "PASS" if gates["gate2_far_fit"]["ok"] else "FAIL",
+                     "PASS" if gates["gate3_axis"]["ok"] else "FAIL",
+                     "PASS" if gates["gate4_sha256"]["ok"] else "FAIL",
+                     "PASS" if gates["gate5_selftest"]["ok"] else "FAIL",
+                     "ALL PASS" if gates["all_pass"] else "RUN VOID"))
+        else:
+            print("  gates        : NOT APPLICABLE - section 15 gates are "
+                  "primary-scoped (gate 4 pins the primary sha256)")
+        print("  bins repro   : near %.6e vs ref %.6e (ratio %.4f) %s   "
+              "far %.6e vs ref %.6e (ratio %.4f) %s   band %.2fx -> %s"
+              "   [report only, no decision]"
+              % (bing["near_bin_mean_abs_u"], bing["near_ref"],
+                 bing["near_ratio"], "IN" if bing["near_ok"] else "OUT",
+                 bing["far_bin_mean_abs_u"], bing["far_ref"],
+                 bing["far_ratio"], "IN" if bing["far_ok"] else "OUT",
+                 bing["band_factor"], "IN BAND" if bing["ok"] else "OUT OF BAND"))
+        print("  far-window   : rms|u| %.6e vs c6 ref %.6e (ref/meas %.4f)   "
+              "[like-for-like diagnostic, NOT a gate]"
+              % (bing["far_window_rms_abs_u"], bing["far_window_rms_ref"],
+                 bing["far_window_rms_ratio"]))
+
+    # Section 16 / rule 23 provenance.  The floors come from
+    # LAST_SELFTEST_NUMBERS, which is only populated by an in-process
+    # selftest (the canonical invocation is --selftest --run ...); a
+    # --run-only process must say so explicitly rather than repeat a literal.
+    _label = os.path.splitext(os.path.basename(capture_path))[0]
+    _command = command or "python3 tools/host/c9/spatial_2beta.py"
+    _selftest_block = dict(
+        script_sha256=_sha256_file(os.path.abspath(__file__)),
+        LEAKAGE_FLOOR_JOINT_PPM=selftest_numbers.get(
+            "LEAKAGE_FLOOR_JOINT_PPM", "NOT_MEASURED_IN_THIS_PROCESS"),
+        SENSITIVITY_FLOOR_PPM=selftest_numbers.get(
+            "SENSITIVITY_FLOOR_PPM", "NOT_MEASURED_IN_THIS_PROCESS"),
+        gates=gates)
+    _inputs = [dict(path=capture_path,
+                    sha256=(None if expect_sha256 is None
+                            else str(expect_sha256).strip().lower()))]
+    _timestamp_utc = datetime.datetime.now(
+        datetime.timezone.utc).replace(microsecond=0).isoformat().replace(
+            "+00:00", "Z")
 
     return dict(capture_path=capture_path, sha256=expect_sha256,
                 cell=c["cell"], x_first=c["x_first"],
@@ -958,6 +1322,10 @@ def run(capture_path, expect_sha256, sensitivity_floor, sigma_far, a_near,
                 rms_log=fit["rms_log"], rms_phase_deg=fit["rms_phase_deg"],
                 gamma_abs=jl["gamma_abs"], gamma_neg=jl["amp_neg"],
                 kappa_hat=jl["kappa_hat"], sigma_gamma=jl["sigma_gamma"],
+                kappa_at_boundary=bool(jl["kappa_at_boundary"]),
+                kappa_grid_edge=jl["kappa_grid_edge"],
+                kappa_bracket=jl["kappa_bracket"],
+                kappa_at_grid_min_index=bool(jl["kappa_at_grid_min_index"]),
                 joint_ok=bool(jl["ok"]), joint_why=jl["why"],
                 rms_resid_joint=jl["rms_resid"],
                 rms_resid_one_term=jl["rms_resid_one_term"],
@@ -970,12 +1338,28 @@ def run(capture_path, expect_sha256, sensitivity_floor, sigma_far, a_near,
                 sensitivity_floor=float(sensitivity_floor),
                 b_outcome=verdict["name"], b_bound=verdict["bound"],
                 b_reason=verdict["why"],
+                gamma_abs_boundary_only=verdict.get("gamma_abs_boundary_only"),
+                sigma_gamma_boundary_only=verdict.get(
+                    "sigma_gamma_boundary_only"),
                 q_ratio=conc["Q"],
                 decay_length_m=conc["decay_length_m"],
                 decay_reason=conc["decay_reason"],
                 bins=conc["bins"],
-                selftest_numbers=dict(LAST_SELFTEST_NUMBERS),
-                selftest_warnings=list(LAST_SELFTEST_WARNINGS))
+                discrepancy_recompute=disc,
+                selftest_numbers=selftest_numbers,
+                selftest_warnings=list(LAST_SELFTEST_WARNINGS),
+                reproduction_gate=gates,
+                selftest=_selftest_block,
+                bin_reproduction=bing,
+                check_id=CHECK_ID,
+                check_version=CHECK_VERSION,
+                inputs=_inputs,
+                command=_command,
+                code_revision=_sha256_file(os.path.abspath(__file__)),
+                outcome=verdict["name"],
+                output_path=os.path.join("evidence", "p1_spatial_2beta",
+                                         _label),
+                timestamp_utc=_timestamp_utc)
 
 
 def main(argv=None):
@@ -1013,7 +1397,12 @@ def main(argv=None):
         rc, warns, num = selftest()
         globals()["LAST_SELFTEST_WARNINGS"] = warns
         globals()["LAST_SELFTEST_NUMBERS"] = num
-        return rc
+        # --selftest alone exits here; --selftest --run falls through so that
+        # gate 5 (selftest PASS agreement) is populated by the same process.
+        if args.run is None:
+            return rc
+        if rc != 0:
+            print("  selftest rc %d: gate 5 will record FAIL." % rc)
 
     if args.run:
         missing = [name for name in ("sha256", "sensitivity_floor", "sigma_far",
@@ -1023,9 +1412,12 @@ def main(argv=None):
             ap.error("--run requires --sha256 HEX plus all four noise/threshold "
                      "scalars; missing: %s"
                      % ", ".join("--" + m.replace("_", "-") for m in missing))
+        _argv = list(sys.argv[1:]) if argv is None else list(argv)
+        _cmd = ("python3 tools/host/c9/spatial_2beta.py"
+                + ((" " + " ".join(_argv)) if _argv else ""))
         receipt = run(args.run, args.sha256, args.sensitivity_floor,
                       args.sigma_far, args.a_near, args.kappa_noise,
-                      args.n_draws)
+                      args.n_draws, command=_cmd)
         print("")
         print("RECEIPT")
         print(json.dumps(receipt, indent=2, default=str))

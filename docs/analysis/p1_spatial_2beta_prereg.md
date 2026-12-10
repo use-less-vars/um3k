@@ -326,3 +326,148 @@ Printed by `--selftest` at revision `38e1dbcf…428506`:
 | git blob ids | the source ledger (`git ls-tree`), not re-verified: no git in the analysis container |
 
 **No number in this document was computed from the capture phasors by hand outside the committed script.** The only arithmetic performed here is the two ppm reconciliations of section 12 and the `149 · cell` spans of F-3, both written out above so they can be checked line by line.
+
+---
+
+## AMENDMENT — 2026-12-10 — estimator defects, corrected re-run, and the v2.1 outcome
+
+> **DATED AMENDMENT under section 17.** Appended to this document on `2026-12-10`. Sections 1–19 above are **not** edited, renumbered or retitled; they remain the frozen pre-registration exactly as committed. This amendment supersedes the **estimator artifact**; it does **not** supersede the void record (A.1, A.20).
+
+### A.1 Standing of the freeze and the void record
+
+The freeze commit `2f11c37` and the void record commit `c689e4a` **stand unchanged**. The original run's outcome remains **VOID**, for the four reasons already recorded: the flat ~1.9 bins; `kappa_hat` pinned at the grid floor on both the primary and the coarse capture; the amplitude undetermined; and the absent gates / `selftest_numbers` / `discrepancy_recompute`. **Nothing in this amendment rehabilitates that run.** What follows records six defects found after the freeze, the correction of each, and the outcome of the corrected re-run.
+
+### A.2 Defect 1 — the dropped phase intercept (the primary defect)
+
+`fit_far` (`far_window.py:125-138`) fits the full unwrapped phase line `phi(x) = a_f + b_f·x` and returns the intercept as `phi0 = a_f`. `fit_model` (`spatial_2beta.py:256-261`) forwarded `beta`, `alpha` and `logA` to the residual and **dropped `phi0`**. `fractional_residual` then divided by `exp(logA - alpha·x)·exp(-1j·beta·x)`, i.e. by a model with **zero phase intercept**.
+
+Consequence: `u = exp(1j·phi0)·(1+eps) − 1`, so `|u| = 2·|sin(phi0/2)|` **exactly**, constant in `x`. Measured `phi0 = 8.803630032` rad (`504.410845` deg, equivalent to `2.52044` rad) and `2·|sin(phi0/2)| = 1.904317`, which is the observed flat far-window `|u|` value to every digit. **The amplitude was never wrong:** `|v/model| = 1.0008` at every probed station and `angle(v/model) = 2.5205` rad, constant. This is a pure constant phase-convention defect, and it is in the **code**, not in the section-13 gate text.
+
+**Why the selftests could not catch it — recorded as a lesson, not as an excuse.** S0 / S2a / S2b / S2c / S3 / S3b / S4 / S5 inject synthetic fields through a `_u_of` whose base carries **zero phase offset**, so a dropped phase intercept is invisible to them **by construction**. Every gate of section 15 and every gate of section 18 was satisfied by a code path that discarded the intercept, because no injected case ever had a non-zero one.
+
+**Fix (v2.1).** `fit_model` now returns `phi0`; `fractional_residual` takes `phi0 = 0.0` — a default that preserves the synthetic selftests **byte-for-byte** — and multiplies the model by `exp(+1j·phi0)`; both call sites pass the `phi0` of the fit that produced their model.
+
+### A.3 Defect 2 — inverted decay-length sign
+
+`concentration()` guarded `slope <= 0.0` as a failure and computed `decay = 1.0/slope`. A **decaying** `|u|` has `log|u|` slope **negative**, so the guard rejected exactly the case it exists to accept, and `1/slope` carried the same sign error.
+
+The v2 smoke run actually hit this. It reported `decay_length_m` null with reason
+
+```
+log(mean|u|) vs x slope -7.645889e+01 is not positive and finite, so |u| does not decay with x
+```
+
+i.e. it discarded a genuine decay. **Fix (v2.1):** the failure condition is now `slope >= 0.0` and the decay length is `-1.0/slope`. The discarded value was `1/76.45889 = 1.30789e-02` m.
+
+### A.4 Defect 3 — gate 5 omitted the new gated selftest
+
+The `flags` list in `reproduction_gates()` was `(gate_s0, gate_s2a, gate_s2b, gate_s6)`. **S6b** — the kappa-boundary selftest — was reported but could not void gate 5. It is now in the list.
+
+### A.5 Defect 4 — section-16 receipt conformance
+
+The receipt carried only `selftest_numbers` with `gates` nested inside it, and no top-level `reproduction_gate` or `selftest` block — a non-conformance with the section 16 schema. It now emits `reproduction_gate`, `selftest` `{script_sha256, LEAKAGE_FLOOR_JOINT_PPM, SENSITIVITY_FLOOR_PPM, gates}`, `bin_reproduction`, and non-null Rule 23 fields: `check_id "P1-spatial-2beta"`, `check_version "v2.1"`, `inputs` (path + sha256), `command`, `code_revision`, `outcome`, `output_path`, `timestamp_utc`.
+
+### A.6 Defect 5 — section 13's bin-reproduction condition is now machine-checked
+
+Section 13's bin-reproduction condition was **never implemented as a code gate**; it was hand-ruled. It is now machine-checked by `bin_reproduction`.
+
+**Provenance, stated plainly.** The criterion (factor band **1.5**), the reference values (`2.97e-2` and `2.4e-4`) and the bin-to-reference mapping are all taken from section 13 and from the void record `c689e4a` **verbatim**. The mapping was **NOT** chosen after seeing v2.1's numbers: the void record applied the same mapping (bin 1 to near, last bin to far) to the same flat 1.9 bins. **No tolerance was chosen by the implementer.**
+
+### A.7 Defect 6 — section 15's gates are PRIMARY-scoped
+
+Section 15's gates are **PRIMARY-scoped** (gate 4 pins the primary capture's sha256), so applying them to the coarse capture printed a false `RUN VOID`. `applies_to_this_capture` and `scope` were added; a non-primary capture now prints
+
+```
+NOT APPLICABLE - section 15 gates are primary-scoped (gate 4 pins the primary sha256)
+```
+
+### A.8 Estimator artifacts and their hashes
+
+- **Original frozen estimator:** sha256 `38e1dbcfca2e20a7836e4815ef35d199908a8b360f23ce3b65a930bee6428506`, 49772 bytes, 1038 lines.
+- **Intermediate v2** (superseded; **not** the operative artifact): sha256 `274ccb46792de0eabfb5fa2daaeb29d90fc795169c40c591bf5bbd8801adf6eb`, 63486 bytes, 1285 lines.
+- **OPERATIVE v2.1:** sha256 `58e398b884ecbe04bba23f043cc3f2a28d8cb4a1c2a092459ab12b70581d716a`, 71294 bytes, 1430 lines.
+
+### A.9 No frozen parameter moved
+
+`T_RELEVANCE = 1426e-6`, `P_CUT = 0.01`, `Q_HOLD = 10.0`, `Q_FAIL = 3.0`, the far window `256 … 405`, the four test-(a) bins, `KAPPA_MIN 20.0`, `KAPPA_MAX 2000.0`, the 60-point kappa grid, and the noise parameters are **all unchanged**.
+
+Critically, the two measurement floors are **BIT-IDENTICAL** after the phase fix: `LEAKAGE_FLOOR_JOINT_PPM = 9.526860e-01` and `SENSITIVITY_FLOOR_PPM = 9.087335e+00`. **No re-freeze of the floors was required or performed.**
+
+The re-run used the same frozen flags:
+
+```
+--sensitivity-floor 9.087335e-6 --sigma-far 2.4e-4 --a-near 3.0e-2 \
+--kappa-noise 200.0 --n-draws 1000
+```
+
+Selftest: **SELFTEST PASS** (S0, S2a, S2b, S4, S5, S6, S6b).
+
+### A.10 Pipeline verification against c6 §3.6 — the load-bearing number
+
+c6 §3.6 quotes the `beta_far` residual rms over stations 256 … 405 as `2.446e-4`. v2.1's `far_window_rms_abs_u` over the **identical 150 stations**, from the **identical far-window fit**, is `2.447534722391883e-4`: ratio `0.9993729517388079`, a reproduction to **0.06 percent**. Same fit, same station set, RMS on both sides.
+
+This is treated as the substantive verification that the capture, the derived axis, the far-window model and the (now corrected) residual convention all agree with c6.
+
+### A.11 Disclosure — the section-13 comparison is over partly unlike statistics
+
+The section-13 references are c6 **residual RMS** figures (`2.97e-2` = whole-record `study_beta` residual rms over all 406 stations; `2.4e-4` = far-window `beta_far` residual rms over the last 150 stations), whereas the emitted bins are **mean `|u|`**. The gate is therefore a **factor band over partly unlike quantities** and must be disclosed as such.
+
+Applied by its letter it **passes**: `near_ratio = 1.1716669172840892`, `far_ratio = 1.419291268975912`, band `1.5`, `near_ok` true, `far_ok` true. Note the far side has only **5.4 percent** margin.
+
+### A.12 Disclosure — the gauge
+
+After the fix the residual is de-rotated by the fitted far-window phase intercept `phi0`. This is **not a free parameter**: `phi0` is the intercept of the very phase line whose slope yields `beta`, so removing it is the self-consistent choice, and the alternative — leaving an arbitrary global phase in — is what produced the flat 1.9. **`Q` and the bins are defined relative to this gauge.**
+
+### A.13 Result (a) — `A_HOLDS`
+
+`Q = 149.90377550549468` against `Q_HOLD = 10.0` (`Q_FAIL` is `3.0`). The four bin mean-`|u|` values are `2.534850e-02`, `4.826510e-03`, `6.731536e-04`, `1.690985e-04` — a monotone four-decade decay, versus a flat 1.90 before the fix. The near/far concentration is **decisive, not marginal**.
+
+### A.14 Result (b) — `B_DETECTED_BUT_INSUFFICIENT`
+
+- `gamma_abs = 3.421743753572897e-04`, `sigma_gamma = 5.7395034068709613e-05` (about **5.96 sigma**);
+- `p = p99 = 0.000999000999000999` — the null ensemble's resolution floor, `1/1001`;
+- `p99_null = 1.500362e-04`; `gamma_neg = 1.9400680386591354e-04`;
+- `kappa_hat = 80.70274180764721` 1/m, `kappa_at_boundary` **FALSE**, bracket `[75.38781950776725, 88.12472855547146]` — an **interior** minimum, unlike the void run's pinned `20.000007528186824`;
+- `decay_length_m = 1.3078923730030282e-02` m.
+
+**THE AMPLITUDE IS DETERMINED.** `gamma_abs = 3.4217e-4` is below `T_RELEVANCE = 1.426e-3` by a factor **4.17**, so the line is detected against the noise-only null but is **far too small to carry the discrepancy**.
+
+### A.15 The void run's `B_DETECTED_BUT_INSUFFICIENT` remains disowned
+
+The void run also emitted the string `B_DETECTED_BUT_INSUFFICIENT` (at `gamma_abs = 1.414713e-03`). That earlier emission **remains DISOWNED and must never be quoted**: its kappa was pinned at the grid floor, so its amplitude was not determined. This amendment's `B_DETECTED_BUT_INSUFFICIENT` rests on a **corrected residual and an interior kappa**. The two must never be conflated.
+
+### A.16 Section 13 gap — no interpretation is licensed for this pair
+
+Section 13's committed interpretations cover (a) holds **with** `B_HOLDS_AT_RECORD_SENSITIVITY`, and separately `B_FAILS_REFLECTION_REOPENED`. It does **NOT** pre-commit an interpretation for the pair actually obtained: (a) `A_HOLDS` with (b) `B_DETECTED_BUT_INSUFFICIENT`.
+
+Per section 13's own rule, `B_INCONCLUSIVE` and `B_DETECTED_BUT_INSUFFICIENT` are reported **as themselves**, with no reinterpretation in either direction. **No interpretation is licensed for this pair.** This is a **pre-registration gap**, and it is **NOT** resolved by inventing one after the fact.
+
+### A.17 What this does to R6
+
+The observed whole-record versus far-window discrepancy, associated with near-port model mismatch, is now **measured rather than inferred**: the residual is concentrated near the port (`Q = 149.9`) and decays with a length of `1.307892e-02` m. A **real** `2β` reflection component exists at `3.4217e-04`, but it is **4.17 times too small** to account for the discrepancy.
+
+The discrepancy recompute is on the record: `beta_whole = 129.80678390351662`, `beta_far = 129.6255922383317`, `ppm_vs_far = 1397.807809832566`, `ppm_vs_whole = 1395.856670477166`, against the retained ledger bar `T_RELEVANCE_ppm = 1426.0`. **The bar was NOT edited to match the recomputation.**
+
+### A.18 Open caveats
+
+- `gamma_neg = 1.9400680386591354e-04` is **57 percent** of `gamma_abs`. A single travelling port reflection in this basis should populate `+2β` only, so a comparable `−2β` component indicates that part of the residual is **not** one clean travelling reflection.
+- `kappa_hat = 80.70274180764721` 1/m corresponds to a decay length of `12.39` mm, and the independent block decay length is `13.08` mm. Agreement to about **5.5 percent** is suggestive internal consistency, but the two are **not the same quantity** and must **not** be presented as a mutual confirmation.
+
+### A.19 Protocol deviations
+
+1. The void run was invoked with `--run` only, which is why `selftest_numbers` was `{}` and gate 5 was absent. The v2.1 run used the canonical `--selftest --run`, and `main()` was changed so that combination falls through into the run instead of exiting after the selftest.
+2. Evidence for this re-run was written to a **new** directory `evidence/p1_spatial_2beta_v2/` so that the committed void record `evidence/p1_spatial_2beta/` is untouched — rather than to the path section 16 names.
+3. The script has **no JSON writer** — it prints its receipt to stdout — so each `<label>.json` is the printed receipt object extracted **verbatim** from `<label>.log` and re-parsed, not a file the estimator wrote. `receipt.json` is a byte copy of `primary.json`.
+4. The medium capture again returned `NOT_ANALYSED_BY_FROZEN_ESTIMATOR` with the assertion
+
+   ```
+   load_capture: study_v_stations has shape (811,), expected (406,) - refusing to analyse.
+   ```
+
+   the pre-declared mechanical outcome (section 13). **No alternative window was fitted and no amendment is issued for it.**
+5. The coarse capture ran at exit 0 with gates reported `NOT APPLICABLE` (primary-scoped, A.7); per section 5 it is **descriptive only** and carries **no verdict**.
+
+### A.20 Closure
+
+This amendment **supersedes the estimator artifact but NOT the void record**. The operative estimator is **v2.1**, at sha256 `58e398b884ecbe04bba23f043cc3f2a28d8cb4a1c2a092459ab12b70581d716a` (A.8). **Any future use of this analysis must quote the v2.1 receipt in `evidence/p1_spatial_2beta_v2/`.**
+
