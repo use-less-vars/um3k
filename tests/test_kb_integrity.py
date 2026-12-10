@@ -1247,12 +1247,13 @@ def test_A12_citations_resolve():
 # heading and after rule 13, because a rule dropped into ``## Physics`` still
 # passes a containment-only scan.  "Evidenced" is at least one landed commit sha
 # on the rule line itself, so a rule resting on nothing cannot ride along.
-# The cap is asserted twice on purpose - the file strictly under 4096 B, and the
-# header ``byte_budget`` EXACTLY 4096 - so raising the budget stays a recorded
+# The cap is asserted twice on purpose - the file strictly under 5632 B, and the
+# header ``byte_budget`` EXACTLY 5632 - so raising the budget stays a recorded
 # decision instead of a silent fall into ``budgets.per_file_core_default`` in A3.
 # ---------------------------------------------------------------------------
 _A13_PATH = KB + "/CORE/00_invariants.md"
-_A13_BUDGET = 4096
+# 4096 -> 5632 (2026-12-10): rule 24 (quote verification, 494 B) mandated by TE; 297 B of headroom existed. Cap raised rather than truncating a licensed rule or deleting a rule. Do not raise again without trimming.
+_A13_BUDGET = 5632
 _A13_RULES = ("14", "15", "16")
 _A13_SHAS = ("941e1e7", "706171d", "8b1934f", "dbc32bc")
 _A13_HEADING = "## Epistemics"
@@ -1261,7 +1262,7 @@ _A13_PREVIOUS_RULE = "13"
 
 def test_A13_invariants_extended():
     """Rules 14-16 are present in the file's own grammar, appended to Epistemics,
-    and each names a landed commit; the header budget is exactly the 4096 B this
+    and each names a landed commit; the header budget is exactly the 5632 B this
     arm also enforces on the bytes, so the raise cannot hide behind a default."""
     target = REPO / _A13_PATH
     assert target.is_file(), (
