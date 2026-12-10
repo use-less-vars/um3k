@@ -416,7 +416,26 @@ def _sensitivities() -> dict:
 
 
 # ---------------------------------------------------------------------------
-# TABLE 6 - instrument-derived tolerances
+# LEGACY NOTICE - marks the PRE-RULING material
+# ---------------------------------------------------------------------------
+# WHY this notice is ONE constant emitted in two places: the table-6 block and the
+# per-load scenario-verdict summary at the foot of the output are the same
+# pre-ruling material, and a single copy of the wording is the only way the two
+# labels cannot drift apart.  Nothing under this notice is deleted or recomputed:
+# the numbers stay exactly as they were, because the numeric record has to stay
+# continuous; the label alone records that the ruling superseded them.
+LEGACY_NOTICE = (
+    "LEGACY -- SUPERSEDED BY THE TE RULING.",
+    "  These numbers were computed before the 2026-12-10 theory-engineer ruling;",
+    "  they answer the analytic-confirmation question (a 1 percent / 3 degree",
+    "  claim) that the ruling CLOSED.  They are retained only so the numeric",
+    "  record stays continuous, and they are NOT part of any tolerance, verdict",
+    "  or freeze condition.",
+)
+
+
+# ---------------------------------------------------------------------------
+# TABLE 6 - instrument-derived tolerances  [LEGACY, see LEGACY_NOTICE]
 # ---------------------------------------------------------------------------
 F_P_CANDIDATES = (0.0038, 0.0075)
 DELTA_BETA_CANDIDATES = (("0", 0.0), ("0.033*beta", 0.033 * BETA))
@@ -970,6 +989,137 @@ def table9(brackets: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# TABLE 10 - the two tolerated uncertainties as explicit FUNCTIONS
+# ---------------------------------------------------------------------------
+# WHAT this is: tables 6-9 leave T_M and T_phi in prose, which cannot be checked
+# against a measurement.  This table states each as a max() of three named terms,
+# so a reader can evaluate T at whatever beta uncertainty a run actually achieves.
+# WHY nothing new is derived here: every beta-transfer entry is read off table 8's
+# OWN rows (the estimator's transfer function) and every constant is computed from
+# BETA and the lever already defined above; there is no second implementation of
+# the estimator and no new physics.
+# WHY the rungs are these five: they are a SUBSET of BETA_DELTA_LADDER, so every
+# entry is an exact table-8 row -- no interpolation, no extra solve.
+T10_DELTA_RUNGS = (0.0005, 0.001, 0.003, 0.01, 0.045562)
+
+# WHY the floors are ALIASED to the table-6 values rather than re-typed: the
+# definition fixes them at 1 % and 3 deg, which are numerically the same two
+# numbers, and a second literal copy could drift.  This is a NUMERIC alias only --
+# table 6's CLAIM is closed (see LEGACY_NOTICE), while these two floors are live
+# parts of the frozen definitions below.
+T10_FLOOR_MAG_PCT = CLAIM_MAG_PCT
+T10_FLOOR_PHI_DEG = CLAIM_PHASE_DEG
+
+# WHY F_P = 0.0075 carries an explicit "illustrative only": it has no committed
+# provenance anywhere in the repository, so a tolerance quoted at that F_P is a
+# what-if and must never be mistaken for a frozen number.
+T10_F_P_STATUS = {
+    0.0038: "READ-ME-NOT: the smaller candidate F_P, kept for comparability",
+    0.0075: "UNPROVEN: no committed provenance -> ILLUSTRATIVE ONLY",
+}
+
+# WHY degrees(1.0) * 2 * (x_load - x_c) and not a typed 0.77922: the de-embed
+# rotation is 2 beta (x_load - x_c), so one rad/m of beta error moves the graded
+# phase by exactly this many degrees.  Typing it would be a second copy of beta's
+# unit that could silently disagree with the lever.
+DEG_PER_RAD_PER_M = math.degrees(1.0) * 2.0 * LEVER_FIT_TO_LOAD
+
+
+def table10(t8: dict) -> dict:
+    """T_M and T_phi as functions of U_beta, evaluated on table 8's own rungs."""
+    # WHY the 3 F_P term is formed once: it is the engineering (production-spread)
+    # term of the magnitude definition and does not depend on the delta rung,
+    # while U_beta and both transfer terms do.
+    three_f_p = {f_p: 100.0 * 3.0 * f_p for f_p in F_P_CANDIDATES}
+
+    # WHY _invert_ladder: the same helper table 8 already uses to quote the delta
+    # at which a limit is reached; the "what U_beta must beat" question is exactly
+    # that inversion, so re-using it keeps one implementation of the crossing.
+    must_beat = {}
+    for name in ("M", "Q"):
+        case_rows = t8["cases"][name]["rows"]
+        entries = {
+            "u_beta_must_beat_mag_claim": _invert_ladder(
+                case_rows, "abs_error_percent_vs_truth", T10_FLOOR_MAG_PCT),
+            "u_beta_must_beat_phase_claim": _invert_ladder(
+                case_rows, "phase_error_deg_vs_truth", T10_FLOOR_PHI_DEG),
+        }
+        must_beat[name] = {}
+        for key, entry in entries.items():
+            must_beat[name][key] = {
+                "limit": (T10_FLOOR_MAG_PCT if "mag" in key else T10_FLOOR_PHI_DEG),
+                "delta_fraction": entry["delta"],
+                "delta_percent": (None if entry["delta"] is None
+                                  else 100.0 * entry["delta"]),
+                "u_beta_rad_per_m": (None if entry["delta"] is None
+                                     else entry["delta"] * BETA),
+                "bracketed_by": entry.get("bracketed_by"),
+                "method": entry["method"],
+                "note": entry.get("note"),
+            }
+
+    rows = []
+    for name in ("M", "Q"):
+        by_delta = {r["delta_fraction"]: r for r in t8["cases"][name]["rows"]}
+        for delta in T10_DELTA_RUNGS:
+            if delta not in by_delta:
+                raise SystemExit(
+                    f"TABLE 10 MISMATCH: table 8 has no row at delta_fraction = "
+                    f"{delta!r} for case {name}; the table-10 rungs must be a "
+                    f"subset of BETA_DELTA_LADDER"
+                )
+            src = by_delta[delta]
+            u_beta = delta * BETA
+            # WHY abs(): a tolerance bounds the SIZE of the error, and both
+            # table-8 transfer columns are signed.
+            mag_term = abs(src["abs_error_percent_vs_truth"])
+            phi_term = abs(src["phase_error_deg_vs_truth"])
+            port_term_deg = DEG_PER_RAD_PER_M * u_beta
+            for f_p in F_P_CANDIDATES:
+                rows.append({
+                    "load": name,
+                    "f_p": f_p,
+                    "f_p_status": T10_F_P_STATUS[f_p],
+                    "delta_fraction": delta,
+                    "delta_percent": 100.0 * delta,
+                    "u_beta_rad_per_m": u_beta,
+                    "beta_transfer_mag_term_percent": mag_term,
+                    "beta_transfer_phase_term_deg": phi_term,
+                    "port_plane_term_deg": port_term_deg,
+                    "three_f_p_term_percent": three_f_p[f_p],
+                    "t_m_percent": max(T10_FLOOR_MAG_PCT, three_f_p[f_p], mag_term),
+                    "t_phi_deg": max(T10_FLOOR_PHI_DEG, port_term_deg, phi_term),
+                })
+
+    return {
+        "deg_per_rad_per_m": DEG_PER_RAD_PER_M,
+        "deg_per_rad_per_m_definition":
+            "degrees(1.0) * 2 * (x_load - x_c)  [deg per (rad/m)]",
+        "beta_rad_per_m": BETA,
+        "lever_one_way_m": LEVER_FIT_TO_LOAD,
+        "lever_one_way_mm": LEVER_FIT_TO_LOAD * 1e3,
+        "lever_2L_mm": 2.0 * LEVER_FIT_TO_LOAD * 1e3,
+        "delta_rungs": list(T10_DELTA_RUNGS),
+        "f_p_status": {f"{f_p:.4f}": T10_F_P_STATUS[f_p] for f_p in F_P_CANDIDATES},
+        "definitions": {
+            "u_beta_rad_per_m": "delta_fraction * beta",
+            "t_m_percent": "max(1.0, 3*F_P*100.0, abs(dGamma_percent(U_beta)))",
+            "t_phi_deg": "max(3.0, deg_per_rad_per_m*U_beta, abs(dPhase_deg(U_beta)))",
+            "dGamma_percent_dPhase_deg_source":
+                "table8_beta_transfer.cases[load].rows[*] "
+                "(abs_error_percent_vs_truth, phase_error_deg_vs_truth)",
+            "caption":
+                "T_M and T_phi are max() of an engineering floor, a port-plane-floor "
+                "term and a beta-transfer term; the beta-transfer term is the reason "
+                "T is NOT a function of F_P alone.  These are the frozen definitions "
+                "of T for the magnitude and phase channels respectively.",
+        },
+        "must_beat": must_beat,
+        "rows": rows,
+    }
+
+
+# ---------------------------------------------------------------------------
 # assembling everything
 # ---------------------------------------------------------------------------
 def build() -> dict:
@@ -978,6 +1128,9 @@ def build() -> dict:
     q = series_check(0.5 * Z0_HJ, 0.2, IDEAL_SERIES_PHASE)
     s = shunt_check()
     brackets = {"M": m, "Q": q, "S": s}
+    # WHY table 8 is built once and handed to table 10: table 10 quotes table 8's
+    # own transfer entries, so it must consume the SAME rows the reader sees.
+    t8 = table8()
     return {
         "constants": {
             "f0_hz": F0,
@@ -1025,8 +1178,9 @@ def build() -> dict:
             "truth_gamma_mag": 0.0,
         },
         "table7_lever_arm": table7(),
-        "table8_beta_transfer": table8(),
+        "table8_beta_transfer": t8,
         "table9_wrong_models": table9(brackets),
+        "table10_tolerance_functions": table10(t8),
     }
 
 
@@ -1236,6 +1390,8 @@ def render(out: dict) -> str:
     # --- table 6 -----------------------------------------------------------
     t6 = out["table6_instrument_tolerances"]
     add("")
+    for line in ("!" * 118,) + LEGACY_NOTICE + ("!" * 118,):
+        add(line)
     add("TABLE 6 - INSTRUMENT-DERIVED TOLERANCES  (computed from F_P and Delta_beta)")
     add(_rule())
     add(f"  T_M    = 100 * max(0.01, 3 F_P)                [%]     claim being tested: "
@@ -1331,8 +1487,17 @@ def render(out: dict) -> str:
     add("")
     add("TABLE 8 - ESTIMATOR BETA-ERROR TRANSFER FUNCTION  (exact data, 2-amplitude fit)")
     add(_rule())
-    add(f"  beta in use = {t8['beta_rad_per_m']:.6f} rad/m   graded lever 2L = "
-        f"{t8['lever_mm']:.4f} mm   fit = linear least squares on 9 stations")
+    lever_2l_mm = 2.0 * t8["lever_mm"]
+    add(f"  beta in use = {t8['beta_rad_per_m']:.6f} rad/m   fit = linear least squares "
+        f"on 9 stations")
+    # WHY the lever is spelled out in full here: the graded rotation is
+    # 2*beta*(x_load - x_c) = beta * 13.6 mm, so quoting the ONE-WAY distance as
+    # "2L" would halve the lever every row of this table was computed on.
+    add(f"  THE LEVER: lever = 2*(x_load - x_c) = {lever_2l_mm:.4f} mm, i.e. the rotation "
+        f"is 2*beta*(x_load - x_c) = beta * {lever_2l_mm:.4f} mm.")
+    add(f"  The one-way distance is x_load - x_c = {t8['lever_mm']:.4f} mm -- that is NOT "
+        f"the lever; every error")
+    add(f"  entry below is on the {lever_2l_mm:.4f} mm lever.")
     add("  station u = x - x_c [mm]: "
         + "  ".join(f"{u:+.4f}" for u in t8["station_u_mm"]))
     add("  Truth data are built with the true beta; the fit and the load-plane rotation")
@@ -1479,10 +1644,72 @@ def render(out: dict) -> str:
         + f" {w1b_q['mag_separation_percent']:.4f} % for Q.")
     add(_rule())
 
+    # --- table 10 ----------------------------------------------------------
+    t10 = out["table10_tolerance_functions"]
+    add("")
+    add("TABLE 10 - THE TWO TOLERATED UNCERTAINTIES AS FUNCTIONS OF U_beta")
+    add(_rule())
+    add("  CAPTION: T_M and T_phi are max() of an engineering floor, a port-plane-floor")
+    add("  term and a beta-transfer term; the beta-transfer term is the reason T is NOT a")
+    add("  function of F_P alone.  These are the FROZEN DEFINITIONS of T for the")
+    add("  magnitude and phase channels respectively.")
+    add(_rule())
+    add("  T_M   [%]   = max(1.0, 3*F_P*100, |dGamma_percent(U_beta)|)")
+    add("  T_phi [deg] = max(3.0, deg_per_rad_per_m*U_beta, |dPhase_deg(U_beta)|)")
+    add("  U_beta = delta_fraction * beta  [rad/m];  dGamma_percent / dPhase_deg are")
+    add("  table 8's estimator transfer values, read off table 8's OWN rows (same rungs,")
+    add("  no second implementation).")
+    add(_rule())
+    add(f"  deg_per_rad_per_m = {t10['deg_per_rad_per_m']!r} deg per (rad/m)")
+    add(f"                    = degrees(1.0) * 2 * (x_load - x_c) with x_load - x_c = "
+        f"{t10['lever_one_way_m']!r} m")
+    add(f"  beta              = {t10['beta_rad_per_m']!r} rad/m")
+    add(f"  lever 2*(x_load - x_c) = {t10['lever_2L_mm']:.4f} mm   "
+        f"(one-way x_load - x_c = {t10['lever_one_way_mm']:.4f} mm)")
+    add(_rule())
+    add("  WHAT A MEASURED U_beta MUST BEAT (inversion of table 8's transfer curve):")
+    for key, label in (("u_beta_must_beat_mag_claim", "beta-transfer MAGNITUDE term = 1 %"),
+                       ("u_beta_must_beat_phase_claim", "beta-transfer PHASE term = 3 deg")):
+        for name in ("M", "Q"):
+            e = t10["must_beat"][name][key]
+            if e["delta_fraction"] is None:
+                detail = f"UNREACHABLE  ({e['note']})"
+            else:
+                detail = (f"delta_fraction = {e['delta_fraction']:.9f} "
+                          f"({e['delta_percent']:.6f} % of beta)  ->  "
+                          f"U_beta = {e['u_beta_rad_per_m']:.6f} rad/m")
+            add(f"    {name}  {label:34s}: {detail}")
+    add(_rule())
+    f_p_values = sorted({row["f_p"] for row in t10["rows"]})
+    for name in ("M", "Q"):
+        for f_p in f_p_values:
+            group = [row for row in t10["rows"]
+                     if row["load"] == name and row["f_p"] == f_p]
+            if not group:
+                continue
+            add(f"  LOAD {name}   F_P = {f_p:.4f}   [{group[0]['f_p_status']}]")
+            add(f"    {'delta_fraction':>14s} {'U_beta [rad/m]':>14s} {'|dGam| [%]':>11s} "
+                f"{'dPhi [deg]':>11s} {'3*F_P [%]':>10s} {'T_M [%]':>9s} "
+                f"{'T_phi [deg]':>12s}")
+            for row in group:
+                add(f"    {row['delta_fraction']:14.6f} {row['u_beta_rad_per_m']:14.6f} "
+                    f"{row['beta_transfer_mag_term_percent']:11.6f} "
+                    f"{row['beta_transfer_phase_term_deg']:11.6f} "
+                    f"{row['three_f_p_term_percent']:10.4f} "
+                    f"{row['t_m_percent']:9.4f} {row['t_phi_deg']:12.4f}")
+    add(_rule())
+    add("  READ THIS AS: up to the crossings printed above T is set by the floor (1 % /")
+    add("  3 deg) or by 3 F_P; past them it is set by the run's OWN beta-transfer error,")
+    add("  so T is not a function of F_P alone.  F_P = 0.0075 is ILLUSTRATIVE ONLY: it")
+    add("  has no committed provenance, and no frozen number may be quoted at it.")
+    add(_rule())
+
     # --- scenario summary --------------------------------------------------
     add("")
+    for line in ("!" * 118,) + LEGACY_NOTICE + ("!" * 118,):
+        add(line)
     add("=" * 118)
-    add("SCENARIO VERDICTS (all four F_P / Delta_beta combinations)")
+    add("SCENARIO VERDICTS (all four F_P / Delta_beta combinations)  [LEGACY block]")
     add(_rule())
     for sc in t6["scenarios"]:
         verdicts = ", ".join(
