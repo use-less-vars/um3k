@@ -1,0 +1,81 @@
+{
+  "check_id": "spatial_2beta",
+  "check_version": "v1",
+  "timestamp_utc": "2026-12-10T02:50:03Z",
+  "code": {
+    "path": "tools/host/c9/spatial_2beta.py",
+    "sha256": "38e1dbcfca2e20a7836e4815ef35d199908a8b360f23ce3b65a930bee6428506",
+    "bytes": 49772,
+    "lines": 1038,
+    "frozen": true,
+    "edited_during_execution": false
+  },
+  "runs": [
+    {
+      "label": "xbase",
+      "input_path": "tools/host/c9/out/pulse_pml_capture.npz",
+      "input_sha256": "0181496b2dff443c33cd881d5d6e7101d67720659cfdb4bfa078094818121880",
+      "input_bytes": 406892,
+      "command": "python3 tools/host/c9/spatial_2beta.py --run tools/host/c9/out/pulse_pml_capture.npz --sha256 0181496b2dff443c33cd881d5d6e7101d67720659cfdb4bfa078094818121880 --sensitivity-floor 9.087335e-6 --sigma-far 2.4e-4 --a-near 3.0e-2 --kappa-noise 200.0",
+      "exit_code": 0,
+      "outcome": {
+        "test_a_decision": "A_FAILS",
+        "test_a_decision_basis": "emitted q_ratio 1.0117692437870682 against the script's printed rule 'hold >= 10.0, fail < 3.0'; the frozen script emits no A_* decision key",
+        "test_b_outcome": "B_DETECTED_BUT_INSUFFICIENT",
+        "test_b_reason": "Gamma+ 1.414713e-03 < T_RELEVANCE 1.426000e-03 but p 0.0010 < P_CUT 0.01: a line IS detected against the noise-only null, just below the relevance threshold. Gamma+ 1.414713e-03, sigma_gamma 3.459079e-02, p 0.0010, sensitivity_floor 9.087335e-06, T_RELEVANCE 1.426000e-03, P_CUT 0.01"
+      }
+    },
+    {
+      "label": "coarse",
+      "input_path": "evidence/c6_mesh/coarse_k6_nc30_nacc3375/pulse_pml_capture.npz",
+      "input_sha256": "ea88f60d1d596faf178831e259d2b1aed2b4f87fca083178d558d5a1d9f6561f",
+      "input_bytes": 429490,
+      "command": "python3 tools/host/c9/spatial_2beta.py --run evidence/c6_mesh/coarse_k6_nc30_nacc3375/pulse_pml_capture.npz --sha256 ea88f60d1d596faf178831e259d2b1aed2b4f87fca083178d558d5a1d9f6561f --sensitivity-floor 9.087335e-6 --sigma-far 2.4e-4 --a-near 3.0e-2 --kappa-noise 200.0",
+      "exit_code": 0,
+      "outcome": {
+        "test_a_decision": "A_FAILS",
+        "test_a_decision_basis": "emitted q_ratio 1.007400660846811 against the script's printed rule 'hold >= 10.0, fail < 3.0'; the frozen script emits no A_* decision key",
+        "test_b_outcome": "B_FAILS_REFLECTION_REOPENED",
+        "test_b_reason": "Gamma+ 9.039272e-02 >= T_RELEVANCE 1.426000e-03: a 2*beta reflection of this size is open again. Gamma+ 9.039272e-02, sigma_gamma 3.612186e-02, p 0.0010, sensitivity_floor 9.087335e-06, T_RELEVANCE 1.426000e-03, P_CUT 0.01"
+      }
+    },
+    {
+      "label": "medium",
+      "input_path": "evidence/c6_mesh/medium_k12_nc60_nacc6750/pulse_pml_capture.npz",
+      "input_sha256": "ba20fddda43fd3b8460e0bb7426e471d819919de30af56f3c7dbbeac62f5eeb1",
+      "input_bytes": 847802,
+      "command": "python3 tools/host/c9/spatial_2beta.py --run evidence/c6_mesh/medium_k12_nc60_nacc6750/pulse_pml_capture.npz --sha256 ba20fddda43fd3b8460e0bb7426e471d819919de30af56f3c7dbbeac62f5eeb1 --sensitivity-floor 9.087335e-6 --sigma-far 2.4e-4 --a-near 3.0e-2 --kappa-noise 200.0",
+      "exit_code": 1,
+      "outcome": {
+        "status": "NOT_ANALYSED_BY_FROZEN_ESTIMATOR",
+        "assertion": "load_capture: study_v_stations has shape (811,), expected (406,) - refusing to analyse.",
+        "assertion_site": "load_capture station-count check (not the span assertion)"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "path": "evidence/p1_spatial_2beta/run.log",
+      "sha256": "5846b70a4ea6345d4a2b50868d8dae781ecfabe7bdadf220fa8301933812cacd",
+      "bytes": 9224
+    },
+    {
+      "path": "evidence/p1_spatial_2beta/xbase.json",
+      "sha256": "56d001d7d0bcb2101effe15028ec6af7e9340c2826889198c3be2cd46ab5df39",
+      "bytes": 2371
+    },
+    {
+      "path": "evidence/p1_spatial_2beta/coarse.json",
+      "sha256": "51f082ed078627a1ade19e30b3f6de86ecebcc9ebad3ac47615f36f4188b9ba8",
+      "bytes": 2336
+    },
+    {
+      "path": "evidence/p1_spatial_2beta/medium.json",
+      "sha256": "15fe62db30b790820bb5253bced797e5e8e679b1abdb8f69467d221bc6aa46db",
+      "bytes": 312
+    }
+  ],
+  "emitted_object_note": "The frozen script emits one flat 42-key RECEIPT dict per analysed capture (keys: capture_path, sha256, cell, x_first, cell_source, x_first_source, beta_far, alpha_far, logA, far_start, far_end, rms_log, rms_phase_deg, gamma_abs, gamma_neg, kappa_hat, sigma_gamma, joint_ok, joint_why, rms_resid_joint, rms_resid_one_term, c_ev_re, c_ev_im, p, p99_null, null_median, p_at_ensemble_max, n_draws, null_seed, null_sigma_far, null_a_near, null_kappa_noise, sensitivity_floor, b_outcome, b_bound, b_reason, q_ratio, decay_length_m, decay_reason, bins, selftest_numbers, selftest_warnings). The sectioned schema (spec, capture, axis_check, far_window, model_fit, reproduction_gate, test_a, test_b, discrepancy_recompute, selftest, outcome_strings) is NOT emitted; closest emitted equivalents are capture_path, far_start/far_end, beta_far/alpha_far/logA, q_ratio, b_outcome/b_reason, selftest_numbers/selftest_warnings. No reproduction_gate / span_ok / ppm_vs_far / ppm_vs_whole fields exist anywhere in the log.",
+  "command_note": "run.log does not echo argv; command strings above are flag-exact reconstructions. Every flag value is corroborated by the emitted receipt of the corresponding run (sha256, sensitivity_floor 9.087335e-06, null_sigma_far 0.00024, null_a_near 0.03, null_kappa_noise 200.0, n_draws 1000).",
+  "exit_code_note": "The medium run exits 1 (frozen estimator SystemExit on the load assertion); the original tee'd pipeline reported rc=0 and masked it. Re-executed once to /tmp to capture the true code; output was byte-identical to run.log line 203."
+}

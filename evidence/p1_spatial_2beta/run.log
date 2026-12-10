@@ -1,0 +1,203 @@
+
+====================================================================================================
+CAPTURE tools/host/c9/out/pulse_pml_capture.npz
+====================================================================================================
+  cell    : 0.00026666666666666668 m      [source: documented literal fw.CELL_M]
+  x_first : 18 cells      [source: documented literal fw.X_FIRST=18]
+  station axis : 4.800000 .. 112.800000 mm, 406 stations, step 0.2666667 mm
+  far window   : station idx 256..405 (150 stations), cutoff 423
+  beta_far     : 129.625592238332 rad/m   alpha_far 0.746013240593 1/m   logA 11.805020
+  fit residual : rms(log) 2.380e-04   rms(phase) 0.003260 deg
+  npz globals  : study_beta 129.806783903517   study_f0 6146493477.532686 Hz   eps_eff 1.015363620
+  (a) bins     : [lo, hi] m                 n      mean|u|    median|u|
+                 [0.0048, 0.0250]     76   1.9267e+00   1.9248e+00
+                 [0.0250, 0.0500]     94   1.9089e+00   1.9082e+00
+                 [0.0500, 0.0750]     94   1.9050e+00   1.9048e+00
+                 [0.0750, 0.1128]    141   1.9043e+00   1.9042e+00
+  (a) Q        : 1.0118   (hold >= 10.0, fail < 3.0)  
+  (a) decay    : null - only 0 of 40 10-station blocks exceed 3x the last-bin mean |u| (1.904e+00): |u| is not decaying into the far window, so there is no decay length to report
+  (b) joint    : Gamma+ 1.414713e-03   Gamma- 1.185156e-03   kappa_hat 20.0000 1/m
+  (b) errors   : sigma_gamma 3.459079e-02   rms(resid) 6.920206e-01   rms(resid, one term) 1.343523e+00
+  (b) null     : n_draws 1000   seed 20261   p 0.0010   p99 1.500362e-04   median 5.204412e-05   p_at_max 0.0020
+  (b) floor    : sensitivity_floor 9.087335e-06 (amplitude fraction = 9.087335 ppm)
+  (b) verdict  : B_DETECTED_BUT_INSUFFICIENT
+      Gamma+ 1.414713e-03 < T_RELEVANCE 1.426000e-03 but p 0.0010 < P_CUT 0.01: a line IS detected against the noise-only null, just below the relevance threshold. Gamma+ 1.414713e-03, sigma_gamma 3.459079e-02, p 0.0010, sensitivity_floor 9.087335e-06, T_RELEVANCE 1.426000e-03, P_CUT 0.01
+
+RECEIPT
+{
+  "capture_path": "tools/host/c9/out/pulse_pml_capture.npz",
+  "sha256": "0181496b2dff443c33cd881d5d6e7101d67720659cfdb4bfa078094818121880",
+  "cell": 0.0002666666666666667,
+  "x_first": 18,
+  "cell_source": "documented literal fw.CELL_M",
+  "x_first_source": "documented literal fw.X_FIRST=18",
+  "beta_far": 129.6255922383317,
+  "alpha_far": 0.746013240592649,
+  "logA": 11.805020260207309,
+  "far_start": 256,
+  "far_end": 405,
+  "rms_log": 0.0002379751995735663,
+  "rms_phase_deg": 0.0032604838614708207,
+  "gamma_abs": 0.0014147132672460755,
+  "gamma_neg": 0.0011851557408498932,
+  "kappa_hat": 20.000007528186824,
+  "sigma_gamma": 0.034590793415792166,
+  "joint_ok": true,
+  "joint_why": "",
+  "rms_resid_joint": 0.6920205928475156,
+  "rms_resid_one_term": 1.3435233867921323,
+  "c_ev_re": -3.5938713816263506,
+  "c_ev_im": 1.1427996232948587,
+  "p": 0.000999000999000999,
+  "p99_null": 0.000150036165795106,
+  "null_median": 5.204411895218745e-05,
+  "p_at_ensemble_max": 0.001998001998001998,
+  "n_draws": 1000,
+  "null_seed": 20261,
+  "null_sigma_far": 0.00024,
+  "null_a_near": 0.03,
+  "null_kappa_noise": 200.0,
+  "sensitivity_floor": 9.087335e-06,
+  "b_outcome": "B_DETECTED_BUT_INSUFFICIENT",
+  "b_bound": null,
+  "b_reason": "Gamma+ 1.414713e-03 < T_RELEVANCE 1.426000e-03 but p 0.0010 < P_CUT 0.01: a line IS detected against the noise-only null, just below the relevance threshold. Gamma+ 1.414713e-03, sigma_gamma 3.459079e-02, p 0.0010, sensitivity_floor 9.087335e-06, T_RELEVANCE 1.426000e-03, P_CUT 0.01",
+  "q_ratio": 1.0117692437870682,
+  "decay_length_m": null,
+  "decay_reason": "only 0 of 40 10-station blocks exceed 3x the last-bin mean |u| (1.904e+00): |u| is not decaying into the far window, so there is no decay length to report",
+  "bins": [
+    {
+      "lo": 0.0048,
+      "hi": 0.025,
+      "n": 76,
+      "mean": 1.9267090763883559,
+      "median": 1.9247837994340031
+    },
+    {
+      "lo": 0.025,
+      "hi": 0.05,
+      "n": 94,
+      "mean": 1.908853601030773,
+      "median": 1.9082435347475497
+    },
+    {
+      "lo": 0.05,
+      "hi": 0.075,
+      "n": 94,
+      "mean": 1.9049739116381765,
+      "median": 1.9048299990288133
+    },
+    {
+      "lo": 0.075,
+      "hi": 0.1128,
+      "n": 141,
+      "mean": 1.9042969414415616,
+      "median": 1.904208615373425
+    }
+  ],
+  "selftest_numbers": {},
+  "selftest_warnings": []
+}
+
+====================================================================================================
+CAPTURE evidence/c6_mesh/coarse_k6_nc30_nacc3375/pulse_pml_capture.npz
+====================================================================================================
+  cell    : 0.00026666666666666668 m      [source: variant_box['cell']=0.0002666666666666667]
+  x_first : 18 cells      [source: variant_box['x_first']=18]
+  station axis : 4.800000 .. 112.800000 mm, 406 stations, step 0.2666667 mm
+  far window   : station idx 256..405 (150 stations), cutoff 423
+  beta_far     : 122.252053929546 rad/m   alpha_far 0.072264359871 1/m   logA 11.816179
+  fit residual : rms(log) 8.037e-05   rms(phase) 0.003535 deg
+  npz globals  : study_beta 122.454970707830   study_f0 5827786408.327288 Hz   eps_eff 1.005141615
+  (a) bins     : [lo, hi] m                 n      mean|u|    median|u|
+                 [0.0048, 0.0250]     76   2.0140e+00   2.0134e+00
+                 [0.0250, 0.0500]     94   2.0030e+00   2.0026e+00
+                 [0.0500, 0.0750]     94   1.9997e+00   1.9997e+00
+                 [0.0750, 0.1128]    141   1.9992e+00   1.9992e+00
+  (a) Q        : 1.0074   (hold >= 10.0, fail < 3.0)  
+  (a) decay    : null - only 0 of 40 10-station blocks exceed 3x the last-bin mean |u| (1.999e+00): |u| is not decaying into the far window, so there is no decay length to report
+  (b) joint    : Gamma+ 9.039272e-02   Gamma- 8.881999e-02   kappa_hat 20.0000 1/m
+  (b) errors   : sigma_gamma 3.612186e-02   rms(resid) 7.224881e-01   rms(resid, one term) 1.413279e+00
+  (b) null     : n_draws 1000   seed 20261   p 0.0010   p99 1.439725e-04   median 5.182509e-05   p_at_max 0.0020
+  (b) floor    : sensitivity_floor 9.087335e-06 (amplitude fraction = 9.087335 ppm)
+  (b) verdict  : B_FAILS_REFLECTION_REOPENED
+      Gamma+ 9.039272e-02 >= T_RELEVANCE 1.426000e-03: a 2*beta reflection of this size is open again. Gamma+ 9.039272e-02, sigma_gamma 3.612186e-02, p 0.0010, sensitivity_floor 9.087335e-06, T_RELEVANCE 1.426000e-03, P_CUT 0.01
+
+RECEIPT
+{
+  "capture_path": "evidence/c6_mesh/coarse_k6_nc30_nacc3375/pulse_pml_capture.npz",
+  "sha256": "ea88f60d1d596faf178831e259d2b1aed2b4f87fca083178d558d5a1d9f6561f",
+  "cell": 0.0002666666666666667,
+  "x_first": 18,
+  "cell_source": "variant_box['cell']=0.0002666666666666667",
+  "x_first_source": "variant_box['x_first']=18",
+  "beta_far": 122.25205392954592,
+  "alpha_far": 0.07226435987122025,
+  "logA": 11.81617869247308,
+  "far_start": 256,
+  "far_end": 405,
+  "rms_log": 8.03663828439136e-05,
+  "rms_phase_deg": 0.003535054545700785,
+  "gamma_abs": 0.09039272288358041,
+  "gamma_neg": 0.08881999076716247,
+  "kappa_hat": 20.000007528186824,
+  "sigma_gamma": 0.03612185598252594,
+  "joint_ok": true,
+  "joint_why": "",
+  "rms_resid_joint": 0.7224880615997362,
+  "rms_resid_one_term": 1.4132789216955897,
+  "c_ev_re": -3.9720951363988535,
+  "c_ev_im": -0.13045927551941672,
+  "p": 0.000999000999000999,
+  "p99_null": 0.0001439725346249981,
+  "null_median": 5.1825093297147554e-05,
+  "p_at_ensemble_max": 0.001998001998001998,
+  "n_draws": 1000,
+  "null_seed": 20261,
+  "null_sigma_far": 0.00024,
+  "null_a_near": 0.03,
+  "null_kappa_noise": 200.0,
+  "sensitivity_floor": 9.087335e-06,
+  "b_outcome": "B_FAILS_REFLECTION_REOPENED",
+  "b_bound": null,
+  "b_reason": "Gamma+ 9.039272e-02 >= T_RELEVANCE 1.426000e-03: a 2*beta reflection of this size is open again. Gamma+ 9.039272e-02, sigma_gamma 3.612186e-02, p 0.0010, sensitivity_floor 9.087335e-06, T_RELEVANCE 1.426000e-03, P_CUT 0.01",
+  "q_ratio": 1.007400660846811,
+  "decay_length_m": null,
+  "decay_reason": "only 0 of 40 10-station blocks exceed 3x the last-bin mean |u| (1.999e+00): |u| is not decaying into the far window, so there is no decay length to report",
+  "bins": [
+    {
+      "lo": 0.0048,
+      "hi": 0.025,
+      "n": 76,
+      "mean": 2.0140054130163456,
+      "median": 2.0134260059262648
+    },
+    {
+      "lo": 0.025,
+      "hi": 0.05,
+      "n": 94,
+      "mean": 2.002963682709304,
+      "median": 2.0026140953686253
+    },
+    {
+      "lo": 0.05,
+      "hi": 0.075,
+      "n": 94,
+      "mean": 1.9997375543761333,
+      "median": 1.999696285170982
+    },
+    {
+      "lo": 0.075,
+      "hi": 0.1128,
+      "n": 141,
+      "mean": 1.999209938301403,
+      "median": 1.9992312350074002
+    }
+  ],
+  "selftest_numbers": {},
+  "selftest_warnings": []
+}
+
+====================================================================================================
+CAPTURE evidence/c6_mesh/medium_k12_nc60_nacc6750/pulse_pml_capture.npz
+====================================================================================================
+load_capture: study_v_stations has shape (811,), expected (406,) - refusing to analyse.
