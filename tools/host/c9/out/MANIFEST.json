@@ -42,9 +42,9 @@
       "role": "every number in these sections is computed from this capture"
     },
     {
-      "path": "path fixed in the next commit",
+      "path": "docs/analysis/p1_spatial_2beta_prereg.md",
       "role": "pre-registered spatial-2beta analysis; this capture is its declared primary input"
     }
   ],
-  "integrity_claim": "the sha256 above is of the capture content and is the integrity anchor for this record; no git blob id is recorded here because no commit of this file exists yet."
+  "integrity_claim": "the capture is committed at git blob id 9905a8e05571337efcfbcfe59ea6aee35e55e428 in commit eff6595, and its content sha256 is 0181496b2dff443c33cd881d5d6e7101d67720659cfdb4bfa078094818121880; that sha256, identical to the sha256 field above, is the integrity anchor for this record and is the value the pre-registered analysis verifies against the file bytes before opening them."
 }
