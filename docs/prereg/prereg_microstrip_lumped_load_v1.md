@@ -601,9 +601,14 @@ only one whose provenance has to be predeclared. Three runs, in this order:
    `beta_engine` and the curvature standard error `sigma_beta` of that fit; its port plane gives `F_P`.
 2. **P2** — an **identical repeat** of P1, used for the **port-plane phase repeatability** `U_phase,repeat` only.
    It is not used to narrow `U_beta`.
-3. **P3** — the **same physics at a higher step count**, used **only** to estimate the **discretisation**
-   contribution to `beta`. A loaded run at a different step count is **invalid by construction**: it changes the
-   dispersion against which the load is graded, so it cannot be its own discretisation control.
+3. **P3** — the **same physics at a higher step count**, used **only** to form the **empirical sensitivity
+   estimate** `0.5 * |beta(P1) - beta(P3)|` of step-count sensitivity (record length and settling). It is **not**
+   a discretisation-convergence study and **not** a rigorous bound on total numerical error: the timestep is
+   unchanged between P1 and P3, so no temporal-convergence claim is available from this pair, and any such claim
+   would need a separate study that varies the timestep with the other numerical parameters held fixed. The rungs
+   and the stopping rule are fixed in advance in §10.1 and are never re-chosen after a result is seen. A
+   loaded run at a different step count is **invalid by construction**: it changes the dispersion against which the
+   load is graded, so it cannot be its own control.
 
 `beta_engine` is the free two-wave fit of P1 and is **frozen before any loaded result exists**. It is then used
 in exactly two places — the de-embedding and the predicted port-plane phase — and it is **never refit per loaded
@@ -613,6 +618,10 @@ check**. `beta_model` enters no graded comparison (§7.2(a), §8).
 
 a **deliberately conservative maximum, not a quadrature sum**: the two terms answer different questions — fit
 conditioning and step count — and the smaller one is not evidence that the larger one is absent.
+
+The second term is an **empirical sensitivity estimate** in the sense of item 3 above — a measured difference
+between two step counts, not a convergence order and not an error bound — and it carries that name wherever it is
+quoted in this file.
 
 Reported beside it, never substituted for it, is the **residual-implied** beta error. The normalised fit residual
 is a near-linear detector of a beta error, `residual ≈ 0.3410 * delta_fraction`, i.e. approximately **0.34 times
@@ -835,6 +844,26 @@ Thresholds for Q: `|abs err| ≤ 0.1 %` is **UNREACHABLE** — the limit is alre
 **[AWAITING: `U_beta,P` from §10.1]** — the number does not exist at filing, and §8.5 states the **bar** it
 must clear, not its value.
 
+**Where the bar comes from, in one sentence, and it is a declared engineering tolerance.** The bar **0.1353 rad/m =
+0.0588 % of `beta`** is **(c) a declared engineering tolerance**, read off Table 8's beta-error transfer function as
+the tightest of the four reachable 0.1 % / 0.1 deg thresholds of §8.4 — graded magnitude within **0.1 %** and
+graded phase within **0.1 deg**, with Q's 0.1 % magnitude limit simply **UNREACHABLE** at any `delta` (§8.4) — so
+the binding entry is Q's phase at `delta` = **0.058752 %** (`delta_fraction` = 0.000587523), and
+`0.000587523 * 230.33285017781705` = **0.1353258 rad/m**, printed throughout this file as **0.1353 rad/m**. It is
+**not** (a) a `sigma_beta` established by a repeat control: `sigma_beta` comes from the **P1** fit (§7.4 item 1),
+where it is already an operand of `U_beta,P` in its own right, and §7.4 item 2 states that P2 is not used to
+narrow `U_beta` at all. It is
+**not** (b) the C12 tolerance chain either: C12 is the forward/backward separation gate
+(`docs/analysis/capability_census.md:298`, gate state 'DESIGN ONLY'), it carries no beta band, and no document in
+this repository states a rule of the form `U_beta <= 1/3` of a C12 band. The bar is therefore **declared**, fixed at
+filing, and its only justification is the transfer function it is read from.
+
+**The bar is deliberately stricter than §7.1's floors require, which is exactly why it can never be relaxed later.**
+For the claim §7 actually grades, M's magnitude reaches the 1 % floor only at a beta error of `delta` = 0.006744700,
+i.e. `U_beta,P` = **1.553526 rad/m** (Table 10, §7.1) — **11.5x** the bar. A bar that tight is chosen so that a
+freeze failing against it cannot afterwards be redescribed as a tolerance problem and so that no verdict is ever
+traded against it; §10.1's Option A closes the campaign instead, and the bar is not re-examined.
+
 **(b) The residual is an in-run detector — use it.** The normalized residual is a **near-linear** detector of a
 beta error computable from the run's own data with **no knowledge of the truth**:
 `residual ≈ 0.3410 * delta_fraction` (M: 0.003410163 at `delta` = 1 %) [GEN], so a measured residual of
@@ -1013,14 +1042,41 @@ back-filled from the run it is supposed to constrain.
 |---|---|---|---|
 | **P1 — the load-free control** | the production load-free run at the frozen geometry, **2400 steps** | `beta_engine` and the curvature standard error `sigma_beta` of the two-wave fit, plus the port-plane floor `F_P` [fraction] | **[AWAITING: P1 has not been run]** |
 | **P2 — an identical repeat of P1** | P1 again, nothing changed between the two | the port-plane phase repeatability `U_phase,repeat` [deg] — and nothing else; it is not used to narrow `U_beta` | **[AWAITING: P2 has not been run]** |
-| **P3 — the same physics at a higher step count** | the load-free configuration again, at a higher step count | only the **discretisation** half-difference `0.5 * \|beta(P1) - beta(P3)\|` that enters `U_beta,P` (§7.4) | **[AWAITING: P3 has not been run]** |
+| **P3 — the same physics at a higher step count: 4800 steps, extended to 9600 only if the ladder below requires it** | the load-free configuration again at the step count the ladder reaches, every other physical and numerical setting identical to P1 | only the **empirical sensitivity estimate** `0.5 * \|beta(P1) - beta(P3)\|` that enters `U_beta,P` (§7.4), quoted with that name | **[AWAITING: P3 has not been run]** |
 
-**The graded runs are not P3.** M, Q and S at the load plane, on the graded lever `2L` = **13.6000 mm** (§4.2, §8.1), are **the graded runs** — the only numbers §7's rule is ever applied to. They are not a control: a loaded run at a different step count is invalid by construction (§7.4), so the graded runs can supply neither the discretisation term nor the repeatability term. Their status: **[AWAITING: the graded runs have not been run]**.
+**The graded runs are not P3.** M, Q and S at the load plane, on the graded lever `2L` = **13.6000 mm** (§4.2, §8.1), are **the graded runs** — the only numbers §7's rule is ever applied to. They are not a control: a loaded run at a different step count is invalid by construction (§7.4), so the graded runs can supply neither the empirical sensitivity estimate nor the repeatability term. Their status: **[AWAITING: the graded runs have not been run]**.
 
 **Rule — P1 and P2 precede P3 and the graded runs, and the order is not administrative.** `T_M` and `T_phi` are
 **defined from** P1 and P2 (§7.1). Running the graded runs first and then choosing a tolerance that makes their
 verdicts look defensible is the one failure mode this document exists to prevent, and it cannot be detected
 afterwards from the artefact.
+
+**Rule — the P3 step-count ladder is a fixed sequence; the step count is not a parameter chosen after a result is seen.**
+P1 runs at **2400 steps**. P3 begins at **4800 steps** (2x the published count) with every other physical and
+numerical setting identical to P1 — same mesh, same timestep, same tone, same station window, load-free. Then:
+
+1. `D1 = |beta(P1) - beta(P3 at 4800 steps)|`, in **absolute rad/m** — never a fractional or relative comparison.
+2. If `D1 <= 0.1353 rad/m`, **stop**: the bar is satisfied and P3 is the 4800-step run. Equality with the bar
+   **satisfies** it.
+3. If `D1 > 0.1353 rad/m`, run **9600 steps** with the same settings and form
+   `D2 = |beta(P1) - beta(P3 at 9600 steps)|`.
+4. If `D2 <= 0.1353 rad/m`, **report both comparisons** and use the **9600-step** result as the final P3 value.
+5. If `D2 > 0.1353 rad/m`, the freeze **fails** (Option A). **9600 is the maximum permitted extension**: there is
+   no third rung, no re-tuned bar, and no selection of the better-looking of two results.
+
+**Rule — Option A: a failed bar closes the campaign as a documented negative finding.** If `D2 > 0.1353 rad/m` at
+9600 steps this campaign closes with the finding *"beta not converged in step count at 9600 steps; freeze fails"*,
+the failing numbers attached, and **the bar is not re-examined** — not widened, not replaced, not reinterpreted as
+a tolerance. Any re-examination of the bar is a **v7 prereg** with its own filing date, never an edit to this one.
+
+**Rule — the doubled run is additional, never a replacement.** Every P3 rung that was run is reported with its own
+`beta`, its own `D` and the bar beside it. `U_beta,P` is computed from the P1 fit against the **final rung reached**
+(§7.4), and if that rung fails the bar then **both numbers are preserved on the record** and neither is withdrawn.
+
+**What the half-difference is, and is not.** `0.5 * |beta(P1) - beta(P3)|` is an **empirical sensitivity estimate**
+of step-count sensitivity (record length and settling): the timestep is unchanged between the rungs, so it is
+**not** evidence of temporal-discretisation convergence and **not** a rigorous bound on total numerical error
+(§7.4 item 3). It is quoted under that name wherever it appears, including inside the `U_beta,P` maximum of §7.4.
 
 **Rule — `F_P` enters `T_M` as `100 * max(0.01, 3 * F_P)`** [GEN]. The `0.01` floor means that until
 `F_P` exceeds **0.003333**, `T_M` is pinned at **1.00 %** and the P1 magnitude measurement is not decision-
@@ -1051,6 +1107,11 @@ control run. **Rule:** a graded run without both self-tests is not a graded resu
 | the plane each number is quoted at | five planes exist (§4.1); an unattributed `\|Gamma\|` is not a datum |
 | which `beta` branch was used | `beta_one` and `beta_two` are not interchangeable; see DR-24 and DR-25 |
 | the `Z0` assumed | §2.3 fixes a **bracket**, not a value; a single `Z0` with no bracket is an undeclared assumption |
+| **the eleven-key geometry fingerprint the freeze was taken over** | a free-standing `beta` is not a frozen `beta`. The frozen geometry is exactly these eleven keys and no others — `h_m`, `w_m`, `eps_r`, `cell_m`, `n_steps`, `station_window_m`, `n_stations`, `x_centroid_m`, `x_load_m`, `load_column`, `f0_hz` (`emfit/frozen_beta.py`, `REQUIRED_GEOMETRY_KEYS`). A record missing any of them, or carrying an unknown key, is **refused by name**; a load-state key (load present, load value, termination) must **not** appear, because the P1 twin and the graded run have to share one fingerprint |
+| **the step count the graded run actually ran, which must equal the frozen `n_steps`** | `n_steps` is one of the eleven keys, so a graded run at a different step count is refused by name rather than silently graded against a different dispersion (§7.4). The frozen `n_steps` is the **final P3 rung** of §10.1's ladder, because that rung's `beta` is the one transferred |
+| `f0_hz` = the tone the run **asks for**, **6.0e9** Hz, not the DFT-snapped bin | the snap depends on the record length (`emfit/studies.py:2622`), so a snapped tone would differ between the 2400-step and the 4800-step rungs and **one freeze could not cover both**. The snapped bin is a property of a particular run, not of the geometry |
+| the **load plane** as a column and a length, `load_column = 55`, **22.0 mm**, stated explicitly | the driver's default load plane is **20 mm** (column 50), which is **not** the preregistered plane, so an unstated plane silently grades a different geometry. The freeze side and the graded side must state the plane through the **same** code path, because the fingerprint carries no tolerance |
+| **which P3 rung produced the frozen `beta`** | `U_beta,P` contains a step-count term, so the record must name the rung it came from (4800 or 9600) and carry `beta(P1)` and `beta(P3)` beside `beta_engine`, exactly as §7.4 carries `sigma_beta` |
 
 **Rule — `fit.residual` is carried, not summarised.** A report that says "the fit converged" without the
 residual has replaced a number with an assertion, and this file's whole posture is that numbers keep their
