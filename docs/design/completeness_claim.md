@@ -285,3 +285,65 @@ an earlier document, the earlier document is what should be re-read, not this on
 4. **Add pillar-1 coverage for the forthcoming C9 check** when C9 lands, with the same discipline
    used in section 2: a reproducible artefact, a delta or a tolerance, and a number of paths
    reviewed that a reviewer can re-count.
+5. **ADR-011 (Rule 23) cannot be filed: the decision record is at capacity.** The
+   registry layer was measured at 30,713 B against its 30,720 B cap, and
+   `docs/kb/REGISTRY/decisions.md` at 24,564 B against its own 24,576 B header
+   budget, before this rule existed. The index row alone lands at 24,641 B -- 65 B
+   over the per-file budget and 70 B over the layer cap -- so no wording of the
+   entry fits. The drafted ADR-011 is not filed and its identifier is not used
+   anywhere. This is a capacity wall, not a formatting problem, and it needs a
+   governed ruling before the next decision is recorded; raising the cap to fit the
+   document it is complaining about is the same defect class section 10 names.
+   `total_ingest` is 64,851 B of its 100,000 B cap, so the binding constraint is the
+   registry layer allocation, not the global one.
+6. **The register that `decisions.md` indexes does not exist.** `decisions.md` :15-20
+   names `docs/design/decision_register.md` as the authority it reconstructs, and
+   that path is ABSENT repo-wide. The ADR-004..ADR-010 bodies exist only inside
+   `decisions.md` itself; `docs/design/dispatch_log.md` exists but is a dispatch
+   authorisation table carrying none of the ADR labels. A pointer to a file that was
+   never written is the appearance of a record without a record -- the same family as
+   section 10, one level up: section 10 is about checks that do not test, this is
+   about an index whose authority is not there.
+
+## 10. Rule 23 -- the appearance of verification: four recorded instances, and a mechanical remedy
+
+Appended after section 9 rather than slotted above it: sections 1-9 are cited by
+number from elsewhere in the tree, and renumbering a document that is cited by
+number would break those pointers to buy nothing but tidiness.
+
+A check can be present in the pipeline and yet not test what it claims to test.
+When this happens, the artefact "passes" by not being tested. Four recorded
+instances, each caught by a different mechanism:
+
+1. A sweep keyed on a syntactic marker that is correct in the adjacent context,
+   clearing a defect on two passes (C12 s3/s4). See
+   `docs/kb/CORE/00_invariants.md:30` and
+   `docs/handover/te_conformance_c12_s3_return.md:49`.
+2. A ratchet with two arms where arm 1 masks arm 2's failure (A12). Arm 1
+   (count <= 125) was satisfied by 124 entries while arm 2 (docs/kb
+   zero-tolerance) was red.
+3. A "recovery" that is algebraic identity with the input (C6/Q1):
+   `k0 = beta / sqrt((beta*c/omega)^2) = omega/c` returns its own input.
+   See `docs/analysis/c12_frequency_provenance.md:15`.
+4. A verdict that is null in every producing run while the control is non-null
+   (Campaign B): the null verdict in all eight producing runs, against a control
+   whose verdict reads measured 2.100669675, passed false. The acceptance check
+   never executed on the data it claims to have accepted. See
+   `docs/analysis/campaign_b_closure_record.md` section 7.
+
+**Rule 23.** A null verdict is not a pass, and a null verdict in every producing
+run while the control produces a non-null verdict means the acceptance check did
+not execute on the producing runs. Every acceptance check must demonstrate (a) it
+ran on every producing record, (b) it produced a non-null outcome, (c) the
+outcome is preserved in the artifact. Null is a finding, not an absence of
+finding.
+
+The remedy is mechanical: **every check must demonstrate it ran on the data it
+claims to validate, with a non-null outcome, and the outcome must be preserved in
+the artifact.** A check that cannot be shown to have run is not a check.
+
+This is a defect class, not four bugs. Each of the four was closed by a different
+mechanism -- a re-keyed sweep, an unmasked ratchet arm, an injection test, a
+control run -- which is the argument for the class: no single mechanism would
+have caught all four, so the remedy cannot be a single mechanism either. The
+common requirement is the three-part demonstration above.
