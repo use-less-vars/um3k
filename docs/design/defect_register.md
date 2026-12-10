@@ -1256,3 +1256,39 @@ A 50 Ω series load absorbs `4*Z0*R/(2*Z0+R)^2` = **0.4120456** at Z0 = 61.12 Ω
 
 **Gates:** citing `passivity_status_str` as evidence of energy conservation; adding passivity as a validation step in any report while the estimators remain unpaired.
 
+## DR-64 — two or more loads silently disable the single-element guards
+
+- **id:** DR-64
+- **title:** a multi-load record keeps publishing S11/S21 after the cut plane and the probe-on-element guard have stopped applying
+- **status:** FIXED — refusal added, regression test added (this entry; the commit is the one that adds it, `git log --grep DR-64`)
+- **severity:** HIGH — the protections the study advertises stop applying while the record still yields numbers
+- **opened:** 2026-12-10 (this entry)
+
+**What is wrong.** `cut_index` is resolved as the single load's column and `None` otherwise, and every downstream protection is written `if cut_index is not None`. On a record with two or more loads those protections therefore STOP APPLYING instead of refusing the record: `_probe_plane` returns `on_element = False` unconditionally, so a station can land on a lumped element's own column, where the element's boundary condition IS the plane and the |S21| taken there is the element's own travelling-wave pair rather than a transmission past it; and a named extraction plane has no cut to be ordered against. `load_edges_used`, `load_resistance_used` and `ix_load` are last-load-wins, so the record describes whichever element the loop happened to end on. Nothing raised, nothing warned.
+
+**Evidence.** `emfit/studies.py`: `cut_index = int(loads_used[0]["column"]) if len(loads_used) == 1 else None` (pre-fix); `_probe_plane(js, cut_index=cut_index, ...)` returns `(requested, False, 0)` when `cut_index is None`; `ix_load` is reassigned inside `for load in loads:` so only the last load's position is guarded. Read-only recon 2026-12-10 (51 tool calls, directory-by-directory census of `emfit/`, `tests/`, `experiments/`, `artifacts/`, `tools/`, `probes/` and the remaining trees): NO call site in the repository passes more than one load. No artefact depends on the multi-load behaviour, which is why the loss was never observed.
+
+**Candidate causes.** The load loop was introduced for the netlist/trace record before the study had single-element S-parameter semantics; the guards were then written against `cut_index is not None` rather than against the load count.
+
+**What closes it.** A refusal as the first statement of the load block: two or more loads raise `ValueError` naming DR-64, before any state is built and before any stepping. The s21_plane refusal that duplicated the rule (`len(loads_used) != 1`) was removed as unreachable, so the load count has one home.
+
+**Gates:** `tests/test_studies.py` green; the new refusal test runs in setup only; if multi-load semantics are ever defined, this entry is what has to be reopened first.
+
+## DR-65 — a load inside the far absorber reports Gamma = 0 for any element
+
+- **id:** DR-65
+- **title:** the load position guard admits columns inside the PML, where the layer removes the reflection before it returns
+- **status:** FIXED — guard tightened to the strip's interior, regression test added (this entry; the commit is the one that adds it, `git log --grep DR-65`)
+- **severity:** HIGH — a nonsense pass: a short, an open and anything in between all report the same reflection
+- **opened:** 2026-12-10 (this entry)
+
+**What is wrong.** The only position guard was `ix_port < ix_load < nx`. The absorber occupies the last `n_pml` cells at each named wall, so the node layers from `nx - n_pml` outward are inside it. A load placed there is not a load: the layer removes the outgoing wave before the reflection can travel back to the stations, so the two-wave fit over the nine stations sees a wave that never returned and reports Gamma ~ 0 regardless of the element's value. The number is stable, plausible and meaningless — and it agrees with what a matched termination is expected to look like, so the failure mode is a PASS, not a warning.
+
+**Evidence.** `emfit/studies.py` load loop, pre-fix guard `if not ix_port < ix_load < nx`. Default geometry `nx = n_pml + n_ref + n_line = 6 + 2 + 54 = 62`, so the far absorber begins at node column 56 and columns 56..61 (x = 22.4..24.4 mm) were all legal under the pre-fix guard, while the station span ends at 20.0 mm.
+
+**Candidate causes.** The guard was written against the grid's extent instead of the physical strip's interior. The two predicates differ because the strip's `E_x` edges genuinely do run out to the wall column.
+
+**What closes it.** `ix_load < nx - n_pml`, i.e. the column where the absorber's cells begin is excluded and the furthest legal column on the default mesh is 55 (x = 22.0 mm). The refusal names the absorber and prints the tightened bound.
+
+**Gates:** `tests/test_studies.py` green; a geometry change re-derives the bound from `n_pml` and never from a literal.
+

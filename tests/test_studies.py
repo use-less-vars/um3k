@@ -2961,3 +2961,41 @@ def test_a_two_plane_split_reports_the_forward_ratio_not_the_projection_one():
     assert complex(s21) != pytest.approx(a_e_cut / a_e_port)
     assert complex(gamma_cut) == pytest.approx(a_b_cut / a_f_cut)
 
+
+# ---------------------------------------------------------------------------
+# the load guards: one load per record, and none inside the absorber
+# ---------------------------------------------------------------------------
+def test_microstrip_wave_refuses_two_loads():
+    """A second load is refused, not merged: this record describes one element.
+
+    The cut, the freed edges, ``s21_plane`` and the probe-on-element guard are
+    all resolved from ONE load's column, so a record carrying two has no
+    semantics here -- and, before this refusal, every one of those guards
+    silently stopped applying instead (DR-64).  Both positions below are legal
+    on their own: what is refused is the count, not the columns, and it is
+    refused during setup, before the grid is stepped.
+    """
+    with pytest.raises(ValueError, match="DR-64"):
+        studies.microstrip_wave(
+            nsteps=8,
+            loads=(Load(15.2e-3, "series_r", 50.0),
+                   Load(16.0e-3, "series_r", 50.0)),
+        )
+
+
+def test_microstrip_wave_refuses_a_load_inside_the_far_absorber():
+    """A load in the absorber's own cells is not a load, so it is refused.
+
+    The layer removes the outgoing wave before the reflection can travel back
+    to the stations, so the extraction reports Gamma = 0 for a short, an open
+    and anything in between: a pass that means nothing (DR-65).  On the default
+    mesh (``nx`` = 62, ``n_pml`` = 6) the far absorber begins at node column 56,
+    which at the 0.4 mm cell is x = 22.4 mm -- inside the grid, and therefore
+    the shape of the bug rather than a typo in the position.
+    """
+    with pytest.raises(ValueError, match="DR-65"):
+        studies.microstrip_wave(
+            nsteps=8,
+            loads=(Load(22.4e-3, "series_r", 50.0),),
+        )
+

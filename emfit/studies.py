@@ -3203,27 +3203,41 @@ def microstrip_wave(
     # unbound when there are no loads).  ``None`` unless ``load_edge_dump`` or
     # ``load_trace`` asked for the record (a netlist hangs on them too, so it
     # asks for them as well).
-    # With several loads the LAST series-R one wins; that is the one a
-    # single-element record can describe.
+    # One load is all this record describes (DR-64), so this is that load's
+    # list.
     load_edges_used = None
     # The resistance on that same stamp, kept for ``load_trace``: the
     # conductance path has no MNA to ask for a current, so it rebuilds one from
     # the recorded edge fields and this value.  ``None`` when no series-R load
     # was stamped (netlist path, or no load at all).
     load_resistance_used = None
-    # The last load's node column, out of the same loop scope and for the same
+    # The load's node column, out of the same loop scope and for the same
     # reason: ``None`` when the record carries no load at all.  Read below to
     # decide whether a named extraction plane is still in front of the element.
     ix_load = None
     if loads:
+        if len(loads) > 1:
+            raise ValueError(
+                f"{len(loads)} loads were given, and this record describes "
+                "one: the cut, the freed edges, S21's plane and the "
+                "probe-on-element guard are all resolved from ONE load's "
+                "column, so a second load has no semantics here.  Pass a "
+                "single load per solve until multi-load semantics are "
+                "defined (DR-64).")
         sigma = np.zeros(cc.n_edges, dtype=float)
         eps = np.array(m_eps, dtype=float)
         for load in loads:
             ix_load = int(np.floor(float(load.position) / cell + 0.5))
-            if not ix_port < ix_load < nx:
+            if not ix_port < ix_load < nx - n_pml:
                 raise ValueError(
                     f"load at {load.position!r} m lands on node column "
-                    f"{ix_load}, outside the strip ({ix_port} < ix < {nx})")
+                    f"{ix_load}, which is not on the strip's interior "
+                    f"({ix_port} < ix < {nx - n_pml}): the absorber occupies "
+                    f"the last {n_pml} cells before the far wall, and a load "
+                    "inside it is not a load -- the layer removes the "
+                    "outgoing wave before the reflection can travel back, so "
+                    "the extraction reports Gamma = 0 whatever the element "
+                    "is (DR-65).")
             if load.kind == "series_r":
                 edges = cc.idx_ex(np.array([ix_load]), j_points, k_strip).ravel()
                 # ``load_trace`` is one more reason to keep the cut's edge
@@ -3279,7 +3293,7 @@ def microstrip_wave(
     # the span between the two planes does not contain the load at all, so the
     # ratio stops describing the load and describes the line instead.  A NAME
     # (``"cut"``) is still only ever the cut itself.
-    cut_index = int(loads_used[0]["column"]) if len(loads_used) == 1 else None
+    cut_index = int(loads_used[0]["column"]) if loads_used else None
     ix_extract = None
     if s21_plane is not None:
         if not loads_used:
@@ -3287,10 +3301,6 @@ def microstrip_wave(
                 "s21_plane was asked for on a load-free record: there is no "
                 "cut for it to name.  Leave it None, which measures the "
                 "station span a load-free run wants.")
-        if len(loads_used) != 1:
-            raise ValueError(
-                f"s21_plane names one plane but this record carries "
-                f"{len(loads_used)} loads: one load, one cut, one plane.")
         if excite == "pulse":
             raise ValueError(
                 "s21_plane is a single-tone extraction, and excite=\"pulse\" "
