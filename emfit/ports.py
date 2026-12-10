@@ -976,6 +976,85 @@ def fit_beta(z, v, n_wave=1) -> BetaFit:
     )
 
 
+def fit_at_fixed_beta(z, v, beta, n_wave=2) -> BetaFit:
+    """Solve the travelling-wave amplitudes at a *supplied* phase constant.
+
+    This is :func:`fit_beta` with the search removed.  ``beta`` is taken as
+    given, the model is linear in the amplitudes, so one least-squares solve
+    returns them; nothing is minimised, nothing is scanned, and ``beta`` comes
+    back exactly as it went in.  Everything else is :func:`fit_beta`'s: the
+    amplitudes are referred to ``z = 0``, ``gamma = B / A`` therefore is a
+    reflection coefficient at the origin of the ``z`` axis, and the fit is
+    checked exactly as there (same length, at least ``n_wave + 2`` stations, a
+    non-zero span, finite values).
+
+    Two defaults differ, both because the caller who already knows ``beta`` is
+    after something else than a fitted phase constant.  ``n_wave`` defaults to
+    two: a fixed phase constant is only worth imposing when the second wave
+    carries a reflection that :func:`reflection_at_plane` will then move to
+    another plane, whereas a one-wave fit returns ``gamma = 0`` exactly (there
+    is no ratio to form) and its amplitude is the same either way.  And there
+    is no warning about conditioning, because the caller, not a scan, chose
+    ``beta``.
+
+    ``residual`` is the misfit that the supplied ``beta`` leaves, which makes it
+    the honest measure of how wrong that ``beta`` is: a two-wave model fits a
+    two-wave dataset to roundoff at the right phase constant and departs from it
+    elsewhere, so a ``residual`` near zero is what licenses reading ``gamma`` as
+    a measurement rather than as a number.
+
+    Raises:
+        ValueError: If ``z`` and ``v`` differ in length, hold too few stations,
+            span no distance, hold non-finite values, if ``beta`` is not
+            finite, or if ``n_wave`` is not 1 or 2.
+    """
+    z = np.asarray(z, dtype=float).ravel()
+    v = np.asarray(v, dtype=complex).ravel()
+    if z.size != v.size:
+        raise ValueError(
+            f"z and v must hold the same number of stations, got {z.size} and "
+            f"{v.size}")
+    n_wave = int(n_wave)
+    if n_wave not in (1, 2):
+        raise ValueError(f"n_wave must be 1 or 2, got {n_wave}")
+    if z.size < n_wave + 2:
+        raise ValueError(
+            f"a {n_wave}-wave fit needs at least {n_wave + 2} stations to leave "
+            f"a residual to judge, got {z.size}")
+    if not np.all(np.isfinite(z)) or not np.all(np.isfinite(v)):
+        raise ValueError("z and v must be finite")
+    beta = float(beta)
+    if not np.isfinite(beta):
+        raise ValueError(f"beta must be finite, got {beta}")
+
+    order = np.argsort(z, kind="stable")
+    z, v = z[order], v[order]
+    span = float(z[-1] - z[0])
+    if span <= 0.0:
+        raise ValueError(
+            "all stations sit at the same place: no amplitude can be resolved "
+            "across a zero span")
+
+    residual, amps = _fit_at(z, v, beta, n_wave)
+    forward = complex(amps[0])
+    backward = complex(amps[1]) if n_wave == 2 else complex(0.0, 0.0)
+    if n_wave == 2:
+        gamma = (backward / forward) if forward != 0.0 else complex(0.0, 0.0)
+    else:
+        gamma = complex(0.0, 0.0)
+
+    return BetaFit(
+        beta=beta,
+        forward=forward,
+        backward=backward,
+        gamma=gamma,
+        residual=float(residual),
+        n_stations=int(z.size),
+        n_wave=n_wave,
+        span=span,
+    )
+
+
 @dataclass(frozen=True, eq=False)
 class LineFit:
     """A travelling-wave fit that carries a loss as well as a phase constant.
@@ -1701,6 +1780,39 @@ def deembed_reflection(gamma, beta, distance):
     """
     out = np.asarray(gamma, dtype=complex) * np.exp(
         -2j * complex(beta) * float(distance))
+    return complex(out) if out.ndim == 0 else out
+
+
+def reflection_at_plane(gamma, beta, from_x, to_x):
+    """Move a reflection coefficient towards the load, from ``from_x`` to ``to_x``.
+
+    The forward wave is ``exp(-1j beta x)`` throughout this module, so
+    ``V(x) = A exp(-1j beta x) + B exp(+1j beta x)`` has reflection coefficient
+    ``(B / A) exp(+2j beta x)`` on the plane ``x``, and moving that plane from
+    ``from_x`` to ``to_x`` multiplies it by ``exp(+2j beta (to_x - from_x))``.
+
+    This is the **inverse direction** of :func:`deembed_reflection`, which is
+    the one function this could be confused with: there a positive ``distance``
+    moves the plane *upstream*, towards the source, by ``exp(-2j beta
+    distance)``.  Here the shift is written as the two planes it joins, and a
+    positive ``to_x - from_x`` moves *downstream*, towards the load, along
+    ``+x``.  The two agree once each is given the other's sign convention --
+    ``reflection_at_plane(g, b, xa, xb) == deembed_reflection(g, b, xa - xb)``
+    -- and disagree by whole turns if the arguments are swapped, so prefer this
+    one whenever both planes name themselves.
+
+    ``beta`` may be complex, with ``beta = beta' - 1j * alpha`` and ``alpha > 0``
+    [1/m] for a lossy line: the factor then has magnitude
+    ``exp(-2 alpha (to_x - from_x))``, a reflection moving downstream *shrinking*
+    by the round trip over that distance, which is the mirror of the growth
+    :func:`deembed_reflection` shows upstream.
+
+    Returns:
+        ``gamma * exp(2j * beta * (to_x - from_x))``: a complex scalar for
+        scalar input, an array shaped like ``gamma`` otherwise.
+    """
+    out = np.asarray(gamma, dtype=complex) * np.exp(
+        2j * complex(beta) * (float(to_x) - float(from_x)))
     return complex(out) if out.ndim == 0 else out
 
 

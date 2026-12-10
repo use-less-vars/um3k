@@ -28,12 +28,14 @@ from emfit.ports import (
     deembed_reflection,
     deembed_transmission,
     edge_path_voltage,
+    fit_at_fixed_beta,
     fit_station_impedance,
     plate_current,
     power_current_check,
     probe_voltage,
     read_touchstone,
     reflection,
+    reflection_at_plane,
     sigma_beta_from_curvature,
     suggest_probe_spacing,
     transmission,
@@ -709,3 +711,180 @@ def test_power_current_ratio_follows_the_standing_wave():
     assert np.max(np.abs(ratio - 1.0)) > 0.15
     assert np.max(np.abs(ratio - 1.0)) < ((1.0 + abs(gamma))
                                           / (1.0 - abs(gamma))) ** 2 - 1.0
+
+
+# ---------------------------------------------------------------------------
+# a fixed phase constant: amplitudes as a linear solve, and the plane they sit on
+# ---------------------------------------------------------------------------
+#: Geometry of the analysed tone.  A 0.4 mm cell, nine flux stations every third
+#: cell (10.4 mm to 20.0 mm, centroid 15.2 mm), a port at 3.2 mm and the load
+#: plane at 22.0 mm.  ``TONE_BETA`` is the phase constant the station fit finds on
+#: that tone and ``TONE_Z0`` the line impedance the analysis uses; with the 300
+#: ohm reactance of the cut they fix the reflection the load plane carries.
+TONE_CELL = 0.4e-3
+TONE_BETA = 230.33285017781705
+TONE_Z0 = 48.685768
+TONE_X_CUT = 300.0
+X_PORT = 3.2e-3
+X_MID = 15.2e-3
+X_LOAD = 22.0e-3
+
+
+def _tone_x() -> np.ndarray:
+    """The nine station positions [m]: every third 0.4 mm cell, 10.4 to 20.0 mm."""
+    return TONE_CELL * np.arange(26, 51, 3)
+
+
+def _tone_voltage(gamma_mid: complex, beta: float = TONE_BETA):
+    """Positions about the mid plane, and ``v`` for ``B / A = gamma_mid`` there."""
+    u = _tone_x() - X_MID
+    return u, np.exp(-1j * beta * u) + gamma_mid * np.exp(1j * beta * u)
+
+
+def _cut_reflection() -> complex:
+    """Reflection the 300 ohm cut leaves on the load plane, ``Ze / (Ze + 2 Z0)``.
+
+    The cut is a capacitance in parallel with the line -- ``Ze`` is ``Z0`` in
+    parallel with ``1j * 300`` ohm of reactance -- and the reflection follows
+    from the impedance it presents against the ``2 Z0`` looking upstream.
+    """
+    z_e = 1.0 / (1.0 / TONE_Z0 + 1j / TONE_X_CUT)
+    return z_e / (z_e + 2.0 * TONE_Z0)
+
+
+def test_fit_at_fixed_beta_recovers_the_two_amplitudes():
+    """A synthetic two-wave dataset returns exactly at the beta it was built with.
+
+    ``v = A exp(-j beta u) + B exp(+j beta u)`` is in the model's span when the
+    supplied ``beta`` is the one it was built with, so the least-squares solve
+    is exact: roundoff residual, ``A`` and ``B`` to machine precision, and
+    ``gamma = B / A`` on the plane ``u = 0``.  Nothing is fitted -- the beta
+    that comes back is the beta that went in, and a one-wave fit still has no
+    ratio to form while a three-wave one is not a model at all.
+    """
+    gamma_mid = 0.33 * np.exp(-1j * 2.0944)
+    u, v = _tone_voltage(gamma_mid)
+    fit = fit_at_fixed_beta(u, v, TONE_BETA)
+
+    assert fit.beta == TONE_BETA
+    assert fit.n_wave == 2
+    assert fit.n_stations == u.size == 9
+    assert fit.span == pytest.approx(float(u[-1] - u[0]))
+    assert fit.residual < 1e-12
+    assert abs(fit.forward - 1.0) <= 1e-10
+    assert abs(fit.backward - gamma_mid) <= 1e-10 * abs(gamma_mid)
+    assert abs(fit.gamma - gamma_mid) <= 1e-10 * abs(gamma_mid)
+    # one wave has no ratio to form; a third wave is not a model
+    assert fit_at_fixed_beta(u, v, TONE_BETA, n_wave=1).gamma == 0.0
+    with pytest.raises(ValueError):
+        fit_at_fixed_beta(u, v, TONE_BETA, n_wave=3)
+
+
+def test_fixed_beta_reference_plane_is_a_free_choice():
+    """Fitting about the mid plane or about ``x = 0`` is the same measurement.
+
+    ``gamma`` is referred to the origin of whatever ``z`` array it was fitted
+    on, so the two fits quote the same wave on two planes; moving the second
+    one to the first must reproduce it to roundoff.  The reference plane is
+    therefore a free, exact choice and never a modelling decision -- which is
+    what lets the port plane be used as the origin without cost.
+    """
+    gamma_mid = 0.33 * np.exp(-1j * 2.0944)
+    u, v = _tone_voltage(gamma_mid)
+
+    at_mid = fit_at_fixed_beta(u, v, TONE_BETA).gamma          # plane at X_MID
+    at_zero = fit_at_fixed_beta(_tone_x(), v, TONE_BETA).gamma  # plane at 0
+    assert abs(at_zero - gamma_mid) > 0.1                      # not the same number
+
+    moved = reflection_at_plane(at_zero, TONE_BETA, 0.0, X_MID)
+    assert abs(moved - at_mid) <= 1e-10 * abs(at_mid)
+    assert abs(at_mid - gamma_mid) <= 1e-10 * abs(gamma_mid)
+
+
+def test_fixed_beta_rotation_is_the_plane_shift_and_the_refit_is_not():
+    """A 4.56 % beta error: the *plane shift* is a pure rotation, the refit is not.
+
+    Beta enters a load-plane reflection twice, and the two ways must not be
+    confused.  Through the plane factor it is pure phase: using ``beta2``
+    instead of ``beta`` rotates ``Gamma`` by exactly ``2 (x_L - x_c) (b2 - b)``
+    and cannot touch its magnitude at all, so no single-plane magnitude can ever
+    reveal a wrong beta.  Through a *refit* at the wrong beta it is not a
+    rotation: the two amplitudes are free, so part of the forward wave is
+    attributed to the backward one, the residual leaves roundoff and both the
+    magnitude and the phase of the recovered load gamma move by amounts the
+    rotation does not predict.  On this geometry the plane rotation is 8.18 deg
+    while the refit moves the phase 12.43 deg -- and the magnitudes differ by
+    3 %.
+    """
+    beta2 = 1.0456 * TONE_BETA
+    gamma_mid = 0.33 * np.exp(-1j * 2.0944)
+    u, v = _tone_voltage(gamma_mid)
+    gamma = fit_at_fixed_beta(u, v, TONE_BETA).gamma
+
+    at_load = reflection_at_plane(gamma, TONE_BETA, X_MID, X_LOAD)
+    rotated = reflection_at_plane(gamma, beta2, X_MID, X_LOAD)
+    rotation = 2.0 * (X_LOAD - X_MID) * (beta2 - TONE_BETA)
+    print(f"{100.0 * (beta2 / TONE_BETA - 1.0):.4f} % beta error -> plane rotation "
+          f"{rotation:.9f} rad = {np.degrees(rotation):.4f} deg")
+    assert abs(np.angle(rotated / at_load) - rotation) <= 1e-12
+    assert abs(abs(rotated) - abs(at_load)) <= 1e-15 * abs(at_load)
+
+    refit = fit_at_fixed_beta(u, v, beta2)
+    refit_load = reflection_at_plane(refit.gamma, beta2, X_MID, X_LOAD)
+    print(f"refit at that beta: residual {refit.residual:.6f}, |Gamma_L| "
+          f"{abs(at_load):.6f} -> {abs(refit_load):.6f}, phase "
+          f"{np.degrees(np.angle(refit_load / at_load)):.4f} deg")
+    # the amplitudes absorb the error: the residual is no longer roundoff, the
+    # magnitude moves, and the phase moves further than the plane rotation
+    assert refit.residual == pytest.approx(0.019440, abs=1e-6)
+    assert abs(refit_load) == pytest.approx(0.319702, abs=1e-6)
+    assert np.angle(refit_load / at_load) == pytest.approx(0.216872, abs=1e-6)
+
+
+def test_two_basis_separation_exceeds_half_a_turn():
+    """The span must separate the two exponentials, or the fit proves nothing.
+
+    ``exp(-j beta z)`` and ``exp(+j beta z)`` are told apart by the phase each
+    accumulates across the span: ``2 beta (z_last - z_first)``.  Below ``pi``
+    the two columns of the model matrix are within a half turn of each other and
+    the split is ill-conditioned; here it is 4.42 rad, so the amplitudes of
+    (:func:`fit_at_fixed_beta`) are a well-posed solve and not an interpolation.
+    """
+    x = _tone_x()
+    separation = 2.0 * TONE_BETA * (x[-1] - x[0])
+    print(f"two-basis separation 2*beta*span = {separation:.9f} rad = "
+          f"{np.degrees(separation):.4f} deg")
+    assert separation > np.pi
+    assert separation == pytest.approx(4.4223907, abs=1e-6)
+
+
+def test_fixed_beta_end_to_end_recovers_the_load_reflection():
+    """Synthetic stations built from a cut's reflection come back as that reflection.
+
+    ``Gamma_L`` is what the 300 ohm cut presents on the load plane; the stations
+    sit between the port and the load, so the wave there carries
+    ``B / A = Gamma_L exp(-2j beta (x_L - x_c))``.  Fitting at the known beta and
+    moving the result downstream from ``x_c`` to ``x_L`` must return ``Gamma_L``
+    in magnitude and in phase alike -- the whole path a study takes, minus the
+    solver.  The last check pins the two plane functions against each other: the
+    downstream one is the upstream one with the sign of the distance flipped, so
+    a mixed-up convention cannot pass both.
+    """
+    gamma_load = _cut_reflection()
+    u, v = _tone_voltage(gamma_load * np.exp(-2j * TONE_BETA * (X_LOAD - X_MID)))
+    fit = fit_at_fixed_beta(u, v, TONE_BETA)
+    assert fit.residual < 1e-12
+
+    recovered = reflection_at_plane(fit.gamma, TONE_BETA, X_MID, X_LOAD)
+    print(f"Gamma_L = {abs(gamma_load):.12f} at "
+          f"{np.degrees(np.angle(gamma_load)):.9f} deg")
+    assert abs(abs(recovered) - abs(gamma_load)) <= 1e-10 * abs(gamma_load)
+    assert abs(np.angle(recovered / gamma_load)) <= 1e-10
+    assert abs(recovered - gamma_load) <= 1e-10 * abs(gamma_load)
+
+    rng = np.random.default_rng(20250517)
+    for _ in range(5):
+        g = complex(rng.normal(), rng.normal())
+        for xa, xb in ((X_PORT, X_LOAD), (X_LOAD, X_PORT), (X_MID, X_MID)):
+            assert abs(reflection_at_plane(g, TONE_BETA, xa, xb)
+                       - deembed_reflection(g, TONE_BETA, xa - xb)) <= 1e-12
