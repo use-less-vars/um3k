@@ -1,0 +1,50 @@
+{
+  "record": "c9 xbase pulse capture (Campaign A)",
+  "capture_path": "tools/host/c9/out/pulse_pml_capture.npz",
+  "sha256": "0181496b2dff443c33cd881d5d6e7101d67720659cfdb4bfa078094818121880",
+  "bytes": 406892,
+  "producing_script": "tools/host/c9/run_c9_capture.sh",
+  "solver": "openEMS",
+  "geometry": {
+    "nx": 440,
+    "ny": 60,
+    "nz": 33,
+    "ix_port": 7,
+    "n_pml": 6,
+    "n_open": 0,
+    "cells": [
+      18,
+      60,
+      120,
+      200
+    ],
+    "station_cells": [
+      18,
+      60,
+      120,
+      200
+    ]
+  },
+  "frequency_hz": 6146493477.532686,
+  "study_beta": 129.80678390351662,
+  "study_eps_eff": 1.0153636201915301,
+  "n_stations_phasor": 406,
+  "n_stations_phasor_note": "the header field n_stations=4 counts the four captured time-series columns (station_cells [18, 60, 120, 200]); the phasor vector study_v_stations itself has 406 entries.",
+  "retention_note": "tracked despite the global *.npz rule because the authorisation forbids new solves, so this capture cannot be regenerated and an ordinary regenerable field dump it is not.",
+  "dependent_documents": [
+    {
+      "path": "docs/analysis/c6_estimator_benchmark.md",
+      "sections": [
+        "3.6",
+        "4.6",
+        "4.7"
+      ],
+      "role": "every number in these sections is computed from this capture"
+    },
+    {
+      "path": "path fixed in the next commit",
+      "role": "pre-registered spatial-2beta analysis; this capture is its declared primary input"
+    }
+  ],
+  "integrity_claim": "the sha256 above is of the capture content and is the integrity anchor for this record; no git blob id is recorded here because no commit of this file exists yet."
+}

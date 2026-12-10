@@ -79,6 +79,20 @@ tools/host/*/out/
 # that reason only - do not widen this exemption to other evidence directories.
 !evidence/c6_mesh/**/*.npz
 
+# c9 pulse capture: ONE named file, not a directory glob, and it does not
+# widen the c6 exemption above. It is the capture behind every number in
+# docs/analysis/c6_estimator_benchmark.md sections 3.6 and 4.6 and the declared
+# primary input of the pre-registered spatial-2beta analysis. Decisive reason:
+# the authorisation forbids new solves, so it cannot be regenerated, and losing
+# the working tree would destroy the input to an authorised analysis.
+# git cannot re-include a file inside an excluded directory (line 52), so the
+# directory is re-included and immediately re-emptied, then only the named
+# capture and its MANIFEST.json are let through.
+!tools/host/c9/out/
+tools/host/c9/out/*
+!tools/host/c9/out/pulse_pml_capture.npz
+!tools/host/c9/out/MANIFEST.json
+
 # Cited evidence logs are exempt from the *.log rule (committed docs cite them by line)
 !evidence/logs/*.log
 !evidence/**/*.log
