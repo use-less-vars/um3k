@@ -1,0 +1,208 @@
+{
+  "diagnostic": "q4_sigma_gneg",
+  "purpose": "does the frozen estimator's covariance algebra assign a different sigma to Gamma- than to Gamma+",
+  "frozen_module": "tools/host/c9/spatial_2beta.py",
+  "frozen_module_sha256": "58e398b884ecbe04bba23f043cc3f2a28d8cb4a1c2a092459ab12b70581d716a",
+  "capture": "tools/host/c9/out/pulse_pml_capture.npz",
+  "receipt": "evidence/p1_spatial_2beta_v2/primary.json",
+  "mode": "IMPORT ONLY - the module is never run as a script, no file under evidence/ is written, no gate is changed",
+  "GATE_REPRODUCED": true,
+  "gate": {
+    "reproduced": {
+      "gamma_abs": 0.0003421743753572897,
+      "amp_neg": 0.00019400680386591354,
+      "sigma_gamma": 5.7395034068709613e-05,
+      "kappa_hat": 80.70274180764721
+    },
+    "receipt_values": {
+      "gamma_abs": 0.0003421743753572897,
+      "amp_neg": 0.00019400680386591354,
+      "sigma_gamma": 5.7395034068709613e-05,
+      "kappa_hat": 80.70274180764721
+    },
+    "rel_err": {
+      "gamma_abs": 0.0,
+      "amp_neg": 0.0,
+      "sigma_gamma": 0.0,
+      "kappa_hat": 0.0
+    },
+    "significance": 5.961741828529289,
+    "significance_published": 5.96,
+    "significance_rel_err": 0.0002922531089410612,
+    "beta_far": 129.6255922383317,
+    "k": 259.2511844766634,
+    "far_start": 256,
+    "far_end": 405,
+    "n_stations": 406
+  },
+  "sigma_analytic": {
+    "n": 406,
+    "dof": 806,
+    "rss": 0.0010559532439209523,
+    "sig2": 1.3101156872468392e-06,
+    "kappa_hat": 80.70274180764721,
+    "xtx_inv_diag": [
+      0.0050316501152892846,
+      0.005026056903457919,
+      0.09524956838205344
+    ],
+    "v00": 6.592043748777858e-09,
+    "v11": 6.584715994215492e-09,
+    "sigma_gplus_analytic": 5.7395034068709613e-05,
+    "sigma_gneg_analytic": 5.7395034068709613e-05,
+    "module_sigma_gamma": 5.7395034068709613e-05,
+    "sigma_gplus_vs_module_rel": 0.0,
+    "sigma_gneg_equals_sigma_gplus_exactly": true,
+    "abs_gneg_over_sigma_gneg": 3.3802019114347277,
+    "abs_gpos_over_sigma_gplus": 5.961741828529289,
+    "algebra_note": "G+/- = 0.5*(c0 -/+ i c1) with c0, c1 the complex coefficients of columns 0,1 (cos, sin). Var(Re G+/-) = Var(Im G+/-) = (v00+v11)/4 and Cov(Re,Im) = 0 for BOTH signs, so the frozen algebra assigns one circular Gaussian of identical sigma to Gamma+ and Gamma-; sigma(G-) == sigma(G+) exactly, not approximately."
+  },
+  "gamma_complex": {
+    "kappa_hat": 80.70274180764721,
+    "gamma_pos": {
+      "re": 0.0002002942225041321,
+      "im": 0.0002774266165720524,
+      "abs": 0.0003421743753572897,
+      "arg": 0.9454758156368671
+    },
+    "gamma_neg": {
+      "re": -0.0001940065812711783,
+      "im": -2.93887285752445e-07,
+      "abs": 0.00019400680386591354,
+      "arg": -3.140077823221507
+    },
+    "H": {
+      "re": 3.143820616476891e-06,
+      "im": 0.00013886025192890242,
+      "abs": 0.00013889583569649176,
+      "arg": 1.5481600173594487
+    },
+    "A": {
+      "re": 0.0001971504018876552,
+      "im": 0.00013856636464315,
+      "abs": 0.0002409749330840915,
+      "arg": 0.6126334559284542
+    },
+    "abs_H_over_abs_gpos": 0.405921207721824,
+    "abs_A_over_abs_gpos": 0.7042459939686356,
+    "definitions": "H = (G+ + conj(G-))/2 (real travelling-like part), A = (G+ - conj(G-))/2 (negative-frequency partner)"
+  },
+  "bootstrap": {
+    "n_draws": 400,
+    "seed": 20261,
+    "kappa_fixed": true,
+    "kappa_fixed_at": 80.70274180764721,
+    "kappa_fixed_reason": "to isolate amplitude uncertainty from the kappa search; a re-searched kappa folds the kappa choice's own variance into the amplitude SE",
+    "x_fixed": true,
+    "scheme": "u* = fitted_3col + residual[resample with replacement]; refit the same 3-column complex model at the fixed kappa_hat; G+ = 0.5*(c0 - i c1), G- = 0.5*(c0 + i c1)",
+    "percentiles_order": [
+      2.5,
+      50.0,
+      97.5
+    ],
+    "gamma_pos": {
+      "n": 400,
+      "mean_re": 0.0001964896339320546,
+      "mean_im": 0.0002853642053886206,
+      "se_re": 5.82413093896074e-05,
+      "se_im": 5.1388865093909665e-05,
+      "se_abs": 4.960921460141079e-05,
+      "mean_abs": 0.00035157327526849164,
+      "pct_re": [
+        7.213983537180242e-05,
+        0.00019722037063248338,
+        0.00030903576508888785
+      ],
+      "pct_im": [
+        0.0001802647599396074,
+        0.0002829877845791707,
+        0.00039033523768307267
+      ],
+      "pct_abs": [
+        0.00025840853863571514,
+        0.00035337099518108347,
+        0.0004521721426776307
+      ],
+      "bias_re": -3.8045885720774887e-06,
+      "bias_im": 7.937588816568164e-06,
+      "bias_abs": 9.39889991120196e-06,
+      "obs_re": 0.0002002942225041321,
+      "obs_im": 0.0002774266165720524,
+      "obs_abs": 0.0003421743753572897,
+      "z_abs_obs_over_se_abs": 6.897395536424374,
+      "obs_in_95pct_abs": true,
+      "obs_in_95pct_re": true,
+      "obs_in_95pct_im": true
+    },
+    "gamma_neg": {
+      "n": 400,
+      "mean_re": -0.00020096741913508938,
+      "mean_im": 5.650575833845325e-06,
+      "se_re": 5.111730347867075e-05,
+      "se_im": 5.9729930545875324e-05,
+      "se_abs": 4.9397476721429715e-05,
+      "mean_abs": 0.00021012142642064225,
+      "pct_re": [
+        -0.00030207920127899956,
+        -0.0002007136762583006,
+        -0.00010036771724025365
+      ],
+      "pct_im": [
+        -0.0001247548074891012,
+        6.731789712274659e-06,
+        0.00012036390265059713
+      ],
+      "pct_abs": [
+        0.00011377095321682526,
+        0.00021095304363122054,
+        0.00030601840475494784
+      ],
+      "bias_re": -6.960837863911065e-06,
+      "bias_im": 5.94446311959777e-06,
+      "bias_abs": 1.6114622554728704e-05,
+      "obs_re": -0.0001940065812711783,
+      "obs_im": -2.93887285752445e-07,
+      "obs_abs": 0.00019400680386591354,
+      "z_abs_obs_over_se_abs": 3.9274638451674013,
+      "obs_in_95pct_abs": true,
+      "obs_in_95pct_re": true,
+      "obs_in_95pct_im": true
+    },
+    "rel_se_abs_gneg": 0.2546172388653464,
+    "rel_se_abs_gpos": 0.14498226101709144,
+    "significance_formula": {
+      "a_component_sigma": "z_a = |G-| / sigma_gneg_analytic, sigma = sqrt((v00+v11)/4) = SE of one quadrature component (the estimator's own convention, the one behind the published 5.96 for G+)",
+      "b_modulus_se": "z_b = |G-| / SE_boot(|G-|), the SE of the modulus itself; SD|g| is 0.6551*sigma at zero signal and tends to sigma at high signal, so z_b/z_a = 1.1619 here rather than a fixed factor",
+      "z_a": 3.3802019114347277,
+      "z_b": 3.9274638451674013,
+      "z_b_over_z_a": 1.161902143147534,
+      "published_gpos_over_sigma": 5.961741828529289
+    },
+    "ci95_abs_gneg": [
+      0.00011377095321682526,
+      0.00030601840475494784
+    ],
+    "ci95_abs_gneg_excludes_zero": true,
+    "se_abs_over_sigma_gneg": 0.8606576774968765,
+    "se_abs_over_sigma_gplus": 0.8643468099003453,
+    "boot_component_se_rms_gneg": 5.559066161661334e-05,
+    "boot_component_se_rms_gpos": 5.4922061027678205e-05,
+    "component_se_ratio_gneg": 0.9685622200356881,
+    "component_se_ratio_gpos": 0.9569131183357967,
+    "predicted_sd_abs_gneg": 5.593263495274667e-05,
+    "predicted_sd_abs_gpos": 5.6948819337551e-05,
+    "modulus_se_ratio_gneg": 0.8831601937430978,
+    "modulus_se_ratio_gpos": 0.8711192818127379,
+    "consistency_test": "(i) per-component bootstrap SE (rms of SE(Re), SE(Im)) against the analytic sigma, and (ii) bootstrap SE(|g|) against the non-central SD(|g|) prediction at that same sigma; NOT against the zero-signal Rayleigh factor 0.6551",
+    "consistent_with_analytic_sigma_gneg": true,
+    "consistent_with_analytic_sigma_gplus": true
+  },
+  "verdict": {
+    "answer": "YES - a -2beta component is present and distinguishable from zero",
+    "sigma": 3.3802019114347277,
+    "sigma_definition": "|G-| / sqrt((v00+v11)/4), the estimator's own component-SE convention (the one behind the published 5.96 for G+)",
+    "sigma_modulus_se": 3.9274638451674013,
+    "sigma_modulus_se_definition": "|G-| / SE_boot(|G-|)",
+    "line": "The primary residual DOES contain a component at the negative 2-beta frequency that is distinguishable from zero at 3.38 sigma under the frozen estimator's own covariance algebra (|G-| = 1.940068e-04 against sigma_gneg = sigma_gamma = 5.739503e-05, bootstrap component SE 5.559066e-05, ratio 0.969)."
+  }
+}
