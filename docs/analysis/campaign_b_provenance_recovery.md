@@ -151,13 +151,33 @@ Does license:
 Derived directly from the six failures above, one clause per failure. These are requirements, not suggestions, and they are cheap — every one of them costs a few lines of code and none costs compute.
 
 1. **Products live with their metadata.** A run's output arrays are written inside that run's own solve directory, never into a shared scratch path. A solve is not complete until its products are in its own directory. (Failure: Finding 1, six hours of compute lost with its 623.9 MB output.) The failure this clause prevents is visible in the ignore rules themselves: `.gitignore:36` excludes `temp/` and `.gitignore:66` excludes `*.npz`, so a dump written to shared scratch and stored as `.npz` was unversionable by construction.
-2. **The manifest records the effective configuration, not the requested one.** The values that were actually used, resolved at run time: `f0`, `cell`, `dt`, `eps_r`, `n_pml`, `strip_cells`, `acc`, `warm`, `n_clean`, and any derived quantities. Note that the current manifests carry only `[acc, eps_r, n_clean, ny, nz, strip_cells, variant, warm]` — there is **no frequency key anywhere**, which is why the operating point has to be back-computed (per `docs/Q1_FREQUENCY_TRACE.md:53`, `f` is recovered as `k0 = beta / sqrt(eps_eff)`, `f = k0·c/2π`, giving 5.827786408327289 GHz from configuration rather than from a record). A configuration dialled in from memory is not a configuration. **[V]** that the key is absent.
+2. **The manifest records the effective configuration, not the requested one.** The values that were actually used, resolved at run time: `f0`, `cell`, `dt`, `eps_r`, `n_pml`, `strip_cells`, `acc`, `warm`, `n_clean`, and any derived quantities. Note that the current manifests carry only `[acc, eps_r, n_clean, ny, nz, strip_cells, variant, warm]` — there is **no frequency key anywhere**, which is why the operating point has to be recovered from the driver and the logs rather than read from a record (see §11.1). A configuration dialled in from memory is not a configuration. **[V]** that the key is absent.
 3. **Declared and measured are different fields, and they are labelled.** An `outputs[]` entry must be marked `measured: true` only when its size and sha256 were computed from the file that was just written to disk. A value computed from a shape formula is `measured: false`. (Failure: Finding 2, the byte-identical triple.)
 4. **The verdict is filled by the producer, or explicitly not evaluated.** Either the acceptance block is populated at run time with the measured value, the criterion, and pass/fail, or it says `not_evaluated` with a reason. `null` in an apparently-valid field is not allowed, because it looks like a value of zero to every downstream reader. (Failure: Finding 3, null in eight of eight.)
 5. **The log is hashed and referenced.** The manifest already records the sha256 of its own `run.log` in `outputs[]`. Keep that; it is the one piece of the current format that works, and it is what makes the surviving logs checkable. Note that `.gitignore:20` excludes `*.log`, which is why the surviving Campaign B logs are not in version control either; a narrow negation for `solves/` was added alongside this document so that these records are actually preserved.
 6. **Disagreement resolves toward the log.** If a manifest field and the corresponding `run.log` line disagree, the log wins. The manifest is corrected by appending a correction entry that names the log line and the log's sha256 — never by silently rewriting the field. Silent rewriting destroys the one signal that tells us a producer's metadata could be wrong.
 
 Clause 6 is the general lesson of this entire campaign: when two records of the same run disagree, do not average them and do not prefer the tidier one. Go to the primary record, and keep the disagreement visible.
+
+### 11.1 A note on the frequency route, and a correction
+
+Clause 2 above originally said the operating frequency "has to be back-computed" by inverting the measured phase constant, `k0 = beta / sqrt(eps_eff)`, `f = k0·c/2π`, and cited `docs/Q1_FREQUENCY_TRACE.md:53` for the procedure. That was wrong twice over, and both errors are worth keeping on the record.
+
+First, `eps_eff` is defined as `(beta·c/ω)²` at `emfit/studies.py:4495`. Inverting that definition to obtain `ω` returns the frequency that was used to form `eps_eff` in the first place. It measures nothing, corroborates nothing, and restates the normalisation. **[V]**
+
+Second, `docs/Q1_FREQUENCY_TRACE.md` does not support the procedure — it withdraws it. Lines 8-16 of that file record the beta/eps_eff route being retracted; lines 45-66 establish the frequency instead from the driver's own constant and the tone stage's grid arithmetic. The earlier draft of this clause cited that file for the opposite of what it says. A citation is only as good as the line it points at.
+
+The frequency is not lost. It is fixed in the code and reported by every producer **[V]**:
+
+- `tools/host/box/trackA_energy.py:91` sets `F0 = 5.827786408327289e9` as a module-level literal, with no command-line override.
+- `tools/host/box/boxstudy.py:1070` passes it through unchanged: `cell=cell, dt=cell_dt, f0=float(T.F0),`.
+- All eight producing runs print the resolved value in their own log — `f0 = 5.827786408 GHz   (5827786408.327289 Hz, lambda0 = 51.4419 mm)` — and then the tone actually driven: `tone: run f0=… dumped plane_f=… |df|/f=…`, which reads `0.000e+00` in seven runs and `1.833e-14` in the eighth.
+
+What that establishes is the **configured analysis frequency**: the value the driver was given and the value the tone stage used. It does not establish that the field oscillated at that frequency. That is a property of the captured arrays, and the arrays are gone — Finding 1. The distinction is not a formality: a configured frequency is recoverable from source and logs indefinitely, whereas a field-level check always required the data.
+
+The missing `f0` key in the manifest therefore costs **self-sufficiency, not recoverability**. A reader of a Campaign B manifest could not learn the operating point from the manifest alone; they can learn it from the driver and the log, which is what this subsection does. That is a worse position than carrying the key, and it is precisely what clause 2 exists to prevent — but it is not the loss of the number itself.
+
+Finally, the beta/eps_eff reconstruction is not merely uninformative, it has been rejected as evidence in its own right by the theory review of these findings. The correction above is recorded here because the error is the document's, independently of that ruling.
 
 ## 12. Open questions
 
