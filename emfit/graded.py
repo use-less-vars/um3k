@@ -36,7 +36,12 @@ import numpy as np
 
 from .ports import fit_at_fixed_beta, reflection_at_plane
 
-__all__ = ["GRADED_ESTIMATOR_ID", "build_graded_record"]
+__all__ = [
+    "GRADED_ESTIMATOR_ID",
+    "S11_GRADED_ROLE",
+    "build_graded_record",
+    "build_s11_graded_block",
+]
 
 #: Identity of the one estimator the graded record is allowed to hold: a
 #: two-wave station fit at a caller-supplied (fixed) phase constant.
@@ -45,6 +50,10 @@ GRADED_ESTIMATOR_ID = "two_wave_fixed_beta"
 #: Fewest stations the graded record will be built from.  A two-wave fit is
 #: numerically possible on four; five leaves a residual with something to judge.
 _MIN_STATIONS = 5
+
+#: The role a freeze-dependent graded block states about itself, so a published
+#: block cannot be read for the diagnostic single-wave one beside it.
+S11_GRADED_ROLE = "GRADED - freeze-dependent"
 
 
 def _reflection_fields(gamma: complex) -> dict:
@@ -155,4 +164,52 @@ def build_graded_record(z, v, *, beta, x_from, x_to, beta_provenance=None) -> di
             "backward_abs": float(abs(fit.backward)),
         },
         "diagnostics": {},
+    }
+
+
+def build_s11_graded_block(z, v, *, frozen, x_from, x_to,
+                           provenance_extra=None) -> dict:
+    """Wrap the graded record as the ``s11_graded`` block of a run artefact.
+
+    The phase constant comes **only from the frozen artefact** ``frozen``
+    (an :class:`emfit.frozen_beta.FrozenBeta`, read by
+    :func:`emfit.frozen_beta.load_frozen_beta`): it is taken from
+    ``frozen.beta_engine_rad_per_m`` and **never from the fit**, so no fit of
+    the loaded data can choose the de-embedding it is graded with.  This
+    function holds no numerics of its own -- ``z``, ``v``, ``x_from`` and
+    ``x_to`` are handed to :func:`build_graded_record`, which does the fit and
+    the de-embedding, and whose eleven frozen keys are returned unchanged
+    under ``record``.
+
+    ``provenance_extra`` is merged into the reported ``beta_provenance`` only;
+    it cannot reach the fit.
+
+    Returns:
+        A JSON-able ``dict``: ``role`` (:data:`S11_GRADED_ROLE`), ``path`` and
+        ``geometry_fingerprint`` of the artefact the beta was read from, its
+        ``geometry``, the ``beta_provenance`` mapping, and ``record`` -- the
+        :func:`build_graded_record` output, unmodified.
+    """
+    beta_provenance = {
+        "source": ("frozen beta artefact (emfit.frozen_beta.load_frozen_beta); "
+                   "never the fit"),
+        "artefact_path": str(frozen.path),
+        "geometry_fingerprint": str(frozen.geometry_fingerprint),
+        "U_beta_P_rad_per_m": float(frozen.U_beta_P_rad_per_m),
+        "artefact_provenance": dict(frozen.provenance),
+    }
+    if provenance_extra:
+        beta_provenance.update(dict(provenance_extra))
+
+    return {
+        "role": S11_GRADED_ROLE,
+        "path": str(frozen.path),
+        "geometry_fingerprint": str(frozen.geometry_fingerprint),
+        "geometry": dict(frozen.geometry),
+        "beta_provenance": beta_provenance,
+        "record": build_graded_record(
+            z, v,
+            beta=float(frozen.beta_engine_rad_per_m),
+            x_from=x_from, x_to=x_to,
+            beta_provenance=beta_provenance),
     }

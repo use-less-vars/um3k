@@ -2926,6 +2926,50 @@ def published_s21_block(res, decision: dict | None = None) -> dict:
     }
 
 
+def _s11_graded_block(res) -> tuple:
+    """The freeze-dependent graded block, or the reason there is none.
+
+    The beta is read from the frozen artefact and from nowhere else -- not from
+    ``res.beta``, not from ``res.beta_two_wave``, not from a fit of this run's
+    data -- through ``emfit.graded.build_s11_graded_block``, which adds no
+    numerics of its own.  The two graded planes come off the artefact's own
+    geometry, so the planes graded are the planes the freeze was taken on.
+
+    Returns:
+        ``(block, None)`` on success; ``(None, "<type>: <message>")`` when the
+        artefact refuses (missing, not a freeze, inconsistent, wrong geometry).
+        The refusal is caught HERE and not raised out of the run: this script is
+        also the vehicle for the freeze-estimation runs (P1/P2/P3) that produce
+        the artefact, so a run that could not start without it would deadlock
+        the pipeline that makes it.  It is still never a silent fallback -- the
+        caller writes the reason beside a null block and prints a warning.
+    """
+    from emfit.frozen_beta import FrozenBetaError, load_frozen_beta
+    from emfit.graded import build_s11_graded_block
+
+    try:
+        frozen = load_frozen_beta()
+    except FrozenBetaError as exc:
+        return (None, f"{type(exc).__name__}: {exc}")
+    missing = [key for key in ("x_centroid_m", "x_load_m")
+               if key not in frozen.geometry]
+    if missing:
+        return (None,
+                "FrozenBetaError: the frozen beta artefact "
+                f"{frozen.path} carries no {', '.join(missing)}, so the fit "
+                "plane and the graded plane cannot be read off the geometry "
+                "the freeze was taken on")
+    return (build_s11_graded_block(
+        res.station_x, res.v_stations,
+        frozen=frozen,
+        x_from=float(frozen.geometry["x_centroid_m"]),
+        x_to=float(frozen.geometry["x_load_m"]),
+        provenance_extra={
+            "fit_plane": "frozen artefact geometry x_centroid_m",
+            "graded_plane": "frozen artefact geometry x_load_m",
+        }), None)
+
+
 def _station_phasor_block(res) -> dict:
     """The station phasors the impedance fit saw, so ``s11`` can be re-run.
 
@@ -4796,6 +4840,14 @@ def main(argv: list[str] | None = None) -> int:
         else {"z0_re": float(sf_z0.real), "z0_im": float(sf_z0.imag),
               "span_m": fit_span_m})
 
+    # The graded, freeze-dependent pair (s11_graded): NEVER emitted without the
+    # frozen artefact, and never allowed to stop the run either -- see
+    # ``_s11_graded_block`` for why the refusal is caught rather than raised.
+    s11_graded, s11_graded_blocked_by = _s11_graded_block(res)
+    if s11_graded_blocked_by is not None:
+        print(f"WARNING: s11_graded NOT emitted -- the frozen beta refused the "
+              f"graded record: {s11_graded_blocked_by}", flush=True)
+
     payload = {
         "meta": dict(meta, **{
             "status": "ok",
@@ -4947,6 +4999,9 @@ def main(argv: list[str] | None = None) -> int:
                 else float(res.deembed_distance)),
         },
         "s11": {
+            "role": ("DIAGNOSTIC - not graded: the single-wave station-fit "
+                     "reflection at the port plane, quoted beside the graded "
+                     "two-wave quantity in s11_graded"),
             "magnitude": s11_two_wave_mag,
             "magnitude_one_wave_station_fit": finite_or_none(abs(s11)),
             "phase_deg": finite_or_none(np.degrees(np.angle(s11))),
@@ -4959,7 +5014,23 @@ def main(argv: list[str] | None = None) -> int:
                 "(emfit/studies.py:3266, declared at :1607; docstring "
                 ":1527-1531).  Plane-independent: it does not move when the "
                 "extraction plane moves.  "
-                "modulus of B/A from fit_beta(n_wave=2), referred to z=0, plane-invariant at alpha=0, not de-embedded. phase_deg is unchanged and belongs to the one-wave station fit at the port plane, NOT to the magnitude beside it; no two-wave phase is reported because no two-wave beta is stored."),
+                "modulus of B/A from fit_beta(n_wave=2), referred to z=0, "
+                "plane-invariant at alpha=0, not de-embedded. phase_deg is "
+                "unchanged and belongs to the one-wave station fit at the port "
+                "plane, NOT to the magnitude beside it.  This block is the "
+                "DIAGNOSTIC single-wave reflection and nothing in it is graded; "
+                "the graded two-wave quantity with its phase, de-embedded with "
+                "the frozen beta, is s11_graded -- present when the frozen "
+                "artefact (docs/prereg/frozen_beta_engine.json) exists, and "
+                "null with s11_graded_blocked_by stating the refusal when it "
+                "does not."),
+            # The graded block, the beta it was de-embedded with and the reason
+            # there is none.  Both keys are written on EVERY record: a null
+            # block beside a stated refusal is not a number and cannot be read
+            # as one, and an absent key could not be told from a writer that
+            # never tried.
+            "s11_graded": s11_graded,
+            "s11_graded_blocked_by": s11_graded_blocked_by,
             # The passivity-coherence gate: FAIL_PASSIVITY when the published
             # pair's |S11|^2 + |S21|^2 exceeds 1 + PASSIVITY_TOL, and the status
             # this writer has always published otherwise.  The status is the

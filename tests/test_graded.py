@@ -5,17 +5,34 @@ magnitude that no re-de-embedding can manufacture, must echo the beta it was
 given (and show when that beta is wrong), and must survive a round trip through
 JSON.  The last test pins the validation that keeps a meaningless record from
 being built at all.
+
+The ``s11_graded`` block is pinned the same way: it states that it is the
+graded (freeze-dependent) number and not the diagnostic one beside it, it
+cites the artefact its beta was read from, it holds the graded record
+unchanged, and it takes that beta from the artefact and from nowhere else --
+so a wrong freeze moves the numbers that depend on it and nothing else.
 """
 
 from __future__ import annotations
 
 import json
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
 
-from emfit.graded import GRADED_ESTIMATOR_ID, build_graded_record
+from emfit.frozen_beta import (
+    DEFAULT_FROZEN_BETA_PATH,
+    load_frozen_beta,
+    write_frozen_beta,
+)
+from emfit.graded import (
+    GRADED_ESTIMATOR_ID,
+    S11_GRADED_ROLE,
+    build_graded_record,
+    build_s11_graded_block,
+)
 
 # ---------------------------------------------------------------------------
 # The tone geometry of tests/test_ports.py, restated here (not imported): a
@@ -201,3 +218,173 @@ def test_validation_refuses_a_record_that_could_not_mean_anything():
     with pytest.raises(ValueError, match="finite"):
         build_graded_record(
             z, bad_v, beta=TONE_BETA, x_from=X_MID, x_to=X_LOAD)
+
+
+# ---------------------------------------------------------------------------
+# The ``s11_graded`` block: the graded record, its role statement, and the one
+# artefact its beta may come from.  Every artefact below is written under
+# ``tmp_path``; ``docs/prereg/frozen_beta_engine.json`` is never created,
+# written or read for its numbers.
+# ---------------------------------------------------------------------------
+def _frozen_artefact(tmp_path, beta: float = TONE_BETA,
+                     name: str = "frozen_beta_engine.json"):
+    """Write a stand-in freeze under ``tmp_path`` and load it back.
+
+    The geometry carries the two lever points the block reads its planes off
+    (station centroid and load plane) plus the shape keys the freeze records,
+    so the artefact is self-consistent while living entirely under ``tmp_path``.
+    """
+    geometry = {
+        "cell_m": TONE_CELL,
+        "station_window_m": [10.4e-3, 20.0e-3],
+        "x_centroid_m": X_MID,
+        "x_load_m": X_LOAD,
+        "steps": 2400,
+        "load_free": True,
+    }
+    path = tmp_path / name
+    write_frozen_beta(
+        path,
+        beta_engine_rad_per_m=beta,
+        U_beta_P_rad_per_m=0.512345,
+        provenance={
+            "beta_engine": "P1 free two-wave fit (stand-in)",
+            "U_beta_P": "MAX(sigma_beta P1, 0.5 |beta(P1) - beta(P3)|)",
+        },
+        geometry=geometry,
+    )
+    return load_frozen_beta(path), geometry
+
+
+def _block(tmp_path, beta: float = TONE_BETA,
+           name: str = "frozen_beta_engine.json", **kwargs):
+    """``build_s11_graded_block`` on the tone data and a ``tmp_path`` freeze."""
+    frozen, geometry = _frozen_artefact(tmp_path, beta=beta, name=name)
+    z, v, _ = _synthetic()
+    block = build_s11_graded_block(
+        z, v, frozen=frozen,
+        x_from=geometry["x_centroid_m"], x_to=geometry["x_load_m"], **kwargs)
+    return block, frozen, geometry, (z, v)
+
+
+def test_s11_graded_block_states_its_role_and_the_artefact_it_read(tmp_path):
+    """The block says it is the graded number and cites the freeze it used.
+
+    ``role`` must be :data:`S11_GRADED_ROLE` and must not claim the diagnostic
+    wording of the single-wave block beside it; the path, fingerprint and
+    geometry must be the artefact's own; and the frozen record must keep the
+    eleven keys :func:`build_graded_record` publishes, no more and no fewer.
+    """
+    block, frozen, geometry, _ = _block(
+        tmp_path, provenance_extra={"fit_plane": "x_centroid_m",
+                                    "graded_plane": "x_load_m"})
+
+    assert block["role"] == S11_GRADED_ROLE
+    assert "DIAGNOSTIC" not in block["role"]
+    assert set(block) == {"role", "path", "geometry_fingerprint", "geometry",
+                          "beta_provenance", "record"}
+
+    assert block["path"] == str(frozen.path)
+    assert Path(block["path"]).parent == tmp_path
+    assert block["geometry_fingerprint"] == frozen.geometry_fingerprint
+    assert block["geometry"] == geometry
+
+    provenance = block["beta_provenance"]
+    assert provenance["artefact_path"] == str(frozen.path)
+    assert provenance["geometry_fingerprint"] == frozen.geometry_fingerprint
+    assert provenance["U_beta_P_rad_per_m"] == frozen.U_beta_P_rad_per_m
+    assert provenance["artefact_provenance"] == frozen.provenance
+    assert "frozen beta artefact" in provenance["source"]
+    # the caller's own labels are merged in and cannot reach the fit
+    assert provenance["fit_plane"] == "x_centroid_m"
+    assert provenance["graded_plane"] == "x_load_m"
+
+    record = block["record"]
+    assert set(record) == {
+        "estimator", "beta_used_rad_per_m", "beta_provenance", "fit_plane_m",
+        "graded_plane_m", "gamma_fit_plane", "gamma_graded", "magnitude",
+        "phase_deg", "fit", "diagnostics"}
+    assert record["estimator"] == GRADED_ESTIMATOR_ID
+    assert record["beta_used_rad_per_m"] == TONE_BETA
+    assert record["beta_provenance"] == provenance
+
+
+def test_the_block_holds_the_graded_record_of_the_frozen_beta(tmp_path):
+    """The wrapped record is the unwrapped one, number for number.
+
+    Nothing is recomputed on the way into the block: the record equals a
+    direct :func:`build_graded_record` call at the artefact's beta and the
+    artefact's planes, survives a JSON round trip, and still recovers the load
+    reflection it was synthesised from.
+    """
+    block, frozen, geometry, (z, v) = _block(tmp_path)
+    direct = build_graded_record(
+        z, v, beta=frozen.beta_engine_rad_per_m,
+        x_from=geometry["x_centroid_m"], x_to=geometry["x_load_m"],
+        beta_provenance=block["beta_provenance"])
+
+    assert block["record"] == direct
+    assert json.loads(json.dumps(block)) == block
+
+    record = block["record"]
+    assert record["beta_used_rad_per_m"] == frozen.beta_engine_rad_per_m
+    assert record["fit_plane_m"] == geometry["x_centroid_m"]
+    assert record["graded_plane_m"] == geometry["x_load_m"]
+
+    _, _, gamma_load = _synthetic()
+    truth_abs = abs(gamma_load)
+    assert abs(record["magnitude"] - truth_abs) <= 1e-10 * truth_abs
+
+
+def test_a_different_frozen_beta_moves_only_what_depends_on_it(tmp_path):
+    """A wrong freeze changes the numbers it multiplies and nothing else.
+
+    Both blocks are fitted to the same stations on the same two planes, so the
+    estimator, the planes and the fit structure must agree exactly; only
+    ``beta_used_rad_per_m``, the graded complex number and the pair read out of
+    it may move -- and the beta reported is the artefact's, never the data's.
+    """
+    wrong_beta = 1.0456 * TONE_BETA
+    good = _block(tmp_path, name="good.json")[0]["record"]
+    wrong = _block(tmp_path, beta=wrong_beta, name="wrong.json")[0]["record"]
+
+    assert good["estimator"] == wrong["estimator"] == GRADED_ESTIMATOR_ID
+    assert good["fit_plane_m"] == wrong["fit_plane_m"]
+    assert good["graded_plane_m"] == wrong["graded_plane_m"]
+    for key in ("n_wave", "n_stations", "span_m"):
+        assert good["fit"][key] == wrong["fit"][key]
+
+    assert good["beta_used_rad_per_m"] == TONE_BETA
+    assert wrong["beta_used_rad_per_m"] == wrong_beta
+    assert wrong["beta_used_rad_per_m"] != good["beta_used_rad_per_m"]
+    assert wrong["gamma_graded"] != good["gamma_graded"]
+    assert wrong["magnitude"] != good["magnitude"]
+    assert wrong["phase_deg"] != good["phase_deg"]
+    assert abs(wrong["magnitude"] / good["magnitude"] - 1.0) > 1e-3
+    assert wrong["fit"]["residual"] > good["fit"]["residual"]
+
+
+def test_the_block_reads_only_the_artefact_it_was_given(tmp_path):
+    """Nothing is read from or written to the repository's pre-registration.
+
+    ``docs/prereg/frozen_beta_engine.json`` is the freeze the published run
+    uses; a block built from a ``tmp_path`` artefact must neither create it nor
+    touch it, and must cite the artefact it was actually handed.
+    """
+    default_existed = DEFAULT_FROZEN_BETA_PATH.exists()
+    before = (DEFAULT_FROZEN_BETA_PATH.stat()
+              if default_existed else None)
+
+    block, frozen, _, _ = _block(tmp_path)
+
+    after = (DEFAULT_FROZEN_BETA_PATH.stat()
+             if DEFAULT_FROZEN_BETA_PATH.exists() else None)
+    assert (before is None) == (after is None)
+    if before is not None:
+        assert (after.st_mtime_ns, after.st_size) == (
+            before.st_mtime_ns, before.st_size)
+
+    assert Path(block["path"]) != DEFAULT_FROZEN_BETA_PATH
+    assert block["path"] == str(frozen.path)
+    assert block["geometry_fingerprint"] != ""
+
