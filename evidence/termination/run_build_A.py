@@ -197,6 +197,56 @@ def finite_or_none(value):
     return value if math.isfinite(value) else None
 
 
+#: What ``line.beta_two_wave`` is: which fit the line constant came from, and
+#: what it is not.  One string for both records -- the twin and the loaded run
+#: go through the same study, so the same expression produces the number.
+BETA_TWO_WAVE_BASIS = (
+    "the free two-wave fit emfit.ports.fit_beta(station_x, v_stations, "
+    "n_wave=2).beta -- fitted at emfit/studies.py:4348, published as "
+    "MicrostripWave.beta_two_wave at :4983 (field declared :1642; the fit is "
+    "emfit/ports.py:861).  This is the prereg's ``beta_engine`` "
+    "(docs/prereg/prereg_microstrip_lumped_load_v1.md 7.4, 10.1), frozen from "
+    "this load-free run and never refitted.  It is the SAME call whose beta "
+    "``line.beta`` quotes (emfit/studies.py:4349), so the two fields agree by "
+    "construction: this key names the fit, it is not a second estimate.")
+
+
+#: What ``line.sigma_beta`` is: the arithmetic that produces it, where the
+#: record keeps it, and what it is not.  One string for both records.
+SIGMA_BETA_BASIS = (
+    "the curvature standard error emfit.ports.sigma_beta_from_curvature("
+    "station_x, v_stations, beta) [rad/m] computed at emfit/studies.py:4373 "
+    "and carried onto StationFit.sigma_beta by fit_station_impedance(..., "
+    "sigma_beta) at emfit/studies.py:4433-4434 (field declared "
+    "emfit/ports.py:1455); read here as station_fit.sigma_beta.  n_wave is "
+    "left at its default 1, so the curvature is the ONE-wave misfit's, "
+    "evaluated at the two-wave beta, because fit_beta returns no covariance "
+    "(emfit/studies.py:4368-4373, emfit/ports.py:861).  This is the prereg's "
+    "``sigma_beta``, one operand of U_beta,P = MAX(sigma_beta, "
+    "0.5*|beta(P1)-beta(P3)|) (docs/prereg/prereg_microstrip_lumped_load_v1.md "
+    "7.4).  It is beta's uncertainty, not loss_fit_two's alpha: that fit "
+    "quotes its own alpha_sigma.  Null when the estimate refuses itself "
+    "(fewer than two degrees of freedom, a point that is not a minimum, or "
+    "disagreeing step sizes -- emfit/ports.py:1657) or when no station fit "
+    "was formed.")
+
+
+def sigma_beta_of(record):
+    """The record's ``StationFit.sigma_beta`` as a float, or ``None``.
+
+    The number is not a field of ``MicrostripWave``: the study hands it to the
+    impedance fit, and the ``StationFit`` that fit returns carries it
+    (emfit/studies.py:4433-4434, or ``_blank_station_fit`` at :4440-4441 when
+    no station currents were formed).  Read defensively -- a record with no
+    station fit, or a fit built by a caller that had no uncertainty to pass
+    (``sigma_beta`` defaults to None, emfit/ports.py:1508), quotes no number,
+    and neither does a non-finite one.
+    """
+    station_fit = getattr(record, "station_fit", None)
+    sigma_beta = getattr(station_fit, "sigma_beta", None)
+    return None if sigma_beta is None else finite_or_none(sigma_beta)
+
+
 def pml_metadata(kwargs: dict) -> dict:
     """The matched layer the library builds from ``kwargs``, and what it hides.
 
@@ -3371,6 +3421,17 @@ def twin_artefact(twin, reference, *, twin_kwargs: dict, meta: dict,
         "line": {
             "beta": float(twin.beta),
             "beta_model": float(twin.beta_model),
+            # The load-free run's own two-wave fit and that fit's beta
+            # uncertainty: the two numbers the prereg freezes from P1, and
+            # the reason this record is written before the loaded solve.  The
+            # loaded record's "line" block carries the same keys off the same
+            # study, so the twin is not a different measurement of them.
+            "beta_two_wave": (
+                "ABSENT" if getattr(twin, "beta_two_wave", None) is None
+                else finite_or_none(twin.beta_two_wave)),
+            "beta_two_wave_basis": BETA_TWO_WAVE_BASIS,
+            "sigma_beta": sigma_beta_of(twin),
+            "sigma_beta_basis": SIGMA_BETA_BASIS,
             "z0_re": float(complex(twin.z0).real),
             "z0_im": float(complex(twin.z0).imag),
             "eps_eff": float(twin.eps_eff),
@@ -5097,23 +5158,19 @@ def main(argv: list[str] | None = None) -> int:
         "line": {
             "beta": (None if res.beta is None else float(res.beta)),
             "beta_model": float(res.beta_model),
-            # The two-wave fit's beta (computed emfit/studies.py:3640, field
-            # declared :1599): two independent numbers for the same line
-            # constant, so the artefact can show both.
+            # Which fit the line constant came from, named rather than
+            # implied: the twin record carries the same two keys, for the
+            # same reason (the load-free run is the one that freezes them).
             "beta_two_wave": (
                 "ABSENT" if getattr(res, "beta_two_wave", None) is None
                 else finite_or_none(res.beta_two_wave)),
-            # ABSENT, deliberately and for a stated reason: sigma_beta_from_curvature
-            # is a function (emfit/ports.py, imported at emfit/studies.py:76
-            # and called at :2006, :2184, :3112) whose result is the local
-            # ``sigma_beta``; the returned record carries no field of that
-            # name, so this run cannot quote it without re-running the
-            # curvature estimate itself.  Not recomputed here and not guessed
-            # -- it is requested from emfit/studies.py (see REQUEST).
-            "sigma_beta_from_curvature": (
-                "ABSENT"
-                if getattr(res, "sigma_beta_from_curvature", None) is None
-                else finite_or_none(res.sigma_beta_from_curvature)),
+            "beta_two_wave_basis": BETA_TWO_WAVE_BASIS,
+            # The beta uncertainty, quoted from where the record keeps it
+            # (StationFit.sigma_beta, see sigma_beta_of).  Null is an answer:
+            # it is what the curvature estimate returns when it refuses
+            # itself, and the basis string says which null this is.
+            "sigma_beta": sigma_beta_of(res),
+            "sigma_beta_basis": SIGMA_BETA_BASIS,
             "z0_re": float(complex(res.z0).real),
             "z0_im": float(complex(res.z0).imag),
             "eps_eff": (None if res.loaded_without_reference
