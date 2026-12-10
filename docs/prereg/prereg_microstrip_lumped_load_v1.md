@@ -23,6 +23,7 @@ separately on every line that carries a number.
 | Execution | **None.** No field solve, no station fit, no graded record has been produced under this text. |
 | Authority | Constrains what may be **claimed**. Authorises no run of anything. |
 | Numbers | Two sources only: the generator of §1.2, or a citation with file and line. There is no third. |
+| Unvalidated input | `Z0` is carried as a **bracket**, not a value: Hammerstad-Jensen **48.685768133 Ω** vs quasistatic (`n = 200`) **48.209081 Ω**, i.e. the quasistatic end sits **−0.98 %** from Hammerstad-Jensen. Every truth interval in §5–§9 carries both ends; §2.3 does not arbitrate between them. |
 | Branch of record | `sparams/one-port-contract` |
 | Filing | `docs/prereg/prereg_microstrip_lumped_load_v1.md` |
 | Companion code | `emfit/graded.py` (158 lines, sha256 `9e0b3950ac83d12a500c637e4427ed05762734e903a3e58d4688556d4dd786d0`), `emfit/ports.py` (2030 lines) |
@@ -185,7 +186,7 @@ line's own `2*Z0` in the denominator. `R` and `C` are properties of the load; `Z
 | **M** | `series_r` | `R` in **parallel** with a cut capacitance: `Z_e = 1/(1/R + j/X_cut)`, `Gamma_load = Z_e/(Z_e + 2*Z0)` | `X_cut = inf`, `R = Z0` ⇒ `Gamma_load = +1/3` | [GEN] |
 | **Q** | `series_r` | as M with `R = Z0/2` | `Gamma_load = +0.2` | [GEN] |
 | **S** | `shunt_c` | `Gamma_load = -(Y*Z0)/(2 + Y*Z0)`, `Y = j*omega*C`, **no cut** | `omega*C*Z0 = 100` exactly ⇒ `C = 54.393940 pF` | [GEN] |
-| **P** | — | **floor case only.** No load placed; `|Gamma| → 0`; **no bracket, no truth set** | — | [GEN] |
+| **P** | — | **floor case only.** No load placed; `\|Gamma\| → 0`; **no bracket, no truth set** | — | [GEN] |
 
 Load values used by every prediction: **M** `R = 48.685768 Ω`; **Q** `R = 24.342884 Ω`; **S**
 `C = 54.393940 pF` [GEN]. The port-plane reflection used in §5 is
@@ -431,7 +432,7 @@ that is what tells a reader how to interpret a disagreement. All values are one-
 ### 6.1 Table 5 — sensitivities
 
 | Check | element | per **+1 % of `Z0`**: `d\|Γ\|/\|Γ\|` [%] | `d(phase)/dZ0` [deg/Ω] | per **+10 fF of `C_cut`**: `d\|Γ\|/\|Γ\|` [%] | `d(phase)` [deg] |
-|---|---|---|---|---|
+|---|---|---|---|---|---|
 | **M** | series `R = Z0_HJ`, ideal resistor (`X_cut = inf`) | **−0.662252** | **−0.000000** | **−1.382040e-01** | **−6.931653e-01** |
 | **Q** | series `R = Z0_HJ/2`, ideal resistor (`X_cut = inf`) | **−0.793651** | **+0.000000** | **−5.019088e-02** | **−4.193646e-01** |
 | **S** | shunt `C` with `omega*C*Z0_HJ = 100` exactly | **+0.000394** | **−0.023295** | n/a (C is the lever) | n/a |
@@ -769,7 +770,7 @@ changes the verdict".
 | ratio | **1.045562593** | [CITED] |
 | implied `delta` | **4.5563 %** | [CITED] — the `delta = 0.045562` rung of §8.1, i.e. the observed discrepancy, not a round number |
 | `2*beta*d` | **518.8196 deg** (engine) vs **496.2110 deg** (analytic); mod 360: **158.8196 / 136.2110** | [CITED] |
-| `2*d*Delta_beta` | **22.6087 deg** at the table-1 lever `d`; **8.1776 deg** at the graded lever | [CITED] |
+| `2*d*Delta_beta` | **22.6087 deg** at the de-embed port lever `2d` = **37.6000 mm** (`d` = 18.8000 mm, §4.2, Table 7); **8.1776 deg** at the graded lever `2*(x_load - x_c)` = **13.6000 mm** | [CITED] |
 
 **Rule.** The 4.5563 % beta gap is a **numerical-dispersion phase consequence** — the FDTD mesh disperses the
 tone, so the engine's `beta` exceeds the analytic `beta` — and it is **NOT an instrument uncertainty**. It
@@ -846,22 +847,24 @@ control runs do not already produce.
 (−0.267292 % vs −0.148753 % at `delta` = 0.1 %) [GEN], and at 0.05 % it is already past 0.1 %. A design that
 justifies itself on M's numbers has not justified itself on Q's.
 
-### 8.6 One inconsistency in the printed output, recorded and not corrected
+### 8.6 One inconsistency in the printed output — retracted upstream
 
-Table 8's header prints **"graded lever 2L = 6.8000 mm"** [GEN]. Table 7 in the same run prints the graded
-lever as `L = 6.8000`, `2L = **13.6000**` [GEN], and the §8.1 rule states `2 * (x_load − x_c) = 13.6000 mm`.
+An earlier revision of this section recorded an inconsistency in the generator's printed output: Table 8's
+header labelled the graded lever **"2L = 6.8000 mm"**, while Table 7 in the same run printed `L = 6.8000` and
+`2L = **13.6000**` [GEN], and the §8.1 rule states `2 * (x_load − x_c) = 13.6000 mm`.
 
-**These two lines cannot both be right.** The header appears to print `L` under the label `2L`; the arithmetic
-of the transfer function is consistent with the **13.6000 mm** lever (the ladder's `graded [deg]` column
-matches `2*beta*L*delta` with `L` = 6.8000 mm, i.e. `2L` = 13.6000 mm).
+**The inconsistency no longer exists.** It was a defect in the generator's print statements, not in any
+computed number, and it has been **fixed in the generator** (`4362176`), which now prints the graded lever as
+**13.6000 mm = 2·(x_load − x_c)**. This section is retained in retracted form for two reasons: a reader holding
+an earlier revision should be able to see that the claim was withdrawn and on what ground; and a withdrawal
+belongs on the record, not in a silent edit.
 
-**Rule.** This file quotes the **13.6000 mm** value wherever the lever is used as a length, because that is the
-value the two independent printouts agree on, and it records the header's `6.8000 mm` here rather than
-silently repairing it. Anyone re-running the generator should expect that header line and should **not**
-conclude that the lever is 6.8000 mm. The discrepancy is a labelling defect in the generator's print
-statements; it changes no computed number in Table 8.
+**Consequence for this file: none — which is the point of recording it.** No value in §4–§9 was ever quoted
+from a header label. Wherever the graded lever is used as a length this file quotes **13.6000 mm**: the value
+Table 7 printed, the value §8.1 derives from the station geometry, and the value the generator now prints.
 
-
+**Rule.** A retraction names the commit that retires it. A reader must never have to guess whether a recorded
+inconsistency is still live.
 
 ## 9. Discrimination against the wrong models
 
@@ -1012,7 +1015,7 @@ back-filled from the run it is supposed to constrain.
 | **P2 — an identical repeat of P1** | P1 again, nothing changed between the two | the port-plane phase repeatability `U_phase,repeat` [deg] — and nothing else; it is not used to narrow `U_beta` | **[AWAITING: P2 has not been run]** |
 | **P3 — the same physics at a higher step count** | the load-free configuration again, at a higher step count | only the **discretisation** half-difference `0.5 * \|beta(P1) - beta(P3)\|` that enters `U_beta,P` (§7.4) | **[AWAITING: P3 has not been run]** |
 
-**The graded runs are not P3.** M, Q and S at the load plane, both `2L` settings, are **the graded runs** — the only numbers §7's rule is ever applied to. They are not a control: a loaded run at a different step count is invalid by construction (§7.4), so the graded runs can supply neither the discretisation term nor the repeatability term. Their status: **[AWAITING: the graded runs have not been run]**.
+**The graded runs are not P3.** M, Q and S at the load plane, on the graded lever `2L` = **13.6000 mm** (§4.2, §8.1), are **the graded runs** — the only numbers §7's rule is ever applied to. They are not a control: a loaded run at a different step count is invalid by construction (§7.4), so the graded runs can supply neither the discretisation term nor the repeatability term. Their status: **[AWAITING: the graded runs have not been run]**.
 
 **Rule — P1 and P2 precede P3 and the graded runs, and the order is not administrative.** `T_M` and `T_phi` are
 **defined from** P1 and P2 (§7.1). Running the graded runs first and then choosing a tolerance that makes their
@@ -1032,8 +1035,8 @@ bar converts §9's phase column from a discriminator into decoration, and §8.5(
 
 | Self-test | Expected under the model | What a failure means |
 |---|---|---|
-| **open** at the load plane | `|Gamma| = 1.000000`, phase **+0.0000 deg** at the load column | the de-embed rotation of §5.1 is wrong, or the reference plane moved |
-| **short** at the load plane | `|Gamma| = 1.000000`, phase **±180.0000 deg** at the load column | sign convention of `Gamma` or of the rotation angle; see DR-19 and DR-25 |
+| **open** at the load plane | `\|Gamma\| = 1.000000`, phase **+0.0000 deg** at the load column | the de-embed rotation of §5.1 is wrong, or the reference plane moved |
+| **short** at the load plane | `\|Gamma\| = 1.000000`, phase **±180.0000 deg** at the load column | sign convention of `Gamma` or of the rotation angle; see DR-19 and DR-25 |
 
 Both self-tests are **structural**, not statistical: they either land on the predicted point or the de-embed is
 wrong, and no tolerance is involved. They are the only checks in this document that can fail loudly without a
@@ -1044,8 +1047,8 @@ control run. **Rule:** a graded run without both self-tests is not a graded resu
 | Field | Why it is mandatory |
 |---|---|
 | `fit.residual` | the only in-artefact evidence that the estimator actually converged; a converged-looking number with a large residual is a non-result |
-| the `2L` value used | §8.6 records that the generator's own header mislabels the graded lever; the artefact must not repeat that ambiguity |
-| the plane each number is quoted at | five planes exist (§4.1); an unattributed `|Gamma|` is not a datum |
+| the `2L` value used | the graded lever is a fixed consequence of the station geometry (§4.1, §8.1), but an artefact must state the one it used rather than inherit one; the generator header that once mislabelled it was fixed in `4362176` (§8.6) |
+| the plane each number is quoted at | five planes exist (§4.1); an unattributed `\|Gamma\|` is not a datum |
 | which `beta` branch was used | `beta_one` and `beta_two` are not interchangeable; see DR-24 and DR-25 |
 | the `Z0` assumed | §2.3 fixes a **bracket**, not a value; a single `Z0` with no bracket is an undeclared assumption |
 
@@ -1092,7 +1095,7 @@ preregistration that does not name them will be read as endorsing them.
 |---|---|---|
 | **DR-19** | the graded `s11` and the load-plane `s11_at_plane` describe **incompatible reflections** in the same artefact | `docs/design/defect_register.md:302` |
 | **DR-20** | `line.gamma_re` / `line.gamma_im` are a **reflection coefficient stored under a propagation-constant name** | `docs/design/defect_register.md:348` |
-| **DR-21** | `|line.gamma| == s11.magnitude` is a **tautology, not a cross-check** | `docs/design/defect_register.md:362` |
+| **DR-21** | `\|line.gamma\| == s11.magnitude` is a **tautology, not a cross-check** | `docs/design/defect_register.md:362` |
 | **DR-24** | `s11.magnitude` (**two-wave**) and `s11.phase_deg` (**one-wave**) are **mis-paired under one key** | `docs/design/defect_register.md:406` |
 | **DR-25** | the de-embed uses `beta_one` while the magnitude uses `beta_two` | `docs/design/defect_register.md:422` |
 
@@ -1115,7 +1118,7 @@ two different reference planes; a number quoted without its plane cannot be chec
 | P1, P2, P3 executed and their artefacts attached | none has been run (§10.1) |
 | `F_P` and `U_beta,P` replaced by measured values | both are `[AWAITING]` |
 | `F_phi` measured and reported beside `U_phase,repeat` | `[AWAITING]`; it is a **reported diagnostic of the P control, not a tolerance term** and not a fourth operand — port-plane contamination is complex, so the control measures its magnitude as `F_P`, its phase contribution to the graded phase is bounded by the 3 deg engineering floor at any candidate `F_P`, and its variability is what `U_phase,repeat` measures |
-| the §8.6 header inconsistency resolved in the generator, not in this text | it was **recorded and not corrected**, deliberately |
+| the §8.6 header inconsistency resolved in the generator, not in this text | **MET** — the generator's Table 8 header was fixed by `4362176` and now prints the graded lever as 13.6000 mm = 2·(x_load − x_c); §8.6 is retained in retracted form so the withdrawal stays on the record |
 | a reviewer sign-off that the tolerances were fixed **before** the separations were seen | cannot be established by the document itself, only by ordering §10.1 |
 
 **Rule — this document is not frozen and must not be cited as if it were.** Its numbers are correct as
