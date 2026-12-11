@@ -18,7 +18,7 @@
     ],
     "cubic_map": "e(u) = a u + b u^2 + c u^3 fitted per bin from c12_phase_path_probe.err_at on the 7-node grid",
     "mu_bonly": "mu_k = b_k s^2 (experiments/c12_nonlinear.py:777)",
-    "mu_stated": "RETIRED: no mean, E[u^3]=0; 3 c_k s^4 quartic moment not E[e]; superseded by mu_k=b_k s^2; never reinstate; docs/design/c12_covariance_identity.md:267",
+    "mu_stated": "RETIRED: no mean, E[u^3]=0; 3 c_k s^4 quartic moment not E[e]; superseded by mu_k=b_k s^2; never reinstate; docs/design/c12_covariance_identity.md:267 ; the probe has since been corrected and no longer states that expression",
     "covariance_primary": "cov_error from c12_phase_path_probe.stage_declared",
     "curvature_covariance": "emfit/c12_inversion.py:943-951 via DeclaredCurvature"
   },
@@ -105,24 +105,27 @@
         "strong": 0.68271875,
         "pooled_diagnostic": 0.34202734375,
         "would_be_preregistered_band[branch=strong]": "PASS",
-        "diagnostic_band_would_be[branch=near_null]": "FAIL",
-        "diagnostic_band_would_be[branch=pooled]": "FAIL"
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN"
       },
       "empirical_centred[diagnostic_NOT_a_governing_test]": {
         "near_null": 0.0,
         "strong": 0.682671875,
         "pooled_diagnostic": 0.3413359375,
         "would_be_preregistered_band[branch=strong]": "PASS",
-        "diagnostic_band_would_be[branch=near_null]": "FAIL",
-        "diagnostic_band_would_be[branch=pooled]": "FAIL"
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN"
       },
       "model_centred[mu_bonly  b_k*s^2]": {
         "near_null": 0.0,
         "strong": 0.683484375,
         "pooled_diagnostic": 0.3417421875,
         "would_be_preregistered_band[branch=strong]": "PASS",
-        "diagnostic_band_would_be[branch=near_null]": "FAIL",
-        "diagnostic_band_would_be[branch=pooled]": "FAIL"
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN"
       },
       "empirical_mean_minus_prediction[mu_bonly  b_k*s^2]": {
         "rms_abs": 0.0003310310534096271,
@@ -136,6 +139,16 @@
         "empirical_mean_norm": 0.0041902743709442405,
         "prediction_norm": 0.004116615159818203,
         "cosine_empirical_mean_vs_prediction": 0.7968725554784769
+      },
+      "retired_term_sensitivity[diagnostic_NOT_a_governing_test]": {
+        "near_null": 0.0,
+        "strong": 0.683484375,
+        "pooled_diagnostic": 0.3417421875,
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_NO_BIN",
+        "LABEL": "Diagnostic only. Uses a term that is not part of the declared Gaussian mean. Not a candidate prediction and not used for a governing verdict."
       },
       "cov_error_includes_declared_curvature": false,
       "error_channel": "JOINT_ERROR_WITH_DECLARED_SYSTEMATIC",
@@ -153,24 +166,27 @@
         "strong": 0.682359375,
         "pooled_diagnostic": 0.7245390625,
         "would_be_preregistered_band[branch=strong]": "PASS",
-        "diagnostic_band_would_be[branch=near_null]": "FAIL",
-        "diagnostic_band_would_be[branch=pooled]": "PASS"
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN"
       },
       "empirical_centred[diagnostic_NOT_a_governing_test]": {
         "near_null": 0.8849453125,
         "strong": 0.68234375,
         "pooled_diagnostic": 0.78364453125,
         "would_be_preregistered_band[branch=strong]": "PASS",
-        "diagnostic_band_would_be[branch=near_null]": "FAIL",
-        "diagnostic_band_would_be[branch=pooled]": "FAIL"
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN"
       },
       "model_centred[mu_bonly  b_k*s^2]": {
         "near_null": 0.8853046875,
         "strong": 0.6831015625,
         "pooled_diagnostic": 0.784203125,
         "would_be_preregistered_band[branch=strong]": "PASS",
-        "diagnostic_band_would_be[branch=near_null]": "FAIL",
-        "diagnostic_band_would_be[branch=pooled]": "FAIL"
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN"
       },
       "empirical_mean_minus_prediction[mu_bonly  b_k*s^2]": {
         "rms_abs": 0.00033103105340962706,
@@ -184,6 +200,16 @@
         "empirical_mean_norm": 0.00419027437094424,
         "prediction_norm": 0.004116615159818203,
         "cosine_empirical_mean_vs_prediction": 0.7968725554784768
+      },
+      "retired_term_sensitivity[diagnostic_NOT_a_governing_test]": {
+        "near_null": 0.885296875,
+        "strong": 0.6831015625,
+        "pooled_diagnostic": 0.78419921875,
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN",
+        "LABEL": "Diagnostic only. Uses a term that is not part of the declared Gaussian mean. Not a candidate prediction and not used for a governing verdict."
       },
       "cov_error_includes_declared_curvature": true,
       "error_channel": "JOINT_ERROR_WITH_DECLARED_SYSTEMATIC",
@@ -201,24 +227,27 @@
         "strong": 0.68084375,
         "pooled_diagnostic": 0.72362109375,
         "would_be_preregistered_band[branch=strong]": "PASS",
-        "diagnostic_band_would_be[branch=near_null]": "FAIL",
-        "diagnostic_band_would_be[branch=pooled]": "PASS"
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN"
       },
       "empirical_centred[diagnostic_NOT_a_governing_test]": {
         "near_null": 0.8839765625,
         "strong": 0.6804921875,
         "pooled_diagnostic": 0.782234375,
         "would_be_preregistered_band[branch=strong]": "PASS",
-        "diagnostic_band_would_be[branch=near_null]": "FAIL",
-        "diagnostic_band_would_be[branch=pooled]": "FAIL"
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN"
       },
       "model_centred[mu_bonly  b_k*s^2]": {
         "near_null": 0.8843984375,
         "strong": 0.680953125,
         "pooled_diagnostic": 0.78267578125,
         "would_be_preregistered_band[branch=strong]": "PASS",
-        "diagnostic_band_would_be[branch=near_null]": "FAIL",
-        "diagnostic_band_would_be[branch=pooled]": "FAIL"
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN"
       },
       "empirical_mean_minus_prediction[mu_bonly  b_k*s^2]": {
         "rms_abs": 0.00033103105340962706,
@@ -232,6 +261,16 @@
         "empirical_mean_norm": 0.00419027437094424,
         "prediction_norm": 0.004116615159818203,
         "cosine_empirical_mean_vs_prediction": 0.7968725554784767
+      },
+      "retired_term_sensitivity[diagnostic_NOT_a_governing_test]": {
+        "near_null": 0.8843828125,
+        "strong": 0.6809453125,
+        "pooled_diagnostic": 0.7826640625,
+        "would_be_preregistered_band[branch=strong]": "PASS",
+        "diagnostic_band_would_be[branch=near_null]": "NOT_APPLICABLE",
+        "diagnostic_band_would_be[branch=pooled]": "NO_REFERENCE",
+        "classification": "NEAR_NULL_DIRECTION_RESOLVED_IN_AT_LEAST_ONE_BIN",
+        "LABEL": "Diagnostic only. Uses a term that is not part of the declared Gaussian mean. Not a candidate prediction and not used for a governing verdict."
       },
       "tag": "EXPLORATORY",
       "cov_error_includes_declared_curvature": null,
@@ -559,8 +598,18 @@
       "moment_reduction": "per bin, then min / median / max over the 32 bins",
       "cluster_mean": "Y_t = (1/32) sum_k Z_tk (pooled: (1/64) over both components)",
       "sd_coverage": "sd(Y)/sqrt(4000), sd(Y) the SAMPLE sd (ddof=1) of the 4000 Y_t",
-      "naive": "sqrt(p (1-p)/(4000*32)), p = coverage",
-      "design_effect": "sd(coverage)/naive",
+      "naive": "sqrt(p_ref (1-p_ref)/(4000*32)), p_ref = the REFERENCE, never the observed coverage; null when the component has no reference (pooled).  v4 used p = coverage, which put the observation on both sides and made a cell with sd(Y) = 0 read as 0/0",
+      "se_inflation_factor": "sd(coverage)/naive_binomial -- the factor by which the clustered sd exceeds the binomial standard error.  A ratio of STANDARD ERRORS, not a variance ratio",
+      "design_effect": "v4 key name RETAINED, same value and same type as se_inflation_factor (a standard-error inflation factor).  It is NOT a survey design effect, which is a VARIANCE ratio -- that quantity is published as variance_design_effect",
+      "variance_design_effect": "se_inflation_factor**2; null when not estimable",
+      "intracluster_correlation": "(variance_design_effect - 1)/(k - 1), k = the number of indicators per draw (32 for near-null/strong, 64 for pooled)",
+      "cluster_variance_ratio": "variance_design_effect/k",
+      "se_predeclared": "se_inflation_factor * naive_binomial",
+      "band_predeclared_2sd": "reference +- 2 se_predeclared; PROPOSAL ONLY",
+      "z_predeclared": "(coverage - reference)/se_predeclared",
+      "near_null_reference": "NEAR_NULL_REFERENCE_V5 = the S8 bridge median float(np.median(s8_p['A_sens'])), which REPLACES the pure-quadratic closed form for the near-null component of every axis",
+      "outcome": "one of PASS / FAIL / DEGENERATE / NOT_APPLICABLE / NO_REFERENCE; PASS and FAIL exist only for the strong branch, because a preregistration names one branch",
+      "deff_status": "ESTIMABLE / NOT_ESTIMABLE / NO_REFERENCE -- separate from the outcome, because 'the band would say X' and 'the factor exists' are different questions",
       "z": "(coverage - reference)/sd(coverage)"
     },
     "s_declared_median": 0.010050373127401788,
@@ -980,38 +1029,89 @@
         "near-null(j=0)": {
           "coverage": 0.0,
           "sd_Y": 0.0,
-          "sd_coverage": 0.0,
-          "naive_binomial": 0.0,
+          "sd_coverage": null,
+          "coverage_events": 0,
+          "naive_binomial": 0.0009090347602033982,
+          "se_inflation_factor": null,
           "design_effect": null,
-          "reference": 0.8797616593431027,
+          "variance_design_effect": null,
+          "intracluster_correlation": null,
+          "cluster_variance_ratio": null,
+          "se_predeclared": null,
+          "band_predeclared_2sd": null,
+          "reference": 0.8797735417416143,
           "z": null,
-          "band_2sd_proposal_only": [
-            0.8797616593431027,
-            0.8797616593431027
-          ]
+          "z_predeclared": null,
+          "band_2sd_proposal_only": null,
+          "outcome": "DEGENERATE",
+          "deff_status": "NOT_ESTIMABLE",
+          "reason": "Insufficient coverage events for a reliable cluster variance estimate; sd(coverage) and every band derived from it are therefore null (unavailable), not zero",
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": null,
+          "band_prospective_2sd": null,
+          "band_status": "PREDECLARED_TOLERANCE_UNAVAILABLE",
+          "band_reason": "predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
         },
         "strong(j=1)": {
           "coverage": 0.683484375,
           "sd_Y": 0.46283806039304554,
           "sd_coverage": 0.007318112293282956,
-          "naive_binomial": 0.001300040516588748,
-          "design_effect": 5.629141707433378,
+          "coverage_events": 87486,
+          "naive_binomial": 0.0013009032619203476,
+          "se_inflation_factor": 5.6254085199849655,
+          "design_effect": 5.6254085199849655,
+          "variance_design_effect": 31.64522101671944,
+          "intracluster_correlation": 0.988555516668369,
+          "cluster_variance_ratio": 0.9889131567724825,
+          "se_predeclared": 0.007318112293282956,
+          "band_predeclared_2sd": [
+            0.6680637754134341,
+            0.6973362245865659
+          ],
           "reference": 0.6827,
           "z": 0.10718269528605215,
+          "z_predeclared": 0.10718269528605215,
           "band_2sd_proposal_only": [
             0.6680637754134341,
             0.6973362245865659
-          ]
+          ],
+          "outcome": "PASS",
+          "deff_status": "ESTIMABLE",
+          "reason": null,
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": 5.62287795568153,
+          "band_prospective_2sd": [
+            0.6680703594521478,
+            0.6973296405478522
+          ],
+          "band_status": "PROSPECTIVE",
+          "band_reason": "prospective: cell AXIS-A / Sigma=cov_err (first-order, no curvature block) / strong(j=1) has a DECLARED (frozen) SE inflation factor F_ref = 5.62287795568153, taken from the near-null pilot and never modified by this run's observed coverage -- the governing normalisation is the predeclared reference p_ref, not the observed coverage (ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md); the outcome is therefore judged against band_prospective_2sd, not against band_predeclared_2sd, and the MEASURED factor of this run is published separately as se_inflation_factor / design_effect"
         },
         "pooled": {
           "coverage": 0.3417421875,
           "sd_Y": 0.23141903019652277,
           "sd_coverage": 0.003659056146641478,
-          "naive_binomial": 0.0009374051301638368,
-          "design_effect": 3.903388224472336,
+          "coverage_events": 87486,
+          "naive_binomial": null,
+          "se_inflation_factor": null,
+          "design_effect": null,
+          "variance_design_effect": null,
+          "intracluster_correlation": null,
+          "cluster_variance_ratio": null,
+          "se_predeclared": null,
+          "band_predeclared_2sd": null,
           "reference": null,
           "z": null,
-          "band_2sd_proposal_only": null
+          "z_predeclared": null,
+          "band_2sd_proposal_only": null,
+          "outcome": "NO_REFERENCE",
+          "deff_status": "NO_REFERENCE",
+          "reason": "no valid reference exists for the pooled component",
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": null,
+          "band_prospective_2sd": null,
+          "band_status": "PREDECLARED_TOLERANCE_UNAVAILABLE",
+          "band_reason": "predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
         }
       },
       "AXIS-A-SENS / Sigma=cov_err+curvature": {
@@ -1019,37 +1119,91 @@
           "coverage": 0.8853046875,
           "sd_Y": 0.3174588042927902,
           "sd_coverage": 0.005019464424194281,
-          "naive_binomial": 0.000890664682407748,
-          "design_effect": 5.6356387800458,
-          "reference": 0.8797616593431027,
-          "z": 1.104306692598403,
+          "coverage_events": 113319,
+          "naive_binomial": 0.0009090347602033982,
+          "se_inflation_factor": 5.521751910863305,
+          "design_effect": 5.521751910863305,
+          "variance_design_effect": 30.48974416512256,
+          "intracluster_correlation": 0.9512820698426632,
+          "cluster_variance_ratio": 0.95280450516008,
+          "se_predeclared": 0.005019464424194281,
+          "band_predeclared_2sd": [
+            0.8697346128932257,
+            0.8898124705900028
+          ],
+          "reference": 0.8797735417416143,
+          "z": 1.1019394283830615,
+          "z_predeclared": 1.1019394283830615,
           "band_2sd_proposal_only": [
-            0.8697227304947142,
-            0.8898005881914912
-          ]
+            0.8697346128932257,
+            0.8898124705900028
+          ],
+          "outcome": "NOT_APPLICABLE",
+          "deff_status": "ESTIMABLE",
+          "reason": "the preregistered band names the strong branch, so no PASS/FAIL is issued for the near-null direction",
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": null,
+          "band_prospective_2sd": null,
+          "band_status": "PREDECLARED_TOLERANCE_UNAVAILABLE",
+          "band_reason": "predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
         },
         "strong(j=1)": {
           "coverage": 0.6831015625,
           "sd_Y": 0.46301050836038987,
           "sd_coverage": 0.007320838935056328,
-          "naive_binomial": 0.0013004621108056486,
-          "design_effect": 5.629413478660289,
+          "coverage_events": 87437,
+          "naive_binomial": 0.0013009032619203476,
+          "se_inflation_factor": 5.627504480425057,
+          "design_effect": 5.627504480425057,
+          "variance_design_effect": 31.668806677204092,
+          "intracluster_correlation": 0.9893163444259384,
+          "cluster_variance_ratio": 0.9896502086626279,
+          "se_predeclared": 0.007320838935056327,
+          "band_predeclared_2sd": [
+            0.6680583221298874,
+            0.6973416778701126
+          ],
           "reference": 0.6827,
           "z": 0.05485197851807651,
+          "z_predeclared": 0.054851978518076515,
           "band_2sd_proposal_only": [
             0.6680583221298874,
             0.6973416778701126
-          ]
+          ],
+          "outcome": "PASS",
+          "deff_status": "ESTIMABLE",
+          "reason": null,
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": null,
+          "band_prospective_2sd": null,
+          "band_status": "PREDECLARED_TOLERANCE_UNAVAILABLE",
+          "band_reason": "predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
         },
         "pooled": {
           "coverage": 0.784203125,
           "sd_Y": 0.3434731072824748,
           "sd_coverage": 0.0054307866701399365,
-          "naive_binomial": 0.0008130492944682324,
-          "design_effect": 6.6795294050305944,
+          "coverage_events": 200756,
+          "naive_binomial": null,
+          "se_inflation_factor": null,
+          "design_effect": null,
+          "variance_design_effect": null,
+          "intracluster_correlation": null,
+          "cluster_variance_ratio": null,
+          "se_predeclared": null,
+          "band_predeclared_2sd": null,
           "reference": null,
           "z": null,
-          "band_2sd_proposal_only": null
+          "z_predeclared": null,
+          "band_2sd_proposal_only": null,
+          "outcome": "NO_REFERENCE",
+          "deff_status": "NO_REFERENCE",
+          "reason": "no valid reference exists for the pooled component",
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": null,
+          "band_prospective_2sd": null,
+          "band_status": "PREDECLARED_TOLERANCE_UNAVAILABLE",
+          "band_reason": "predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
         }
       },
       "AXIS-B (EXPLORATORY) / Sigma=c_emp": {
@@ -1057,37 +1211,91 @@
           "coverage": 0.8843984375,
           "sd_Y": 0.3182152718235551,
           "sd_coverage": 0.005031425226060183,
-          "naive_binomial": 0.0008937187111986363,
-          "design_effect": 5.629763775799372,
-          "reference": 0.8797616593431027,
-          "z": 0.9215635627219941,
+          "coverage_events": 113203,
+          "naive_binomial": 0.0009090347602033982,
+          "se_inflation_factor": 5.53490960558471,
+          "design_effect": 5.53490960558471,
+          "variance_design_effect": 30.635224341993894,
+          "intracluster_correlation": 0.9559749787739966,
+          "cluster_variance_ratio": 0.9573507606873092,
+          "se_predeclared": 0.005031425226060183,
+          "band_predeclared_2sd": [
+            0.8697106912894939,
+            0.8898363921937347
+          ],
+          "reference": 0.8797735417416143,
+          "z": 0.9192019260131683,
+          "z_predeclared": 0.9192019260131683,
           "band_2sd_proposal_only": [
-            0.8696988088909823,
-            0.8898245097952231
-          ]
+            0.8697106912894939,
+            0.8898363921937347
+          ],
+          "outcome": "NOT_APPLICABLE",
+          "deff_status": "ESTIMABLE",
+          "reason": "the preregistered band names the strong branch, so no PASS/FAIL is issued for the near-null direction",
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": null,
+          "band_prospective_2sd": null,
+          "band_status": "PREDECLARED_TOLERANCE_UNAVAILABLE",
+          "band_reason": "predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
         },
         "strong(j=1)": {
           "coverage": 0.680953125,
           "sd_Y": 0.4638048307901185,
           "sd_coverage": 0.007333398275428836,
-          "naive_binomial": 0.0013028093639106365,
-          "design_effect": 5.628911242559855,
+          "coverage_events": 87162,
+          "naive_binomial": 0.0013009032619203476,
+          "se_inflation_factor": 5.6371588034943745,
+          "design_effect": 5.6371588034943745,
+          "variance_design_effect": 31.77755937581413,
+          "intracluster_correlation": 0.9928244959940041,
+          "cluster_variance_ratio": 0.9930487304941915,
+          "se_predeclared": 0.007333398275428836,
+          "band_predeclared_2sd": [
+            0.6680332034491423,
+            0.6973667965508576
+          ],
           "reference": 0.6827,
           "z": -0.23820811776348988,
+          "z_predeclared": -0.23820811776348988,
           "band_2sd_proposal_only": [
             0.6680332034491423,
             0.6973667965508576
-          ]
+          ],
+          "outcome": "PASS",
+          "deff_status": "ESTIMABLE",
+          "reason": null,
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": null,
+          "band_prospective_2sd": null,
+          "band_status": "PREDECLARED_TOLERANCE_UNAVAILABLE",
+          "band_reason": "predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
         },
         "pooled": {
           "coverage": 0.78267578125,
           "sd_Y": 0.3441851755340034,
           "sd_coverage": 0.0054420454577615565,
-          "naive_binomial": 0.0008151265303780635,
-          "design_effect": 6.676319877893661,
+          "coverage_events": 200365,
+          "naive_binomial": null,
+          "se_inflation_factor": null,
+          "design_effect": null,
+          "variance_design_effect": null,
+          "intracluster_correlation": null,
+          "cluster_variance_ratio": null,
+          "se_predeclared": null,
+          "band_predeclared_2sd": null,
           "reference": null,
           "z": null,
-          "band_2sd_proposal_only": null
+          "z_predeclared": null,
+          "band_2sd_proposal_only": null,
+          "outcome": "NO_REFERENCE",
+          "deff_status": "NO_REFERENCE",
+          "reason": "no valid reference exists for the pooled component",
+          "design_effect_note": "design_effect == se_inflation_factor == sd(coverage)/sqrt(p_ref(1-p_ref)/(n*k)) with p_ref the REFERENCE, not the observed coverage; it is a STANDARD-ERROR INFLATION FACTOR, not a variance ratio -- for the latter see variance_design_effect = design_effect**2",
+          "se_inflation_factor_declared": null,
+          "band_prospective_2sd": null,
+          "band_status": "PREDECLARED_TOLERANCE_UNAVAILABLE",
+          "band_reason": "predeclared tolerance unavailable: no standard-error inflation factor is frozen for this cell, so no prospective band exists and none is invented; where a band appears above it is band_predeclared_2sd, derived from THIS run's measured factor and therefore not prospective, and where no reference exists (pooled) no band exists at all (see the ruling 'p_ref governs the prospective tolerance', docs/design/c12_ruling_p_ref_governs_prospective_tolerance_20261208.md)"
         }
       }
     },
@@ -1109,23 +1317,39 @@
         "AXIS-B/Sigma=c_emp": "the near-null direction u_c and c_emp are draw-derived (EXPLORATORY; no chi2_1 claim)"
       },
       "4_near_null_sd_and_design_effect": {
+        "reference": "NEAR_NULL_REFERENCE_V5 = the S8 bridge median, NOT the pure-quadratic closed form (the v4 reference)",
         "AXIS-A-SENS/Sigma=cov_err+curvature": {
           "sd_coverage": 0.005019464424194281,
-          "naive": 0.000890664682407748,
-          "design_effect": 5.6356387800458
+          "naive": 0.0009090347602033982,
+          "se_inflation_factor": 5.521751910863305,
+          "variance_design_effect": 30.48974416512256,
+          "deff_status": "ESTIMABLE",
+          "outcome": "NOT_APPLICABLE"
         },
-        "AXIS-A/Sigma=cov_err": "coverage 0, sd(Y) 0, naive 0, ratio undefined",
+        "AXIS-A/Sigma=cov_err": {
+          "sd_coverage": null,
+          "naive": 0.0009090347602033982,
+          "se_inflation_factor": null,
+          "variance_design_effect": null,
+          "deff_status": "NOT_ESTIMABLE",
+          "outcome": "DEGENERATE",
+          "reason": "Insufficient coverage events for a reliable cluster variance estimate; sd(coverage) and every band derived from it are therefore null (unavailable), not zero",
+          "supersedes": "the v4 string 'coverage 0, sd(Y) 0, naive 0, ratio undefined' -- the naive sd was 0 only because it was built from the observed coverage; against the reference it exists, but sd(Y) = 0 makes the cell DEGENERATE, so no factor is published"
+        },
         "AXIS-B/Sigma=c_emp": {
           "sd_coverage": 0.005031425226060183,
-          "naive": 0.0008937187111986363,
-          "design_effect": 5.629763775799372
+          "naive": 0.0009090347602033982,
+          "se_inflation_factor": 5.53490960558471,
+          "variance_design_effect": 30.635224341993894,
+          "deff_status": "ESTIMABLE",
+          "outcome": "NOT_APPLICABLE"
         }
       },
       "5_z_vs_reference": {
         "near_null_chi2_1": {
-          "AXIS-A-SENS/Sigma=cov_err+curvature": 1.104306692598403,
-          "AXIS-B/Sigma=c_emp": 0.9215635627219941,
-          "AXIS-A/Sigma=cov_err": "undefined (sd(coverage) = 0)"
+          "AXIS-A-SENS/Sigma=cov_err+curvature": 1.1019394283830615,
+          "AXIS-B/Sigma=c_emp": 0.9192019260131683,
+          "AXIS-A/Sigma=cov_err": "null -- DEGENERATE: sd(Y) = 0, so no z exists"
         },
         "strong_gaussian": {
           "AXIS-A/Sigma=cov_err": 0.10718269528605215,
@@ -1136,7 +1360,7 @@
       "no_verdict": "the +-2 sd quantities are a PROPOSAL ONLY; nothing is applied and no PASS/FAIL is printed for the near-null axis"
     }
   },
-  "wall_time_s": 5.598239780054428,
+  "wall_time_s": 1.5790336869995372,
   "s8_exact_model_coverage": {
     "what_this_is": "the DECLARED CUBIC MODEL's own predicted coverage p_k = P(|f_k(u) - m_k| <= sigma_k) of the very interval the governed tables evaluate, on four directions; a draw-free 1-D measure over the shared u",
     "provenance": {

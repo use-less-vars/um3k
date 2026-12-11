@@ -28,8 +28,11 @@ So section 7 was true for the artefact of `0a8c9e3` and false from `941e1e7` onw
 | v3 | `coverage_v3_mean_bonly.json` | 56468 | `c3d34c2ec3dd2a767bfa0ae19a4ce3ae26b1b3108224c1e56d4402c5b7eeb78e` | 1033 | `941e1e7` (R1): retraction of the mean term |
 | v4 | `coverage_v4_all_branches.json` | 57557 | `a230971340047080935fba396199da0a5a77de670fcf25b486395cdc810a32f6` | 1051 | `8b1934f` (R3): band verdicts for all three branches |
 | current | `coverage.json` | 57557 | `a230971340047080935fba396199da0a5a77de670fcf25b486395cdc810a32f6` | - | byte-identical copy of v4 |
+| v7 | `coverage.json` | 76558 | `b3528876957c71b53bdd39fd6a8478b82fa877759009bc77a402d046d287ec7e` | 1257 | `c816087`: three labelled `retired_term_sensitivity[diagnostic_NOT_a_governing_test]` blocks (24 leaves) + extended `sources.mu_stated`; CURRENT CANONICAL — first record whose content cannot be compared to its predecessor by digest alone because `wall_time_s` is inside the hashed bytes |
 | band | `nearnull_band.json` | 2244 | `e99fdec166cec1352a300b079972a5c05ef44b73399214c38419193de38dad76` | - | untouched since the tolerance proposal `956c08a`; see F7 |
 | prov | `coverage_v2_provenance.json` | 128603 | `efc565f2213a742242f514e998ded7d4b7d9af5cfc4f49425b1373b869be27fc` | - | rewritten twice; still carries the `v2` filename |
+
+> **SUPERSEDED 2026-12-11 (TE ruling on DR-72):** the `current` row above records the state as of its own date. `coverage.json` is now the v7 record, 76,558 B, sha256 `b3528876957c71b53bdd39fd6a8478b82fa877759009bc77a402d046d287ec7e` (v6 reviewed `eff7d101…` plus the three labelled retired-term diagnostics and the extended `sources.mu_stated`), so it is no longer byte-identical to v4 `a2309713…` / 57,557 B; that file is unchanged and remains the historical anchor under `coverage_v4_all_branches.json`. The leaf-count arithmetic just below is a v1..v4 statement and is unaffected. Nothing above is edited. See `docs/design/defect_register.md` DR-72.
 
 Leaf counts satisfy the diffs: `1072 - 39 = 1033` and `1033 + 18 = 1051`.
 
@@ -57,6 +60,8 @@ Leaf counts satisfy the diffs: `1072 - 39 = 1033` and `1033 + 18 = 1051`.
 | 8 | the table names five artefacts | seven exist | **incomplete**; `coverage_v3_mean_bonly.json` and `coverage_v4_all_branches.json` are unmentioned |
 | 9 | "The verdict inputs, both inside the frozen predeclared band" | observation 0.8853046875 inside `[0.8694864052771173, 0.8900556977709612]`, margin to the upper edge 0.004751010270961142 | holds |
 | 10 | F1: the movement is "five orders below" the halfwidth | 3.616 orders | **overstated**; conclusion unaffected - see F9 |
+
+> **SUPERSEDED 2026-12-11 (TE ruling on DR-72):** the `status` column records a point-in-time verdict at the commit named in this section's heading, and it is now itself stale - row 1 especially: the canonical `coverage.json` is not `a2309713…` any more either, it is the v7 record, 76,558 B, sha256 `b3528876957c71b53bdd39fd6a8478b82fa877759009bc77a402d046d287ec7e` (v6 reviewed `eff7d101…` plus the three labelled retired-term diagnostics and the extended `sources.mu_stated`). `a2309713…` / 57,557 B is unchanged and remains the historical anchor under `coverage_v4_all_branches.json`, and `e46e1594…` / 58,734 B is still `coverage_v2_curvature_s3.json`. No row is edited. See `docs/design/defect_register.md` DR-72.
 
 **F1's own figures survive re-measurement unchanged**: `p_primary` 0.8797735417416143, movement 2.490217575035203e-06 absolute / 2.8305291140477576e-06 relative, the pure `chi2_1` reference 0.8797616593431027, and the identity of `p_primary` as `s8_exact_model_coverage.cubic.A_sens.p.median` (the mapping is also recorded in `nearnull_band.json` under `key_paths.p_primary`).
 

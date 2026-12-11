@@ -26,6 +26,8 @@ change the status of either predecessor.
 | `artifacts/c12_governed/coverage_v5_te_review.json` | **SUPERSEDED as the reviewed record, RETAINED. Bytes untouched.** | `38c06c2cc73844a7262654f14e21e93916b88650aa1e1287077eecbcc75df2bb` | 68,257 B |
 | `artifacts/c12_governed/coverage_v6_prospective_band.json` | **Current REVIEWED record for the prospective-band work.** | working-tree file `eff7d101234a102b428c386f4502d7ae70c26afa58e8d6a83e81fd1f63302b17`; canonical payload `cefb34a133dfaa849f9187e49cdddd7271e35db9a7a309f7fe55028d33a4f83c` | 74,619 B |
 
+> **SUPERSEDED 2026-12-11 (TE ruling on DR-72):** this table records the state as of its own date; `artifacts/c12_governed/coverage.json` is now the v7 record, 76,558 B, sha256 `b3528876957c71b53bdd39fd6a8478b82fa877759009bc77a402d046d287ec7e`, and `SHA_CANONICAL` now carries that digest. v7 is the v6 reviewed record `eff7d101…` plus the three labelled retired-term diagnostics and the extended `sources.mu_stated`. `a2309713…` remains the historical v4 anchor under `coverage_v4_all_branches.json`. Nothing above is edited. See `docs/design/defect_register.md` DR-72.
+
 v6 shape: 12 top-level keys, 9 tolerance cells.
 
 **Canonical payload sha256** is defined as the sha256 of the payload with `wall_time_s` popped, then

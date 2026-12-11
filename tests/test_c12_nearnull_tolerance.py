@@ -1,6 +1,6 @@
 """Gate C12 software tests: the near-null acceptance TOLERANCE, not a verdict.
 
-Eleven arms.  Arms 1 and 2 pin the arithmetic of the worst-case standard error and of the
+Twelve arms.  Arms 1 and 2 pin the arithmetic of the worst-case standard error and of the
 band built from it.  Arm 3 pins the variance identity that the whole bound rests on, on a
 LITERAL dataset, so it cannot flake.  Arm 4 is the structural arm: the tolerance module
 must be unable to see the observation, which is what makes the tolerance independent of
@@ -8,18 +8,37 @@ the record instead of fitted to it.  Arms 5 and 6 pin the two numbers the design
 turns on -- the admissible band CONTAINS the recorded coverage, and the inadmissible
 independence width EXCLUDES it.
 
-Arms 8-11 were added when the CANONICAL ARTEFACT was repointed, repointed again by the
-MEAN-LAW FIX, and repointed a THIRD time by ruling R3 (all three band branches stored):
-``coverage.json`` no longer holds the superseded s^4 bytes (``0cd75e9a...``), nor the pre-fix
-s^3 bytes (``e46e1594...``), nor the mean-fix bytes (``c3d34c2e...``) but the R3 bytes
-(``a2309713...``, byte-identical to ``coverage_v4_all_branches.json``).  Arm 8 pins the
-superseded s^4 copy as the historical record, arm 9 pins the canonical name as the CURRENT
-bytes and ASSERTS that the mean-fix bytes survive unchanged under the v3 name and the pre-fix
-bytes under the v2 name, arm 10 pins the FROZEN band artefact (NOT re-derived) and shows BOTH
+Arms 8-12 were added when the CANONICAL ARTEFACT was repointed, repointed again by the
+MEAN-LAW FIX, repointed a THIRD time by ruling R3 (all three band branches stored), and repointed
+a FOURTH time by the TE-ruled v7 promotion (the retired-term sensitivities stored as explicitly
+labelled DIAGNOSTICS).  ``coverage.json`` no longer holds the superseded s^4 bytes
+(``0cd75e9a...``), nor the pre-fix s^3 bytes (``e46e1594...``), nor the mean-fix bytes
+(``c3d34c2e...``), nor the R3 bytes (``a2309713...``) but the v7 bytes (``b3528876...``).  Six
+records are therefore kept apart on purpose and none is an alias of another::
+
+    superseded s^4   ``0cd75e9a...``  ``coverage_v1_curvature_s4_superseded.json``
+    pre-fix s^3      ``e46e1594...``  ``coverage_v2_curvature_s3.json``
+    mean-law fix     ``c3d34c2e...``  ``coverage_v3_mean_bonly.json``
+    R3 / v4          ``a2309713...``  ``coverage_v4_all_branches.json``   historical anchor
+    reviewed v6      ``eff7d101...``  ``coverage_v6_reviewed.json``       reviewed predecessor
+    CURRENT v7       ``b3528876...``  ``coverage.json``                   current canonical record
+
+Arm 8 pins the superseded s^4 copy as the historical record.  Arm 9 pins the canonical name as the
+CURRENT (v7) bytes, ASSERTS that the v4 anchor, the v6 predecessor, the mean-fix bytes and the
+pre-fix bytes all survive unchanged under their own names, and then VERIFIES AT LEAF GRANULARITY
+that v7 differs from the v6 predecessor in exactly the changes the ruling authorised, with
+``wall_time_s`` normalised.  Arm 10 pins the FROZEN band artefact (NOT re-derived) and shows BOTH
 observations inside it, arm 11 bounds the sensitivity of the tolerance to the movement of
-``p_primary`` between the versions, and arm 12 pins that EVERY block's record stores the band
-of all THREE branches, not the strong branch alone.  Each repointing changed the constants
-this file pins; each superseded value is marked below.
+``p_primary`` between the versions, and arm 12 pins that EVERY GOVERNING block's record stores the
+band of all THREE branches, not the strong branch alone, while keeping the v7 diagnostics out of
+that count.
+
+THE v7 BYTES ARE NOT BYTE-REPRODUCIBLE FROM THE EMITTER, and that is not a defect: the
+``wall_time_s`` stamp is INSIDE the hashed bytes, so two runs of the same script differ in the
+digest even when every scientific number agrees.  Equal file sizes are therefore NOT evidence of
+equal content, and the content claim is proven by the leaf-level comparison in arm 9, never by a
+size or a timestamp.  Each repointing changed the constants this file pins; each superseded value
+is marked below.
 
 NO PASS/FAIL VERDICT IS ASSERTED ANYWHERE, and none may be added: passing this file says
 the tolerance is computed as documented, never that the declared model is calibrated.  The
@@ -81,8 +100,8 @@ N_BINS = 32
 #: five, because "the preregistered band would say X" is answerable only for the branch the
 #: preregistration names (the strong one) -- the near-null branch is NOT_APPLICABLE, the pooled
 #: component has NO_REFERENCE, and a cell whose sd(Y) has collapsed is DEGENERATE.  Membership is
-#: asserted, never a particular literal: the canonical artefact this file pins is still the v4
-#: one, whose values (PASS / FAIL) are a SUBSET of this set.
+#: asserted, never a particular literal: the canonical artefact this file pins is now the v7
+#: record, whose values (PASS / FAIL) are a SUBSET of this set.
 BAND_OUTCOME_VOCABULARY = frozenset(
     {"PASS", "FAIL", "DEGENERATE", "NOT_APPLICABLE", "NO_REFERENCE"}
 )
@@ -106,13 +125,25 @@ COVERAGE_V2_JSON = REPO_ROOT / "artifacts" / "c12_governed" / "coverage_v2_curva
 #: The FROZEN mean-law-fix record.  It WAS the companion of the canonical bytes; since ruling R3
 #: it is the historical record only, and its bytes are pinned (arm 9) so a rewrite cannot hide.
 COVERAGE_V3_JSON = REPO_ROOT / "artifacts" / "c12_governed" / "coverage_v3_mean_bonly.json"
-#: The byte-identical companion of the CURRENT (R3) canonical bytes, written beside ``coverage.json``
-#: so that a regeneration cannot destroy the pinned copy the way it did the previous one.
+#: The v4 (ruling R3) bytes.  They WERE the byte-identical companion of the canonical name; since
+#: the TE-ruled v7 promotion they are the HISTORICAL ANCHOR only, and their digest is pinned in arm 9
+#: so that a rewrite cannot hide.  The canonical name is no longer an alias of this file.
 COVERAGE_V4_JSON = REPO_ROOT / "artifacts" / "c12_governed" / "coverage_v4_all_branches.json"
+#: The REVIEWED v6 bytes, kept beside ``coverage.json`` as the predecessor the v7 promotion was ruled
+#: against.  Arm 9 pins its digest and compares v7 to it leaf by leaf.
+COVERAGE_V6_JSON = REPO_ROOT / "artifacts" / "c12_governed" / "coverage_v6_reviewed.json"
 SUPERSEDED_JSON = REPO_ROOT / "artifacts" / "c12_governed" / "coverage_v1_curvature_s4_superseded.json"
 
 #: sha256 of the governed bytes, pinned so that a silent rewrite fails an arm instead of a reader.
-SHA_CANONICAL = "a230971340047080935fba396199da0a5a77de670fcf25b486395cdc810a32f6"
+#: CURRENT canonical record = the TE-ruled v7 bytes.
+SHA_CANONICAL = "b3528876957c71b53bdd39fd6a8478b82fa877759009bc77a402d046d287ec7e"
+#: The v4 (ruling R3) canonical digest, SUPERSEDED as the canonical bytes by the v7 promotion.  The
+#: bytes survive unchanged as ``coverage_v4_all_branches.json`` and arm 9 pins them there: v4 is the
+#: HISTORICAL ANCHOR, not the current record.
+SHA_V4_HISTORICAL = "a230971340047080935fba396199da0a5a77de670fcf25b486395cdc810a32f6"
+#: The v6 REVIEWED predecessor digest.  Also not the current record: ``coverage.json`` was repointed
+#: to v7, whose differences from these bytes are exactly the ones arm 9 authorises and checks.
+SHA_V6_REVIEWED = "eff7d101234a102b428c386f4502d7ae70c26afa58e8d6a83e81fd1f63302b17"
 #: The mean-law-fix digest, SUPERSEDED as the canonical bytes by ruling R3.  The bytes survive
 #: unchanged as ``coverage_v3_mean_bonly.json`` and arm 9 pins them there.
 SHA_MEAN_FIX = "c3d34c2ec3dd2a767bfa0ae19a4ce3ae26b1b3108224c1e56d4402c5b7eeb78e"
@@ -132,6 +163,40 @@ P_PRIMARY_KEY = "s8_exact_model_coverage.cubic.A_sens.p.median"
 OBSERVED_KEY = (
     "S7_independence_and_tolerance.tolerance."
     "AXIS-A-SENS / Sigma=cov_err+curvature.near-null(j=0).coverage"
+)
+
+#: The TE-ruled v7 promotion: each axis gained ONE block of RETIRED-TERM sensitivities, marked in its
+#: own key so that no arm can mistake it for a governing coverage block.  Arm 9 verifies the
+#: promotion leaf by leaf; arm 12 requires the same three branch labels but keeps these blocks out
+#: of the GOVERNING count.
+V7_DIAGNOSTIC_AXES = (
+    "A_model_covariance_eigenbasis_GOVERNED",
+    "A_sensitivity_covariance_with_declared_curvature",
+    "B_empirical_residual_covariance_eigenbasis_EXPLORATORY",
+)
+V7_DIAGNOSTIC_BLOCK = "retired_term_sensitivity[diagnostic_NOT_a_governing_test]"
+#: The eight leaves each such block carries, so 3 axes x 8 = the 24 leaves v7 ADDS to the record.
+V7_DIAGNOSTIC_LEAVES = (
+    "LABEL",
+    "classification",
+    "diagnostic_band_would_be[branch=near_null]",
+    "diagnostic_band_would_be[branch=pooled]",
+    "near_null",
+    "pooled_diagnostic",
+    "strong",
+    "would_be_preregistered_band[branch=strong]",
+)
+#: Every leaf v7 ADDS, as a flattened key path: the 24 diagnostic leaves and nothing else.
+#: ``sources.mu_stated`` CHANGED rather than appeared, so it is deliberately not in this set.
+V7_ADDED_LEAVES = frozenset(
+    ("axes", axis, V7_DIAGNOSTIC_BLOCK, leaf)
+    for axis in V7_DIAGNOSTIC_AXES
+    for leaf in V7_DIAGNOSTIC_LEAVES
+)
+#: The ruled LABEL, verbatim, on every diagnostic block.
+V7_DIAGNOSTIC_LABEL = (
+    "Diagnostic only. Uses a term that is not part of the declared Gaussian mean. "
+    "Not a candidate prediction and not used for a governing verdict."
 )
 
 
@@ -318,6 +383,18 @@ def _at(node, dotted):
     return node
 
 
+def _flatten(node, prefix=()):
+    """Flatten a record to ``{key path tuple: leaf}``, so two records compare leaf by leaf."""
+    if isinstance(node, dict):
+        if not node:
+            return {prefix: node}
+        flat = {}
+        for key, value in node.items():
+            flat.update(_flatten(value, prefix + (key,)))
+        return flat
+    return {prefix: node}
+
+
 def test_8_the_superseded_artefact_still_holds_the_historical_record():
     """Arm 8: the s^4 bytes are preserved verbatim and still yield the historical numbers.
 
@@ -339,21 +416,37 @@ def test_8_the_superseded_artefact_still_holds_the_historical_record():
 
 
 def test_9_the_canonical_artefact_is_the_current_record():
-    """Arm 9: ``coverage.json`` IS the CURRENT bytes, and yields the current canonical numbers.
+    """Arm 9: ``coverage.json`` IS the CURRENT (v7) bytes, and yields the current canonical numbers.
 
-    Repointed, not merged, and repointed by the mean-law fix and again by ruling R3: the canonical
-    name now carries the R3 bytes, byte-identical to ``coverage_v4_all_branches.json``.  Neither
-    earlier record is lost -- the mean-fix bytes are preserved unchanged under the v3 name and the
-    pre-fix bytes under the v2 name, and BOTH preservations are ASSERTED here rather than assumed.
-    Nothing below asserts that the records agree; they do not, and the last assertion is the
-    measured size of the disagreement.
+    Repointed, not merged: repointed by the mean-law fix, again by ruling R3, and a FOURTH time by
+    the TE-ruled v7 promotion.  The canonical name now carries the v7 bytes.  The v4 bytes it used to
+    carry survive unchanged as ``coverage_v4_all_branches.json`` (now the HISTORICAL ANCHOR) and the
+    v6 bytes as ``coverage_v6_reviewed.json`` (the REVIEWED PREDECESSOR); BOTH preservations are
+    ASSERTED here rather than assumed, as are the mean-fix bytes under the v3 name and the pre-fix
+    bytes under the v2 name.
+
+    The v7 digest is NOT reproducible from the emitter, because ``wall_time_s`` sits inside the
+    hashed bytes: two runs of the same script differ in the digest while every scientific number
+    agrees.  Equal file sizes are therefore not evidence of anything here, so the promotion is
+    proven by CONTENT -- both records are flattened to leaves, the stamp is normalised, and the ONLY
+    differences allowed are the ones the ruling authorised (24 leaves under the three diagnostic
+    blocks, plus the ``sources.mu_stated`` wording).  Nothing below asserts that the records agree;
+    they do not, and the last assertion is the measured size of the disagreement.
     """
     if not COVERAGE_JSON.is_file():
         pytest.skip(f"canonical record absent: {COVERAGE_JSON.relative_to(REPO_ROOT)}")
     raw = COVERAGE_JSON.read_bytes()
     assert hashlib.sha256(raw).hexdigest() == SHA_CANONICAL
+
+    # The v4 anchor and the v6 predecessor survive unchanged under their own names: the promotion
+    # repointed the canonical name, it did not rewrite history.
     assert COVERAGE_V4_JSON.is_file(), f"pinned companion copy missing: {COVERAGE_V4_JSON.relative_to(REPO_ROOT)}"
-    assert raw == COVERAGE_V4_JSON.read_bytes()
+    v4_raw = COVERAGE_V4_JSON.read_bytes()
+    assert len(v4_raw) == 57557
+    assert hashlib.sha256(v4_raw).hexdigest() == SHA_V4_HISTORICAL
+    v6_raw = COVERAGE_V6_JSON.read_bytes()
+    assert len(v6_raw) == 74619
+    assert hashlib.sha256(v6_raw).hexdigest() == SHA_V6_REVIEWED
 
     # SUPERSEDED records survive unchanged under their own names: repointing did not rewrite history.
     # Plain asserts with NO is_file() guard on purpose -- a missing copy must FAIL this arm, not skip
@@ -370,6 +463,29 @@ def test_9_the_canonical_artefact_is_the_current_record():
     record = json.loads(raw.decode("utf-8"))
     assert _at(record, P_PRIMARY_KEY) == P_PRIMARY
     assert _at(record, OBSERVED_KEY) == OBSERVED
+
+    # v7 against its REVIEWED PREDECESSOR, leaf by leaf.  Sizes are not evidence (the stamp is inside
+    # the hashed bytes), so "only the authorised changes moved" is asserted on the LEAVES.
+    current = _flatten(record)
+    reviewed = _flatten(json.loads(v6_raw.decode("utf-8")))
+    assert ("wall_time_s",) in current and ("wall_time_s",) in reviewed
+    reviewed[("wall_time_s",)] = current[("wall_time_s",)]  # the one leaf that cannot be compared
+    added = set(current) - set(reviewed)
+    assert added == V7_ADDED_LEAVES, (
+        f"v7 added leaves outside the ruling: {sorted(added - V7_ADDED_LEAVES)} / "
+        f"ruled leaves missing: {sorted(V7_ADDED_LEAVES - added)}"
+    )
+    dropped = set(reviewed) - set(current)
+    assert dropped == set(), f"v7 dropped leaves: {sorted(dropped)}"
+    changed = {key for key in reviewed if current[key] != reviewed[key]}
+    assert changed == {("sources", "mu_stated")}, (
+        "v7 changed leaves outside the ruling: " f"{sorted(changed - {('sources', 'mu_stated')})}"
+    )
+    assert "the probe has since been corrected" in current[("sources", "mu_stated")]
+    for axis in V7_DIAGNOSTIC_AXES:
+        label = current[("axes", axis, V7_DIAGNOSTIC_BLOCK, "LABEL")]
+        assert label == V7_DIAGNOSTIC_LABEL
+
     # p_primary is NOT invariant across the repointing (rel 2.83e-06): reported, not assumed.
     assert P_PRIMARY != P_PRIMARY_HISTORICAL
     assert math.isclose(
@@ -378,19 +494,28 @@ def test_9_the_canonical_artefact_is_the_current_record():
 
 
 def test_12_every_block_stores_the_band_of_all_three_branches():
-    """Arm 12: no branch's band is dropped from the artefact (ruling R3).
+    """Arm 12: no branch's band is dropped from the artefact (ruling R3, and the v7 promotion).
 
     The printed row has always shown all three branches; the artefact stored only the STRONG
     branch, so a reader of the record could not see the two diagnostic comparisons at all.  This
-    arm walks EVERY block of EVERY axis and requires all three labelled keys, each holding exactly
-    one of the five literals of ``BAND_OUTCOME_VOCABULARY``, and then counts the band leaves so
-    that a regression to strong-only fails here (27 expected = 3 axes x 3 blocks x 3 branches)
-    instead of passing silently.
+    arm walks EVERY GOVERNING block of EVERY axis and requires all three labelled keys, each holding
+    exactly one of the five literals of ``BAND_OUTCOME_VOCABULARY``, and then counts the band leaves
+    so that a regression to strong-only fails here instead of passing silently.
+
+    The v7 promotion added ONE block per axis that is NOT a coverage block: the retired-term
+    sensitivities, marked ``retired_term_sensitivity[diagnostic_NOT_a_governing_test]`` in their own
+    key and labelled a diagnostic in the record.  Those blocks DO carry ``pooled_diagnostic``, so
+    they are excluded from the GOVERNING enumeration by that marker -- otherwise they would be
+    promoted to governing blocks, which is exactly what their label forbids.  They are not exempt
+    from the three-branch rule, though: they must carry the same three labels, and their leaves are
+    counted SEPARATELY, so "27 governing band leaves" keeps meaning what it has always meant while
+    the record total is 27 + 9 = 36.
 
     NO branch is asserted to be ``"PASS"``: the preregistration names the strong branch alone, so
     the near-null leaf is NOT_APPLICABLE and the pooled leaf NO_REFERENCE under v5, and even the
-    strong leaf legitimately reads ``"FAIL"`` if it leaves the band.  The counts are unchanged by
-    v5: the vocabulary widened, the leaves did not move.
+    strong leaf legitimately reads ``"FAIL"`` if it leaves the band.  The GOVERNING counts are
+    unchanged by v5 (the vocabulary widened, the leaves did not move) and by v7 (which added
+    diagnostic leaves only).
     """
     if not COVERAGE_JSON.is_file():
         pytest.skip(f"canonical record absent: {COVERAGE_JSON.relative_to(REPO_ROOT)}")
@@ -401,31 +526,6 @@ def test_12_every_block_stores_the_band_of_all_three_branches():
         "near_null": "diagnostic_band_would_be[branch=near_null]",
         "pooled": "diagnostic_band_would_be[branch=pooled]",
     }
-
-    axes = _at(record, "axes")
-    assert len(axes) == 3, f"expected 3 axes, found {sorted(axes)}"
-    for axis_name, axis in axes.items():
-        # A coverage block is exactly a stored ``stats_record`` triple, so ``pooled_diagnostic``
-        # is the discriminator.  An axis also carries dict-valued NON-blocks -- ``half_width_median``
-        # (``near_null``/``strong`` only) and ``empirical_mean_minus_prediction[...]`` (residual
-        # norms) -- and counting every dict child would pick those up and wrongly demand a band
-        # from them.
-        blocks = [
-            name for name, value in axis.items() if isinstance(value, dict) and "pooled_diagnostic" in value
-        ]
-        assert len(blocks) == 3, f"{axis_name}: expected 3 coverage blocks, found {sorted(blocks)}"
-        for block_name in blocks:
-            block = axis[block_name]
-            for branch, label in labels.items():
-                assert label in block, (
-                    f"{axis_name}/{block_name}: {branch} band missing ({label!r}); "
-                    "the record stores the strong branch alone"
-                )
-                value = block[label]
-                assert value in BAND_OUTCOME_VOCABULARY, (
-                    f"{axis_name}/{block_name}: {label}={value!r} is not one of "
-                    f"{sorted(BAND_OUTCOME_VOCABULARY)}"
-                )
 
     def _count_band_leaves(node):
         total = 0
@@ -445,9 +545,51 @@ def test_12_every_block_stores_the_band_of_all_three_branches():
                 total += _count_band_leaves(item)
         return total
 
-    assert _count_band_leaves(record) == 27, (
-        "expected 27 band leaves (3 axes x 3 blocks x 3 branches), found "
-        f"{_count_band_leaves(record)}"
+    def _require_all_three_branches(where, block):
+        for branch, label in labels.items():
+            assert label in block, (
+                f"{where}: {branch} band missing ({label!r}); the record stores the strong branch alone"
+            )
+            value = block[label]
+            assert value in BAND_OUTCOME_VOCABULARY, (
+                f"{where}: {label}={value!r} is not one of {sorted(BAND_OUTCOME_VOCABULARY)}"
+            )
+
+    axes = _at(record, "axes")
+    assert len(axes) == 3, f"expected 3 axes, found {sorted(axes)}"
+    for axis_name, axis in axes.items():
+        # A GOVERNING coverage block is exactly a stored ``stats_record`` triple, so
+        # ``pooled_diagnostic`` is the discriminator.  An axis also carries dict-valued NON-blocks --
+        # ``half_width_median`` (``near_null``/``strong`` only) and ``empirical_mean_minus_prediction[...]``
+        # (residual norms) -- and counting every dict child would pick those up and wrongly demand a
+        # band from them.  Since v7 it also carries the retired-term DIAGNOSTIC, which holds
+        # ``pooled_diagnostic`` and is excluded here by its own key marker.
+        blocks = [
+            name
+            for name, value in axis.items()
+            if isinstance(value, dict)
+            and "pooled_diagnostic" in value
+            and V7_DIAGNOSTIC_BLOCK not in name
+        ]
+        assert len(blocks) == 3, f"{axis_name}: expected 3 coverage blocks, found {sorted(blocks)}"
+        for block_name in blocks:
+            _require_all_three_branches(f"{axis_name}/{block_name}", axis[block_name])
+
+    # The diagnostics are counted SEPARATELY and are still required to store all three branches, so
+    # they can neither inflate the governing count nor lose a branch unnoticed.
+    diagnostic_leaves = 0
+    for axis_name in V7_DIAGNOSTIC_AXES:
+        block = axes[axis_name][V7_DIAGNOSTIC_BLOCK]
+        _require_all_three_branches(f"{axis_name}/{V7_DIAGNOSTIC_BLOCK}", block)
+        diagnostic_leaves += _count_band_leaves(block)
+    assert diagnostic_leaves == 9, (
+        f"expected 9 diagnostic band leaves (3 axes x 3 branches), found {diagnostic_leaves}"
+    )
+
+    total = _count_band_leaves(record)
+    assert total == 27 + 9, (
+        "expected 36 band leaves (27 GOVERNING = 3 axes x 3 blocks x 3 branches, plus 9 diagnostic "
+        f"= 3 axes x 1 diagnostic block x 3 branches), found {total}"
     )
 
 

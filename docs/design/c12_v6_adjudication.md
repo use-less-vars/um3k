@@ -34,6 +34,8 @@ so every reference below names one.
 | LATEST REVIEWED RECORD | `artifacts/c12_governed/coverage_v6_reviewed.json` | `eff7d101234a102b428c386f4502d7ae70c26afa58e8d6a83e81fd1f63302b17` | 74,619 |
 | ELIGIBLE FOR THE CURRENT PROSPECTIVE-BAND ANALYSIS | the latest reviewed record only — it is the sole artefact carrying a `PROSPECTIVE` `band_status` | — | — |
 
+> **SUPERSEDED 2026-12-11 (TE ruling on DR-72):** this role table records the state as of its own date; the CANONICAL role now holds the v7 record, `artifacts/c12_governed/coverage.json`, 76,558 B, sha256 `b3528876957c71b53bdd39fd6a8478b82fa877759009bc77a402d046d287ec7e` (v6 reviewed `eff7d101…` plus the three labelled retired-term diagnostics and the extended `sources.mu_stated`), and `SHA_CANONICAL` now carries that digest. v4 `a2309713…` remains the historical anchor under `coverage_v4_all_branches.json`. The three roles are still three distinct roles and no role was merged. Nothing above is edited. See `docs/design/defect_register.md` DR-72.
+
 Three constraints, each of which the record must be readable as satisfying:
 
 1. A consumer must never infer that the latest reviewed record automatically replaces the canonical
