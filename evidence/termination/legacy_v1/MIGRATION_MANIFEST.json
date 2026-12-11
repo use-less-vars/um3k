@@ -1,0 +1,220 @@
+{
+  "artefacts": [
+    {
+      "filename": "build_A_50ohm.json",
+      "gamma_plane_basis_is_the_writers_plus_a_migration_note": true,
+      "invalid_reason": {
+        "copied_from": "s11_at_plane.invalid_reason",
+        "copied_value_was": "plane_beyond_load",
+        "recorded": "plane_beyond_load",
+        "valid": false
+      },
+      "key_paths": {
+        "added": [
+          "gamma_plane.basis",
+          "gamma_plane.invalid_reason",
+          "gamma_plane.valid",
+          "schema_version"
+        ],
+        "changed": [
+          "gamma_plane.abs",
+          "gamma_plane.arg_deg",
+          "gamma_plane.im",
+          "gamma_plane.re"
+        ],
+        "removed": [],
+        "unchanged": 353
+      },
+      "migrated": {
+        "bytes": 20750,
+        "sha256": "ca679f8f5df037364e383e5c105c7b7e5f46642892a1ae3984d6ae430ea0e185"
+      },
+      "original": {
+        "bytes": 19678,
+        "legacy_copy": "evidence/termination/legacy_v1/build_A_50ohm.json",
+        "sha256": "778d573d75567887df0aaf7bb44925688e9517ee784c049402daa6006f7d5672"
+      }
+    },
+    {
+      "filename": "build_A_50ohm_nsub6_p76.json",
+      "gamma_plane_basis_is_the_writers_plus_a_migration_note": true,
+      "invalid_reason": {
+        "copied_from": "s11_at_plane.invalid_reason",
+        "copied_value_was": "plane_beyond_load",
+        "recorded": "plane_beyond_load",
+        "valid": false
+      },
+      "key_paths": {
+        "added": [
+          "gamma_plane.basis",
+          "gamma_plane.invalid_reason",
+          "gamma_plane.valid",
+          "schema_version"
+        ],
+        "changed": [
+          "gamma_plane.abs",
+          "gamma_plane.arg_deg",
+          "gamma_plane.im",
+          "gamma_plane.re"
+        ],
+        "removed": [],
+        "unchanged": 348
+      },
+      "migrated": {
+        "bytes": 20271,
+        "sha256": "a1a85a603e17648191dd576201c34bada76549864dec834b9ea8a0e8dcd108df"
+      },
+      "original": {
+        "bytes": 19199,
+        "legacy_copy": "evidence/termination/legacy_v1/build_A_50ohm_nsub6_p76.json",
+        "sha256": "8ab44e58c734a18c8ed418e011f7394116acb9b0b564d42d090370ee5d4cfa55"
+      }
+    },
+    {
+      "filename": "build_A_n_default_p51.json",
+      "gamma_plane_basis_is_the_writers_plus_a_migration_note": true,
+      "invalid_reason": {
+        "copied_from": "s11_at_plane.invalid_reason",
+        "copied_value_was": "plane_beyond_load",
+        "recorded": "plane_beyond_load",
+        "valid": false
+      },
+      "key_paths": {
+        "added": [
+          "gamma_plane.basis",
+          "gamma_plane.invalid_reason",
+          "gamma_plane.valid",
+          "schema_version"
+        ],
+        "changed": [
+          "gamma_plane.abs",
+          "gamma_plane.arg_deg",
+          "gamma_plane.im",
+          "gamma_plane.re"
+        ],
+        "removed": [],
+        "unchanged": 340
+      },
+      "migrated": {
+        "bytes": 19861,
+        "sha256": "9b142eae26452ae48a428c5ec5eea720ccf12056f53eaf5c3535a855cabfa520"
+      },
+      "original": {
+        "bytes": 18789,
+        "legacy_copy": "evidence/termination/legacy_v1/build_A_n_default_p51.json",
+        "sha256": "b1a04bb938dbb9baabfd27b616a174476459ba0785c94c47f9fdbdf09546ac80"
+      }
+    },
+    {
+      "filename": "build_A_p51_n4800.json",
+      "gamma_plane_basis_is_the_writers_plus_a_migration_note": true,
+      "invalid_reason": {
+        "copied_from": "s11_at_plane.invalid_reason",
+        "copied_value_was": "plane_beyond_load",
+        "recorded": "plane_beyond_load",
+        "valid": false
+      },
+      "key_paths": {
+        "added": [
+          "gamma_plane.basis",
+          "gamma_plane.invalid_reason",
+          "gamma_plane.valid",
+          "schema_version"
+        ],
+        "changed": [
+          "gamma_plane.abs",
+          "gamma_plane.arg_deg",
+          "gamma_plane.im",
+          "gamma_plane.re"
+        ],
+        "removed": [],
+        "unchanged": 342
+      },
+      "migrated": {
+        "bytes": 19907,
+        "sha256": "dc79d0531a0824db71dbe4815bf51099dddfce9c170518d249ff90ca7b22f51e"
+      },
+      "original": {
+        "bytes": 18835,
+        "legacy_copy": "evidence/termination/legacy_v1/build_A_p51_n4800.json",
+        "sha256": "12045310dce25d13c60b86ed3fd7506665d39f309ae44a7d62f660461caf4328"
+      }
+    },
+    {
+      "filename": "build_A_p51_n9600.json",
+      "gamma_plane_basis_is_the_writers_plus_a_migration_note": true,
+      "invalid_reason": {
+        "copied_from": "s11_at_plane.invalid_reason",
+        "copied_value_was": "plane_beyond_load",
+        "recorded": "plane_beyond_load",
+        "valid": false
+      },
+      "key_paths": {
+        "added": [
+          "gamma_plane.basis",
+          "gamma_plane.invalid_reason",
+          "gamma_plane.valid",
+          "schema_version"
+        ],
+        "changed": [
+          "gamma_plane.abs",
+          "gamma_plane.arg_deg",
+          "gamma_plane.im",
+          "gamma_plane.re"
+        ],
+        "removed": [],
+        "unchanged": 342
+      },
+      "migrated": {
+        "bytes": 19903,
+        "sha256": "61b6497a4d4a34915436e6882285cdceb9045226dd8310fa6236c6ed4b6c4624"
+      },
+      "original": {
+        "bytes": 18831,
+        "legacy_copy": "evidence/termination/legacy_v1/build_A_p51_n9600.json",
+        "sha256": "8d7e671829b776150c2088115d27b9c7760511393a4ab3aec9fdb365dff1dfed"
+      }
+    },
+    {
+      "filename": "gate_gate_build_A_p51.json",
+      "gamma_plane_basis_is_the_writers_plus_a_migration_note": true,
+      "invalid_reason": {
+        "copied_from": "s11_at_plane.invalid_reason",
+        "copied_value_was": "plane_beyond_load",
+        "recorded": "plane_beyond_load",
+        "valid": false
+      },
+      "key_paths": {
+        "added": [
+          "gamma_plane.basis",
+          "gamma_plane.invalid_reason",
+          "gamma_plane.valid",
+          "schema_version"
+        ],
+        "changed": [
+          "gamma_plane.abs",
+          "gamma_plane.arg_deg",
+          "gamma_plane.im",
+          "gamma_plane.re"
+        ],
+        "removed": [],
+        "unchanged": 340
+      },
+      "migrated": {
+        "bytes": 19870,
+        "sha256": "ffab5f5d83764c01483f36f0f1ad42c1bda194c3025f6a4ffdb7facc1e24e3d6"
+      },
+      "original": {
+        "bytes": 18798,
+        "legacy_copy": "evidence/termination/legacy_v1/gate_gate_build_A_p51.json",
+        "sha256": "9d08fc016786c686b11a3928cd44a24ee73ecf0c6f0f081269bdcf1dbb498ed3"
+      }
+    }
+  ],
+  "implements": "docs/design/owner_ruling_2026_12_12_dr46_json_null_convention.md",
+  "migrated_on": "2026-12-11",
+  "schema_version": 2,
+  "serialiser": "json.dumps(obj, indent=2, sort_keys=True) + '\\n' (the writer's write_json settings)",
+  "statement": "DR-46 schema migration of six termination-evidence records: a schema change applied to the RECORDED CONTENTS.  No physics solve was re-run, no number was recomputed, and the pre-v2 originals are preserved byte-for-byte in evidence/termination/legacy_v1/ with their sha256 below.  Each migrated record differs from its original only in the four gamma_plane leaves (bare NaN -> JSON null), the three keys the v2 gamma_plane block adds (basis, valid, invalid_reason) and the top-level schema_version.",
+  "writer_shape_mirrored": "evidence/termination/run_build_A.py::_gamma_plane_block -- the migrated block IS that function's output, with a migration note appended to its basis prose"
+}
