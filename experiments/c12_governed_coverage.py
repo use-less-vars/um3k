@@ -45,9 +45,10 @@ COVERAGE_TOL = 0.05, enforced at :340.  Every band comparison printed here is la
 "would be": nothing in this script validates anything, and every pooled number is diagnostic.
 
 NOT A VERDICT.  No validation verdict is requested; nothing under ``emfit/`` and no committed
-fixture is written.  The only output is ``artifacts/c12_governed/coverage.json``.
+fixture is written.  The JSON record goes to ``--output`` (default
+``artifacts/c12_governed/coverage.json``), so a verification run can write to a scratch path.
 
-    python3 experiments/c12_governed_coverage.py
+    python3 experiments/c12_governed_coverage.py [--output PATH]
 """
 
 from __future__ import annotations
@@ -760,6 +761,23 @@ def main(args: argparse.Namespace | None = None) -> int:
                 f"(rms sigma {rms_sigma:.6e}, ratio {rms_diff / rms_sigma if rms_sigma else float('nan'):.6f})")
             say(f"    |mean_t(proj)| {norm_emp:.6e}   |m| {norm_m:.6e}   "
                 f"cos(mean_t(proj), m) {cosine if cosine is None else round(cosine, 6)}")
+        # ---- RETIRED-TERM SENSITIVITY: a magnitude probe only, NOT a governing test -----
+        # The declared Gaussian mean is mu_k = b_k s^2 ALONE.  The cubic-in-s expression below
+        # is the RETIRED form; it is computed here only to show how far coverage would move if
+        # it were used.  That is a sensitivity number: not a candidate prediction, and it takes
+        # no part in any governing verdict.
+        mu_retired = second * s_curv ** 2 + 3.0 * third * s_curv ** 4
+        m_retired = np.einsum("nij,ni->nj", u, mu_retired)
+        gov, _p3, _s3 = components(u, S, e, centre=m_retired)
+        rec["retired_term_sensitivity[diagnostic_NOT_a_governing_test]"] = dict(
+            stats_record(gov, classification),
+            LABEL=("Diagnostic only. Uses a term that is not part of the declared Gaussian "
+                   "mean. Not a candidate prediction and not used for a governing verdict."),
+        )
+        emit_row("retired-term  DIAGNOSTIC ONLY, NOT A GOVERNING TEST", gov)
+        rms_retired = float(np.sqrt(((mu_retired - mu_bonly) ** 2).mean()))
+        say(f"    rms(mu_retired - mu_bonly) {rms_retired:.6e}   "
+            "(DIAGNOSTIC ONLY -- NOT A GOVERNING TEST; not a candidate prediction)")
         return rec
 
     # ---------------------------------------------------------------------- S3: axis A
@@ -1662,7 +1680,7 @@ def main(args: argparse.Namespace | None = None) -> int:
             "cubic_map": "e(u) = a u + b u^2 + c u^3 fitted per bin from "
                          "c12_phase_path_probe.err_at on the 7-node grid",
             "mu_bonly": "mu_k = b_k s^2 (experiments/c12_nonlinear.py:777)",
-            "mu_stated": "RETIRED: no mean, E[u^3]=0; 3 c_k s^4 quartic moment not E[e]; superseded by mu_k=b_k s^2; never reinstate; docs/design/c12_covariance_identity.md:267",
+            "mu_stated": "RETIRED: no mean, E[u^3]=0; 3 c_k s^4 quartic moment not E[e]; superseded by mu_k=b_k s^2; never reinstate; docs/design/c12_covariance_identity.md:267 ; the probe has since been corrected and no longer states that expression",
             "covariance_primary": "cov_error from c12_phase_path_probe.stage_declared",
             "curvature_covariance": "emfit/c12_inversion.py:943-951 via DeclaredCurvature",
         },
