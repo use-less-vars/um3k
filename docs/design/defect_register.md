@@ -1338,3 +1338,43 @@ A 50 Ω series load absorbs `4*Z0*R/(2*Z0+R)^2` = **0.4120456** at Z0 = 61.12 Ω
 
 **Gates:** naming `beta` and `beta_two_wave` as two estimators in any report; any "the two-wave fit moves beta by X%" figure computed from these rows; any misfit quoted as a property of the beta printed beside it.
 
+## DR-66 amendment — clause (a) is met (amended 2026-12-11; nothing above is deleted)
+
+- **id:** DR-66 (amendment; appended, because the register is append-only and this file has no section to edit in place)
+- **status:** CLOSED — clause (a) is met by `2be202f`, clause (b) by `1313652`. The `- **status:**` line at :1299 and the `**Not yet met.**` at :1317 stand above unedited per the Conventions and are superseded by this amendment; the amendment itself is the commit that adds these lines (`git log --grep DR-66`).
+- **severity:** unchanged (HIGH) — recorded, not re-judged.
+- **opened:** 2026-12-10 (the entry); amended 2026-12-11.
+
+**What this amendment corrects.** :1309 and :1317 state that no machine-readable complex reflection at a declared reference plane exists, and :1319 restates that the record still emits only the pre-formatted string `"|gamma|": f"{abs(result.gamma):.5f}"` (`emfit/studies.py`:6202). A graded record now exists and one path produces it; the quoted assignment is relabelled by DR-68 below, which leaves :6202 as the row's line and changes only its key text.
+
+**Evidence, clause (a).** `emfit/graded.py` builds the graded record and nothing else.
+`build_graded_record` (`emfit/graded.py`:79-167) returns exactly the eleven pre-registered keys: `estimator` (:149, the constant `GRADED_ESTIMATOR_ID` = `two_wave_fixed_beta`, :48), `beta_used_rad_per_m` (:150), `beta_provenance` (:151), `fit_plane_m` (:152), `graded_plane_m` (:153), `gamma_fit_plane` (:154), `gamma_graded` (:155), `magnitude` (:156), `phase_deg` (:157), `fit` (:158-165, carrying `residual`), and `diagnostics` (:166, empty on construction and additive only). The complex number is split into `re` / `im` / `abs` / `arg_deg` by `_reflection_fields` (:59-76), and `magnitude` and `phase_deg` are assigned from THAT dictionary (:145-146), so the published pair cannot come from two estimators, two planes or two datasets. The one estimator is a two-wave fit at a caller-supplied phase constant, `fit_at_fixed_beta(..., n_wave=2)` (:136), moved to the graded plane once by `reflection_at_plane` (:140). `build_s11_graded_block` (:170-215) takes the phase constant only from the frozen artefact, `frozen.beta_engine_rad_per_m` (:212), documented as never the fit (:174-177), and returns a six-key block whose `record` is that record unchanged (:204-215).
+Production consumption is (`evidence/termination/run_build_A.py`:3043-3098): the block is built from the loaded run inputs and refused BY NAME when the artefact is missing, inconsistent or of another geometry (:3073-3089); the refusal is caught rather than raised, so a run without a freeze still writes (:4982-4988); and both keys are written on every record, `s11_graded` beside `s11_graded_blocked_by`, inside the payload's `s11` block (:5166-5172), whose sibling single-wave block declares itself DIAGNOSTIC and not graded.
+Tests, `tests/test_graded.py`: :95 (end-to-end recovery of the load reflection through fit and plane transformation), :282 (the block states its role and the artefact it read), :296-297 (six-key block), :315-318 (eleven-key record), :324 (the record is the one of the frozen beta), :351 (a different freeze moves only what depends on it), :379 (the block reads only the artefact it was given).
+
+**What was not done, and why.** The workitem attached to this entry asked for the phase and the complex value to be added to the `|gamma|` row at `emfit/studies.py`:6202. That row is emitted by `_run_microstrip` (:5466-6303), which has no frozen beta in scope at all: every phase constant in its metrics dict is FITTED (`result.beta` :6199, `result.beta_two_wave` :6200, `result.beta_two_station` :6201, `sf.beta` :6239-6243). Adding a complex value and a phase there would have graded a fitted phase constant and reproduced part (i) of this entry in a new place, which is the one outcome part (ii) forbids. The correct action was therefore to locate the record that already existed and to stop the generic report from offering a reflection as if it were that record; that second half is DR-68, appended below, and it is the only part of this entry that was still open.
+
+**Gates:** as at :1321, and additionally any statement that the graded S11 record does not exist.
+
+---
+
+## DR-68 — the generic report offers a reflection magnitude that cannot be told from the graded S11
+
+- **id:** DR-68
+- **title:** the two microstrip report writers emit `|gamma|` as a five-decimal magnitude beside three fitted phase constants, in reports that hold no frozen beta and therefore cannot grade, and nothing in the row says which fit it came from or that it is not the graded quantity
+- **status:** CLOSED — both emitting sites relabelled, and `tests/test_studies_diagnostic_labels.py` fails if a bare `|gamma|` row returns (this entry; `git log --grep DR-68`)
+- **severity:** MEDIUM — no number changes and the defect is not numeric; the hazard is a reader quoting a diagnostic as the graded S11 into a document, where it is as unamendable as a wrong number
+- **opened:** 2026-12-11 (this entry)
+
+**What is wrong.** The report's most quotable reflection row carried no provenance. `_run_microstrip` emits it inside the metrics dict at `emfit/studies.py`:6199-6203, between the fitted phase constants and the fit residual, as `"|gamma|": f"{abs(result.gamma):.5f}"` (:6202); `_run_microstrip_board` emits the same row again (:6533). Two things make the row a trap rather than a convenience.
+First, `result.gamma` is the FREE-BETA two-wave `B/A` at `z = 0` (:4986), while the rows beside it are fitted phase constants, so the row's magnitude and its neighbours' beta come from different fits: that is part (i) of DR-66, in the one form a reader is most likely to quote.
+Second, the same dict already carries two OTHER complex reflections under keys that do state their plane — `sf.gamma_v` as `|S11| at the measured plane` (:6249) and `result.gamma_port` as `|S11| at the port plane` (:6257) — so the report shows three different complex numbers across three rows, and the one row whose label says nothing is the only one that reads like the S11.
+This is narrower and worse than DR-66 part (iii) states: the graded quantity is not merely absent from this schema, a quantity that looks graded is present in it.
+
+**Evidence.** Emission sites `emfit/studies.py`:6202 and :6533, both a five-decimal modulus of `abs(result.gamma)` with no phase, no complex value and no estimator named. Absence of a frozen beta from the whole of `_run_microstrip` (:5466-6303): a grep for the strings `frozen`, `freeze`, `fixed_beta`, `fit_at_fixed_beta` and `beta_used` over that line range returns no hit, so a graded record cannot be built there without inventing its phase constant. The constraint that makes that fatal is stated by the record itself: the phase constant comes only from the frozen artefact and never from the fit (`emfit/graded.py`:174-177, taken at :212; loaded at `evidence/termination/run_build_A.py`:3079).
+
+**Candidate causes.** The row predates the graded record and was never revisited when the reflection was repointed to the two-wave fit; a metric grid has no type, so a diagnostic magnitude and a graded magnitude are the same Python `float` in the same `dict` and only the label distinguishes them; and the writers are shared by every campaign, so a change to one row reaches artefacts that were not in view when it was written.
+
+**What closes it.** The row states, in the row, what produced the number and that the graded quantity is not here. Both sites relabelled to `|gamma| (DIAGNOSTIC: free-beta two-wave, z = 0; graded S11 needs a frozen artefact)`, with `tests/test_studies_diagnostic_labels.py` pinning that every quoted `|gamma|` row in the file carries the marker and that the marked row names either the missing input or the module that owns the graded record. A third producer on the same key, `emfit/demos.py`:303, is a demonstration script rather than an artefact writer; it is named here so it is not mistaken for a report and is left standing.
+
+**Gates:** any report, handover or pre-registration quoting an `emfit` report's `|gamma|` as the graded magnitude or its phase; any new report writer that emits a reflection under a label that does not state its estimator.
