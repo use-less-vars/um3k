@@ -5275,7 +5275,8 @@ def microstrip_wave_board(
 # ---------------------------------------------------------------------------
 def _passivity_verdict(gamma, s21, *, probe_on_element: bool = False,
                          tol: float = 1e-9, s11_plane=None,
-                         s11_plane_valid: bool | None = None) -> dict:
+                         s11_plane_valid: bool | None = None,
+                         s21_measured: bool | None = None) -> dict:
     """Judge ``|S11|^2 + |S21|^2 <= 1``, and RECORD the answer instead of raising.
 
     The bound is a real statement about a passive network -- it cannot return
@@ -5310,9 +5311,23 @@ def _passivity_verdict(gamma, s21, *, probe_on_element: bool = False,
     always used, while the bin machinery keeps its own, looser
     ``_BIN_PASSIVITY_SLACK`` for a swept spectrum.
 
+    ``s21_measured`` is the other half of the same rule, and it is the
+    record's own statement about its ``|S21|``: ``True`` when a single-plane
+    estimator published one, ``False`` when the only number the record carries
+    is the station-span fallback -- a ratio across the whole probe span, read
+    by a different estimator from the ``|S11|`` beside it, which DR-43
+    therefore publishes no S-metric from.  Summing it against ``gamma`` forms
+    the bound out of a number the record itself refuses to publish, so
+    ``False`` reports ``NOT_ASSESSABLE`` and never a pass.  ``None`` means the
+    caller did not say, which is the two-positional caller's case and keeps
+    this helper bit-identical for it.
+
     ``s11_plane`` is the ONE cross-section rule, and it defaults to today's
-    behaviour: ``None`` means ``s21`` was read on the station span, whose
-    ``gamma`` is already that span's own reflection, so the plain sum stands.
+    behaviour: ``None`` means the caller named no plane its ``s21`` was read
+    on, so the sum is taken over the positional pair.  That is a budget only
+    when ``s21_measured`` also says the record published a single-plane
+    ``|S21|``: the station-span fallback is not one (DR-43), and a record that
+    carries it alone is refused above.  Both production callers state both.
     An ``s21_plane`` run puts ``s21`` on the cut/extraction plane instead, so
     the caller hands the reflection measured THERE, and the sum is taken over
     that plane's pair.  When that plane has no reflection to pair with it --
@@ -5335,9 +5350,12 @@ def _passivity_verdict(gamma, s21, *, probe_on_element: bool = False,
             sum_gamma = complex(s11_plane)
     s11_sq = float(abs(complex(sum_gamma))) ** 2
     s21_sq = float(abs(complex(s21))) ** 2
+    # An |S21| the record does not publish is not a second term of this budget.
+    s21_unmeasured = s21_measured is False
     finite = bool(np.isfinite(s11_sq) and np.isfinite(s21_sq))
     power_sum = (float(s11_sq + s21_sq)
-                 if finite and plane_mismatch is None else None)
+                 if finite and plane_mismatch is None
+                 and not s21_unmeasured else None)
     if probe_on_element:
         status = "NOT_ASSESSABLE"
         verdict = (
@@ -5364,6 +5382,19 @@ def _passivity_verdict(gamma, s21, *, probe_on_element: bool = False,
             "under a bound that was never written for them, so there is no "
             "number to quote here, and a bound that could not be formed is "
             "not a pass: this record is no evidence of passivity either way.")
+    elif s21_unmeasured:
+        status = "NOT_ASSESSABLE"
+        verdict = (
+            "not assessable: this record publishes no single-plane |S21|, so "
+            "the second term of the sum would be the station-span fallback "
+            "-- a ratio of forward_wave_amplitude at the first and last "
+            "probe, taken across the whole probe span and read by a "
+            "different estimator from the |S11| beside it, which is why no "
+            "S-metric is published from it and no passivity verdict can rest "
+            "on it (DR-43).  A bound formed from a number the record refuses "
+            "to publish is not evidence of passivity either way, and a pass "
+            "on it would be quoted as though it were: the check is skipped, "
+            "and it says so.")
     elif not finite:
         status = "NOT_ASSESSABLE"
         verdict = (
@@ -5402,6 +5433,8 @@ def _passivity_verdict(gamma, s21, *, probe_on_element: bool = False,
         status_str = "not_assessable:probe_on_element"
     elif plane_mismatch is not None:
         status_str = "not_assessable:cross_section_mismatch"
+    elif s21_unmeasured:
+        status_str = "not_assessable:no_single_plane_s21"
     elif not finite:
         status_str = "n/a:non_finite_bound"
     elif status == "FAIL_PASSIVITY":
@@ -5412,7 +5445,8 @@ def _passivity_verdict(gamma, s21, *, probe_on_element: bool = False,
         "status": status,
         "status_str": status_str,
         "assessed": bool(finite and not probe_on_element
-                         and plane_mismatch is None),
+                         and plane_mismatch is None
+                         and not s21_unmeasured),
         "power_sum": power_sum,
         "s11_sq": s11_sq,
         "s21_sq": s21_sq,
@@ -5749,7 +5783,10 @@ def _run_microstrip(values: Mapping[str, Any], sink: FigureSink) -> dict:
         s11_plane=(getattr(result, "gamma_plane", None)
                    if getattr(result, "s21_plane_index", None) is not None
                    else None),
-        s11_plane_valid=getattr(result, "s11_at_plane_valid", None))
+        s11_plane_valid=getattr(result, "s11_at_plane_valid", None),
+        # DR-43: an |S21| with no single-plane provenance is the station-span
+        # fallback, and no passivity verdict can rest on it (DR-63).
+        s21_measured=(getattr(result, "s21_provenance", None) is not None))
     # Where the record was taken, beside what it says: a reader of this dict must
     # be able to see that the probe was moved off the element (or could not be)
     # without re-deriving it from the load.
@@ -6476,31 +6513,32 @@ def _run_microstrip_board(values: Mapping[str, Any], sink: FigureSink,
     # between the two station planes.  The plain sum is legitimate because both
     # magnitudes are read on one cross-section, so the per-plane power-wave
     # weighting sqrt(Re zc) is the same factor on both terms and cancels.
-    gamma_sq = float(abs(result.gamma)) ** 2
-    s21_sq = float(abs(result.s21)) ** 2
-    if np.isfinite(gamma_sq) and np.isfinite(s21_sq):
-        passivity_row = (
-            f"{gamma_sq + s21_sq:.6f} from |S11|^2 = {gamma_sq:.6f} plus "
-            f"|S21|^2 = {s21_sq:.6f}: a passive network must satisfy "
-            "|S11|^2 + |S21|^2 <= 1, and the two sides of that bound are two "
-            "different claims.  Above 1 is a bug.  Near 1 is what a model "
-            "with no material loss should return, because the sum is the "
-            "power budget of the two station planes and with nothing in the "
-            "model to absorb energy there is nothing for it to be short of.  "
-            "Well below 1 is power that left through something the two planes "
-            "do not see -- an absorbing boundary close enough to the line, a "
-            "source that radiates -- and that sink has to be found before any "
-            "number from this run is quoted.  The plain sum is legitimate "
-            "here because both magnitudes are read on the same cross-section, "
-            "the two station planes, and the split hands both of them the one "
-            "zc chosen for this record: the per-plane sqrt(Re zc) weighting "
-            "is then the same factor on both terms and cancels, where two "
-            "planes on different cross-sections would need it written out.")
+    #
+    # Whether THIS record's two magnitudes are on one cross-section is the
+    # record's to say, and this row used to assume it: it summed whatever
+    # ``gamma`` and ``s21`` the run exposed and then wrote that the sum was
+    # legitimate, on a record whose ``|S21|`` may have been read on a cut plane
+    # past the load (whose own reflection is flagged invalid) or not published
+    # at all (DR-43).  The verdict is the same helper's the study path's row
+    # comes from, so the two rows cannot disagree about which pairs may be
+    # summed (DR-63).
+    passivity_verdict = _passivity_verdict(
+        result.gamma, result.s21,
+        probe_on_element=bool(getattr(result, "probe_on_element", False)),
+        s11_plane=(getattr(result, "gamma_plane", None)
+                   if getattr(result, "s21_plane_index", None) is not None
+                   else None),
+        s11_plane_valid=getattr(result, "s11_at_plane_valid", None),
+        s21_measured=(getattr(result, "s21_provenance", None) is not None))
+    gamma_sq = passivity_verdict["s11_sq"]
+    s21_sq = passivity_verdict["s21_sq"]
+    if passivity_verdict["power_sum"] is None:
+        passivity_row = passivity_verdict["verdict"]
     else:
         passivity_row = (
-            "n/a: this record has no finite |S11| or |S21| to add, so there is "
-            "no passivity bound to quote; the bound itself is "
-            "|S11|^2 + |S21|^2 <= 1 between the station planes")
+            f"{passivity_verdict['power_sum']:.6f} from |S11|^2 = "
+            f"{gamma_sq:.6f} plus "
+            f"|S21|^2 = {s21_sq:.6f}: " + passivity_verdict["verdict"])
 
     gain = abs(result.i_ground_full) / max(abs(result.i_ground_truncated), 1e-300)
 

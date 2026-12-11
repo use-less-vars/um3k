@@ -1155,7 +1155,11 @@ def test_a_loaded_run_quotes_a_ratio_against_a_load_free_twin():
     passivity = metrics[
         "passivity bound: |S11|^2 + |S21|^2 between the station planes"]
     assert "no passivity bound" not in passivity, passivity
-    assert "must satisfy" in passivity, passivity
+    # The row is the refusal in the helper's own words (DR-43).
+    assert "not assessable" in passivity, passivity
+    assert "publishes no single-plane |S21|" in passivity, passivity
+    assert "the check is skipped, and it says so" in passivity, passivity
+    assert "must satisfy" not in passivity, passivity
 
     # --- and the refusals survive beside it ----------------------------------
     # Tighter than a substring: on a loaded record these rows are the constants
@@ -2908,6 +2912,56 @@ def test_a_probe_on_the_element_still_wins_over_the_plane_mismatch():
     assert record["assessed"] is False
     assert record["probe_on_element"] is True
     assert "boundary condition IS the plane" in record["verdict"]
+
+
+# --- and the |S21| half of the same rule: an unpublished |S21| is not a term -
+# DR-43: when the record has no single-plane |S21| its ``s21`` is the
+# station-span fallback -- forward_wave_amplitude at the first and last probe,
+# read by a different estimator from the |S11| beside it -- which the record
+# itself publishes no S-metric from.  Summing it against ``gamma`` formed the
+# bound out of a number the record refuses to publish, and reported 0.686382 as
+# a pass.  The helper now takes the record's own statement about it.
+
+
+def test_an_unpublished_s21_is_never_summed_into_a_pass():
+    """``s21_measured=False``: the station-span fallback is not a second term."""
+    from emfit import studies as S
+
+    record = S._passivity_verdict(0.32586326001662264, 0.7617054231929281,
+                                  s21_measured=False)
+
+    assert record["status"] == "NOT_ASSESSABLE", record
+    assert record["status_str"] == "not_assessable:no_single_plane_s21"
+    assert record["assessed"] is False, record
+    # No pass can be quoted off a term the record does not publish, so no sum
+    # is quoted either: the magnitudes are still reported, the budget is not.
+    assert record["power_sum"] is None, record
+    assert record["s11_sq"] == 0.10618686422866101, record["s11_sq"]
+    assert record["s21_sq"] == 0.5801951517215177, record["s21_sq"]
+    assert "different estimator" in record["verdict"], record["verdict"]
+    assert "DR-43" in record["verdict"], record["verdict"]
+    # And the same pair with a published |S21| is the pass, unchanged: the
+    # refusal is about the estimator, not about tightening the bound.
+    published = S._passivity_verdict(0.32586326001662264,
+                                     0.7617054231929281, s21_measured=True)
+    assert published["status"] is None and published["status_str"] == "pass"
+    assert published["power_sum"] == 0.6863820159501787
+    assert published["assessed"] is True
+
+
+def test_s21_measured_defaults_to_the_two_positional_callers_behaviour():
+    """``None`` means the caller did not say, and that is bit-identical today."""
+    from emfit import studies as S
+
+    unstated = S._passivity_verdict(0.32586326001662264, 0.7617054231929281,
+                                    s21_measured=None)
+    positional = S._passivity_verdict(0.32586326001662264, 0.7617054231929281)
+
+    assert unstated == positional
+    assert positional["power_sum"] == 0.6863820159501787
+    assert positional["status_str"] == "pass"
+    assert positional["assessed"] is True
+
 
 
 def test_a_pure_forward_plane_splits_into_its_forward_amplitude():
