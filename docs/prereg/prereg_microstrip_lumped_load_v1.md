@@ -1078,6 +1078,16 @@ of step-count sensitivity (record length and settling): the timestep is unchange
 **not** evidence of temporal-discretisation convergence and **not** a rigorous bound on total numerical error
 (§7.4 item 3). It is quoted under that name wherever it appears, including inside the `U_beta,P` maximum of §7.4.
 
+**Provenance of the four rules above.** The P3 ladder, Option A, the additional-not-replacement clause and the
+empirical-sensitivity terminology are **not this file's own choices**: they are the reviewer's ruling on this
+plan, fixed before any separation was seen, and transcribed here. Their verbatim text is **not in the
+repository**, so this transcription cannot yet be checked against its source, and no tag in §11.2's closed set
+can denote a ruling. The absence is carried by the nearest tag the set does allow: **[AWAITING: the ruling filed
+in-tree, with its date, its author and the question that was put to the reviewer]**. Until that filing exists,
+the attribution rests on this page's own text and on the §11.4 row that names the gap; any later proposal to
+revisit the ladder or the `0.1353` rad/m bar is answered from the filed ruling — never from this paragraph, and
+never from anything above it.
+
 **Rule — `F_P` enters `T_M` as `100 * max(0.01, 3 * F_P)`** [GEN]. The `0.01` floor means that until
 `F_P` exceeds **0.003333**, `T_M` is pinned at **1.00 %** and the P1 magnitude measurement is not decision-
 relevant. `F_P` is not therefore optional: it is required to **show** that the floor is not doing the work.
