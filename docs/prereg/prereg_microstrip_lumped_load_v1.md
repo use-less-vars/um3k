@@ -1062,31 +1062,30 @@ numerical setting identical to P1 — same mesh, same timestep, same tone, same 
    `D2 = |beta(P1) - beta(P3 at 9600 steps)|`.
 4. If `D2 <= 0.1353 rad/m`, **report both comparisons** and use the **9600-step** result as the final P3 value.
 5. If `D2 > 0.1353 rad/m`, the freeze **fails** (Option A). **9600 is the maximum permitted extension**: there is
-   no third rung, no re-tuned bar, and no selection of the better-looking of two results.
+   no third rung, no re-tuned bar, and no selection of the better-looking of two results. [RULING: docs/design/ruling_p3_step_count_20261210.md]
 
 **Rule — Option A: a failed bar closes the campaign as a documented negative finding.** If `D2 > 0.1353 rad/m` at
 9600 steps this campaign closes with the finding *"beta not converged in step count at 9600 steps; freeze fails"*,
 the failing numbers attached, and **the bar is not re-examined** — not widened, not replaced, not reinterpreted as
-a tolerance. Any re-examination of the bar is a **v7 prereg** with its own filing date, never an edit to this one.
+a tolerance. Any re-examination of the bar is a **v7 prereg** with its own filing date, never an edit to this one. [RULING: docs/design/ruling_p3_step_count_20261210.md]
 
 **Rule — the doubled run is additional, never a replacement.** Every P3 rung that was run is reported with its own
 `beta`, its own `D` and the bar beside it. `U_beta,P` is computed from the P1 fit against the **final rung reached**
-(§7.4), and if that rung fails the bar then **both numbers are preserved on the record** and neither is withdrawn.
+(§7.4), and if that rung fails the bar then **both numbers are preserved on the record** and neither is withdrawn. [RULING: docs/design/ruling_p3_step_count_20261210.md]
 
 **What the half-difference is, and is not.** `0.5 * |beta(P1) - beta(P3)|` is an **empirical sensitivity estimate**
 of step-count sensitivity (record length and settling): the timestep is unchanged between the rungs, so it is
 **not** evidence of temporal-discretisation convergence and **not** a rigorous bound on total numerical error
-(§7.4 item 3). It is quoted under that name wherever it appears, including inside the `U_beta,P` maximum of §7.4.
+(§7.4 item 3). It is quoted under that name wherever it appears, including inside the `U_beta,P` maximum of §7.4. [RULING: docs/design/ruling_p3_step_count_20261210.md]
 
 **Provenance of the four rules above.** The P3 ladder, Option A, the additional-not-replacement clause and the
 empirical-sensitivity terminology are **not this file's own choices**: they are the reviewer's ruling on this
-plan, fixed before any separation was seen, and transcribed here. Their verbatim text is **not in the
-repository**, so this transcription cannot yet be checked against its source, and no tag in §11.2's closed set
-can denote a ruling. The absence is carried by the nearest tag the set does allow: **[AWAITING: the ruling filed
-in-tree, with its date, its author and the question that was put to the reviewer]**. Until that filing exists,
-the attribution rests on this page's own text and on the §11.4 row that names the gap; any later proposal to
-revisit the ladder or the `0.1353` rad/m bar is answered from the filed ruling — never from this paragraph, and
-never from anything above it.
+plan, fixed before any separation was seen, and transcribed here. That ruling is now filed in-tree as
+`docs/design/ruling_p3_step_count_20261210.md` — its date (2026-12-10), its author (ChatGPT, acting as the
+independent theory engineer for this campaign), the question that was put to the reviewer and the reviewer's own
+words reproduced without editorial change — so every sentence above is checkable against that artefact, and each
+of the four blocks carries the `[RULING: …]` tag that names it. Any later proposal to revisit the ladder or the
+`0.1353` rad/m bar is answered from that artefact — never from this paragraph, and never from anything above it.
 
 **Rule — `F_P` enters `T_M` as `100 * max(0.01, 3 * F_P)`** [GEN]. The `0.01` floor means that until
 `F_P` exceeds **0.003333**, `T_M` is pinned at **1.00 %** and the P1 magnitude measurement is not decision-
@@ -1156,6 +1155,20 @@ provenance.
 | `[GEN-JSON]` | the same generator under `--json` (sha256 `38948709…a34c`) | machine-readable cross-check of a `[GEN]` number |
 | `[CITED]` | a named file and line, **not** recomputed | attributed in place; a citation is not a measurement |
 | `[AWAITING: ...]` | nothing yet — the quantity does not exist | never filled except by the run it names (§10) |
+| `[RULING: <path>]` | a binding decision of the independent theory engineer, filed in-tree at `<path>` with its date, its author, the question that was put to it and its own words | the tagged block transcribes that filing; it may not be edited away from the ruling's content, and a disagreement is answered by a new dated ruling, never by rewriting the tagged text |
+
+The four tags above were written for **quantities** — generator output, a cited value, a number that does not exist
+yet — and this table presented them as the whole vocabulary. **They are neither closed nor exhaustive.** `[RULING:
+…]` is the fifth, added on 2026-12-11 because a fifth kind of content was already in §10.1 with no way to say what
+it was: a decision that has no artefact of its own until it is filed. This table lists the kinds of provenance this
+plan has actually had to express; it is not a proof that no other kind can arise, and a sixth tag is an ordinary
+extension of the table when a sixth kind appears, not a defect in this one. Nor is the addition a replacement: the
+`[AWAITING: …]` placeholder that stood in §10.1's provenance paragraph is retired by the act of filing, while
+§11.2's `[AWAITING: …]` row keeps its own narrower meaning — it is filled by the run it names, and by nothing else.
+
+Conversely the original four keep their meanings exactly as written: `[GEN]` and `[GEN-JSON]` are generator text
+and are never re-derived by hand (§11.1), `[CITED]` is an attribution and not a measurement (§11.1), and
+`[AWAITING: …]` is filled only by the run it names (§10).
 
 ### 11.3 Defect register entries this plan is written against
 
