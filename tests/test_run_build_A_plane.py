@@ -29,11 +29,18 @@ record carries no plane at all (``ok`` None, the load-free twin), and on a
 clear plane WAIVES the finiteness clause rather than satisfying it -- waived
 only for the understood absence, ``plane_beyond_load``; any other reason gamma
 is missing still refuses.
+
+Added for DR-46: ``_gamma_plane_block(gamma_plane, geometry)`` is the block
+``gamma_plane`` is written from, and (f) below pins that a leaf which is not
+finite becomes JSON ``null`` -- not the bare ``NaN`` token -- with
+``valid``/``invalid_reason`` copied from the library's geometry.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import json
+import math
 from pathlib import Path
 
 import pytest
@@ -277,3 +284,144 @@ def test_ac6_pass_still_refuses_a_plane_that_clears_nothing_with_a_good_gamma():
     """
     assert run_build_A.ac6_pass(True, False, False, complex(0.97, 0.0)) is False
     assert run_build_A.ac6_pass(True, False, None, float("nan")) is False
+
+
+# --- DR-46: a non-finite gamma_plane leaf is ``null``, never ``NaN`` ---------
+# The owner's ruling (docs/design/owner_ruling_2026_12_12_dr46_json_null_
+# convention.md) is one rule: a leaf which is not finite is JSON ``null``, with
+# the reason beside it.  The defect it names is
+# ``evidence/termination/gate_gate_build_A_p51.json``, whose ``gamma_plane``
+# block reads ``abs``/``arg_deg``/``im``/``re``: NaN while the ``s11_at_plane``
+# block reports the SAME quantity as ``magnitude: null, valid: false,
+# invalid_reason: "plane_beyond_load"``.  ``json.loads`` accepts the bare token
+# by default, so a test that only read the record back would pass on the
+# defect: the round trip below parses with ``parse_constant`` made to raise.
+
+
+def _strict_load(text: str) -> dict:
+    """``json.loads`` with the NaN / Infinity extensions switched off."""
+
+    def _refuse(token):
+        raise AssertionError(
+            f"{token} in the record: a non-finite leaf must be JSON null")
+
+    return json.loads(text, parse_constant=_refuse)
+
+
+def test_a_plane_beyond_the_load_reports_nulls_and_says_why():
+    """(f) The defective case: the leaves are null, and validity is kept.
+
+    Null on its own would be ambiguous -- a reader could take it for "a
+    reflection of zero" -- so the block carries the library's verdict and
+    reason beside the nulls, the same convention ``s11_at_plane`` uses.
+    """
+    block = run_build_A._gamma_plane_block(
+        complex(float("nan"), float("nan")),
+        {"s11_at_plane_valid": False,
+         "s11_at_plane_invalid_reason": "plane_beyond_load"})
+    for key in ("re", "im", "abs", "arg_deg"):
+        assert block[key] is None, (key, block[key])
+    assert block["valid"] is False
+    assert block["invalid_reason"] == "plane_beyond_load"
+    assert block["basis"] and "beyond the load column" in block["basis"]
+
+
+def test_a_valid_plane_keeps_its_reflection_as_numbers():
+    """(f) A finite ratio is still written as numbers, with valid True."""
+    gamma = 0.3 + 0.4j
+    block = run_build_A._gamma_plane_block(
+        gamma, {"s11_at_plane_valid": True,
+                "s11_at_plane_invalid_reason": None})
+    assert block["re"] == pytest.approx(gamma.real)
+    assert block["im"] == pytest.approx(gamma.imag)
+    assert block["abs"] == pytest.approx(abs(gamma))
+    assert block["arg_deg"] == pytest.approx(53.13010235415598)
+    assert block["valid"] is True
+    assert block["invalid_reason"] is None
+
+
+def test_a_station_span_record_keeps_the_block_with_null_validity():
+    """(f) No plane named: the leaves are null and so are both validity keys."""
+    block = run_build_A._gamma_plane_block(
+        complex(float("nan"), float("nan")), {})
+    assert block["re"] is None and block["im"] is None
+    assert block["valid"] is None
+    assert block["invalid_reason"] is None
+
+
+def test_the_writer_stamps_schema_version_two():
+    """(f) A record this writer emits says which shape rule it follows.
+
+    A missing top-level version means legacy/pre-v2, whose ``gamma_plane``
+    leaves may be ``NaN``; the bump is what makes the null convention readable
+    off the file alone.
+    """
+    assert run_build_A.TERMINATION_SCHEMA_VERSION == 2
+
+
+def test_the_written_block_survives_a_strict_json_read(tmp_path):
+    """(f) The file itself: no ``NaN`` token, nulls where the leaves cannot be finite."""
+    payload = {
+        "schema_version": run_build_A.TERMINATION_SCHEMA_VERSION,
+        "gamma_plane": run_build_A._gamma_plane_block(
+            complex(float("nan"), float("nan")),
+            {"s11_at_plane_valid": False,
+             "s11_at_plane_invalid_reason": "plane_beyond_load"}),
+    }
+    path = tmp_path / "record.json"
+    run_build_A.write_json(path, payload)
+    text = path.read_text(encoding="utf-8")
+    # The bare token would appear in a value position, as ``": NaN"``; the
+    # basis prose quotes the word in passing, so the bare word is not the test.
+    assert ": NaN" not in text, text
+    record = _strict_load(text)
+    assert record["schema_version"] == 2
+    assert record["gamma_plane"]["abs"] is None
+    assert "null" in text
+
+
+def test_a_valid_plane_and_a_null_leaf_can_never_disagree():
+    """(f) The block's two halves are one statement, in every geometry.
+
+    A null leaf says "this plane carries no reflection of the element"; a
+    finite leaf says it does.  So the leaves and ``valid`` may never part
+    company: ``valid: true`` demands four finite numbers, and any null leaf
+    demands ``valid: false`` with a non-empty reason beside it -- a bare null
+    would otherwise read as "a reflection of zero".  The station-span record
+    is the one carve-out: no plane was named, so every leaf and BOTH validity
+    keys are null together, and no leaf is a claim about anything.
+    """
+    cases = {
+        "beyond_load": (
+            complex(float("nan"), float("nan")),
+            {"s11_at_plane_valid": False,
+             "s11_at_plane_invalid_reason": "plane_beyond_load"}),
+        # One leaf finite (im) and the rest not: the rule is per leaf, but the
+        # verdict is not -- a half-finite ratio is still no reflection at all.
+        "half_finite": (
+            complex(float("nan"), 0.25),
+            {"s11_at_plane_valid": False,
+             "s11_at_plane_invalid_reason": "plane_beyond_load"}),
+        "on_the_load_column": (
+            0.3 + 0.4j,
+            {"s11_at_plane_valid": True,
+             "s11_at_plane_invalid_reason": None}),
+        "station_span": (complex(float("nan"), float("nan")), {}),
+    }
+    leaves = ("re", "im", "abs", "arg_deg")
+    for name, (gamma, geometry) in cases.items():
+        block = run_build_A._gamma_plane_block(gamma, geometry)
+        valid, reason = block["valid"], block["invalid_reason"]
+        if name == "station_span":
+            assert valid is None and reason is None, (name, block)
+            assert all(block[key] is None for key in leaves), (name, block)
+            continue
+        nulls = [key for key in leaves if block[key] is None]
+        # valid True exactly when no leaf is null: the two can never disagree.
+        assert (valid is True) == (not nulls), (name, nulls, valid)
+        if valid is True:
+            for key in leaves:
+                assert math.isfinite(block[key]), (name, key, block[key])
+        if nulls:
+            assert valid is False, (name, nulls, valid)
+            assert isinstance(reason, str) and reason.strip(), (name, reason)

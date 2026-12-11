@@ -118,6 +118,17 @@ OUT_DEFAULT = REPO / "evidence" / "termination" / "build_A_50ohm.json"
 EVIDENCE_DIR = (REPO / "evidence").resolve()
 TRIP_SUFFIX = ".trip.json"
 
+#: The version this writer stamps at the TOP level of every termination-evidence
+#: record it writes (DR-46, see
+#: ``docs/design/owner_ruling_2026_12_12_dr46_json_null_convention.md``).  It is
+#: 2 for the shape in which the ``gamma_plane`` block stopped writing the bare
+#: ``NaN`` token for a non-finite leaf and started writing JSON ``null``, with
+#: ``valid``/``invalid_reason`` beside it.  A record with no top-level
+#: ``schema_version`` is legacy/pre-v2: its ``gamma_plane`` leaves may be ``NaN``
+#: and a strict JSON reader refuses the file.  The nested ``meta.schema_version``
+#: is a separate, older stamp about the run itself and is left alone.
+TERMINATION_SCHEMA_VERSION = 2
+
 # --- the trip clause, re-implemented (see module docstring) -------------------
 # Both numbers are the frozen ones, quoted, not re-derived.
 #   * memory: ``tools/host_ladder.py:1160`` default ``--mem-ceiling-mb 2000.0``
@@ -365,6 +376,51 @@ def _s21_plane_block(res) -> dict | None:
         "i": _re_im(res.s21_plane_i),
         "a": _re_im(res.s21_plane_a),
         "b": _re_im(res.s21_plane_b),
+    }
+
+
+def _gamma_plane_block(gamma_plane, geometry) -> dict:
+    """The reflection at the extraction plane, ``null`` where it is not finite.
+
+    ``gamma_plane`` is the ``b_cut/a_cut`` phasor the record has already formed
+    (the same quantity ``s11_at_plane`` reports) and ``geometry`` is the
+    library's own geometry dict; the block is written on every record, never
+    omitted.  What varies is whether that plane carries a reflection of the
+    element at all.
+
+    A plane strictly beyond the load column has none: past the element there is
+    nothing left to reflect from, the ratio is ``0/0`` and the library leaves
+    ``gamma_plane`` non-finite.  Written raw, that leaf is the bare ``NaN``
+    token, which no strict JSON reader accepts and which no reader can tell
+    apart from a measurement (DR-46).  So each leaf goes through
+    ``finite_or_none`` and lands as ``null``, and ``valid``/``invalid_reason``
+    are copied from the geometry the library wrote beside the plane -- never
+    re-derived here -- so the artefact and the code cannot disagree.  Null
+    leaves with ``valid: false`` and a reason therefore read as "no reflection
+    at this plane", never as "a reflection of zero".  Both validity keys are
+    null on a record extracted over the station span, where no plane was named
+    and no such key exists.
+    """
+    import numpy as np
+
+    gp = complex(gamma_plane)
+    return {
+        "re": finite_or_none(gp.real),
+        "im": finite_or_none(gp.imag),
+        "abs": finite_or_none(abs(gp)),
+        "arg_deg": finite_or_none(np.degrees(np.angle(gp))),
+        "basis": (
+            "gamma_plane, the reflection at the extraction plane itself "
+            "(b_cut/a_cut); the same quantity s11_at_plane reports there.  A "
+            "non-finite ratio is written as null, never as the bare NaN "
+            "token (schema_version 2).  A plane strictly beyond the load "
+            "column reports no reflection coefficient, because past the load "
+            "there is nothing left to reflect from: the element is behind "
+            "the probe, so every leaf stays null and valid says so, with the "
+            "reason beside it.  At the load's own column the ratio is still "
+            "the element's reflection and the plane stays valid."),
+        "valid": geometry.get("s11_at_plane_valid"),
+        "invalid_reason": geometry.get("s11_at_plane_invalid_reason"),
     }
 
 
@@ -4988,6 +5044,10 @@ def main(argv: list[str] | None = None) -> int:
               f"graded record: {s11_graded_blocked_by}", flush=True)
 
     payload = {
+        # DR-46: the record's own version, top level, on every record this
+        # writer emits.  Absent means legacy/pre-v2 (its gamma_plane leaves may
+        # be NaN); a run that does not reproduce this document may not write it.
+        "schema_version": TERMINATION_SCHEMA_VERSION,
         "meta": dict(meta, **{
             "status": "ok",
             "finished_utc": datetime.now(timezone.utc).isoformat(
@@ -5227,12 +5287,9 @@ def main(argv: list[str] | None = None) -> int:
             "valid": res.geometry.get("s11_at_plane_valid"),
             "invalid_reason": res.geometry.get("s11_at_plane_invalid_reason"),
         },
-        "gamma_plane": {
-            "re": gp.real,
-            "im": gp.imag,
-            "abs": abs(gp),
-            "arg_deg": float(np.degrees(np.angle(gp))),
-        },
+        # DR-46: null, not NaN, for a leaf that is not finite -- with the
+        # validity explanation the s11_at_plane block above already carries.
+        "gamma_plane": _gamma_plane_block(gp, res.geometry),
         "line": {
             "beta": (None if res.beta is None else float(res.beta)),
             "beta_model": float(res.beta_model),
