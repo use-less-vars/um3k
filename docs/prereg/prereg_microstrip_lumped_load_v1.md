@@ -1155,7 +1155,7 @@ provenance.
 | `[GEN-JSON]` | the same generator under `--json` (sha256 `38948709…a34c`) | machine-readable cross-check of a `[GEN]` number |
 | `[CITED]` | a named file and line, **not** recomputed | attributed in place; a citation is not a measurement |
 | `[AWAITING: ...]` | nothing yet — the quantity does not exist | never filled except by the run it names (§10) |
-| `[RULING: <path>]` | a binding decision of the independent theory engineer, filed in-tree at `<path>` with its date, its author, the question that was put to it and its own words | the tagged block transcribes that filing; it may not be edited away from the ruling's content, and a disagreement is answered by a new dated ruling, never by rewriting the tagged text |
+| `[RULING: <path>]` | a binding decision of the independent theory engineer, filed in-tree at `<path>` with its date, its author, the question that was put to it, its own words and the `content_sha256` of the ruling text as stored there | the tagged block transcribes that filing; it may not be edited away from the ruling's content, and a disagreement is answered by a new dated ruling, never by rewriting the tagged text |
 
 The four tags above were written for **quantities** — generator output, a cited value, a number that does not exist
 yet — and this table presented them as the whole vocabulary. **They are neither closed nor exhaustive.** `[RULING:
@@ -1164,7 +1164,10 @@ it was: a decision that has no artefact of its own until it is filed. This table
 plan has actually had to express; it is not a proof that no other kind can arise, and a sixth tag is an ordinary
 extension of the table when a sixth kind appears, not a defect in this one. Nor is the addition a replacement: the
 `[AWAITING: …]` placeholder that stood in §10.1's provenance paragraph is retired by the act of filing, while
-§11.2's `[AWAITING: …]` row keeps its own narrower meaning — it is filled by the run it names, and by nothing else.
+§11.2's `[AWAITING: …]` row keeps its own narrower meaning — it is filled by the run it names, and by nothing else. The tag **points to** the in-tree artefact and is **not a
+substitute for preserving the ruling itself**: the ruling has to exist as a file, and the tag is only the index to it.
+The extension is deliberate, and it is **not a reinterpretation of `[CITED]`** — a ruling is a decision, and `[CITED]`
+stays exactly what it was: a named file and line, attributed in place, never recomputed (§11.1).
 
 Conversely the original four keep their meanings exactly as written: `[GEN]` and `[GEN-JSON]` are generator text
 and are never re-derived by hand (§11.1), `[CITED]` is an attribution and not a measurement (§11.1), and

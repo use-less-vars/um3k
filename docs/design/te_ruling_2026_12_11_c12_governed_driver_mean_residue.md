@@ -1,0 +1,31 @@
+# TE ruling of 2026-12-11 — the C12 governed driver's near-null mean residue, preserved as a relay transcription
+
+| Field | Value |
+| --- | --- |
+| Author of the ruling | ChatGPT, acting as independent Theory Engineer |
+| Date of the ruling | 2026-12-11 |
+| content_sha256 | 098d2c5db0037d614301e0e08b29340487ea9928e30207a550199e3c2eb11b7f — over the UTF-8 bytes of the ruling body exactly as stored below: from the first byte of the `RULING: ACCEPT the mathematical derivation.` line to the last byte of the final body line (`...the near-null gate stays open.`), excluding the trailing newline, and excluding this header, the heading below and the provenance limitation block |
+
+## Originating question
+
+> Under the declared law u = s z, z~N(0,1), is 3 c_k s^4 = c_k E[u^4] admissible in a published MEAN of e_k(u) = a_k u + b_k u^2 + c_k u^3, whose exact mean is b_k s^2? Prior sweeps missed it by keying on the exponent s**4; the discriminator is mean-vs-even-moment. The paired counterfactual is proven inert (max |delta| 1.56e-05, 0 of 18 printed verdicts differ).
+
+## The ruling text, as relayed
+
+Reproduced without editorial change. It is a transcription of a relayed message, not a byte-for-byte export of the original — see the provenance limitation below.
+
+RULING: ACCEPT the mathematical derivation. RETURN the published mean and S7 bias expression for correction.
+
+Under the declared shared Gaussian law, u = s z with z ~ N(0,1), and e_k(u) = a_k u + b_k u^2 + c_k u^3, the exact mean is E[e_k(u)] = a_k E[u] + b_k E[u^2] + c_k E[u^3] = b_k s^2. The reason is E[u] = E[u^3] = 0. The term 3 c_k s^4 is c_k E[u^4], a fourth-moment contribution. It is not part of this polynomial's mean. The handover identifies the contradiction between the driver's declared law and its mu_stated expression, and also records the earlier rulings that already established the correct mean.
+
+Required disposition. A. Governing centre: mu_bonly = b_k s^2 is the governing mean. mu_stated must no longer be represented as a second valid prediction or governing centre. However, I authorise retaining its paired calculation as a non-governing counterfactual sensitivity diagnostic. Its purpose is to show the effect of attaching the fourth moment to the mean incorrectly. Move it out of the model_centred namespace. A name such as retired_term_sensitivity or counterfactual_wrong_mean_term is appropriate. Label it explicitly: 'Diagnostic only. Uses a term that is not part of the declared Gaussian mean. Not a candidate prediction and not used for a governing verdict.' This preserves the useful paired comparison without preserving the false mathematical claim. The handover's proposed demotion is the right direction. B. S7 bias_m: Correct the estimator to m(v) = (b · v) s^2. Remove 3 (c · v) s^4 from both the computational bias_m expression and its published estimator description. Unlike the paired sensitivity diagnostic, bias_m is presented as an estimator of bias, so the false term cannot remain in that field. C. Variance and covariance: Do not alter the valid s^4 and s^6 terms in the variance/covariance expressions. This ruling concerns the attachment of a fourth moment to a mean, not the use of fourth and sixth moments in variance calculations. The handover explicitly distinguishes those sites. Annotate the historical provenance string that says the probe's present 'stated prediction' includes the term. Preserve its historical significance, but make clear that the probe has since been corrected and no longer states that expression. Do not silently erase the history.
+
+Artefact and pin. RULING: AUTHORISE a scratch-path regeneration and supersession of the governed artefact. Conditions: (1) Preserve the existing coverage.json bytes unchanged as historical evidence. The existing byte-identical versioned record should also remain untouched. (2) Generate the corrected output to a scratch destination, not over the pinned canonical file. (3) Reuse the declared inputs and draw procedure. Do not introduce a new physical solve or silently change the random seed, samples, bins, or tolerance. (4) Review the content-level diff, especially the corrected bias_m, the renamed diagnostic keys, and all six affected record keys. (5) Once reviewed, install the new output as the canonical version, update the byte pin and record the new hash. Preserve the former canonical bytes under an unambiguous superseded name. The driver's lack of a CLI output argument does not prohibit this. Use an isolated scratch copy or add an explicit, tested output-path mechanism. Do not use an undocumented edit to the tracked driver that leaves the committed source and executed source ambiguous. The handover says wall_time_s prevents expecting identical file digests from separate executions. Therefore, review the substantive content separately from that field, then pin the exact bytes of the reviewed new artefact. No new experiment or physical run is required to establish this ruling. A scratch-path artefact-generation pass is authorised to publish the corrected record, using the existing declared inputs. If that cannot be done without changing the underlying draws or other inputs, stop and return the proposed generation method for review. The reported zero changed verdicts among the 18 printed tokens and the maximum coverage residue of 1.5625e-05 remain descriptive facts about the existing paired records. They do not excuse the false mean expression. No verdict is to be retroactively changed, and the near-null gate stays open.
+
+## Provenance limitation
+
+The Theory Engineer could reproduce the visible text of its own response, and that visible text is what is transcribed above. It stated explicitly that it **cannot extract or certify the platform's underlying raw serialized message bytes** from the interface it answered through.
+
+- This file is therefore a **RELAY transcription**, delivered to this workspace on **2026-12-11 16:52:39 UTC**. It is **not** a cryptographic byte-for-byte export of the ruling.
+- It must not be described as byte-identical to the original ruling — not by this file, and not by anything citing it.
+- **DR-70 remains OPEN** until the original message content is captured from its original conversation source and the bytes stored in this file are checked against that source.
