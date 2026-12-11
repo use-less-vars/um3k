@@ -43,3 +43,20 @@ This is a schema migration, not a new measurement. The six original artefacts mu
 This ruling **DECIDES** DR-46. Nothing in this filing acts on it: no artefact has been migrated and no file named by the ruling has been touched. The authorisation it gives is to schema-migrate the six existing records from their existing recorded contents, preserving the originals byte-for-byte as legacy records with hashes and a legacy designation; it is **not** an authorisation to re-measure, and no solver run is authorised by it.
 
 This ruling is a different document from the DR-70 item in the same parked message, which is not transcribed here and which does not amend `docs/design/defect_register.md` by anything in this file. The two must not be cited interchangeably.
+
+## Status addendum — 2026-12-12 (agent; the ruling above is unedited and undated by this)
+
+The paragraph above beginning "This ruling **DECIDES** DR-46" states, in terms, that "no artefact has been migrated and no file named by the ruling has been touched". That was **true at filing on 2026-12-12**, and it is kept here as the record of the tree's state at the moment this ruling was relayed. It is now **superseded, not deleted**: a relay is a record of what it carried, and rewriting that sentence would make the filing claim a state it did not describe.
+
+What has happened since, in three commits, none of which re-ran a physics solve — that being the bound the ruling's authorisation set:
+
+- `730595d` — the writer. `_gamma_plane_block` in `evidence/termination/run_build_A.py` now builds the block from a finite-or-`None` conversion of each of its four leaves, so a non-finite `gamma_plane` leaf is written as JSON `null` and never as a bare `NaN` token; `TERMINATION_SCHEMA_VERSION = 2` is the top-level stamp every record the writer emits now carries, and an absent top-level `schema_version` means legacy/pre-v2. Writer tests were added under the `(f)` DR-46 section of `tests/test_run_build_A_plane.py`.
+- `d9b968c` — the artefacts. The six records this ruling names (`build_A_50ohm.json`, `build_A_50ohm_nsub6_p76.json`, `build_A_n_default_p51.json`, `build_A_p51_n4800.json`, `build_A_p51_n9600.json`, `gate_gate_build_A_p51.json`) were schema-migrated from their own recorded contents with no solve re-run; the originals are preserved byte-for-byte in `evidence/termination/legacy_v1/`, beside a README, `MIGRATION_MANIFEST.json` (each file's original and migrated `sha256` and byte size) and `legacy_v1/migrate_v1_to_v2.py`.
+- `de0b4bf` — the readers. `read_s21_plane_sweep.py` and `analyze_split_tests.py` render a null leaf as `n/a` with its recorded `invalid_reason` beside it and reserve `MISSING` for a file or key that is absent; `tests/test_gamma_plane_consumers.py` is new and holds 15 tests, the readers having had none.
+
+DR-46 is now recorded **CLOSED** in `docs/design/defect_register.md`, by an amendment whose **Authority** paragraph quotes this document as the ruling it obeys.
+
+This addendum decides and re-decides nothing, and it does not extend, narrow or reinterpret the ruling's authority: where this note and the ruling above could be read as differing about what the ruling says, the ruling's own text governs.
+
+One standing point about this file's status, unchanged by the addendum. It is a **RELAY**: byte-identical to the parked inbox text and to nothing else. It is not an original of the owner's message, it is not evidence that the owner's own bytes are held anywhere, and its `content_sha256` certifies only that this file has not changed since it was hashed. What a relay does and does not certify is stated where that question belongs, in the DR-70 amendment in `docs/design/defect_register.md`; these are two different documents and must not be cited interchangeably.
+
