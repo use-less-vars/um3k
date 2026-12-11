@@ -45,6 +45,12 @@ the tolerance is computed as documented, never that the declared model is calibr
 gate stays OPEN.  See ``docs/design/c12_nearnull_tolerance.md`` and
 ``docs/design/c12_known_limitations.md``.
 
+Arm 9 of this file is the ARTEFACT IDENTITY test (the committed record's digest).  The SEMANTIC
+REGENERATION contract -- a fresh execution reproducing the record's payload -- is maintained
+separately in ``tests/test_c12_semantic_reproducibility.py`` and
+``docs/design/c12_semantic_reproducibility_contract.md``, under the ruling
+``docs/design/te_ruling_2026_12_11_c12_semantic_reproducibility.md``.
+
 CONVENTIONS (constants restated here so the test does not lean on the implementation for
 its own definitions; provenance in each comment)
 -------------------------------------------------
