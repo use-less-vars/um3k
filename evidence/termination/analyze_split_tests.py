@@ -23,6 +23,7 @@ FDTD, no writes, no arguments.  ASCII only.
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -42,6 +43,30 @@ def pair(node):
     return complex(float(node["re"]), float(node["im"]))
 
 
+def stored_gamma_plane_abs(rec):
+    """The stored |gamma_plane| of one record, or (None, why it is absent).
+
+    run_build_A.py writes gamma_plane with `valid` / `invalid_reason` and
+    leaves the four numeric leaves null when the ratio cannot be formed; a
+    pre-v2 record instead wrote the bare NaN token and carries no `valid`
+    key.  Either way there is no number to print -- say so, naming the file
+    and the recorded reason, rather than printing nan or dying on None.
+    """
+    gamma = rec.get("gamma_plane")
+    if not isinstance(gamma, dict):
+        return None, "no gamma_plane block in the record"
+    if gamma.get("valid") is False:
+        return None, "the record marks gamma_plane invalid (%s)" % (
+            gamma.get("invalid_reason") or "no invalid_reason given")
+    leaf = gamma.get("abs")
+    if isinstance(leaf, bool) or not isinstance(leaf, (int, float)):
+        return None, "abs is %r, not a number" % (leaf,)
+    if not math.isfinite(leaf):
+        return None, ("abs is non-finite (%r; a pre-v2 record, which wrote "
+                      "the bare NaN token here)" % (leaf,))
+    return float(leaf), None
+
+
 def load_column(col):
     """The stored cut-plane record for one extraction column."""
     path = TERM / ("build_A_50ohm_p%d_plane.json" % col)
@@ -50,6 +75,7 @@ def load_column(col):
     plane = rec["s21_plane"]
     fit = rec["run"]["station_fit"]
     geo = rec.get("geometry") or {}
+    gamma_abs, gamma_why = stored_gamma_plane_abs(rec)
     return {
         "col": col,
         "path": path,
@@ -58,7 +84,8 @@ def load_column(col):
         "a_stored": pair(plane["a"]),
         "b_stored": pair(plane["b"]),
         "x_m": float(plane["x_m"]),
-        "gamma_plane_stored": float(rec["gamma_plane"]["abs"]),
+        "gamma_plane_stored": gamma_abs,
+        "gamma_plane_stored_why": gamma_why,
         "zc": complex(float(fit["z0_re"]), float(fit["z0_im"])),
         "f_hz": geo.get("f_hz"),
         "dt_s": geo.get("dt_s"),
@@ -255,7 +282,11 @@ def main():
               % (r["col"], abs(forward), abs(backward), rat,
                  r["zc"].real, r["zc"].imag, r["x_m"]))
     print("stored |gamma_plane| per column: %s"
-          % ", ".join("%.6f" % r["gamma_plane_stored"] for r in recs))
+          % ", ".join(_fmt_gamma(r["gamma_plane_stored"]) for r in recs))
+    for r in recs:
+        if r["gamma_plane_stored"] is None:
+            print("note: %s publishes no |gamma_plane| -- %s"
+                  % (r["path"].name, r["gamma_plane_stored_why"]))
     print("SPLIT_REPRO_CHECK: max |stored - recomputed| over a, b = %.6e"
           % repro)
     spread_uncorrected = spread(base)
@@ -368,6 +399,11 @@ def main():
 
 def _fmt(value):
     return ("%.1f" % value) if abs(value - round(value, 1)) < 1e-9 else repr(value)
+
+
+def _fmt_gamma(value):
+    """A stored |gamma_plane| for display: a number, or a legible no-value."""
+    return "n/a" if value is None else "%.6f" % value
 
 
 if __name__ == "__main__":
