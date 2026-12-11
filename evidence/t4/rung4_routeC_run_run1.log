@@ -1,0 +1,26 @@
+workspace /workspace
+rung 4 from high_res_run.py: strip=36 yair=22 z=[20, 10, 10]  ->  nx=81 nz=41 nodes=3321 edges=9720 free_e=9604
+sigma = 96777.0147917196  [default: C_SHIFT_FACTOR * rung-3 beta_sq = 0.999 * 96873.8886804 (rung-3 record tools/host/sparse-probe/out/rung3_s24_a18_z14-7-7/c1_spectrum.npz, pinned in RUNG3_RECORD)]
+output /workspace/tools/host/sparse-probe/out_rung4/rung4_routeC_report.json
+k0 = 164.17940719617263  f = 7833566197.718491  cell = 0.0001
+analytic plane mode: [200, 77] / [201, 76], eps_eff = 3.3500085193372136
+
+=== rung4 (joint, 2.67x)  strip=36 yair=22 z=(20, 10, 10) ===
+  mesh 81x41 nodes=3321 tris=6400 edges=9720 (0.00s)
+  assembled (0.00s + 0.01s), max|m1-m_mu|=0, max|m_eps_m-m_eps|=0
+  checks all-ok=True: nodes=3321, tris=6400, edges=9720, free_edges=9604, n_pec_edges=116, free_nodes=3203, nnz_h=21789, nnz_c=37483
+  splu(h) 0.006s  n_h=3203  factor_nnz=173854 (dense D would be 82 MB -- never formed)
+  A sparse (0.001s) nnz=47396  (dense B would be 0.69 GiB -- never formed)
+  [C sigma=96777] nnz(S)=144151 (0.00088 n^2) fact=1369259 fill/row=106.9 mem=0.016 GB splu=0.05s eig=0.06s (21 calls) lam=96752.519701 R=3.575412753202 |cy|=0.969929941849 |cz|=0.966507916550 res=9.38e-13 x2dev=3.02e-13
+
+--- rung 4 / Route C -------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/tools/host/sparse-probe/rung4_routeC_probe.py", line 1060, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/workspace/tools/host/sparse-probe/rung4_routeC_probe.py", line 1055, in main
+    print_summary(payload, path)
+  File "/workspace/tools/host/sparse-probe/rung4_routeC_probe.py", line 858, in print_summary
+    print(f"  n = {v['n']}  (transverse {payload['rungs']['rung4']['blocks']['n_free_edges']}"
+                   ~^^^^^
+KeyError: 'n'

@@ -110,3 +110,33 @@ tools/host/c9/out/*
 
 # Timing probe output (written by server/poc_app.py; regenerable)
 artifacts/timing/
+
+# --- untracked working set, inventoried 2026-12-11 ---------------------------
+# Tool scratch. `.diffbak/` matches at any depth, so it covers every tree.
+.diffbak/
+*.bak.[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*
+*.pid
+_run*_stdout.txt
+
+# probes/: debris, but P2_LOG.md is cited by docs/design/defect_register.md,
+# so it must be a negation, not a bare `probes/` (a bare directory rule cannot
+# be re-included by a later negation).
+probes/*
+!probes/P2_LOG.md
+
+# logs/: run logs and ad-hoc dumps. Cited only from files outside the
+# docs/design and docs/kb trees, so they cannot affect the citation gate.
+logs/*
+
+# Regenerable output, kept on disk and out of the index.
+artifacts/profile/
+artifacts/probe/
+artifacts/c12_deff_pilot/smoke/
+artifacts/port-mode-check/
+artifacts/sheet-large/
+artifacts/vis_run_A_*.json
+artifacts/run_s59.json
+artifacts/*.py
+evidence/p1_spatial_2beta_v2_smoke/
+evidence/termination/netlists/load_stub_*.json
+experiments/c12_nonlinear.prerun.json

@@ -1,0 +1,4 @@
+/workspace/evidence/termination/run_build_A.py:1667: RuntimeWarning: s11_at_plane is unavailable (valid = False): the extraction plane is node column 51 (x = 0.0204 m), strictly beyond the load's column 50 (x = 0.02 m).  One column past the load the element is behind the probe, so the two travelling waves are the transmitted wave and what the far end returns -- neither is the element's reflection, and b_cut/a_cut there is not a reflection coefficient, so gamma_plane is left nan.  The S21 measured on this plane, and every s11 quantity referred to the port, are unaffected.
+  res = studies.microstrip_wave(**loaded_kwargs,
+wrote /workspace/evidence/termination/build_A_p51_n9600.json
+label=A cells=289168 wall=296.5s peak_rss=308.6MB |s21|=0.762600493 arg=5.5490deg |s11|=3.270007e-01 (one-wave_station_fit |s11|=3.273084e-01) cut_plane=51

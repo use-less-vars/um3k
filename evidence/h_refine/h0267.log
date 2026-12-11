@@ -1,0 +1,24 @@
+host_ladder: python 3.12.15 on Linux-7.0.0-38-generic-x86_64-with-glibc2.41
+boxes: h/H = 1/1.6*n_sub, clearance 3 H (lateral x8, lid x1), pml 4.8 mm -> npml round(pml/h) per rung, strip --strip-width-mm 0.8 mm (pinned in metres), eps_r 4.4
+attenuation floor 0.0139 dB/mm -- DIAGNOSTIC ONLY, never an abort (measured: default box fit 0.02145, npml10 span fit 0.0278, lid sweep 0.01388 -- 0.0139 is the most permissive)
+eigs: k=16, sigma=0.76*k0^2*4.4, maxiter=5000, tol=0.0, which=LM, residual limit 1e-08
+peak rss 93.2 MB -- linux: ru_maxrss is KiB, divided by 1024
+
+=== rung h = 0.26667 mm (pml 4.8 mm -> npml 18) ===
+  FDTD  cells=1387134 nx,ny,nz=101,327,42 cell=0.266667 mm nsteps=3600 f=10.198626 GHz beta=386.8665 alpha=0.012902 dB/mm |b/a|=0.00701 stations=9 wall=595.51 s
+  ALPHA DIAGNOSTIC h=0.26667 mm alpha=0.012902 dB/mm alpha*(L/H)=0.217183 dB/mm (L=26.9333 mm, H=1.6 mm, L/H=16.8333) floor=0.0139 dB/mm within the floor -- diagnostic only, never an abort
+  GEO   h=0.26667 mm cell=0.266667 mm n_sub=6 n_strip=3 W_mm=0.800000 ny=291 nz=24 n_edges=21267 free_e=20973 n_dof=27977
+  EIG   n_dof=27977 free_e=20973 n_n=7004 sigma=152780.507917 nnz(S)=312595 factor_nnz=2690482 factor_mem=0.032 GB beta=388.3448 eps_eff=3.300907 res=7.647e-14 t_splu=0.20 t_eigs=39.48 wall=39.72 s
+  BETA  fit_one=386.8665 fit_two=387.0130 two_stn=-267.1689 HJ_model=373.2885 resid1=8.613e-03  (fit_one vs fit_two: +0.04% ; fit_two vs EIG: -0.34%)
+  TONE  f_requested=10.009600 GHz f_actual=10.198626 GHz detune=+1.888 % bin=1/span=0.728473 GHz
+  TONE  WARNING: the FDTD ran at its nearest DFT bin (10.198626 GHz), not at f_requested (10.009600 GHz), so this ladder's beta values are NOT directly comparable to the d585 reference table (beta 385.0214743 / 383.5905830 / 382.8754929) or to tools/d585_sweep.py results (10.009557 GHz) without rescaling by the k0 ratio k0_actual/k0_requested = 213.747400/209.785703 = 1.0188875
+
+   h[mm]   n_cells  free_e   n_dof  beta_FDTD   beta_EIG   gap[%]      alpha    |b/a| stns  wall_FD wall_EIG  rss[MB]   eps_FD  eps_EIG  cav[%]
+--------------------------------------------------------------------------------------------------------------------------------------------------
+ 0.26667   1387134   20973   27977   386.8665   388.3448  +0.3821   0.012902  0.00701    9   595.51   39.72   1069.7   3.2758   3.3009  24.979
+--------------------------------------------------------------------------------------------------------------------------------------------------
+cav[%] is the distance of beta^2 below the k0^2*eps_r cavity ceiling (warning only, never an abort).
+
+JSON: evidence/h_refine/h0267.json
+wall total 640.9 s (FDTD 595.5 s, modal 39.7 s), peak RSS 1069.7 MB
+LADDER OK rungs=1 max_rel_gap=0.3821%

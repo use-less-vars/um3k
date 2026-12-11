@@ -1,0 +1,2 @@
+wrote /workspace/evidence/termination/build_A_50ohm_v3b_s11fix.json
+label=A cells=289168 wall=92.3s peak_rss=306.6MB |s21|=1.116628305 arg=52.4063deg |s11|=3.413974e-01 cut_plane=50
