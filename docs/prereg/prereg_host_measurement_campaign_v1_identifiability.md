@@ -7,6 +7,16 @@ number below is a measurement: every number is either read from a banked artefac
 banked value, or counted from the text. It answers the request the protocol makes of its own reviewer in section
 5.2(a) -- 'This document has not done that algebra' -- and nothing else.
 
+**Amended 2026-12-12 (see J).** Two claims below are corrected by measurement: the null space contains **two**
+independent gauge directions, not one (C.2) -- so `beta` is unidentifiable at every `N` = 1..9 -- and a cell bound on
+the per-length offsets does not restore identifiability (C.2, section F.2). The TOTAL nullity is not 2 at every `N`:
+with one free offset per length the small-`N` systems are underdetermined, so it falls 7, 6, 5, 4, 3, 3, 2, 2, 2 over
+`N` = 1..9 and reaches the 2-dimensional gauge span only from `N` = 7 (C.2, J.1). The measurement is
+`tools/analysis/identifiability_check.py` (commit `80c1657`), whose local log of record is
+`.scratch/identifiability_run4.log` (479 lines, 39,162 bytes, EXIT 0, script runtime 449.01 s, pure ASCII, produced by
+`python3 tools/analysis/identifiability_check.py` from the workspace root). Everything else below stands, and no old
+text has been deleted.
+
 **What the note does.** It writes the error model of method 2 down as a model, counts its unknowns, and asks whether
 the matrix in section 9.1 determines them. It then checks the model against the code and against the one banked
 artefact for this geometry. Where the text and the tree disagree, the tree is quoted line by line.
@@ -64,6 +74,11 @@ extra one.
 2. **A free short-plane offset per length makes beta unidentifiable at every N.** The symmetries are exact, not
    approximate: no number of shorted lengths recovers beta from a family of reflection measurements of the same
    termination. The protocol's minimum-N argument therefore cannot succeed as stated, however many lengths are run.
+      [AMENDED 2026-12-12, see C.2 and J: the two constructed directions are null at every `N` = 1..9 -- `beta` scaling
+   (`v_a`) and plane shift (`v_b`) -- so what survives is a 2-parameter family, not a 1-parameter gauge, and a cell
+   bound on the offsets does not change it. The TOTAL nullity is not 2 at every `N`: with one free offset per length
+   the small-`N` systems are underdetermined and it falls 7, 6, 5, 4, 3, 3, 2, 2, 2 over `N` = 1..9, reaching the
+   2-dimensional gauge span only from `N` = 7.]
 3. **The matrix in section 9.1 supplies one shorted length, not two**, and needs at least four under the protocol's
    own most favourable count and six under the general model. `M2` and `M3` are the same geometry at two step counts;
    `M5` is the intended second length and does not deliver one (section D, F4).
@@ -235,11 +250,48 @@ at any number of lengths, and the minimum-N argument cannot fix it.** The same s
 `line.beta` and `line.beta_two_wave` carry the identical value 232.79891853803187, i.e. the beta on the register comes
 from the spatial fit across stations, not from any reflection ratio.
 
+[AMENDED 2026-12-12, see J. The conclusion above stands, but the degeneracy is **not** one-dimensional. Measured with
+`tools/analysis/identifiability_check.py` (commit `80c1657`), the analytic Jacobian has **two** independent null
+directions at every `N` from 1 to 9, in both the 6-real map and the `e11 = 0` (4-real) restriction, so `beta` is
+unidentifiable at every `N`. The two are
+
+    v_a = beta scaling:  (alpha, beta, T_k) -> (lam alpha, lam beta, T_k / lam)
+    v_b = plane shift :  (P, e11) -> (P, e11) exp(2 gamma CELL),  T_k -> T_k + CELL
+
+with dimensionless non-zero residuals `r = ||J v|| / (||J||_F ||v||)` of **4.798e-19** .. **7.045e-18** over the analytic
+column of all 18 free-mode rows (CHECK (i-d), log lines 100-117: the smallest non-zero value is `r_a` at `N` = 1 full map, the
+maximum `r_b` at `N` = 6, and `r_b` is exactly 0.000e+00 at `N` = 1 in both free modes, the only exact zeros in the
+table), and `|cos(v_a, v_b)|` rising from 0.2123 at `N = 1` to 0.5773 at `N = 9`, so the two are independent, not
+near-parallel. The geometry is therefore unidentifiable in a **2-parameter family**, not a 1-parameter one. The TOTAL
+nullity is a separate number and is **not** 2 at every `N`: with one free offset per length the small-`N` systems are
+underdetermined, so it falls 7, 6, 5, 4, 3, 3, 2, 2, 2 over `N` = 1..9 (ranks 2, 4, 6, 8, 10, 11, 13, 14, 15 against
+p = 9, 10, ..., 17; log lines 38-47), reaching the 2-dimensional gauge span only from `N` = 7. `v_b` is the freedom
+already identified in C.3, equation (9). The residual floor through central differences instead of the analytic
+Jacobian is 1.5e-11 .. 4.8e-10 at `h = 1e-6` (3.3e-12 at its best step, `h = 1e-5`), which is why a
+finite-difference-only version of this check wrongly failed the shared-offset case; the analytic-vs-FD cross-check
+(`||J_fd - J_an||_F / ||J_an||_F` = 8e-11 .. 4.9e-10, ranks agreeing in all 36 rows) is what licenses the analytic
+number.]
+
 The bounded version of the same symmetry is what a campaign can actually rely on: `delta_k` is not arbitrary, it is a
 mesh quantisation (0.4 mm) plus a fringe. Restricting `|delta_k|` to a cell turns the exact degeneracy into a weakly
 conditioned problem in which beta is pinned by the requirement that all the offsets stay small. That is a **prior, not
 a measurement**, and it must be declared as one, because its size is precisely the fringe the protocol already flags
 as unresolved (5.3) and the quantisation the mesh already imposes.
+
+[AMENDED 2026-12-12, see J. The paragraph immediately above is **superseded**: the bound is now tested and it does
+not work. Restricting `|delta_k|` to one 0.4 mm cell does not collapse the multi-start spread of `beta` -- free
+offsets, full map, `N = 7`: bounded spread 0.7442 against unbounded 0.7199, a factor 1.034; free offsets, `e11 = 0`,
+`N = 7`: 0.7896 against 0.7825, a factor 1.009; free offsets, full map, `N = 9`: 0.7708 against 0.7397, a factor
+1.042 -- while the fitted residual rises from 3.4e-7 to 6.7e-5 (6.7e-5, 1.3e-2 and 2.0e-6 in the three cases) and
+individual fits leave 0 to 2 offsets pinned on the bound, 1 or more in most starts. The mechanism is that `v_a` acts
+by **scaling** the offsets (`T_k -> T_k / lam`), not by translating them: at the `beta` errors observed (`lam` up to
+about 1.37) the offset motion required is **13.5 to 14.6 cells** (13.5 at the shorter lever, 14.6 at the longer), so
+a one-cell box cannot absorb it -- it merely makes the fit inadmissible at the true solution, and the optimiser
+trades a small residual for a large `beta` wander and parks offsets on the wall. **A bound on `delta_k` is therefore
+not a substitute for a declared plane.** The only thing that does make `beta` identifiable is one declared and fixed
+short plane -- a shared offset -- which gives nullity 1 from `N >= 4` under the 6-real map (rank saturates at 8) and
+from `N >= 3` under the `e11 = 0` 4-real map (rank saturates at 6), with `beta` recovered to between 1.6e-14 and
+3.6e-13 from every start (3.611e-13 at shared full-map `N = 4`, 5.006e-14 at `N = 7`).]
 
 ### C.3 Degeneracy 2: a common offset is a gauge, and what it does not spoil (R1, R2, R5)
 
@@ -263,6 +315,34 @@ the calibration determines `(e00, P x, e11 x)` and never `delta` itself. Three t
   transmission as a calibration constant means reporting `P x`, whose phase moves by 10.67 deg per cell. If the
   campaign quotes a launch box (and section 8.2 requires the launch difference to be carried in the budget), it must
   quote it at a declared plane with the gauge named.
+
+[AMENDED 2026-12-12, see J. The 10.67 deg per cell above is what one cell of plane error costs at the fitted `beta`; it
+is **not** the phase budget a bounded or pinned campaign inherits, and quoting it as one overstates that budget by
+about a factor of two. Measured with `tools/analysis/identifiability_check.py` (commit `80c1657`), the publishable
+statement is conditional on the plane prior:
+
+- **If the DUT plane is allowed to move with the gauge (`lam`)**, `|Gamma_DUT|` and `arg Gamma_DUT` are **exactly**
+  invariant: 0.000e+00 and 0.0 deg at `lam` = 1.01, 1.05, 1.37 and 1.40, at both 20.0 mm and 21.6 mm.
+- **If instead the DUT plane is pinned at its declared `T0`**, the damage from a `beta` error `lam` is: `lam` = 1.01
+  -> -1.29e-4 in magnitude and -5.34 deg in phase; `lam` = 1.05 -> -6.47e-4 and -26.68 deg (21.6 mm: -6.99e-4 and
+  -28.81 deg); `lam` = 1.37 -> -4.78e-3 and +162.6 deg; `lam` = 1.40 -> -5.16e-3 and +146.59 deg (21.6 mm: -5.58e-3
+  and +129.51 deg).
+- **Therefore** `|Gamma_DUT|` is publishable to 0.56 % or better even at a 40 % `beta` error, while `arg Gamma_DUT`
+  is publishable only if the plane is allowed to move -- i.e. only by granting exactly the freedom that destroys
+  `beta`. In the pinned or bounded regime the phase budget is at most 5.19 deg at the document's longest lever
+  `T` = 21.6 mm, from `|dbeta| / beta <= 0.9 %` and `0.009 * 2 * beta * T = 0.09051 rad` (4.80 deg at `T` = 20.0 mm).
+  That budget is already exceeded at the smallest perturbation tested: the pinned-case phase damage at `lam` = 1.01
+  (`T0` = 20.0 mm) is -5.34 deg, above the 4.80 deg the same lever allows, so the phase is destroyed at `lam` = 1.01,
+  not only at large `lam`. The prior is doing all of the work: the exact gauge sits 13 to 15 cells outside a one-cell
+  admissible band.
+- **The co-scaling that damage rests on.** The ablation scales `alpha -> lam alpha` **and** `beta -> lam beta`, i.e.
+  it holds the loss tangent `alpha / beta` fixed; that assumption is declared here and is not a measurement. Under it
+  the pinned-plane magnitude damage is `exp(-2 alpha (lam - 1) T0)` = 0.9944 at `lam` = 1.40 and `T0` = 21.6 mm, i.e.
+  the 0.56 % above (-5.576e-3 measured). If `alpha` were held fixed instead, the pinned-plane magnitude damage would
+  be exactly **zero** and only the phase would move: the magnitude robustness is a statement about `alpha`, the phase
+  sensitivity a statement about `beta`.
+- **Consequence.** A magnitude-only published `Gamma_DUT` is legitimate. A phase claim is not, unless a defended
+  plane prior exists.
 
 ### C.4 What the short family can and cannot supply
 
@@ -324,6 +404,11 @@ For the protocol's own most favourable reading (R3), the number of distinct shor
 i.e. **N >= 4**, and **N >= 6** under the general map (R4). Add one row for a redundant observation, which is the only
 operational content of section 8.2's requirement that the launch difference be *measured* rather than assumed:
 **N = 5 (R3) or N = 7 (R4)**. The matrix supplies N = 1.
+
+[AMENDED 2026-12-12, see J and C.2. The rule above sizes a system whose `beta` arrives from the station fit (C.4); it
+does not make `beta` identifiable and must not be read as if it did. What makes `beta` identifiable is one declared
+and fixed short plane -- a shared offset -- which leaves nullity 1 from `N >= 4` (6-real map, rank saturating at 8)
+or `N >= 3` (`e11 = 0` 4-real map, rank saturating at 6). No bound on `delta_k` substitutes for that declaration.]
 
 ---
 
@@ -721,7 +806,7 @@ Beyond section 3.1's list, all of which method 2 uses, four things must be fixed
 | the same short at two station windows (S5) | 80.0 s / 41.0 s | fringe in the window (F7); window-insensitivity of the launch |
 | one short at two step counts (S6) | 160.0 s / 81.9 s | the run's own convergence, which section 10 item 2 requires anyway |
 | the recovered box from two disjoint length subsets agreeing | free | the gauge (C.3) is the only freedom left; if they disagree, `beta` is not being supplied |
-| the recovered `|Gamma_DUT|` vs the banked loaded record at the same plane | free | the DUT-row gap (F9) |
+| the recovered `\|Gamma_DUT\|` vs the banked loaded record at the same plane | free | the DUT-row gap (F9) |
 
 ### E.7 What no design fixes
 
@@ -730,6 +815,9 @@ Three residuals, stated so that no reader mistakes the calibration for an exact 
 1. **The gauge.** `delta` is declared, not measured. A one-cell declaration error is 2.59e-4 in magnitude (below the
    1.1e-3 band) and 10.671 deg in phase (far above any phase tolerance). Phase statements at a plane are therefore
    only as good as the declared column.
+   [AMENDED 2026-12-12, see C.3 and J: 10.671 deg is what one cell of plane error costs at the fitted `beta`. It is
+   not the phase budget of a pinned or bounded campaign, which is at most 5.19 deg at `T` = 21.6 mm (4.80 deg at
+   `T` = 20.0 mm) at the observed `beta` spread -- a budget the pinned case at `lam` = 1.01 already exceeds.]
 2. **The fringe ratio `1/f`.** Bounded by standoff and by the mesh, not eliminated; the calibration termination and the
    DUT are different local structures (F7).
 3. **`beta` and `alpha`.** They enter through the transport, so method 2 is Z0-free but not beta-free; the
@@ -754,6 +842,15 @@ makes `beta` unidentifiable at any `N` (C.2) -- so a reviewer following its inst
 and still not obtain an identifiable system. The repair is to (i) declare the restriction, (ii) declare the offset
 model (common vs per-length), (iii) supply `beta` from the station fit and say so, and (iv) size the matrix from the
 count that results.
+
+[AMENDED 2026-12-12, see C.2 and J. Repair (ii) is not a free choice between two priors. With per-length offsets the
+two constructed directions `v_a` and `v_b` are null at every `N` = 1..9, so `beta` is unidentifiable at every `N`,
+and a cell bound on `delta_k` does not remove it -- the multi-start spread of `beta` is unchanged to within 0.9 % to
+4.2 % (factors 1.009, 1.034, 1.042). The TOTAL nullity is not 2 at every `N`: with one free offset per length the
+small-`N` systems are underdetermined and it falls 7, 6, 5, 4, 3, 3, 2, 2, 2 over `N` = 1..9, reaching the
+2-dimensional gauge span only from `N` = 7 (J.1). With one declared short plane it is a 1-parameter family and
+`beta` is recovered to between 1.6e-14 and 3.6e-13. The campaign design must therefore rest on a declared plane,
+not on a bounded-delta prior.
 
 ### F.3 On section 9.1
 
@@ -860,6 +957,17 @@ reflection) is not an approximation.
 
 The fourth row is the one the protocol's own text already worries about and the one its matrix cannot test.
 
+**The two numeric checks the note argues rather than measures are implemented now.**
+`tools/analysis/identifiability_check.py` (1147 lines, numpy only, pure ASCII, exit 0, 449 s, commit `80c1657`)
+forms the real Jacobian of the observation equation, takes its rank, nullity and null space against `N`, and runs the
+synthetic multi-start recovery of `beta`, for both offset modes and both maps; the run log of record is
+`.scratch/identifiability_run4.log` (479 lines, 39,162 bytes, EXIT 0, script runtime 449.01 s, pure ASCII, untracked
+scratch). The check covers more than this note planned: the
+**bounded** fit of C.2 (`|delta_k|`, one cell, CHECK ii-a) and **both** gauge directions rather than one (CHECK i-d),
+with an analytic-versus-central-difference cross-check on the residual and on the rank, a rank-tolerance sweep (H2)
+and a data-level symmetry test (i-c). The two rows above that the numbers now settle are 'the launch is common to all
+lengths' and 'beta, alpha are known well enough to transport'; the results are in J.
+
 ---
 
 ## I. Provenance and reproduction
@@ -885,3 +993,100 @@ option A of E.3 keeps the nearest station where the banked run has it. (iv) `sig
 
 **Nothing in this note was measured.** Sections G is closed-form arithmetic on values already banked, and every other
 number is a count, a constraint from the code, or a quotation.
+
+---
+
+## J. Amendment record, 2026-12-12
+
+**Reason, in one line.** A committed script now measures what this note could only argue, and it corrects two of the
+note's claims while confirming the rest.
+
+**Source of every number below.** `tools/analysis/identifiability_check.py` (1147 lines, numpy only, pure ASCII, exit
+0, 449 s, commit `80c1657`), run log of record `.scratch/identifiability_run4.log` (479 lines, 39,162 bytes, EXIT 0,
+script runtime 449.01 s, pure ASCII, untracked), produced by `python3 tools/analysis/identifiability_check.py` from
+the workspace root. No row of J.2 now rests on anything outside that log, so no row is marked: the CHECK (i-e) rows
+are its lines 274-299, the CHECK (ii-a) rows its lines 383-437, the rank, nullity and null-direction rows its lines
+34-137, and the shared-offset rows its lines 61-83. Every number is read out of that log.
+
+### J.1 Rank and nullity of the real Jacobian, one free offset per length
+
+| N | 6-real map: rank / nullity | `e11 = 0` 4-real: rank / nullity |
+|---|---|---|
+| 1 | 2 / 7 | 2 / 5 |
+| 2 | 4 / 6 | 4 / 4 |
+| 3 | 6 / 5 | 6 / 3 |
+| 4 | 8 / 4 | 8 / 2 |
+| 5 | 10 / 3 | 9 / 2 |
+| 6 | 11 / 3 | 10 / 2 |
+| 7 | 13 / 2 | 11 / 2 |
+| 8 | 14 / 2 | 12 / 2 |
+| 9 | 15 / 2 | 13 / 2 |
+
+The TOTAL nullity is **not** 2 at every `N`: it falls 7, 6, 5, 4, 3, 3, 2, 2, 2 in the 6-real map and 5, 4, 3, 2, 2,
+2, 2, 2, 2 in the `e11 = 0` restriction over `N` = 1..9, because with one free offset per length the small-`N` systems
+are underdetermined. What does hold at every `N` is that the two constructed directions `v_a` (beta scaling) and `v_b`
+(plane shift) are null, which is what overturns the one-dimensional reading of C.2; the total nullity reaches that
+2-dimensional gauge span only from `N` = 7 in the 6-real map and from `N` = 4 in the `e11 = 0` map.
+
+### J.2 The corrected numbers
+
+| Quantity | This note had it as | Measured | Where |
+|---|---|---|---|
+| total nullity, free offsets, 6-real map, `N` = 1..9 | 1 | 7, 6, 5, 4, 3, 3, 2, 2, 2 | C.2, J.1 |
+| total nullity, free offsets, `e11 = 0`, `N` = 1..9 | 1 | 5, 4, 3, 2, 2, 2, 2, 2, 2 | C.2, J.1 |
+| the null directions | one gauge | `v_a` beta scaling, `v_b` plane shift | C.2 |
+| `r_a`, `r_b` (analytic Jacobian, 18 free-mode rows) | -- | 4.798e-19 .. 7.045e-18, `r_b` = 0.000e+00 at `N` = 1 | C.2 |
+| `abs(cos(v_a, v_b))` at `N` = 1 / `N` = 9 | -- | 0.2123 / 0.5773 (0.5224 at `N` = 7) | C.2 |
+| FD residual floor, `h` = 1e-6 / best `h` = 1e-5 | -- | 1.5e-11 .. 4.8e-10 / 3.3e-12 | C.2 |
+| analytic vs FD Jacobian, relative Frobenius | -- | 8e-11 .. 4.9e-10, ranks agree 36 of 36 | C.2 |
+| shared offset, 6-real map, rank saturation | `N >= 4` | rank 8, nullity 1 from `N` = 4 | C.3, J.3 |
+| shared offset, `e11 = 0`, rank saturation | `N >= 3` | rank 6, nullity 1 from `N` = 3 | C.3, J.3 |
+| `beta` recovery, shared offset | not measured | 3.611e-13 / 5.006e-14 / 1.599e-14 | C.2, J.3 |
+| bounded spread factor, full map, `N` = 7 | 'weakly conditioned' | 0.7442 / 0.7199 = 1.034 | C.2, J.4 |
+| bounded spread factor, `e11 = 0`, `N` = 7 | 'weakly conditioned' | 0.7896 / 0.7825 = 1.009 | C.2, J.4 |
+| bounded spread factor, full map, `N` = 9 | 'weakly conditioned' | 0.7708 / 0.7397 = 1.042 | C.2, J.4 |
+| bounded vs unbounded residual, same three | unchanged | 6.7e-5 / 1.3e-2 / 2.0e-6 | C.2, J.4 |
+| offsets pinned on the bound, per start | none | 0 to 2, 1 or more in most starts | C.2, J.4 |
+| `abs(Gamma_DUT)`, plane free, `lam` = 1.01 .. 1.40 | -- | 0.000e+00 (20.0 mm and 21.6 mm) | C.3 |
+| `arg Gamma_DUT`, plane free, same points | -- | 0.0 deg | C.3 |
+| `arg Gamma_DUT`, plane pinned, `lam` = 1.01/1.05/1.37/1.40 | 10.67 deg per cell | -5.34 / -26.68 / +162.6 / +146.59 deg | C.3 |
+| pinned-regime phase budget | 10.67 deg per cell | 5.19 deg at `T` = 21.6 mm, 4.80 deg at 20.0 mm | C.3 |
+| `abs(Gamma_DUT)` worst case, plane pinned | -- | -5.58e-3 at `lam` = 1.40, 21.6 mm | C.3 |
+
+### J.3 What the numbers license
+
+One declared and fixed short plane -- a shared offset -- is the **only** prior that makes `beta` identifiable:
+nullity 1 from `N >= 4` in the 6-real map (rank saturates at 8) and from `N >= 3` in the `e11 = 0` map (rank
+saturates at 6), with `beta` recovered to between 1.6e-14 and 3.6e-13 from every start. That is a statement about a
+declaration, not about a small `delta`: the exact gauge sits 13 to 15 cells outside a one-cell admissible band.
+
+### J.4 The bound does not rescue identifiability
+
+Bounding `abs(delta_k)` at one 0.4 mm cell leaves the multi-start spread of `beta` unchanged to within 0.9 % to 4.2 %
+(factors 1.009, 1.034, 1.042) while raising the fitted residual from 3.4e-7 to 6.7e-5 in the full-map `N` = 7 case,
+from 9.9e-16 to 1.3e-2 in the `e11 = 0` case and from 4.7e-7 to 2.0e-6 at `N` = 9, and leaving 0 to 2 offsets pinned
+on the bound per start, 1 or more in most starts. The mechanism is C.2's and is restated there: `v_a` scales the
+offsets (`T_k -> T_k / lam`) rather than translating them, so at `lam` = 1.37 the required motion is 13.5 to 14.6
+cells (13.5 at the shorter lever, 14.6 at the longer), a one-cell box cannot absorb it, the true solution becomes
+inadmissible, and the optimiser buys a small residual with a large `beta` wander and parks offsets on the wall. A
+bound on `delta` is not a substitute for a declared plane, and the campaign design must not rest on one.
+
+### J.5 What is publishable, and the consequence for the register
+
+- **Magnitude.** `abs(Gamma_DUT)` is publishable to 0.56 % or better even at a 40 % error in `beta`; the worst
+  pinned-plane case in J.2 is -5.58e-3 (-5.576e-3 at `lam` = 1.40, `T0` = 21.6 mm). That number rests on a declared
+  assumption: the ablation scales `alpha -> lam alpha` **and** `beta -> lam beta`, i.e. it holds the loss tangent
+  `alpha / beta` fixed. Under it the pinned-plane magnitude damage is `exp(-2 alpha (lam - 1) T0)` = 0.9944, i.e.
+  0.56 %. If `alpha` were held fixed instead, the pinned-plane magnitude damage would be exactly **zero** and only
+  the phase would move -- the magnitude robustness is a statement about `alpha`, the phase sensitivity a statement
+  about `beta`.
+- **Phase.** `arg Gamma_DUT` is exactly invariant, 0.0 deg, if and only if the DUT plane is allowed to move with the
+  gauge -- which is exactly the freedom that destroys `beta`. Pinned at its declared `T0`, the measured damage is
+  -5.34 deg at `lam` = 1.01, -26.68 deg at 1.05, +162.6 deg at 1.37 and +146.59 deg at 1.40. The budget the phase
+  gets is at most 4.80 deg at `T` = 20.0 mm, so the `lam` = 1.01 row already exceeds it: the phase is destroyed at
+  the smallest perturbation tested, not only at large ones.
+- **Consequence.** A magnitude-only published `Gamma_DUT` is legitimate and is what this campaign can defend. A phase
+  claim is not, unless a defended plane prior exists; the prior is doing 100 % of the work.
+
+**Nothing in J is a measurement of the campaign.** Every number is a property of the model's Jacobian or of a
+synthetic noiseless fit of it, computed by the cited script.
