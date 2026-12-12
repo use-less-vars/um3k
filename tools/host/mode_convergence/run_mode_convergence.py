@@ -230,6 +230,25 @@ def build_case_specs():
         for w in DX_FINE_W_MM:                    # axis C (dx = 0.2)
             add(closure, w, 4.0, DX_FINE_MM)
 
+    # ---- axis B height at the fine cell size: a SECOND doubly refined box ---
+    # Every axis-B point above is dx = 0.4 mm, so the W and H corrections have
+    # only ever been measured on the coarse mesh while the box extrapolation in
+    # use assumes they ADD.  That assumption is measurably FALSE: at the one
+    # doubly refined box in the grid (W = 19.2, H = 8.8, dx 0.4 -> 0.2 mm) the
+    # measured change is -0.494 % (open) / -0.573 % (pec_box) away from the sum
+    # of the two single-axis corrections.  ONE box cannot say whether that
+    # deficit shrinks, holds or grows with box size, so a second doubly refined
+    # box is asked for here.  W = 12.8, H = 8.8, dx = 0.2 mm is the cheapest
+    # such box available: dx = 0.4 mm already exists there (axis B), so the
+    # coarse endpoint costs nothing and only one new case per closure is paid
+    # for.  Together with the W = 6.4, H = 8.8 mm dx family added below, this
+    # puts two refined points on the H = 8.8 mm line, so the additivity deficit
+    # can be RE-MEASURED at a second box.  It is a second POINT, not a fit: it
+    # does NOT resolve the additivity question, it only makes the deficit
+    # observable at a box size other than W = 19.2 mm.
+    add("open", 12.8, 8.8, DX_FINE_MM)
+    add("pec_box", 12.8, 8.8, DX_FINE_MM)
+
     # ---- the wider box / taller box corners that the axes do not reach ----
     add("pec_box", 25.6, 4.0, 0.4)
     add("pec_box", 12.8, 12.8, 0.4)
