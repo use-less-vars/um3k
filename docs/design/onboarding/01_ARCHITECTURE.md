@@ -1,360 +1,218 @@
 # 01 — Architecture
 
-The short version: a pure-Python FIT solver (`emfit/`), one very large
-application file that turns its output into a browsable page (`server/poc_app.py`,
-611,825 B), and a study harness that writes the dumps the application reads
-(`evidence/termination/run_build_A.py`). Everything else — the panels, the
-context object, the tests — exists to keep those three from becoming one file.
+**Pack v2, as of commit `7a1534d` (2026-12-12). Supersedes v1 (2026-11-16).**
+*This is a dated snapshot, not live truth. Citations are provenance, not
+navigation: you cannot open these paths, so read `path:line` as "where this came
+from", never as something you can check.*
 
-Head is `a5886031a3657288751b6098dcbecee2b4965745` on `main`, subject
-*"fix(tests): restore the shared trame server in animation volume teardown"*,
-dated 2026-11-16, with 9 pre-existing untracked files and nothing modified at that
-commit. The pack's own baseline was the commit before it, `bb9d142` —
-*"docs: graded meshing for the lateral axes - a plan (design only)"* — which added
-`docs/design/graded_meshing_plan.md`, and it is the tree every line-number
-citation here is stated against. `a588603` touches one file only
-(`tests/test_animation_volume.py`, a single hunk inside `_boot`), so advancing the
-baseline moved no other citation. Read-only git only: this pack ran no git write
-command.
+**In one paragraph:** This file answers "what is this code, in what layers, and how
+does a mesh become a number on a screen". It names the module for every solver
+stage, marks which are implemented and which exist only as a shape, describes the
+one dict (`page`) the whole application is built around, and ranks the seams that
+will cost a changer most. Physics numbers live in `02_PHYSICS_ROADMAP.md`; defect
+narratives in `03_KNOWN_BUGS.md`.
 
 ---
 
-## 1. The layers
-
-```
-  emfit/                  the solver library. 43 modules, 1,423,908 B.
-      board.py            a microstrip coupon as a solver spec
-      raster.py           the board -> mesh bridge (build_grid)
-      grid.py             node coordinate arrays, frozen
-      evolve.py           leapfrog time stepping, CFL
-      pml.py, abc.py      absorbing boundaries
-      ports.py            port extraction, S-parameters
-      studies.py          the study layer. 335,308 B — six times the next module.
-      spice.py            circuit co-simulation
-      coupling.py         the join: field solve <-> circuit solve
-      viz.py, animate.py  legacy visualisation helpers
-
-  server/                 the application. 3 files, 644,501 B. NO __init__.py.
-      poc_app.py          trame UI + argparse CLI + page model + dump readers
-      um3k_context.py     PageContext — the page data shape
-      um3k_panels.py      build_left_panel / build_center_panel / build_right_panel
-
-  evidence/               study drivers and records
-      termination/run_build_A.py    produces the vis dumps (--vis-dump, :3332)
-
-  tests/                  93 files, 1,146 def test_  [BRIEFING]
-```
-
-Two things about that layout are unusual and both will bite you.
-
-**`server/` is not a package.** There is no `__init__.py`. `server/poc_app.py:77-83`
-imports its siblings *bare*:
-
-```python
-import um3k_context
-from um3k_panels import build_center_panel, build_left_panel, build_right_panel
-```
-
-So `server/` has to be importable as a path entry, and an import that works when
-you run the script can fail when you import it from a test. This is a real source
-of "it works in one shell" reports.
-
-**One file holds the whole application.** 611,825 B of it. The page model, the
-CLI, the dump readers, the trame component tree and the event closures are all in
-`poc_app.py`. That is not an accident to be cleaned up in a quiet afternoon; it is
-the deferred cost of the page dict being the single data shape shared by the CLI,
-the UI and the tests. Plan around it.
-
----
-
-## 2. The bridge: `emfit/board.py`
-
-717 lines. Its docstring states its job: *"A microstrip coupon as a solver spec —
-the one bridge from KiCad to a study."* Everything upstream of it is geometry and
-everything downstream of it is physics, and this module is the only place the two
-meet.
-
-What it defines: `MicrostripBoard`, `Load`, `Port`, `MM = 1e-3`, `TOL = 1e-12`.
-
-The single most important property: **the mm → m conversion happens exactly once,
-here.** Board geometry arrives in millimetres (it comes from KiCad, and from
-humans), the solver works in metres, and the conversion is done at this boundary
-and nowhere else. If you find yourself multiplying by `1e-3` in `raster.py`,
-`studies.py` or a study script, you have either found a bug or created one.
-
-The second: `_snap` **raises** when snapping collapses the span (`board.py:545-551`).
-Snapping port and load planes onto mesh nodes is a directed search, and if a
-directed search would move a boundary past its partner, the answer is a refusal,
-not a clamp. Silently clamping is the failure mode the port-plane checks exist to
-prevent — a port that snapped to the wrong node still produces a number, and the
-number is wrong in a way nothing downstream can see.
-
----
-
-## 3. The central data shape: the page
-
-Everything the application shows is a **page**, a plain dict. `PageContext`
-(`server/um3k_context.py:160`) is the typed-ish view of it, and its docstring is
-explicitly about testability: *"Constructible bare, so a test can hold a page with
-no dump yet."*
-
-That design decision is why the test suite can test page behaviour without a
-solver run, and it is the reason `PageContext` is worth reading early. Relevant
-fields include `volume_field: bool` (`:99`) and `plane_stack: bool` (`:103`) —
-two flags that decide whether the player has a time axis at all. `PageContext` is
-instantiated in the app at `server/poc_app.py:10148`; the docstring points back at
-`server/poc_app.py:5396-5398`.
-
-A page dict, as returned by the constructors below, carries at least:
-
-```
-{"path": ..., "info": <board dict>, "planes": ..., "multifreq": ...,
- "record": ..., "structure_id": ..., "is_vis": bool}
-```
-
-with `info` being the board description the draw sites read.
-
----
-
-## 4. Four page shapes, and why "bare board" is a real one
-
-This is the part most often got wrong in handoffs, so it is stated precisely.
-There are four distinct things a page can be, and they correspond to four
-different amounts of known information.
-
-### (a) A visualisation dump page
-
-A page built from a dump on disk, with a board, planes and a field volume. Format
-`um3k`, schema `emfit.vis/2` (`server/poc_app.py:149`), with
-`"emfit.wavedude/1"` and `"emfit.wavedude/2"` still accepted via
-`VIS_LEGACY_SCHEMAS` (`:158`). `is_vis` is true. This is the normal case.
-
-### (b) A bare field dump — a dump with no volume
-
-`is_vis` true, `info["nt"]` present, but no `e_abs_volume` to play. This shape
-already existed and already had to be handled: it is exactly the case
-`test_a_dump_without_a_volume_keeps_the_plane_clock` covers
-(`tests/test_animation_volume.py:1250`, using the `no_volume_page` fixture). The
-player falls back to the plane clock (§5).
-
-### (c) A bare **board** — a board with no study record at all
-
-**Yes, this is real and distinct**, and it is *not* the same thing as (b). It is
-built by:
-
-```python
-def _bare_board_page(structure=None, record_path=None, structure_id=None) -> dict:
-```
-
-at `server/poc_app.py:3650`. It returns `"path": None`, `"planes": None`,
-`"multifreq": None`, `"is_vis": False`, and an `info` board dict carrying
-`format=None`, `cell_m`, `nx/ny/nz` taken from the geometry grid list,
-`substrate_h_mm`, `strip_w_mm`, `port_x_mm`, `load_x_mm`, `xcut_near_mm`.
-
-The rule that makes this shape safe: **every unknown is `NaN`, never a
-constant.** The draw sites test `isfinite()`, so an unknown stays unknown and is
-not drawn. A zero would draw a board at the origin; a plausible default would draw
-a wrong board that looks right. `NaN` is the only value that survives to the
-draw site and is still honestly "I do not know".
-
-It is used from the CLI at `server/poc_app.py:13211-13222`
-(`bare_page = _bare_board_page(...)`, passed on as `loaded_page=bare_page`), and
-the draw side has its own diagnostic: `"[poc_app] bare board not framed: {exc}"`
-at `:10352`.
-
-There is a documented fall-through: if `not _page_has_board(board)`, it delegates
-to `_builder_page(sid)` and prints to stderr
-
-```
-[poc_app] no study record with a mesh for <label>: the board is drawn from the emfit builder instead
-```
-
-That message is the app telling you which of two truths you are looking at: a
-stored board, or one reconstructed from the `emfit` builder. Both are boards; only
-one of them is a record.
-
-Because a bare board has no `nt` and `is_vis` is false, it lands in the same
-*rendering* path as (b) — but it is a different *data* shape, produced by a
-different constructor, and conflating them is how a "why is my field volume empty"
-investigation goes wrong for an hour.
-
-### (d) A builder page
-
-`_builder_page` / `_builder_board` (around `server/poc_app.py:3640-3648`) — again
-`"path": None`, `"info": _builder_board()`, `"is_vis": False`. A board that exists
-only because the builder can produce one from a structure id.
-
----
-
-## 5. The two clocks, and the thing that makes the player correct
-
-This is the subtlest piece of the application and it is worth more than the rest
-of this document.
-
-A visualisation dump can contain **two recordings at two different rates**:
-
-- a set of **planes** captured at many time steps (the plane clock), and
-- a **field volume** captured at *fewer*, coarser time steps (the volume clock).
-
-The `desync_page` fixture exists to construct exactly this and it states the shape
-in its docstring: *"A page whose |E| volume is the COARSER recording: 3 captures,
-12 planes"* (`tests/test_animation_volume.py:1153-1154`, module-scoped). It also
-asserts the fixture is honest — `info["e_abs_volume"]` is not `None` and
-`int(info["nt"]) > len(DESYNC_VOLUME_STEPS)`.
-
-The player's job, when you drag the slider, is to draw **one** coherent moment: the
-plane shown must belong to the same physical time as the volume step being shown.
-`_volume_player_plan(info, axis)` (`server/poc_app.py:8851`) computes that mapping.
-Supporting guards sit alongside it: `_volume_frame_for_step` (`:8773`),
-`_monotonic_axis` (`:8838`), `_synced_frame_counts` (`:8899`). `[BRIEFING]` for
-those four line numbers; the behaviour below is verified from the tests.
-
-The plan dict, as the tests read it, carries at least `steps`, `frames`,
-`volume`, `plane` and `axis`. The mapping is asserted, not inferred:
-
-- `plan["steps"]` equals the volume steps exactly,
-- `plan["frames"]` is their count, and `state.frame_max == len(steps) - 1`,
-- `plan["volume"]` walks `(0, 1, 2)` in order,
-- `plane[0] == 0`,
-- `axis[index] == steps[position]` — i.e. the plane index really is the axis
-  position of that step, and
-- `max(plane) == axis.index(last step)` — the **LAST FRAME rule**.
-
-Then the assertions that matter to a user: for every player position,
-`live.show(position, "ycut")` produces a frame whose `frame_index` equals
-`steps[volume_frame]`, and whose label is `f"sim time: t = {t_ns[plane_frame]:.6f} ns"`
-— the time of the **plane** frame, not the volume frame. The volume and the plane
-agree on time, and the label states which moment you are looking at.
-
-Two consequences that get rediscovered every generation:
-
-1. **`_volume_player_plan(info, "xcut")` returns `None`** when the volume was
-   recorded on the other axis. That is asserted at `tests/test_animation_volume.py:1287`
-   and it is why the player must not assume the volume is there for the cut you
-   happen to be showing. `None` means "no volume on this axis", not "not computed
-   yet".
-2. **The colour scale is per-frame.** `test_per_frame_clim_follows_the_volume_frame_the_player_is_showing`
-   (`:1345`) pins it. A fixed clim would make a decaying field look like a
-   flapping colour map.
-
-Where the guarantees are written down in the app itself: the hazard prose is at
-`server/poc_app.py:8853-8864`, the agreement claim at `:8874-8878`, and the
-plane-clock fallback at `:8891` `[BRIEFING]`. `test_every_player_position_draws_one_time_step`
-(`:1196`), `test_the_plan_maps_the_boundaries_and_the_tail` (`:1287`) and
-`test_per_frame_clim_follows_the_volume_frame_the_player_is_showing` (`:1345`)
-are the executable version, and they are the reason this subsystem is trustworthy
-in a way the UI listeners are not (DR-47).
-
-The lesson generalises: **the player is tested as a pure function of `info`, not
-through the UI.** That is why DR-47 does not reach it, and it is the pattern to
-copy when you need a UI behaviour to be actually tested.
-
----
-
-## 6. The panels, and the missing context
-
-`server/um3k_panels.py` (22,304 B) builds a three-column row:
-`build_left_panel`, `build_center_panel`, `build_right_panel`, composed at
-`:19`, `:53` and `:310` `[BRIEFING]`.
-
-The structural fact `[BRIEFING]` from `docs/design/UM3K_UI_ARCHITECTURE.md`: §3.1
-(`:63`) is where the panel inventory starts, and §3.6 (`:154`) records that the
-panel builders contain on the order of **63 closures** and that the page context
-does not reach them — the panels close over their own state rather than reading a
-`PageContext` argument. The same document gives §4.4 (`:242`), §5 (`:259`), §6
-(`:300`), §7 (`:331`) and §8 (`:371`) as the rest of the UI argument.
-
-Why that matters practically: a change to the page model cannot be made
-type-safe across the panels, because the panels do not take the page model. They
-take whatever their closure captured. This is the mechanical reason DR-47's class
-of bug is possible — a listener that "fires" and a closure that "wires it up" are
-two different claims, and only the first is observable.
-
----
-
-## 7. Constants you will want by heart
-
-All from `server/poc_app.py:140-175` unless noted.
-
-| Name | Value | Line |
+## 1. What this project actually is
+
+Two artefacts sit in this tree and they are not the same kind of thing.
+
+One is **a solver**: `emfit`/UM3K ("Ultra Maxwell 3000"), an electromagnetic field
+solver written in Python with an optional C++ kernel, a browser front end, and a
+study layer. It computes fields. Its correctness is a physics question, answered
+in `02_PHYSICS_ROADMAP.md`.
+
+The other is **a governance apparatus** that builds the solver: a defect register,
+a dispatch log, an evidence ledger, a decision queue, a self-verifying knowledge
+base with a byte-budget gate, and per-generation handoffs. It computes nothing. It
+decides what may be claimed about what the solver computed. That apparatus is
+described in `05_GOVERNANCE.md`; this file is about the code only, and mentions the
+apparatus once so that a reader does not mistake one artefact for the other.
+
+## 2. The layers
+
+| Layer | Where | Size (measured 2026-12-12) | Job |
+|---|---|---|---|
+| Solver library | `emfit/` | 57 modules, 1,943,835 B | mesh, operators, materials, stepping, ports, studies. Pure computation; no UI. |
+| Bridge | `emfit/raster.py`, `emfit/copper.py`, `emfit/board.py` | 24,088 / — / 34,587 B | a `board` as a solver spec. Only place geometry meets physics. |
+| Application | `server/` | 7 modules, 1,161,110 B | dumps -> `page` dict -> widgets |
+| Study drivers | `evidence/termination/run_build_A.py` | 296,505 B | run a study, write the `dump` the app reads |
+
+`server/` is **not** a package: there is no `__init__.py`. `poc_app.py`
+(:83-96) tries the bare sibling imports and falls back to relative form on
+`ModuleNotFoundError`, re-raising if the missing name is not one of its own four.
+Both invocation styles therefore work — that try/except is load-bearing.
+
+`emfit/studies.py` and `server/poc_app.py` are 39 % of the Python in the tree.
+
+## 3. The pipeline, end to end, by module
+
+A reader with no repo access should be able to follow one number from a board to a
+label. This is that path, in order.
+
+**1. Geometry** — `emfit/kicad.py` parses a `.kicad_pcb` into `class Board`
+(:534): plain data (stackup, nets, tracks, vias, zones). Millimetres.
+
+**2. Mesh** — `emfit/raster.py:build_grid` (:330) and `emfit/grid.py:class Grid`
+(:33). A mesh here is only three vectors of node coordinates; a frozen dataclass.
+Cell widths are `np.diff`. Non-uniform and graded meshes are allowed.
+
+**3. Topology** — `emfit/operators.py:class CellComplex` (:42). Derived from the
+grid, it builds the incidence matrices `G` (gradient), `C` (curl) and `S`
+(divergence). Their entries are only -1/0/+1 and they contain no length at all, so
+`C@G == 0` and `S@C == 0` hold exactly and refinement cannot break them. This is
+the "metric-free" part.
+
+**4. Metric** — `emfit/materials.py:material_matrices` (:241) returns two 1-D
+arrays: `m_eps` (length = number of edges) and `m_mu` (length = number of faces).
+These are the **Hodge star** matrices — every edge length, face area and dual area
+lives here, and nowhere else. Numpy-diagonal, so there is nothing to invert.
+
+**5. Assembled system** — `emfit/maxwell.py:class FITSystem` (:30) exists, holds
+grid + complex + operators + material matrices + boundary mask, and **nothing in
+the tree constructs it**: a whole-tree grep for `FITSystem(` finds only its own
+`__repr__` (`maxwell.py:102`) and one docstring mention (`evolve.py:819`). This
+stage is **only a shape**. Each study assembles by hand instead — `cc =
+CellComplex(grid)`, then `m_eps, m_mu = material_matrices(grid, cc)`, then
+`FITStepper(cc, m_eps, m_mu, dt=dt, pec=cc.pec_edge_mask())` (`studies.py:488-489`,
+`:511`). That hand-assembly is where PEC and PML can disagree (see §7).
+
+**6a. Time domain** — `emfit/evolve.py:class FITStepper` (:438) leapfrogs the two
+discrete Maxwell equations `C e = -d/dt(M_mu h)` and `C^T h = d/dt(M_eps e) + j`.
+The step size comes from `cfl_dt` (`evolve.py:74`),
+`safety / (c * sqrt(1/dx^2 + 1/dy^2 + 1/dz^2))`, and it uses the *minimum* width
+per axis — which is why grading a mesh does not destabilise it.
+
+**6b. Frequency domain** — `emfit/eigen.py:resonances` (:121) solves the same
+system with `d/dt -> i omega` as a dense generalised eigenvalue problem, restricted
+to the **free edges** (edges not pinned by a PEC wall). It hard-stops: above
+`max_dense=3000` free edges it raises `NotImplementedError` (`eigen.py:176-182`)
+rather than returning a polluted spectrum. Two studies call it (`studies.py:492`,
+`:584`).
+
+**7. Measurement** — `emfit/ports.py`: `LumpedPort` (:180) defines a port plane;
+`DftAccumulator` (:564) accumulates discrete Fourier transforms at chosen
+frequencies while the time loop runs; `fit_beta` (:861) fits the propagation
+constant from two stations. Output: beta, eps_eff, Z0, |S11|, |S21|.
+
+**8. Record** — the study writes a `dump`, an `.npz` archive.
+`emfit/studies.py:_dump_bins` (:2242) writes it at :2341; the evidence driver
+`run_build_A.py` writes its own at :473 and :1977 (`--vis-dump`, default
+`evidence/vis_dump.npz`, :694).
+
+**9. Load** — `server/poc_app.py:load_vis` (:5389) reads an `emfit.vis/2` archive
+into a `page` dict. Default input is
+`evidence/termination/build_A_50ohm_p51_ghostwave_fields.npz` (:110).
+
+**10. Context and draw** — `PageContext` (`server/um3k_context.py:194`) wraps the
+page; `server/um3k_panels.py` turns it into widgets
+(`build_left_panel`/`build_center_panel`/`build_right_panel`, :16/:50/:406). How to
+run it: `08_OPERATING_LIMITS.md`.
+
+**What the chain actually reaches, today.** `emfit/raster.py:build` (:448) is the
+documented product entry point (returns a `Coupon` of grid + complex + both
+material matrices + `dt`), but no module under `emfit/` imports or calls it.
+`docs/architecture.md` (6,660 B, its own mtime 2026-10-19) states that "the product
+is `Board -> raster.build -> ports -> studies`, and it does not exist yet", and that
+of the eight hooks a "narrow interface" would need, seven exist only as stand-in
+module functions — there is no `ports.place`, so a port's position is a literal
+inside a study. **Conflict:** that same document says no study accepts a `Board`,
+but `studies.py:6942` registers `microstrip_board`, which takes a board file and
+reads substrate height and permittivity out of its stackup. One study did close the
+gap; the general chain did not. Unresolved; the two sources are
+`docs/architecture.md` and `emfit/studies.py:6942`.
+
+## 4. The page data shape
+
+Everything the application knows about one thing it is showing is a **page**: a
+plain dict with exactly seven keys — `path`, `info`, `planes`, `multifreq`,
+`structure_id`, `record`, `is_vis` (`server/um3k_context.py:35`). `PageContext`
+(:194) is the typed view, a frozen `Available` snapshot (`:87`) plus the loaded
+values, rebuilt rather than mutated so a flag read and the draw after it cannot see
+different data.
+
+| Page shape | Built by | Has |
 |---|---|---|
-| `DEFAULT_HOST` | `127.0.0.1` | `:140` |
-| `DEFAULT_PORT` | `8080` | `:143` |
-| `VIS_SCHEMA` | `emfit.vis/2` | `:149` |
-| `VIS_LEGACY_SCHEMAS` | `emfit.wavedude/1`, `emfit.wavedude/2` | `:158` |
-| `VIS_SCHEMAS` | current + legacy, both accepted | `:159` |
-| `VIS_FORMAT` | `um3k` | `:160` |
-| `VIS_FORMATS` | `um3k`, `wavedude` | `:161` |
-| `STATE_SCHEMA_VIS` | `emfit.poc-state/3` | `:167` |
-| `DEFAULT_FPS` | `24` | `:171` |
-| `COLOR_PERCENTILE` | `99.5` | `:175` |
-| `STATE_SCHEMA` (legacy) | `emfit.poc-state/1` | `:2062` |
-| `DEFAULT_VOLUME_STRIDE` | `100` | `emfit/config.py:79` |
+| A visualisation dump | `load_vis` (`poc_app.py:5389`) | board, planes, field volume |
+| A dump with no volume | same | board, planes, `nt`, no `e_abs_volume` |
+| A **bare board** | `_bare_board_page` (`:8810`) | board only, `path`/`planes`/`multifreq` = `None`, `is_vis` false |
+| A builder page | `_builder_page` (`:8797`) | board reconstructed from a structure id |
 
-The two schema pairs are not duplication to be tidied. `emfit.poc-state/3` adds
-`load_series` and `load_series_reason`; `emfit.poc-state/1` must stay
-byte-for-byte and must **never** gain those keys. `um3k` is the new format name
-and `wavedude` the old one; both open. Rule and rationale in `00_README.md` §7.
+The bare board is real, distinct, and often confused with the volume-less dump:
+same *rendering* path, different *data* shape. The rule that makes it safe: **every
+unknown is `NaN`, never a constant.** Draw sites test `isfinite()`, so an unknown
+stays unknown and is not drawn; a zero would draw a board at the origin and a
+plausible default would draw a wrong board that looks right.
 
----
+Two clocks live inside one dump: planes at many time steps, the field volume at
+fewer and coarser ones. `_volume_player_plan` (`:14760`) is the ONE mapping from a
+player position to the two indices it draws; it returns `None` when the volume was
+recorded on the other axis, and the colour scale is per-frame. It is trustworthy
+because it is tested as a pure function of `info`, not through the UI — which is
+exactly why DR-47 cannot reach it.
 
-## 8. The seams, ranked by how much they will cost you
+## 5. Why the application is one enormous file
 
-1. **The page dict.** Shared by CLI, UI and tests. Any new key must be optional
-   on every reader, or every dump on disk stops opening. This is the highest-risk
-   surface in the repo.
-2. **`server/poc_app.py`.** 611 kB, one file, 63-plus event closures in the panel
-   tree. Edits here are hard to review and hard to test (DR-47). Make them small.
-3. **`emfit/studies.py`.** 335 kB. Changing a default here changes recorded
-   results, which changes artefacts, which changes what the register can say.
-4. **`emfit/board.py:545-551`.** The snap refusal. Do not soften it to a clamp;
-   the clamp is the bug.
-5. **The mm→m boundary.** One conversion site. Adding a second is how a board
-   comes out a thousand times too big and the mesh silently "works".
+`server/poc_app.py` is **989,282 B, 21,363 lines**. The page model, the command
+line, the dump readers, the widget tree and the event handlers are all in it.
 
----
+It is one file because the page dict is one data shape with three views — the
+command line builds a page, the UI draws it, the tests assert on it. Splitting the
+file means splitting the shape, and every split point is a place where the views
+could drift.
 
-## 9. How the tests are organised
+What that costs a changer: no type-checked boundary exists between "the page I
+built" and "the widget that reads it", so a changed key is found by opening a dump
+and looking. The trame layout is still built from on the order of 63 nested
+closures, stated at `docs/design/UM3K_UI_ARCHITECTURE.md:28`. A closure that
+captures a stale value compiles, imports and looks wired.
 
-`tests/` is 93 files `[BRIEFING]`, and the shape worth knowing is that the
-strongest tests in the tree test **pure functions over `info`**, not the app.
+Note the drift inside the file itself: `um3k_context.py:17` calls `poc_app` "a 441
+KB UI module"; it is 989,282 B. When prose and bytes disagree, the bytes win.
 
-`tests/test_animation_volume.py` (1,385 lines) is the exemplar. Its structure:
+## 6. The seams, ranked by how much they will cost you
 
-- a module-level `importorskip` trio at `:50-54` (pyvista, `trame.app`,
-  `trame.ui.vuetify3`), so a machine without graphics skips the whole module
-  cleanly instead of failing to collect;
-- fixtures that build pages (`desync_page` at `:1153`, `no_volume_page`, and
-  friends) with `tmp_path_factory`, i.e. real dumps written to disk;
-- pure-plan tests (`:1287`) that never construct a widget;
-- labelled/mapped player tests (`:1196`) that drive `live.show(position, "cut")`
-  and compare indices and labels;
-- colour-scale tests (`:1345`);
-- a "no volume, keep the plane clock" test (`:1250`).
+| # | Seam | Why it costs |
+|---|---|---|
+| 1 | The page dict | shared by command line, UI and tests. Any new key must be optional on every reader, or every dump on disk stops opening. Highest risk in the repo. |
+| 2 | `server/poc_app.py` | 989 kB, one file, ~63 closures. Edits are hard to review and hard to test (DR-47). Make them small. |
+| 3 | `emfit/studies.py` | 386 kB. Changing a default changes recorded results, hence artefacts, hence what the defect register is allowed to say. |
+| 4 | The snap refusal | `MicrostripBoard.cropped_to_strip` (`board.py:480`) snaps the port and far planes inward onto the mesh and **raises** if no span is left (`:545-551`, "this mesh is too coarse for this line"). Do not soften it to a clamp; the clamp is the bug. |
+| 5 | The mm -> m boundary | one conversion site. A second one is how a board comes out a thousand times too big and the mesh silently "works". |
 
-There are no `xfail` markers and no `finalizer` teardowns in that file — a claim
-to the contrary is a ghost, see `03_KNOWN_BUGS.md` §9.
+## 7. How the tests are organised
 
-The weak spot is the opposite kind of test: the ones that boot the app. Their
-shared fixture never lets trame dispatch, so no `@state.change` listener runs.
-That is DR-47 and it is the first thing to fix in the next generation, because
-until it is fixed, every UI behaviour you "protect" with a test is protected by a
-comment.
+`tests/` is 156 files holding 2,123 `def test_` definitions (a definition count, not
+a pass count; see `00_README.md`). The strongest tests test **pure functions over
+`info`**, not the app — `tests/test_animation_volume.py` is the pattern to copy.
 
----
+**The caveat that matters more than the rest of this section:** the tests that boot
+the application never let trame dispatch, so no `@state.change` listener runs and a
+green suite says nothing about the UI (DR-47 — see `03_KNOWN_BUGS.md`).
 
-## 10. Reading order for the code itself
+## 8. Reading order for the code itself
 
-If you have one afternoon:
+1. `emfit/grid.py` (9,638 B, all of it) — what a mesh *is*.
+2. `emfit/operators.py:42-120` — `CellComplex`: how topology is derived and why it
+   carries no length.
+3. `emfit/materials.py:1-60` — the Hodge stars, and the units on each.
+4. `emfit/evolve.py:74-86` — `cfl_dt`, one line, and why it uses the minimum width.
+5. `emfit/raster.py:330-360` — a region and a cell size becoming a mesh.
+6. `server/um3k_context.py` (13,217 B, all of it, 269 lines) — the page shape.
+7. `server/poc_app.py:8797-8830` — the bare-board and builder page constructors, in
+   one screen.
+8. `tests/test_animation_volume.py` — the player, as assertions.
 
-1. `emfit/grid.py` (9,638 B) — what a mesh *is*. Frozen dataclass of node
-   coordinate arrays; widths are `np.diff`. Twenty minutes, and the grading plan
-   becomes readable.
-2. `emfit/evolve.py:74-86` — `cfl_dt`. The stability bound is a one-liner and it
-   already uses the minimum width, which is why grading does not destabilise it.
-3. `emfit/raster.py:316-330` and `:57-62` — how a board becomes a grid, and what
-   actually sets the time step on a stackup.
-4. `server/um3k_context.py` (10,372 B, all of it) — the page shape.
-5. `server/poc_app.py:3650-3700` — the four page constructors, in one screen.
-6. `tests/test_animation_volume.py:1153-1400` — the four tests that specify the
-   player. Read the assertions, not the names.
+## 9. What v1 got wrong, kept as a warning
+
+v1's structure survives above; its numbers did not. Measured at `7a1534d` against
+v1's text: `emfit/` is 57 modules / 1,943,835 B (v1: 43 / 1,423,908); `server/` is
+7 modules / 1,161,110 B (v1: 3 / 644,501); `poc_app.py` is 989,282 B (v1 reports
+611,825, and its own sibling doc still says 441 kB); `studies.py` is 386,643 B (v1:
+335,308); `tests/` is 156 files / 2,123 definitions (v1: 93 / 1,146); `docs/design/`
+is 211 files. Every line number v1 gave for `poc_app.py` had moved by thousands of
+lines (`_bare_board_page` was `:3650`, is `:8810`; `_volume_player_plan` was
+`:8851`, is `:14760`). v1's `_snap` no longer
+raises — the refusal moved into `cropped_to_strip`. Not carelessness: a year of
+drift. Treat every number in this pack the same way: they are true of one commit.

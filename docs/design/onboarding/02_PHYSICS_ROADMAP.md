@@ -1,295 +1,184 @@
-# 02 — Physics, as it actually exists in code, and what is next
+# 02 — Physics: what the solver does, and what is actually verified
 
-This document answers two questions a new engineer asks in the first week:
+**Pack v2, as of commit `7a1534d` (2026-12-12). Supersedes v1 (2026-11-16).**
+*This is a dated snapshot, not live truth. Citations are provenance, not
+navigation: you cannot open these paths, so read `path:line` as "where this came
+from", never as something you can check.*
 
-1. Where *is* the physics? Not in the book draft — in the Python.
-2. What is genuinely the next piece of work, as opposed to what a roadmap
-   document from an older generation says?
-
-One warning before the map. `docs/design/roadmap-next-2026-11-08.md` is partly
-stale: section 2 (around `:136`) and section 6 (around `:456`) read as though work
-that has since started has not started. Treat "not started" from that document as
-a claim about 2026-11-08 and nothing later. The authoritative position on the
-current front of work is `docs/design/graded_meshing_plan.md`.
-
----
-
-## 1. The physics map
-
-| Concept | Where it lives | Note |
-|---|---|---|
-| Mesh | `emfit/grid.py` | Frozen dataclass of **node coordinate arrays** `x, y, z`; `_axis()` at `:21-29` validates 1-D, ≥2 nodes, strictly increasing; `.widths(axis)` is `np.diff` at `:134-136`. `grid.py:7` calls non-uniform spacing "first class". |
-| Board → mesh | `emfit/raster.py` | `build_grid(board, region, dx, *, cells_per_dielectric=2, air_above=1.0e-3, air_below=0.5e-3, air_cells=3, periodic=(False,False,False), warnings=None) -> Grid` at `:330`. Lateral arithmetic is `_lateral_axis` at `:316-327`; only callers are `:397` and `:398`. |
-| Time step | `emfit/evolve.py:74-86` | `cfl_dt`. See §2 — this is the most under-documented piece of physics in the repo. |
-| Leapfrog update | `emfit/evolve.py` | `FITStepper`; default `self.dt = float(cfl_dt(cc.grid) if dt is None else dt)` at `:495`. |
-| Operators | `emfit/operators.py` | Discrete curl/divergence and the material matrices. |
-| Boundaries | `emfit/pml.py`, `emfit/abc.py` | PML is the main absorbing boundary; `abc.py` carries the Mur1 absorbing boundary used by the duct tests. |
-| Ports and S | `emfit/ports.py` (83,854 B), `emfit/modalport.py`, `emfit/modal.py` | Port extraction and modal decomposition. |
-| Mode solving | `emfit/mode_profile.py` (33,189 B) | `_section` builds a **uniform** cross-section — the reason grading is fenced in §3. |
-| Scattering | `emfit/scatter.py` | Imports `cfl_dt` at `:87`, sets `dt = cfl_dt(grid)` at `:310`. |
-| Huygens / NTFF | `emfit/huygens.py`, `emfit/huygens_fields.py`, `emfit/ntff.py` | Near-to-far transformation. |
-| Circuits | `emfit/spice.py` (66,405 B), `emfit/coupling.py` | See §5. |
-| Studies | `emfit/studies.py` (335,308 B) | The layer above all of it: `[BRIEFING]` references `cfl_dt` at `:508`, `:2541`, `:2862-2866`, `:3243`, `:4631`. |
+**In one paragraph:** `emfit` is a finite-integration-technique (FIT) time-domain
+Maxwell solver — a grid, Hodge-star material matrices, a leapfrog stepper with a
+Courant (CFL) step, absorbers, ports, cavity eigensolves. Below: what it physically
+solves, the numbers a test or printed study actually locks down (with conditions),
+and the two objects assembled but wired to nothing. Work in progress lives in
+`06_CURRENT_WORK.md`.
 
 ---
 
-## 2. CFL is not a book chapter. It is code, in five places, and the bound is already min-based.
+## 1. What it physically solves
 
-The question has been asked whether the CFL condition in this project is only a
-*planned chapter* in the write-up. It is not. `docs/design/latex_structure.md`
-does contain a `sec_energy.tex` row describing a planned chapter that would cover
-"the leapfrog update as implemented, the quadratic form actually preserved (not
-the obvious one), measured drift, **the CFL bound**, and numerical dispersion" —
-that row is an inventory of intended chapters, and it is not evidence about code.
-The code treatment is separate and real, and it is this:
-
-### 2.1 `emfit/evolve.py:74` — the library's definition
-
-```python
-def cfl_dt(grid, *, c: float = C0, safety: float = 0.99) -> float:
+```
+C e = -d/dt (M_mu h)          C^T h = d/dt (M_eps e) + j
 ```
 
-Docstring: *Courant-limited time step — safety / (c · sqrt(Σ_axis 1/d_axis²))*.
-And then the sentence that makes grading tractable (`:77-79`):
+`C` is the discrete curl, `G` the discrete gradient, `S` the discrete divergence,
+`e`/`h` the edge/node field vectors, `M_eps`/`M_mu` the Hodge stars — the only
+place a length or an area enters.
 
-> the leapfrog stability bound is set by the shortest edge in the mesh, so a graded
-> grid must use the **minimum** width rather than the maximum.
+**Check these two first:** `C @ G == 0` (curl of a gradient is zero) and
+`S @ C == 0` (divergence of a curl is zero), asserted exactly in
+`tests/test_operators.py:35` and `:42`. They are *metric-free* — statements about
+incidence (which edge bounds which face), not about cell size, material or
+grading — so they hold on **any** mesh, uniform or graded, coarse or fine. They
+also fail loudly on the error class that actually bites here: an index map or a
+sign error, which a dB-threshold test passes happily. Check topology before you check numbers.
 
-`cfl_dt` is exported in `__all__` at `:57`.
+Where things live: mesh `emfit/grid.py`; board → mesh `emfit/raster.py:330`; Hodge
+stars `emfit/materials.py`; CFL and leapfrog `emfit/evolve.py`; absorbers
+`emfit/pml.py`, `abc.py`; ports and modes `emfit/ports.py`, `modalport.py`,
+`mode_profile.py`; eigensolve `emfit/eigen.py`; scattering/near-to-far
+`emfit/scatter.py`, `nearfield.py`, `mie.py`; circuits `emfit/spice.py`, `coupling.py`
+(§7); studies `emfit/studies.py`.
 
-### 2.2 Where it is used
-
-- `emfit/evolve.py:495` — `FITStepper`'s default step when none is supplied.
-- `emfit/evolve.py:750-756` — `RickerSource` and `PointSource` compute
-  `dt_max = cfl_dt(cc.grid)` and **refuse** a supplied `dt` above it. The comment
-  at `:714-715` states the policy: *"A time step above the CFL limit is refused
-  here rather than left to diverge."* This is the single most important
-  behavioural choice in the time-stepping layer: the wrong `dt` produces a
-  plausible-looking unstable run, and the code chooses to refuse instead.
-- `emfit/maxwell.py:79-99` — a second, independent implementation on the
-  `Maxwell` object: `cfl_dt(self, safety=1.0)` gives
-  `dt ≤ 1 / (c·sqrt(1/dx² + 1/dy² + 1/dz²))` using the **finest** width per axis,
-  described as "a bounding-box bound for non-uniform grids"; `:68` sets
-  `self.dt = safety * self.cfl_dt()` with default `safety = 0.95`; `:88-99`
-  `check_dt` raises `ValueError` — *"dt = ... exceeds the CFL limit ... for this
-  grid (refine the grid or reduce dt)"*.
-- `emfit/raster.py:36`, `:462-466`, `:490` — `dt = cfl_dt(grid)` on the board
-  path.
-- `emfit/scatter.py:87`, `:310` — same.
-
-Two implementations exist (`evolve.cfl_dt` free function, `Maxwell.cfl_dt`
-method) with *different default safeties* (0.99 and 0.95). That is a live
-inconsistency worth knowing about before you compare two runs' wall times.
-
-### 2.3 What actually sets the time step on a real board
-
-`emfit/raster.py:57-62`, section "What sets the time step": `cfl_dt` is limited by
-the finest cell on **every** axis, and on a board stackup the finest dimension is
-usually a dielectric cell, not the lateral spacing. The worked numbers given
-there: the thinnest mid-plane gap is 0.135 mm, so `cells_per_dielectric=2` gives a
-0.0675 mm z cell against a 1 mm lateral cell — and the step is z-limited.
-
-This is the practical reason grading the lateral axes buys **memory, not time**.
-Halving a lateral cell across the board does not halve `dt`, because `dt` was
-already set by z. State it plainly in any plan that promises a speed-up from
-lateral refinement.
-
-### 2.4 Where the CFL limit is *discussed* rather than computed
-
-- `emfit/pml.py:678` — the CFL limit caps `dt` while `sigma_max` grows like `1/d`;
-  the trapezoidal factor in a naive PML update can turn negative and produce a
-  Nyquist oscillation, which is why an `exp` form is used instead. This is a real
-  numerical-stability argument, not a citation.
-- `emfit/huygens_fields.py:470` — *"On a CFL-limited step it is small: a 1 mm cell
-  gives dt = 1.907e-12 s."* A useful sanity constant.
-- `tests/test_abc.py` module docstring — *"CFL-limited dt = 2.394e-11 s, 900
-  steps"* for its 320×16×1 duct (`dx = 7.5 mm`, `dy = 40 mm`).
-- `emfit/studies.py:2862-2866` — the `dt_scale` knob, documented as *"Multiplier
-  on the mesh's CFL time step; 1.0 is the step this study has always taken"*.
-  `studies.py:3243` builds `dt = cfl_dt(grid) * dt_scale`. This is the escape
-  hatch: if you suspect a marginal instability, halving `dt_scale` reproduces or
-  cures it without touching the mesh. Do that before you re-mesh.
-
-So: the CFL bound is implemented, cross-checked in two independent places, refused
-at the API boundary when violated, used as the default everywhere, and explained
-at the throttle. It is not a chapter waiting to be written.
+(The E13 near-to-far-field dispute is open; see `06_CURRENT_WORK.md`.)
 
 ---
 
-## 3. The graded meshing plan — `docs/design/graded_meshing_plan.md`
+## 2. CFL is code in five places, and the bound is already min-based
 
-**This is the filename.** Earlier notes referred to it by other names; the file is
-`docs/design/graded_meshing_plan.md`, 650 lines, and it is the subject of `bb9d142`
-(`docs: graded meshing for the lateral axes - a plan (design only)`) — the baseline
-commit this pack's citations are stated against. It is **not** the subject of the
-HEAD this pack is pinned to, which is a later test-only fix (`a588603`, touching
-`tests/test_animation_volume.py` and no other file).
+`docs/design/latex_structure.md` lists a *planned* `sec_energy.tex` chapter on "the
+CFL bound"; that is an inventory of intended chapters, not evidence about code.
 
-**Status: DESIGN ONLY.** No `emfit/` file was edited. No graded grid has been
-built or run. A throwaway `tests/test_graded_meshing.py` was written, run and then
-**deleted**, deliberately, so that no failing test is left in the tree claiming a
-capability that does not exist. If you find that module name anywhere as evidence
-that graded meshing works, it is not evidence.
-
-### 3.1 The question (§1, `:22`)
-
-`emfit.raster.build_grid` meshes the two lateral axes with **one** spacing, used
-for both x and y. The plan asks what "graded" should mean for those axes: what the
-caller passes, what is stored, how the port planes snap, and what it costs.
-
-### 3.2 What exists at HEAD (§2)
-
-- §2.1 (`:44`) — the lateral axes have exactly one producer, `build_grid`
-  (`raster.py:330`), whose only lateral arithmetic is `_lateral_axis`
-  (`:316-327`); only callers `raster.py:397` and `:398`. `build_grid` returns a
-  `Grid`, never a tuple, so widening the return value is not a breakage risk — but
-  the plan does not widen it.
-- §2.2 (`:63`) — `Grid` already stores **edges**, not cells (`grid.py:32-45`,
-  `:21-29`, `:134-136`). Therefore "what does a graded axis look like" is already
-  answered by the library: edges.
-- §2.3 (`:76`) — a scalar cell size is assumed outside `raster.py` in exactly
-  **three** clusters. That count is the reason the change is small.
-- §2.4 (`:101`) — the stability step is already min-based (§2.2 above), and the
-  plan draws the conclusion at `:119`: **"Nothing about the time step has to change
-  for grading."** That is the good news and, in §3D, the whole difficulty.
-
-### 3.3 The rulings (§3)
-
-- **A (`:126`)** — the interface is a *declarative cell-size spec* per lateral
-  direction (`GradedAxis`), which owns the arithmetic; edges are the **internal**
-  stored form only. Edges as the public parameter is explicitly rejected
-  (`:164-166`): it works, but it forces every call site to know `n` in advance.
-- **B (`:168`)** — snapping is a *directed* `searchsorted` (`_snap_edges(value,
-  edges, *, up)`) with the TOL rule kept verbatim, and **refusal out of domain**.
-  Silently clamping is named as the failure the port-plane checks exist to prevent
-  (`board.py:545-551`). Because the scalar path is untouched, nothing that runs
-  today can start raising.
-- **C (`:206`)** — `build_grid` gains exactly one optional keyword, `dy`, plus a
-  **byte-identity invariant that is proved, not asserted by eye** (`:237-240`). A
-  uniform `GradedAxis.uniform(cell)` must take the *same* branch as `dx: float` —
-  i.e. it must call `_lateral_axis` rather than accumulate widths — which makes the
-  identity true by construction instead of by luck. This is the single best idea
-  in the document; copy it whenever you refactor a numerical path.
-- **D (`:242`)** — "the formula is right, and grading buys memory, not time." (i)
-  the min-cell formula is correct and sufficient, but *conservative* `[INFERRED]`
-  in the plan's own tag: the answer is governed by the globally smallest cell even
-  if that cell sits in one corner. `dt_scale` (`studies.py:3243`) is the escape
-  hatch.
-
-### 3.4 The scope fence (§4, `:291`) — grade **x** only
-
-A graded **y** is not a lateral-refinement change; it is a change to the mode
-solver's premise. `mode_profile._section` builds a **uniform** cross-section, and a
-graded y breaks that. The plan's position: refuse loudly rather than discover the
-cross-section constraint through a wrong propagation constant. If you are asked to
-"just do both axes while you are in there", this is the paragraph to quote.
-
-### 3.5 The measurement (§5 `:320`, §7 `:551`)
-
-§5 counts the scalar-cell sites by tokenising `emfit/studies.py` (6,288 lines),
-dropping `COMMENT`/`STRING`/`FSTRING_MIDDLE` tokens and counting every NAME `cell`
-adjacent to `OP "*"` or `OP "/"` — and prints the measurement in full so it can be
-re-run rather than trusted. §7 describes the two-class harness: `TestUniformInvariants`
-must be green **today** and after the refactor (byte-identity, uniform invariants,
-the last of which is that the min-width CFL step is strictly below the max-width
-one — §3D(i) as a test), plus the new graded behaviour.
-
-### 3.6 What it explicitly does not decide (§8, `:630`)
-
-1. **Where `GradedAxis` lives.** `emfit/grid.py` is proposed (metric arithmetic
-   alongside `Grid`, and `grid.py` imports only numpy, so `board.py → grid.py`
-   adds no cycle); a new `emfit/grading.py` would keep `grid.py` smaller and avoid
-   touching the file that carries the byte-identity risk. Open.
-
-§6 (`:390`) contains the planned diff — **not applied**. Do not read it as a
-description of the code.
+- **Definition** — `emfit/evolve.py:74`, `cfl_dt(grid, *, c=C0, safety=0.99)`,
+  exported in `__all__` at `:57`: `safety / (c · sqrt(Σ_axis 1/d_axis²))`. Its
+  docstring carries the sentence that makes grading tractable — the leapfrog bound
+  is set by the **shortest edge**, so a graded grid must use the **minimum** width,
+  not the maximum.
+- **Used at** `evolve.py:495` (`FITStepper` default when `dt is None`);
+  `evolve.py:750` (`RickerSource`/`PointSource` compute `dt_max` and **refuse** a
+  larger step — "refused here rather than left to diverge"); `raster.py:490` (board
+  path); `scatter.py:310`; `studies.py:510`.
+- **A second, independent implementation** — `Maxwell.cfl_dt(self, safety=1.0)` at
+  `maxwell.py:79`, finest width per axis, "a bounding-box bound for non-uniform
+  grids"; `maxwell.py:68` sets `self.dt = safety * self.cfl_dt()` with `safety =
+  0.95`. Two implementations, **different default safeties (0.99 vs 0.95)** ; name
+  which one a wall time came from.
+- **What sets the step on a real board** — `raster.py:57`: the finest cell on every
+  axis, which on a stackup is usually a dielectric z cell. The reference board's
+  thinnest mid-plane gap is 0.135 mm, so `cells_per_dielectric=2` gives a 0.0675 mm
+  z cell against a 1 mm lateral cell, and the step is z-limited. Hence refining the
+  **lateral** axes buys memory, not time. The converse is also recorded: here,
+  doubling `cells_per_dielectric` *does* halve `dt`.
+- **Escape hatch** — `dt_scale`, at `studies.py:3365` as `dt = cfl_dt(grid) *
+  dt_scale`. Halve it to cure a suspected marginal instability before re-meshing.
+- **Discussed, not computed** — `pml.py:678`: CFL caps `dt` while `sigma_max` grows
+  like `1/d`, and a trapezoidal update can turn negative and ring at Nyquist, which
+  is why an `exp` form is used. `tests/test_abc.py` fixes the other constant:
+  `dt = 2.394e-11 s`, 900 steps, 320×16×1 duct.
 
 ---
 
-## 4. What is genuinely next
+## 3. Verified numbers, with the condition attached
 
-Ordered by value per unit of risk, with the reasoning attached so you can reorder
-if you know something I do not.
+A number with no condition is a rumour. Each row is test-asserted unless it says
+*study*.
 
-### Increment 1 — close DR-47 (the listener gap)
+| Quantity | Value | Condition | Locked by |
+|---|---|---|---|
+| Relative energy drift | `1.298e-15` (assert < 1e-6) | 12×10×8, 2000 steps | `tests/test_energy.py::test_energy_exact_conservation` |
+| Drift, six PEC walls | exact (assert < 1e-10) | same stepper | `::test_pec_conservation` |
+| CFL sharpness | bounded at `1.01×` `cfl_dt`; diverges at `1.02×`, growth `6.7e122` | same 12×10×8 run | `::test_cfl_bound_is_sharp` |
+| Wavefront speed | `0.904 c` | 40×6×6, λ ≈ 10 cells | `::test_wave_propagates_at_c` |
+| Cavity modes, coarse | mean `1.213 %`, max `1.390 %` | 1.0×0.7×0.5 m box, 10×7×5, 762 free edges, 6 modes | `tests/test_cavity.py` |
+| Cavity modes, fine | mean `0.615 %`, max `0.711 %` | same box, 14×10×7, 2355 free edges | `tests/test_cavity.py` |
+| Mur-1 absorption | `-49.57` / `-49.58 dB` (assert < -40) | 320×16×1 PEC duct, dx 7.5 mm, dt `2.394e-11 s`, 900 steps, TE10 2 GHz pulse | `tests/test_abc.py::test_mur_absorbs_outgoing_pulse` |
+| Mur-1 theory floor | `-49.24 dB` | `\|v_ph−c\|/(v_ph+c)`, `v_ph = 1.00693 c` — a *dispersion* floor, not a boundary error | `docs/OUTLINE.md` |
+| PML vs Mur, test duct | `-65.47` vs `-26.50 dB`, margin `38.97 dB` (assert ≥ 10) | pytest duct geometry | `tests/test_pml.py` |
+| PML, normal incidence | `-79.09 dB` vs Mur `-49.58 dB` | *study* — two-run difference, same near-end absorber both runs | `python -m emfit run duct --set termination=pml` |
+| PML sizing | ~1 λ → `-52 dB`, ~2 λ → `-79 dB`; 20 vs 40 cells/λ agree to `0.6 dB`; stalls near `-45 dB` past ~1.5 Np/cell | *study* | same, inverted by `cells_for_wavelength` |
+| Referee floor | `5.364e-4` | at Γ = 0; the referee's own extraction limit | `bias_floor.floor_gamma0`, `docs/design/session_open_gen11.md:30` |
+| Eigensolver guard | `NotImplementedError` above `max_dense = 3000` free edges | anything finer than 2355 free edges | `emfit/eigen.py:176`, `tests/test_cavity.py` |
 
-Not a physics increment, and it belongs at the top of any list that touches the
-UI. Right now every interactive control is untested as a class. Any redesign you
-do in the visualiser is unverifiable until this is fixed, and the fix is small:
-`state.ready()` in the shared fixture, a listener registry, one behavioural test
-per control. Detail and gates in `03_KNOWN_BUGS.md` §2.
-
-### Increment 2 — DR-46's convention (absent vs NaN)
-
-Also not physics, and it blocks clean physics reporting: you cannot quote a
-`gamma_plane` number from an artefact until absent and measured are
-distinguishable. Convention + schema-version key + sweep. `03_KNOWN_BUGS.md` §3.
-
-### Increment 3 — graded x, per the plan
-
-The design is done and the risk is unusually well characterised: byte-identity is
-provable, the CFL step needs no change, only three scalar-cell clusters sit outside
-`raster.py`, and the scope fence keeps y out. The blocker is not technical, it is
-sequencing: increments 1 and 2 are cheap and this one is not.
-
-The first thing to write is **not** `GradedAxis`. It is the
-`TestUniformInvariants` class from §7, running against today's code and green.
-If it is not green, the invariant you were about to rely on is not an invariant.
-
-### Increment 4 — the physics that this project has *not* solved
-
-`docs/design/latex_structure.md` is an inventory of intended book chapters and it
-is a useful list of unsolved corners, because a chapter that cannot be written is
-a capability that is not there. From its own summaries: measured accuracy is
-around 1.213 % mean cavity error with a 7.8 % `eps_eff` bias, and the dense
-eigenpath *refuses* beyond 3000 free edges rather than running. Those are stated
-as facts about the tool, not as plans to improve them, and the direction of travel
-(non-uniform meshing; better lateral resolution without a finer time step) is
-consistent with both.
-
-### What not to do next
-
-Three things that look like advances and are not:
-
-1. **Renaming the legacy schema literals.** `emfit.wavedude/1`, `emfit.wavedude/2`
-   are stored data. Renaming orphans every dump on disk
-   (`server/poc_app.py:158`).
-2. **Adding `load_series` to `emfit.poc-state/1`.** The old schema must never gain
-   the keys that `emfit.poc-state/3` added. Readers upgrade; writers do not.
-3. **Grading y** to make the numbers nicer. It breaks the mode solver's uniform
-   cross-section premise, and the resulting propagation constant is wrong in a way
-   no test in the tree would catch.
+Read three rows together. `-49.58 dB` is the guide's **dispersion floor**, 0.35 dB
+from the `-49.24 dB` continuum prediction — no absorber tuning improves it, only a
+finer grid. `-79.09 dB` is a **comparison, not an absolute** (two runs, subtracted),
+so the single-run `-49.57 dB` is not a PML error bar. Both move with cells per
+wavelength; quote that too.
 
 ---
 
-## 5. Circuit co-simulation — present, not prominent
+## 4. Built but not wired — the same pattern, twice
 
-`emfit/spice.py` (66,405 B) defines `SpiceState` `[BRIEFING]` at `:614`,
-`SpicePort` at `:1299`, `initial_state` at `:1366` and `step` at `:1391`.
+**`M_sigma` is assembled and never consumed.** Built at `emfit/materials.py:372`,
+attached to `FITSystem` at `emfit/maxwell.py:59`, and touched by one consuming line,
+`emfit/evolve.py:830` (`m_sigma=system.M_sigma.diag`), inside an adapter for a
+`FITSystem`. Consequence: **no conductivity, no loss, no skin depth, no eddy
+currents** in the stepper. `docs/OUTLINE.md:81` records this as open item M6.
 
-`emfit/coupling.py` (22,584 B) is where the field solve and the circuit solve
-meet: `from .spice import SpicePort` is an **unconditional module-level import** at
-`coupling.py:83`, `run_network` is at `:391`, the port is instantiated at `:509`
-and driven at `:536` `[BRIEFING]`.
+**`FITSystem` is constructed nowhere.** Defined at `emfit/maxwell.py:30`; a
+whole-tree grep of `*.py` for the name returns the definition, its `__all__` entry
+(`:24`), its own `__repr__` (`:102`) and a docstring in `evolve.py:819`. No call
+site. The assembled-system stage is **"only a shape"** — the live path builds the
+stars and hands them straight to `FITStepper`. Joint consequence: `M_sigma`'s only
+consumer sits inside that unconstructed adapter, so the two facts are one fact.
 
-The structural point: because that import is unconditional, the circuit layer is
-not an optional extra — importing `emfit.coupling` requires `spice.py` to import
-cleanly. If you are ever tempted to make circuit co-simulation optional, this is
-the line you would have to change, and it is not a one-line change.
+The pattern recurs: material built, then not wired. A name in `__all__`, a dataclass
+with fields, a docstring describing an adapter — none is evidence of a live path
+`[INFERRED]`. Grep call sites first; three recorded "ghosts" are that error.
 
 ---
 
-## 6. The honest summary
+## 5. What is genuinely not solved
 
-The field solver, its mesh layer, its stability bound, its boundaries and its port
-extraction are implemented, measured and documented to the line. The visualiser's
-*data* logic is genuinely well tested — the player plan, the boundary mapping, the
-per-frame colour scale and the no-volume fallback all have executable
-specifications with real assertions. The visualiser's *interaction* logic is
-untested as a class, for a reason that is now understood and written down (DR-47).
+- **Large eigensolves.** `resonances()` keeps the dense path (`scipy.linalg.eigh`)
+  with a `max_dense = 3000` free-edge stop raising `NotImplementedError`
+  (`emfit/eigen.py:122`, `:176`) — ~2.4× the largest validated grid, far from the
+  10^5 target. ARPACK shift-invert is a recorded dead end: with `sigma = 0` `eigsh`
+  mixes null vectors into the physical ones, and escalating `sigma` returns a window
+  *above* the fundamental. The stated fix is gradient deflation.
+- **Eigensolver runtime is not smooth in grid size**: 40×40 `0.09 s`, 60×60 `64 s`
+  (~700× for 2.25× the grid). Never quote a `modes`/`cavity` wall time without it.
+- **No loss or dispersion** in the stepper (§4): validated accuracy is
+  lossless-metal accuracy.
+- **Open regions are first order.** Mur-1 is exact at normal incidence in the 1-D
+  limit and degrades at oblique incidence and low frequency; the broadband answer is
+  the PML. One validation is *impossible* here: a parallel-plate TEM case needs
+  `E = Ey`, but with `nz = 1` and PEC z-walls `Ey` is forced to zero, and a
+  y-uniform `Ez` violates the PEC y-walls.
+- **Graded lateral meshing** — design only, §6.
 
-Lateral mesh grading is designed, argued, scoped, and not begun. The plan is good
-and it is unusually cheap to inherit: it says which invariants must not move, proves
-the one that could, and refuses the axis it cannot do safely.
+---
 
-That is the state. Read `03_KNOWN_BUGS.md` before you believe anything green.
+## 6. The graded-meshing question — design only
+
+`emfit.raster.build_grid` meshes both lateral axes with **one** spacing; the question
+was what "graded" should mean for them. **Status: DESIGN ONLY.** No `emfit/` file was
+edited; no graded grid was built or run. One throwaway module,
+`tests/test_graded_meshing.py`, was written, run, then **deliberately deleted** so no
+failing test was left claiming a capability that does not exist — quoted as evidence
+that grading works, that filename is not evidence. The front of work is now
+`docs/design/decision_queue.md`; see `06_CURRENT_WORK.md`. The CFL bound is already
+min-based (§2), so nothing about the time step has to change for lateral grading —
+and grading buys memory, not time.
+
+---
+
+## 7. Circuit co-simulation — present, not prominent
+
+`emfit/spice.py` carries the circuit state and ports (`SpiceState`, `SpicePort`,
+`initial_state`, `step`); `emfit/coupling.py` is where the field and circuit solves
+meet (`run_network`). Structural point: `coupling.py` imports `SpicePort` from
+`.spice` at module level, unconditionally — so the circuit layer is **not an
+optional extra**: importing `emfit.coupling` requires `spice.py` to import cleanly.
+Making co-simulation optional is not a one-line change.
+
+---
+
+## 8. The honest summary
+
+The field solve, mesh layer, stability bound, absorbers and port extraction are
+implemented, measured and cited to the line, and §3's numbers are locked by
+executable tests — a stronger claim than "documented".
+
+Quote a number with its grid, step count and frequency, or do not quote it; and grep
+call sites before trusting a name. Read `03_KNOWN_BUGS.md` before you believe
+anything green: a green suite says nothing about the UI.
