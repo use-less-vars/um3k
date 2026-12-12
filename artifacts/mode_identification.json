@@ -1,0 +1,296 @@
+{
+ "provenance": {
+  "script": "artifacts/_mode_id_run.py",
+  "solver": "emfit.mode2d.solve_modes_mixed",
+  "constants": {
+   "H_m": 0.0016,
+   "W_m": 0.0032,
+   "eps_r": 4.4,
+   "f_Hz": 6000000000.0,
+   "k0_rad_m": 125.75070131710089,
+   "source": "emfit/studies.py:1178-1184"
+  },
+  "mesh": "box_mesh 12.8e-3 x 4.0e-3, 32x10 cells, dx=0.4 mm",
+  "strip_geometry": "x in [0.004800,0.008000] m at y=h (strip), ground at y=0; open=only ground+strip PEC, pec_box=+all four walls PEC",
+  "eigenvector_access": "Mode2D.e_t (full edge list, e^T B e = 1) and Mode2D.e_z (nodal) are exposed; Mode2D.chosen, .curl_ratio, .candidate_residuals available",
+  "energy_measures": "qf = masked vector quadratic form v_R^T m_eps_RR v_R / (v^T m_eps v) with m_eps=INT eps W_e.W_f; len = eps|e|^2*|edge| at edge midpoint; regions split by midpoint"
+ },
+ "slab_tm0_reference": {
+  "f_Hz": 6000000000.0,
+  "k0": 125.75070131710089,
+  "slab_tm0_beta": 127.38424411003105,
+  "slab_tm0_eps_eff": 1.0261494035999592,
+  "slab_tm0_bracket": [
+   5.115907697472721e-13,
+   -2.4158453015843406e-13
+  ]
+ },
+ "cost_prediction_dx": {
+  "_MIXED_DENSE_MAX": 3000,
+  "mesh_scaling": {
+   "32x10": {
+    "dx_mm": 0.4,
+    "n_edges": 1002,
+    "n_nodes": 363,
+    "predicted_max_free_edges": 1002,
+    "dense_matrix_mb": 7.659942626953125,
+    "dense_solve_mem_mb_lo": 30.6397705078125,
+    "dense_solve_mem_mb_hi": 45.95965576171875,
+    "over_MIXED_DENSE_MAX": false
+   },
+   "64x20": {
+    "dx_mm": 0.2,
+    "n_edges": 3924,
+    "n_nodes": 1365,
+    "predicted_max_free_edges": 3924,
+    "dense_matrix_mb": 117.4757080078125,
+    "dense_solve_mem_mb_lo": 469.90283203125,
+    "dense_solve_mem_mb_hi": 704.854248046875,
+    "over_MIXED_DENSE_MAX": true
+   },
+   "32x20": {
+    "dx_mm": 0.4,
+    "n_edges": 1972,
+    "n_nodes": 693,
+    "predicted_max_free_edges": 1972,
+    "dense_matrix_mb": 29.6690673828125,
+    "dense_solve_mem_mb_lo": 118.67626953125,
+    "dense_solve_mem_mb_hi": 178.014404296875,
+    "over_MIXED_DENSE_MAX": false
+   }
+  },
+  "note": "dense QZ (scipy.linalg.eig) holds ~4-6 real n x n matrices; the 12.8x4.0 mm box at dx=0.2 mm needs 3924 edges > 3000 hard cap, so it is structurally refused before RAM is even reached"
+ },
+ "rows": [
+  {
+   "tag": "strip_open",
+   "strip": true,
+   "closure": "open",
+   "n_dof": 1283,
+   "n_pec": 40,
+   "n_edges": 1002,
+   "wall_s": 13.411068168003112,
+   "chosen": 0,
+   "beta": 241.27627003518214,
+   "eps_eff": 3.6813608469104815,
+   "residual": 2.0424119746412403e-18,
+   "n_candidates": 962,
+   "n_propagating": 1,
+   "propagating": [
+    [
+     0,
+     58214.238482090135,
+     241.27627003518214,
+     3.6813608469104815,
+     null,
+     584.9853819907245
+    ]
+   ],
+   "top_candidates": [
+    [
+     0,
+     58214.238482090135,
+     3.6813608469104815,
+     null,
+     584.9853819907245
+    ],
+    [
+     1,
+     -136752.15294953348,
+     -8.647953399820045,
+     null,
+     148154.9701624812
+    ],
+    [
+     2,
+     -318037.66997876274,
+     -20.112114435073465,
+     null,
+     6090.850534940565
+    ],
+    [
+     3,
+     -335840.5451466028,
+     -21.23793535645311,
+     null,
+     314.2667904371398
+    ],
+    [
+     4,
+     -346934.83610618574,
+     -21.93951781166992,
+     null,
+     67093.00973721335
+    ],
+    [
+     5,
+     -566454.0017719334,
+     -35.82150412120421,
+     null,
+     434729.7379392133
+    ]
+   ],
+   "energy_split_qf": {
+    "sub_under_strip": 0.681531191928973,
+    "sub_outside": 0.25232960355416884,
+    "air_over_strip": 0.016044376448882,
+    "air_outside": 0.03726895503568069
+   },
+   "energy_split_len": {
+    "sub_under_strip": 0.6580035735734927,
+    "sub_outside": 0.2857318899197453,
+    "air_over_strip": 0.015110810707727051,
+    "air_outside": 0.04115372579903507
+   },
+   "W_t": 1.8333351682892032,
+   "W_z": 0.0035140120121344015,
+   "Wz_over_Wt": 0.0019167319063723303,
+   "ez_energy_sub_fraction": 0.6599509770661381,
+   "ez_energy_air_fraction": 0.34004902293386197,
+   "energy_centroid_mm": {
+    "x": 6.118150211826028,
+    "y": 1.0030696272309392
+   },
+   "edge_dir_energy": {
+    "E_x_align": 0.10289409119697415,
+    "E_y_align": 0.41631092191467417,
+    "E_diag": 0.48079498688835154
+   },
+   "rss_mb": 165.97265625
+  },
+  {
+   "tag": "slab_open",
+   "strip": false,
+   "closure": "open",
+   "failed": true,
+   "error": "ValueError: no candidate has a finite positive beta^2 with a relative residual below 0.001: beta^2 = [-193191.40658339646, -259764.68128870366, -321060.57015521405, -373848.4589735242, -505628.8298142124, -673978.4307173151, -815455.8630635785, -1092344.317079559, -1118107.8919360442, -1182099.286448583, -1253683.57175682, -1374917.8666690583, -1400421.2502458103, -1585127.1542648342, -1627574.1065447463, -1698323.8574512198, -1824003.9562046474, -1892227.4352035453, -2155732.3455828456, -2278169.8957524705, -2320339.7297355365, -2530610.436892328, -2753022.6508704554, -2866853.3566670907, -3042358.945158",
+   "n_spectrum": 970,
+   "max_beta_sq": -193191.40658339646,
+   "max_eps_eff": -12.217067485551418,
+   "n_positive_beta_sq": 0,
+   "spectral_top5": [
+    -193191.40658339646,
+    -259764.68128870366,
+    -321060.57015521405,
+    -373848.4589735242,
+    -505628.8298142124
+   ]
+  },
+  {
+   "tag": "strip_pec_box",
+   "strip": true,
+   "closure": "pec_box",
+   "n_dof": 1180,
+   "n_pec": 92,
+   "n_edges": 1002,
+   "wall_s": 11.215001638003741,
+   "chosen": 0,
+   "beta": 227.92185706580818,
+   "eps_eff": 3.2851190902013143,
+   "residual": 5.322106342778662e-18,
+   "n_candidates": 910,
+   "n_propagating": 1,
+   "propagating": [
+    [
+     0,
+     51948.372928326695,
+     227.92185706580818,
+     3.2851190902013143,
+     null,
+     4124.778077884307
+    ]
+   ],
+   "top_candidates": [
+    [
+     0,
+     51948.372928326695,
+     3.2851190902013143,
+     null,
+     4124.778077884307
+    ],
+    [
+     1,
+     -32690.461715716992,
+     -2.0672843786265687,
+     null,
+     51832.860524492295
+    ],
+    [
+     2,
+     -211421.9166729375,
+     -13.3699312490015,
+     null,
+     191813.60625703345
+    ],
+    [
+     3,
+     -286580.9886750624,
+     -18.122852049363296,
+     null,
+     324280.8979551662
+    ],
+    [
+     4,
+     -514039.96598658117,
+     -32.506937372587814,
+     null,
+     383630.55018560786
+    ],
+    [
+     5,
+     -630754.0211692628,
+     -39.88771850512573,
+     null,
+     660851.4950242831
+    ]
+   ],
+   "energy_split_qf": {
+    "sub_under_strip": 0.6838979736669906,
+    "sub_outside": 0.239362223840176,
+    "air_over_strip": 0.04012664817340271,
+    "air_outside": 0.02352606050266168
+   },
+   "energy_split_len": {
+    "sub_under_strip": 0.6614939054469279,
+    "sub_outside": 0.27271560672669787,
+    "air_over_strip": 0.038377975851161365,
+    "air_outside": 0.027412511975212887
+   },
+   "W_t": 1.7881435586236725,
+   "W_z": 0.00045858770772604226,
+   "Wz_over_Wt": 0.00025646022966915226,
+   "ez_energy_sub_fraction": 0.8737955301879647,
+   "ez_energy_air_fraction": 0.12620446981203534,
+   "energy_centroid_mm": {
+    "x": 6.1608461319198575,
+    "y": 1.017031975676028
+   },
+   "edge_dir_energy": {
+    "E_x_align": 0.09423154849976069,
+    "E_y_align": 0.4247088202288495,
+    "E_diag": 0.4810596312713898
+   },
+   "rss_mb": 168.44140625
+  },
+  {
+   "tag": "slab_pec_box",
+   "strip": false,
+   "closure": "pec_box",
+   "failed": true,
+   "error": "ValueError: no candidate has a finite positive beta^2 with a relative residual below 0.001: beta^2 = [-36979.6239054932, -217406.25092546782, -517433.1337410659, -582562.2040635288, -643394.1715246248, -810243.6182095796, -825677.475069208, -936043.6476543905, -999612.5122517209, -1128757.298971372, -1317286.4760984795, -1471686.7870967211, -1551722.923027117, -1766241.057550332, -2091137.4426059446, -2108657.1428300627, -2124621.0257919515, -2309372.6527758916, -2350918.9722322333, -2399519.2035580296, -2462212.2430508826, -2646969.586625232, -2650441.1934025623, -2749470.8788544824, -2888561.1558726514,",
+   "n_spectrum": 918,
+   "max_beta_sq": -36979.6239054932,
+   "max_eps_eff": -2.3385230680470066,
+   "n_positive_beta_sq": 0,
+   "spectral_top5": [
+    -36979.6239054932,
+    -217406.25092546782,
+    -517433.1337410659,
+    -582562.2040635288,
+    -643394.1715246248
+   ]
+  }
+ ],
+ "total_wall_s": 49.91580285099917,
+ "peak_rss_mb": 168.44140625
+}
