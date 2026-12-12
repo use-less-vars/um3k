@@ -9,6 +9,8 @@ One driver, one process, one case at a time:
     axis A   lateral box width   W  in {6.4, 9.6, 12.8, 16.0, 19.2} mm  at H = 4.0
     axis B   vertical box height H  in {4.0, 5.6, 7.2, 8.8} mm           at W = 12.8
     axis C   mesh refinement     dx in {0.4, 0.2} mm                     at small W
+    axis C'  the dx triplet {0.4, 0.2, 0.1333} mm at W = 6.4, H = 8.8 mm -- the
+             H-independence control for axis C: same refinement, 2.2x taller box
     x        closure             {"open", "pec_box"}   (every case, both)
 
 The PHYSICAL cross-section is held fixed while the computational box grows:
@@ -44,7 +46,9 @@ those predictions for the whole grid WITHOUT solving anything -- it builds each
 mesh and its PEC mask (cheap: no assembly, no eigensolve) and reports n_dof,
 predicted peak RAM and predicted wall time, flagging the cases that exceed
 ``--max-gb``.  Such a case is recorded as ``skipped_budget`` and the run
-continues on the rest; nothing is ever silently dropped.
+continues on the rest; nothing is ever silently dropped.  ``--plan`` prints the
+resume plan instead (settled count, then every pending case key with its
+``spec_hash``) and exits read-only: no mesh, no eigensolve, no writes.
 
 MONKEYPATCH -- the only thing this driver changes inside the library
 -------------------------------------------------------------------
@@ -229,6 +233,16 @@ def build_case_specs():
     # ---- axis C extended to the third cell size, on the small box ----
     add("open", 6.4, 4.0, DX_COARSE_THIRD_MM)
     add("pec_box", 6.4, 4.0, DX_COARSE_THIRD_MM)
+
+    # ---- axis C repeated on a TALL box (W = 6.4 mm, H = 8.8 mm) ----
+    # The dx correction was only ever measured at H = 4.0 mm.  If it is a
+    # property of the cell size it must not care about H, so the same three cell
+    # sizes are asked for at a height where the vertical discretisation does the
+    # same 22/44/66-cell work a 4.0 mm box does at 10/20/30 cells.  Same closure
+    # pair as every other dx triplet so the two H values are directly comparable.
+    for closure in CLOSURES:
+        for dx in (0.4, DX_FINE_MM, DX_COARSE_THIRD_MM):
+            add(closure, 6.4, 8.8, dx)
 
     # ---- exact-case calibration: UNIFORM fill everywhere, so the discrete
     # problem has a known analytic answer (TEM: beta = k0 sqrt(eps_u)) and any
@@ -854,6 +868,20 @@ def dry_run(specs, max_gb):
 # ---------------------------------------------------------------------------
 # main
 # ---------------------------------------------------------------------------
+def resume_plan(specs, cases_dir, max_gb, retry_errors):
+    """(n_settled, [specs still to run]) -- the resume predicate, once."""
+    plan = []
+    n_skip = 0
+    for spec in specs:
+        verdict, _reason, _rec = resume_verdict(case_path(cases_dir, spec), spec,
+                                                max_gb, retry_errors)
+        if verdict == "skip":
+            n_skip += 1
+            continue
+        plan.append(spec)
+    return n_skip, plan
+
+
 def parse_args(argv):
     ap = argparse.ArgumentParser(
         description="Two-axis convergence harness for emfit.mode2d.solve_modes_mixed "
@@ -864,6 +892,9 @@ def parse_args(argv):
                          "builds meshes only (no assembly, no eigensolve, no writes)")
     ap.add_argument("--only", action="append", metavar="SUBSTR", default=None,
                     help="run only cases whose key contains SUBSTR (repeatable)")
+    ap.add_argument("--plan", action="store_true",
+                    help="print the resume plan (settled / pending case keys) and exit; "
+                         "read-only: no mesh, no eigensolve, no writes")
     ap.add_argument("--max-cases", type=int, default=None, metavar="N",
                     help="stop after N selected cases")
     ap.add_argument("--jobs", type=int, default=1, metavar="N",
@@ -901,7 +932,8 @@ def main(argv=None):
 
     out_dir = os.path.abspath(args.out)
     cases_dir = os.path.join(out_dir, "cases")
-    os.makedirs(cases_dir, exist_ok=True)
+    if not args.plan:
+        os.makedirs(cases_dir, exist_ok=True)
 
     say("repo      : %s" % REPO)
     say("out       : %s" % out_dir)
@@ -914,18 +946,19 @@ def main(argv=None):
         "unless --retry-errors; re-test skipped_budget against the current --max-gb")
     say("")
 
+    # ---- plan: which cases still need work (same predicate the solve loop uses)
+    n_skip, plan = resume_plan(specs, cases_dir, args.max_gb, args.retry_errors)
+
+    if args.plan:
+        # ---- read-only report: no mesh, no eigensolve, nothing written
+        say("resume    : %d case(s) already settled, %d to run" % (n_skip, len(plan)))
+        for spec in plan:
+            say("pending   : %-38s %s" % (case_key(spec), spec_hash(spec)))
+        say("plan only : --plan stops here; nothing was built, solved or written")
+        return 0
+
     write_tables(out_dir, specs)
 
-    # ---- plan: which cases still need work
-    plan = []
-    n_skip = 0
-    for spec in specs:
-        verdict, _reason, _rec = resume_verdict(case_path(cases_dir, spec), spec,
-                                                args.max_gb, args.retry_errors)
-        if verdict == "skip":
-            n_skip += 1
-            continue
-        plan.append(spec)
     say("resume    : %d case(s) already settled, %d to run" % (n_skip, len(plan)))
     if not plan:
         say("nothing to do; tables are up to date")
