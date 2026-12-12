@@ -3,7 +3,7 @@ status: current
 layer: registry
 pinned_commit: ac89c4fb98e9240ea90b60831c5289a76ee62e6a
 pinned_at: 2026-12-07
-byte_budget: 24576
+byte_budget: 25600
 last_verified: 2026-12-07
 reads_when: when a citation names a decision id, or a row must be added or marked SUPERSEDED
 supersedes: null
@@ -21,6 +21,10 @@ authority stays in `docs/design/dispatch_log.md`; nothing is moved.
 authoritative for defect state only; no general project-wide decision register
 is currently designated — a reversible designation, revisitable if a proper
 decision register is created later.
+
+**Registry cap (owner, 2026-12-12):** under the R9 owner designation of
+2026-12-12 the `registry` layer cap in `PINS.budgets` rises from 30,720 B to
+31,744 B (31 KiB), because this file's growth crossed it; no other cap moves.
 
 ## How to read it
 
