@@ -178,3 +178,55 @@ residual = 2.04e-18, wall ≈ 14.2 s, peak RSS 136 MB
 
 Both numbers reproduce the banked reference for this box, which is what makes the
 larger boxes in the grid trustworthy by construction.
+
+## ERRATA 2026-12-13
+
+**SUPERSEDED.** The claim made above, that the **mesh** is the dominant error
+term, is retracted. The hierarchy measured directly is: **finite box first,
+mesh third**. The measurements reported above stand; what is withdrawn is their
+interpretation as a mesh-limited result. This section is append-only — no
+earlier text has been edited or removed.
+
+Evidence: `tools/host/mode_convergence/calibrate_exact.py` (12 solves, 116.2 s)
+written to `artifacts/exact_calibration.json`.
+
+### (a) The mesh is not the dominant error
+
+- Uniform-fill exact TEM (`beta = k0*sqrt(eps)`, `eps_eff = eps`) is reproduced
+to **1e-10 .. 1e-11** over 10 cases: eps in {1.0, 2.0, 4.4}, both closures,
+dx 0.4 and 0.2. This needs `guard=False`; the library guard rejects the
+configuration because `eps_eff == eps_max` (no dielectric interface), which is a
+guard-eligibility artefact, not a numerical failure.
+- TE10 curl case (eps = 25, `pec_box`, `beta^2 = k0^2*eps - (pi/W)^2`):
+
+| dx | computed beta [rad/m] | exact beta [rad/m] | rel. error |
+|---|---|---|---|
+| 0.4 mm | 393.232765 | 392.904356 | +0.0836 % |
+| 0.2 mm | 392.986454 | 392.904356 | +0.0209 % |
+
+The error ratio is exactly **4.00** — clean second order — and the bias is
+**positive** (a slightly stiff discrete model, not a lossy one).
+
+Total discretisation bias: **+0.084 % / +0.021 %**, versus the real
+microstrip's own dx correction of **-0.37 .. -0.55 %**, which is already inside
+the reported figure. Order of magnitude smaller, and of the opposite sign.
+
+### (b) Measured error hierarchy
+
+1. **Finite box — dominant.** `open`, per window doubling toward W = 19.2 mm:
+   **-5.97 / -2.91 / -1.09 / -0.36 %** (shrinking, still moving). `pec_box` is
+   still **+2.21 %** at the largest box.
+2. **Closure / boundary model — next.**
+3. **Mesh — third** (see (a)).
+4. **Not an indicator: the `eps_eff` vs energy-weighted-permittivity gap.**
+   It is mesh-invariant — halving dx moves it by **<= 0.304 percentage points**,
+   about **1.2 %** of the gap — so it cannot serve as a convergence diagnostic.
+   It converges to a non-zero **-25.5 / -21.4 / -12.7 / -6.0 %**: a
+   model/physics difference between the two closures, not a discretisation
+   residual.
+
+### (c) Converged value
+
+`beta_infinity = 238 +/- 2 rad/m`, the closures agreeing to **0.67 %**
+(237.48 `open` vs 239.15 `pec_box`), after demoting the window-unstable fit
+families.

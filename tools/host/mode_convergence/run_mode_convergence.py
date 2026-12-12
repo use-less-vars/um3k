@@ -132,6 +132,22 @@ H_AXIS_MM = (4.0, 5.6, 7.2, 8.8)           # axis B, W = 12.8 mm, dx = 0.4 mm
 DX_FINE_MM = 0.2                           # axis C, H = 4.0 mm
 DX_FINE_W_MM = (6.4, 9.6, 12.8)
 
+#: Third cell size.  0.1333 mm is NOT an exact divisor of the physical box, so
+#: ``build_geometry`` rounds each count to the nearest integer number of cells
+#: and the mesh carries the nearest REPRESENTABLE box instead of the nominal one:
+#: 48 x 30 cells -> 6.3984 x 3.9990 mm, strip 3.1992 mm, substrate 1.5996 mm,
+#: i.e. every dimension 0.025 % off nominal.  That is 2.5e-4 in relative terms,
+#: far below the effect being measured, but it is a real (small) change of the
+#: cross-section and is reported as such rather than passed off as exact.
+DX_COARSE_THIRD_MM = 0.1333
+
+#: exact-case calibration box (uniform fill, see ``calibrate_exact.py``): small on
+#: purpose, since the point is a known analytic answer, not a realistic mode.
+CAL_W_MM = 6.4
+CAL_H_MM = 2.4
+#: air and the substrate's own eps: both ends of the physical range, both closures
+CAL_EPS_UNIFORM = (1.0, 4.4)
+
 SMOKE_KEY = "open__W12.8mm_H4.0mm_dx0.4mm"  # the banked reference case
 
 
@@ -161,10 +177,25 @@ def _mm(value):
     return "%.1f" % float(value)
 
 
+def _dxmm(value):
+    """Four decimals for dx, trailing zeros trimmed: 0.4 -> "0.4", 0.1333 -> "0.1333".
+
+    dx gets its OWN formatter.  ``_mm`` would round 0.1333 to "0.1" and make two
+    different cell sizes share one key, i.e. silently resolve to the wrong record.
+    """
+    out = ("%.4f" % float(value)).rstrip("0")
+    return out + "0" if out.endswith(".") else out
+
+
 def case_key(spec):
-    return "%s__W%smm_H%smm_dx%smm" % (
+    key = "%s__W%smm_H%smm_dx%smm" % (
         spec["closure"], _mm(spec["box_w_mm"]), _mm(spec["box_h_mm"]),
-        _mm(spec["dx_mm"]))
+        _dxmm(spec["dx_mm"]))
+    # a calibration case is the SAME mesh with a different fill, so it must not
+    # collide with the physical case it shares a geometry with
+    if spec.get("uniform_eps") is not None:
+        key += "__eps%g_uniform" % float(spec["uniform_eps"])
+    return key
 
 
 def spec_hash(spec):
@@ -186,6 +217,31 @@ def build_case_specs():
             add(closure, 12.8, h, 0.4)
         for w in DX_FINE_W_MM:                    # axis C (dx = 0.2)
             add(closure, w, 4.0, DX_FINE_MM)
+
+    # ---- the wider box / taller box corners that the axes do not reach ----
+    add("pec_box", 25.6, 4.0, 0.4)
+    add("pec_box", 12.8, 12.8, 0.4)
+    add("pec_box", 12.8, 16.0, 0.4)
+    add("open", 25.6, 4.0, 0.4)
+    add("open", 19.2, 8.8, 0.4)
+    add("pec_box", 19.2, 8.8, 0.4)
+
+    # ---- axis C extended to the third cell size, on the small box ----
+    add("open", 6.4, 4.0, DX_COARSE_THIRD_MM)
+    add("pec_box", 6.4, 4.0, DX_COARSE_THIRD_MM)
+
+    # ---- exact-case calibration: UNIFORM fill everywhere, so the discrete
+    # problem has a known analytic answer (TEM: beta = k0 sqrt(eps_u)) and any
+    # deviation is solver error with nothing else to blame.  eps_eff == eps_max
+    # there, which the library mode guard rejects by design, hence guard=False.
+    for closure in CLOSURES:
+        for eps_u in CAL_EPS_UNIFORM:
+            for dx in (0.4, DX_FINE_MM, DX_COARSE_THIRD_MM):
+                spec = make_spec(closure, CAL_W_MM, CAL_H_MM, dx)
+                spec["eps_r"] = float(eps_u)
+                spec["uniform_eps"] = float(eps_u)
+                spec["guard"] = False
+                specs.append(spec)
 
     seen, out = set(), []
     for spec in specs:
@@ -210,7 +266,16 @@ def select_specs(args):
 # geometry: mesh + boundary predicates only (NO assembly, NO eigensolve), so
 # the dry run is cheap and the prediction is honest
 # ---------------------------------------------------------------------------
-def build_geometry(spec):
+def build_geometry(spec, uniform_eps=None):
+    """Mesh + boundary predicates (+ eps callable).  No assembly, no eigensolve.
+
+    ``uniform_eps`` is the exact-case calibration hook (see
+    ``calibrate_exact.py``): when it is a float, the SAME mesh and the SAME
+    boundary predicates are built but the permittivity is uniform everywhere,
+    so the discrete problem has a known analytic answer and any deviation from
+    it is solver error with nothing else to blame.  ``None`` (the default)
+    keeps the physical two-layer fill, so every real case is unchanged.
+    """
     dx = spec["dx_mm"] * 1e-3
     ny = int(round(spec["box_w_mm"] * 1e-3 / dx))
     nz = int(round(spec["box_h_mm"] * 1e-3 / dx))
@@ -256,14 +321,23 @@ def build_geometry(spec):
 
     eps_r = float(spec["eps_r"])
 
-    def eps_fun(p):
-        """eps_r below z = hs, air above (sampled at the triangle centroids)."""
-        p = np.asarray(p, dtype=float)
-        return np.where(p[:, 1] <= hs + GEOM_TOL, eps_r, 1.0)
+    if uniform_eps is None:
+        def eps_fun(p):
+            """eps_r below z = hs, air above (sampled at the triangle centroids)."""
+            p = np.asarray(p, dtype=float)
+            return np.where(p[:, 1] <= hs + GEOM_TOL, eps_r, 1.0)
+    else:
+        eps_u = float(uniform_eps)
+
+        def eps_fun(p):
+            """calibration: the same permittivity on BOTH sides of z = hs."""
+            p = np.asarray(p, dtype=float)
+            return np.full(p.shape[0], eps_u)
 
     return {
         "mesh": mesh, "nodes": nodes, "boundaries": boundaries,
         "eps_fun": eps_fun, "preds": preds, "order": order,
+        "uniform_eps": None if uniform_eps is None else float(uniform_eps),
         "ly": ly, "lz": lz, "hs": hs, "ws": ws, "y0": y0, "y1": y1,
         "ny": ny, "nz": nz, "ny_strip": ny_strip, "nz_sub": nz_sub,
     }
@@ -277,7 +351,7 @@ def predict(spec):
     the mesh and the PEC masks only, so this costs no assembly and no eigensolve.
     Verified exact against both banked smoke cases (1283 open / 1180 pec_box).
     """
-    geo = build_geometry(spec)
+    geo = build_geometry(spec, uniform_eps=spec.get("uniform_eps"))
     mesh = geo["mesh"]
     # the two masks come from the library itself, deliberately NOT derived from
     # one another (see ``pec_node_mask``: a node is PEC if on ANY surface, an
@@ -316,7 +390,7 @@ def curl_abs(mode):
         return float("nan")
 
 
-def energy_split(spec, geo, mode):
+def energy_split(spec, geo, mode, eps_sub=None, eps_air=None):
     """Energy fractions in the four (material x strip) regions, and the
     energy-weighted permittivity they imply.
 
@@ -353,23 +427,30 @@ def energy_split(spec, geo, mode):
         q = np.conj(v) @ (m_eps @ (v * mask.astype(float)))
         split[name] = float(np.real(q / total))
 
-    eps_r = float(spec["eps_r"])
+    # weighting permittivity per region; the defaults reproduce the physical
+    # two-layer fill, and the calibration passes eps_sub = eps_air so that a
+    # uniform fill gives eps_weighted = eps_u identically (any residual gap
+    # there is then pure solver error, by construction)
+    eps_r = float(spec["eps_r"]) if eps_sub is None else float(eps_sub)
+    eps_a = 1.0 if eps_air is None else float(eps_air)
     split["eps_weighted"] = (eps_r * (split["sub_in"] + split["sub_out"])
-                             + 1.0 * (split["air_in"] + split["air_out"]))
+                             + eps_a * (split["air_in"] + split["air_out"]))
     return split
 
 
 def run_case(spec):
     """Solve one case.  Returns (result, wall_s, split_note)."""
-    geo = build_geometry(spec)
+    eps_u = spec.get("uniform_eps")            # calibration hook; None = physical
+    geo = build_geometry(spec, uniform_eps=eps_u)
     mesh = geo["mesh"]
     k0 = 2.0 * math.pi * spec["f_ghz"] * 1e9 / C0
+    guard = bool(spec.get("guard", True))
 
     t0 = time.time()
     mode = mode2d.solve_modes_mixed(
         mesh, k0, sigma=1.0,
         eps_r=geo["eps_fun"], mu_r=1.0,
-        boundaries=geo["boundaries"], k=8, dense=None, guard=True)
+        boundaries=geo["boundaries"], k=8, dense=None, guard=guard)
     wall_s = time.time() - t0
 
     candidates = getattr(mode, "candidates", None)
@@ -393,7 +474,7 @@ def run_case(spec):
 
     split_note = ""
     try:                                        # never lose the solve over this
-        split = energy_split(spec, geo, mode)
+        split = energy_split(spec, geo, mode, eps_sub=eps_u, eps_air=eps_u)
         result.update(split)
         result["gap_rel"] = result["eps_eff"] / split["eps_weighted"] - 1.0
     except Exception as exc:
@@ -722,7 +803,7 @@ def dry_run(specs, max_gb):
         % (T_ANCHOR_S, T_ANCHOR_DOF, ELEM_BYTES, DENSE_MATS))
     say("budget: --max-gb %.2f" % max_gb)
     say("")
-    head = ("%-38s %-8s %6s %6s %6s %7s %7s %8s %9s %9s  %s"
+    head = ("%-49s %-8s %6s %6s %7s %7s %7s %8s %9s %9s  %s"
             % ("case", "closure", "W[mm]", "H[mm]", "dx[mm]", "cells",
                "n_edges", "n_dof~", "RAM[GB]", "wall[s]", "budget"))
     say(head)
@@ -737,7 +818,7 @@ def dry_run(specs, max_gb):
             pred = predict(spec)
         except Exception as exc:
             failed.append(case_key(spec))
-            say("%-38s %s" % (case_key(spec), "PREDICT FAILED %s: %s"
+            say("%-49s %s" % (case_key(spec), "PREDICT FAILED %s: %s"
                               % (type(exc).__name__, truncate(exc, 160))))
             continue
         gb, t = pred["ram_gb"], pred["wall_s_est"]
@@ -749,7 +830,7 @@ def dry_run(specs, max_gb):
         else:
             total_s += t
             worst = max(worst, t)
-        say("%-38s %-8s %6.1f %6.1f %6.1f %7d %7d %8d %9.2f %9.1f  %s"
+        say("%-49s %-8s %6.1f %6.1f %7.4f %7d %7d %8d %9.2f %9.1f  %s"
             % (case_key(spec), spec["closure"], spec["box_w_mm"], spec["box_h_mm"],
                spec["dx_mm"], pred["n_cells"], pred["n_edges"], pred["n_dof_est"],
                gb, t, verdict))
