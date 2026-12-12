@@ -1,0 +1,60 @@
+{
+  "banked": {
+    "gamma_port_phase_deg": -101.418601249314,
+    "load_kind": "series_r",
+    "load_value": 50.0,
+    "measured_columns": {
+      "load": 50,
+      "s21_plane": 51
+    },
+    "s11_abs": 0.32586326001662264,
+    "s11_abs_sq_plus_s21_abs_sq": 0.6863820159501787,
+    "s21_abs": 0.7617054231929281
+  },
+  "banked_load_spec": {
+    "kind": "series_r",
+    "position_m": 0.02,
+    "value": 50.0
+  },
+  "geometry_kwargs_passed": {
+    "excite": "cw",
+    "flux_projection": false,
+    "launch": "lumped",
+    "n_air": 12,
+    "n_clean": 96,
+    "n_line": 54,
+    "n_pml": 6,
+    "n_strip": 8,
+    "n_sub": 4,
+    "n_top": 6,
+    "nsteps": 2400,
+    "reference": null,
+    "s21_plane": 51
+  },
+  "host": {
+    "cwd": "/workspace",
+    "written_utc": "2026-12-12T05:50:35.365466+00:00"
+  },
+  "load_spec": {
+    "kind": "short",
+    "position_m": 0.02,
+    "value": 0.0
+  },
+  "measured": {
+    "gamma_plane_is_nan": true,
+    "gamma_port_phase_deg": 63.268729826,
+    "precision_note": "stored at the 12-significant-digit precision that the run printed; not re-rounded",
+    "s11_abs": 0.954173357491,
+    "s11_abs_sq_plus_s21_abs_sq": 0.926774579833,
+    "s21_abs": 0.12778021634,
+    "s21_plane_index": 51,
+    "s21_provenance": "cut_plane@20.400mm",
+    "station_fit_ok": false
+  },
+  "mirrors_banked_row": "evidence/termination/build_A_50ohm_p51_plane.json",
+  "peak_rss_mb": 351.223,
+  "provenance": "Produced by an ad-hoc script that called emfit.studies.microstrip_wave directly (no CLI, no pacing, no trip machinery). NOT produced by evidence/termination/run_build_A.py and NOT a banked campaign artefact. It mirrors the banked row below with exactly ONE change: the load kind (series_r 50 ohm -> short); every other kwarg is the banked row's own.",
+  "python": "3.12.15",
+  "record": "short_p51_diagnostic",
+  "wall_solve_s": 63.0149
+}

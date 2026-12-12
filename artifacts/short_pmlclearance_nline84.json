@@ -1,0 +1,661 @@
+{
+ "geometry_kwargs_passed": {
+  "eps_r": 4.4,
+  "excite": "cw",
+  "flux_projection": false,
+  "h": 0.0016,
+  "launch": "lumped",
+  "n_air": 12,
+  "n_clean": 96,
+  "n_line": 84,
+  "n_pml": 6,
+  "n_strip": 8,
+  "n_sub": 4,
+  "n_top": 6,
+  "nsteps": 2400,
+  "reference": null,
+  "s21_plane": 51,
+  "w": 0.0032
+ },
+ "load_spec": {
+  "kind": "short",
+  "position_m": 0.02,
+  "value": 0.0
+ },
+ "peak_rss_mb": 451.55078125,
+ "python": "3.12.15",
+ "record": "short_pmlclearance_nline84",
+ "record_full": {
+  "__type__": "MicrostripWave",
+  "geometry": {
+   "nx": 92,
+   "ny": 212,
+   "nz": 22,
+   "cell": 0.0004,
+   "length": 0.0368,
+   "width": 0.0848,
+   "height": 0.0088,
+   "h": 0.0016,
+   "w": 0.0032,
+   "eps_r": 4.4,
+   "n_sub": 4,
+   "n_air": 12,
+   "n_top": 6,
+   "n_strip": 8,
+   "n_clean": 96,
+   "n_pml": 6,
+   "n_ref": 2,
+   "n_line": 84,
+   "n_clean_lo": 96,
+   "n_clean_hi": 96,
+   "ix_port": 8,
+   "ix_far": 92,
+   "k_strip": 4,
+   "k_mid": 2,
+   "z_mid": 0.0008,
+   "keep_slice": false,
+   "k_slice": 2,
+   "z_slice": 0.0008,
+   "j_strip": [
+    102,
+    110
+   ],
+   "j_centre": 106,
+   "y_extent": 0.04,
+   "station_cells": [
+    26,
+    29,
+    32,
+    35,
+    38,
+    41,
+    44,
+    47,
+    50
+   ],
+   "station_fit_cells": [
+    26,
+    29,
+    32,
+    35,
+    38,
+    41,
+    44,
+    47
+   ],
+   "station_fit_n": 8,
+   "station_fit_span_m": 0.0084,
+   "load_station_excluded": true,
+   "f": 5827786408.327286,
+   "f_target": 6000000000.0,
+   "dt": 7.626299478123987e-13,
+   "nsteps": 2400,
+   "n_warm": 600,
+   "n_guard": 0,
+   "n_acc": 1800,
+   "audit": false,
+   "n_edges": 1339974,
+   "n_faces": 1313456,
+   "beta_ambiguous": false,
+   "excite": "cw",
+   "band_lo": 2000000000.0,
+   "band_hi": 12000000000.0,
+   "n_bins": 25,
+   "f_pulse": 5830000000.0,
+   "poynting": false,
+   "s21_provenance": "cut_plane@20.400mm",
+   "s21_unmeasured_reason": null,
+   "loads": [
+    {
+     "kind": "short",
+     "value": 0.0,
+     "x": 0.02,
+     "column": 50,
+     "n_edges": 32
+    }
+   ],
+   "s21_plane_index": 51,
+   "s21_plane_requested": 51,
+   "s11_at_plane_valid": false,
+   "s11_at_plane_invalid_reason": "plane_beyond_load"
+  },
+  "station_x": [
+   0.010400000000000001,
+   0.011600000000000001,
+   0.0128,
+   0.014,
+   0.0152,
+   0.0164,
+   0.0176,
+   0.0188,
+   0.02
+  ],
+  "v_stations": [
+   {
+    "__complex__": [
+     608185.9672685231,
+     -91396.3047306821
+    ]
+   },
+   {
+    "__complex__": [
+     748193.6726683198,
+     -125616.29604398276
+    ]
+   },
+   {
+    "__complex__": [
+     829751.9772390152,
+     -148807.3295919033
+    ]
+   },
+   {
+    "__complex__": [
+     846206.8804623,
+     -158988.81687759937
+    ]
+   },
+   {
+    "__complex__": [
+     795526.9158864423,
+     -155116.1361221366
+    ]
+   },
+   {
+    "__complex__": [
+     680028.7331431328,
+     -137023.9609542296
+    ]
+   },
+   {
+    "__complex__": [
+     505044.2568681803,
+     -105062.43930330516
+    ]
+   },
+   {
+    "__complex__": [
+     275961.3075406699,
+     -59245.144732278124
+    ]
+   },
+   {
+    "__complex__": [
+     0.0,
+     0.0
+    ]
+   }
+  ],
+  "i_stations": [
+   {
+    "__complex__": [
+     3157.566574653708,
+     12108.748063496954
+    ]
+   },
+   {
+    "__complex__": [
+     2359.723065361915,
+     8143.171339840876
+    ]
+   },
+   {
+    "__complex__": [
+     1392.4713958395407,
+     3534.536594345869
+    ]
+   },
+   {
+    "__complex__": [
+     330.9048384181859,
+     -1357.778358074306
+    ]
+   },
+   {
+    "__complex__": [
+     -741.1763250669746,
+     -6149.760715514874
+    ]
+   },
+   {
+    "__complex__": [
+     -1737.8037962953942,
+     -10461.58239348449
+    ]
+   },
+   {
+    "__complex__": [
+     -2577.290199539619,
+     -13945.4593620565
+    ]
+   },
+   {
+    "__complex__": [
+     -3188.5464486779347,
+     -16311.652768823787
+    ]
+   },
+   {
+    "__complex__": [
+     -919.7106458157803,
+     -9436.807499112792
+    ]
+   }
+  ],
+  "v_port": {
+   "__complex__": [
+    -711489.023279219,
+    167335.9559285203
+   ]
+  },
+  "i_ground_full": {
+   "__complex__": [
+    -2966.0430485473007,
+    -12311.438276839855
+   ]
+  },
+  "i_ground_truncated": {
+   "__complex__": [
+    -2965.8403514362335,
+    -12311.71527183927
+   ]
+  },
+  "y_extent": 0.04,
+  "beta_two_station": -0.0,
+  "beta": 245.2278381713487,
+  "beta_two_wave": 245.2278381713487,
+  "beta_first_half": 12.328397286826432,
+  "beta_second_half": 1.278317342567362,
+  "gamma": {
+   "__complex__": [
+    0.882763208868448,
+    -0.4045135750961976
+   ]
+  },
+  "fit_residual": 0.41617673973935054,
+  "beta_model": 223.35306683909533,
+  "z0": {
+   "__complex__": [
+    -0.31158443299454064,
+    57.7145343200267
+   ]
+  },
+  "station_fit": {
+   "__type__": "StationFit",
+   "z0": {
+    "__complex__": [
+     49.404557663483956,
+     1.7989601792084484
+    ]
+   },
+   "z0_sigma_stat": 0.48773257629608907,
+   "z0_sigma_beta": 23.87099050027231,
+   "z0_sigma_total": 23.875972661445047,
+   "phase_deg": 2.085380626494733,
+   "gamma_v": {
+    "__complex__": [
+     -0.05497106827507987,
+     -0.9594673062413416
+    ]
+   },
+   "gamma_i": {
+    "__complex__": [
+     0.04261183449382846,
+     0.9259100018769554
+    ]
+   },
+   "mode_consistency_residual": 0.03576091911379906,
+   "beta": 245.2278381713487,
+   "sigma_beta": 131.00772282029698,
+   "reference_plane": 0.010400000000000001,
+   "n_stations": 8,
+   "residual_v": 0.013094452020934304,
+   "residual_i": 0.008961477030326112,
+   "residual_v_stations": [
+    {
+     "__complex__": [
+      16705.57163304626,
+      3722.944384778166
+     ]
+    },
+    {
+     "__complex__": [
+      1787.373898936552,
+      1831.1627169274143
+     ]
+    },
+    {
+     "__complex__": [
+      -7408.8979648042005,
+      11.206584131665295
+     ]
+    },
+    {
+     "__complex__": [
+      -9734.735864958493,
+      -1593.6865586658241
+     ]
+    },
+    {
+     "__complex__": [
+      -5606.956060357392,
+      -2676.256642393244
+     ]
+    },
+    {
+     "__complex__": [
+      2579.065370164695,
+      -2645.1559438504337
+     ]
+    },
+    {
+     "__complex__": [
+      9521.6618310872,
+      -297.7546195167088
+     ]
+    },
+    {
+     "__complex__": [
+      4967.706452497747,
+      6898.409879028455
+     ]
+    }
+   ],
+   "residual_i_stations": [
+    {
+     "__complex__": [
+      84.02821258663698,
+      -55.966434901252796
+     ]
+    },
+    {
+     "__complex__": [
+      11.707712080950387,
+      -73.6284708950443
+     ]
+    },
+    {
+     "__complex__": [
+      -28.153332346095112,
+      -27.919676307546524
+     ]
+    },
+    {
+     "__complex__": [
+      -40.19287099477896,
+      40.386531966485336
+     ]
+    },
+    {
+     "__complex__": [
+      -30.842364865726267,
+      88.8198973956296
+     ]
+    },
+    {
+     "__complex__": [
+      -7.1082200163994,
+      81.05995477967372
+     ]
+    },
+    {
+     "__complex__": [
+      24.972654631825208,
+      -5.145467698264838
+     ]
+    },
+    {
+     "__complex__": [
+      61.55746343276223,
+      -172.16798234897396
+     ]
+    }
+   ]
+  },
+  "gamma_port": {
+   "__complex__": [
+    0.41535140619907296,
+    0.8666501828660585
+   ]
+  },
+  "deembed_distance": 0.0072000000000000015,
+  "s21": {
+   "__complex__": [
+    0.04432948546495894,
+    0.1291214662607714
+   ]
+  },
+  "s21_raw": {
+   "__complex__": [
+    -0.1346925701533844,
+    -0.02225686133297225
+   ]
+  },
+  "s21_planes": [
+   0.0032,
+   0.0204
+  ],
+  "power_z0": [
+   5.196260476684769,
+   10.331381132271272,
+   43.61448102727091,
+   253.90182842572568,
+   9.49470565551118,
+   2.238311350262991,
+   0.812946387508055,
+   0.3130313124410641,
+   -0.0
+  ],
+  "power_ratio": [
+   0.10517775530101435,
+   0.2091179765770362,
+   0.8828027835882715,
+   5.139238977811765,
+   0.19218278848246698,
+   0.04530576643371869,
+   0.016454886471110385,
+   0.006336081674351933,
+   -0.0
+  ],
+  "power_z0_port": -0.31158443299454114,
+  "power_ratio_port": 1.0000000000000016,
+  "z0_model": 48.09865506799058,
+  "eps_eff": 4.031010745136723,
+  "eps_eff_model": 3.3439383100189377,
+  "loss_fit": {
+   "__type__": "LineFit",
+   "alpha": 84.61951978863458,
+   "beta": 7.392367630173677,
+   "alpha_sigma": 31.023970212313777,
+   "beta_sigma": 31.023970212313973,
+   "rho": -9.192720940390947e-16,
+   "forward": {
+    "__complex__": [
+     2105469.2791405385,
+     -166510.83387069954
+    ]
+   },
+   "backward": {
+    "__complex__": [
+     0.0,
+     0.0
+    ]
+   },
+   "gamma": {
+    "__complex__": [
+     0.0,
+     0.0
+    ]
+   },
+   "residual": 0.31490077961269164,
+   "n_stations": 9,
+   "n_wave": 1,
+   "span": 0.0096,
+   "covariance": [
+    962.4867277345327,
+    -8.847871896893653e-13,
+    -2.8137208099669455e-13,
+    962.4867277345447
+   ]
+  },
+  "loss_fit_two": {
+   "__type__": "LineFit",
+   "alpha": 3.5513951538757698,
+   "beta": 245.26416628356588,
+   "alpha_sigma": 1.8260071013126022,
+   "beta_sigma": 1.826007101312579,
+   "rho": 3.0959480183365327e-15,
+   "forward": {
+    "__complex__": [
+     -469659.2127989023,
+     -14295.427225675041
+    ]
+   },
+   "backward": {
+    "__complex__": [
+     -373064.02599438466,
+     158147.81833802958
+    ]
+   },
+   "gamma": {
+    "__complex__": [
+     0.7833541383114675,
+     -0.3605725083193521
+    ]
+   },
+   "residual": 0.016649048289543635,
+   "n_stations": 9,
+   "n_wave": 2,
+   "span": 0.0096,
+   "covariance": [
+    3.3343019340440523,
+    1.032282546523922e-14,
+    1.714699296168597e-14,
+    3.334301934043967
+   ]
+  },
+  "station_fit_lossy": null,
+  "slice_ez": null,
+  "power_balance": null,
+  "station_fit_ok": false,
+  "loaded_without_reference": true,
+  "gamma_plane": {
+   "__complex__": [
+    NaN,
+    NaN
+   ]
+  },
+  "s21_plane_index": 51,
+  "bins": [],
+  "sx_station": null,
+  "sx_station_sub": null,
+  "sx_station_first_half": null,
+  "sx_station_second_half": null,
+  "sx_station_sub_first_half": null,
+  "sx_station_sub_second_half": null,
+  "s11_settling": null,
+  "v_load": null,
+  "i_load": null,
+  "z_eff": null,
+  "load_edges": null,
+  "load_edge_v": null,
+  "field_e_final": null,
+  "field_h_final": null,
+  "field_snapshot_nstep": null,
+  "s21_plane_x": 0.0204,
+  "s21_plane_v": {
+   "__complex__": [
+    13902.14763395631,
+    -14575.007263542017
+   ]
+  },
+  "s21_plane_i": {
+   "__complex__": [
+    1611.7787555368118,
+    -1628.2349095644036
+   ]
+  },
+  "s21_plane_a": {
+   "__complex__": [
+    48230.24693367828,
+    -46058.85347195465
+   ]
+  },
+  "s21_plane_b": {
+   "__complex__": [
+    -34328.09929972197,
+    31483.846208412633
+   ]
+  },
+  "plane_ez": null,
+  "plane_hy": null,
+  "plane_ey": null,
+  "plane_hz": null,
+  "load_trace_v": null,
+  "load_trace_i": null,
+  "s21_provenance": "cut_plane@20.400mm",
+  "s21_unmeasured_reason": null,
+  "probe_on_element": false,
+  "probe_requested_on_element": false,
+  "probe_shift_columns": 0,
+  "modal_forward_port": {
+   "__complex__": [
+    28802.06646732328,
+    -24072.469181414774
+   ]
+  },
+  "modal_backward_port": {
+   "__complex__": [
+    35726.63689233604,
+    8737.915239845877
+   ]
+  },
+  "modal_forward_cut": {
+   "__complex__": [
+    -9481.963615355164,
+    5029.640972556441
+   ]
+  },
+  "modal_backward_cut": {
+   "__complex__": [
+    -795.7100929637036,
+    -444.3414570099517
+   ]
+  },
+  "s21_modal": {
+   "__complex__": [
+    -0.2797473732657827,
+    -0.05918217885163647
+   ]
+  },
+  "modal_gamma_cut": {
+   "__complex__": [
+    0.04609192077155417,
+    0.07131089061883716
+   ]
+  },
+  "modal_ae_over_ah_port": {
+   "__complex__": [
+    0.05006715053614036,
+    1.9772824370655115
+   ]
+  },
+  "modal_ae_over_ah_cut": {
+   "__complex__": [
+    1.0849860400753408,
+    0.15586639287705206
+   ]
+  }
+ },
+ "wall_solve_s": 38.024239366000984,
+ "warnings": [
+  {
+   "category": "RuntimeWarning",
+   "message": "The loss-aware station-impedance fit could not be formed on this run (ValueError: sigma_beta (31.023970212313973) must be smaller than beta (7.392367630173677): the trial at beta - sigma_beta would go negative), so that diagnostic is reported as unavailable (station_fit_ok is False).  It needs the phase constant's own standard error to be smaller than the phase constant, which a strongly reflecting line can put out of reach; the fit is skipped rather than quoted.  This touches that one diagnostic and one thing besides: the zc the transmission split needs, which now comes from reference=... when one was given and otherwise stops the run with this same reason.  Every other number -- beta, the phases, the powers -- is unaffected."
+  },
+  {
+   "category": "RuntimeWarning",
+   "message": "s11_at_plane is unavailable (valid = False): the extraction plane is node column 51 (x = 0.0204 m), strictly beyond the load's column 50 (x = 0.02 m).  One column past the load the element is behind the probe, so the two travelling waves are the transmitted wave and what the far end returns -- neither is the element's reflection, and b_cut/a_cut there is not a reflection coefficient, so gamma_plane is left nan.  The S21 measured on this plane, and every s11 quantity referred to the port, are unaffected."
+  }
+ ]
+}

@@ -1,0 +1,48 @@
+=== GRID / CLEARANCE ===
+short_p51_diagnostic_full          n_line= 54 nx= 62 nx-n_pml= 56 ix_load= 50 ix_port= 8 clearance=  6 cells n_fit=8 fit_cells=[26, 29, 32, 35, 38, 41, 44, 47] load_excluded=True loads=[{'column': 50, 'kind': 'short', 'n_edges': 32, 'value': 0.0, 'x': 0.02}] plane=51
+short_pmlclearance_nline64         n_line= 64 nx= 72 nx-n_pml= 66 ix_load= 50 ix_port= 8 clearance= 16 cells n_fit=8 fit_cells=[26, 29, 32, 35, 38, 41, 44, 47] load_excluded=True loads=[{'kind': 'short', 'value': 0.0, 'x': 0.02, 'column': 50, 'n_edges': 32}] plane=51
+short_pmlclearance_nline84         n_line= 84 nx= 92 nx-n_pml= 86 ix_load= 50 ix_port= 8 clearance= 36 cells n_fit=8 fit_cells=[26, 29, 32, 35, 38, 41, 44, 47] load_excluded=True loads=[{'kind': 'short', 'value': 0.0, 'x': 0.02, 'column': 50, 'n_edges': 32}] plane=51
+
+=== S11 / BETA / S21 ===
+n_line clear nfit    |gamma|    arg deg  |g_port|       beta  sig_beta                     z0     res_v     res_i       mcr     |S21|   pow sum  wall s  RSS MB
+    54     6    8   0.954173   -93.9651  0.954173   245.7596  129.9891   49.420732  +1.702202j  0.013921  0.008782  0.041900  0.127780  0.926775   59.18  340.94
+    64    16    8   0.959368   -93.3857  0.959368   245.3101  130.7060   49.394679  +1.740717j  0.013251  0.008886  0.039002  0.138193  0.939485   30.20  376.11
+    84    36    8   0.961041   -93.2791  0.961041   245.2278  131.0077   49.404558  +1.798960j  0.013094  0.008961  0.035761  0.136519  0.942237   38.02  451.55
+
+=== complex values ===
+n_line= 54  gamma_v=(-0.06597922087222885-0.9518894571108371j)  gamma_port=(0.4291933828470158+0.8521970642204802j)  gamma_two_wave_all9=(0.8687549395815568-0.4221104509318992j)  s21=(0.03246041881404346+0.12358844969585991j)  z0=(49.4207317143842+1.7022023681678664j)
+n_line= 64  gamma_v=(-0.05665698870666797-0.9576940075218078j)  gamma_port=(0.41726054695661374+0.8638758373550887j)  gamma_two_wave_all9=(0.8802037684324605-0.4070771702352912j)  s21=(0.038033724439426694+0.13285643644547063j)  z0=(49.39467861844772+1.7407173263008737j)
+n_line= 84  gamma_v=(-0.05497106827507987-0.9594673062413416j)  gamma_port=(0.41535140619907296+0.8666501828660585j)  gamma_two_wave_all9=(0.882763208868448-0.4045135750961976j)  s21=(0.04432948546495894+0.1291214662607714j)  z0=(49.404557663483956+1.7989601792084484j)
+
+=== deltas vs n_line=54 ===
+n_line  64 (+10 cells clearance): d|gamma|=+0.005195 d arg=+0.5794 deg d beta=-0.4495 rad/m d|S21|=+0.010413 d pow=+0.012711 |d z0|=0.046499 d z0=(-0.026053095936482862+0.038514958133007315j)
+n_line  84 (+30 cells clearance): d|gamma|=+0.006867 d arg=+0.6860 deg d beta=-0.5317 rad/m d|S21|=+0.008739 d pow=+0.015462 |d z0|=0.098100 d z0=(-0.01617405090024704+0.09675781104058201j)
+|g_v|-|g_port| (must be 0): +0.000e+00, -1.110e-16, -1.110e-16
+
+=== Q1 |gamma| toward 1 ? ===
+n_line= 54 close=  6 |gamma_v|=0.954173 |gamma_port|=0.954173 1-|gamma|=4.582664e-02 arg=-93.9651 deg
+n_line= 64 close= 16 |gamma_v|=0.959368 |gamma_port|=0.959368 1-|gamma|=4.063155e-02 arg=-93.3857 deg
+n_line= 84 close= 36 |gamma_v|=0.961041 |gamma_port|=0.961041 1-|gamma|=3.895925e-02 arg=-93.2791 deg
+
+=== Q2 beta toward anchor 232.798918538032 ? ===
+n_line= 54 beta=245.759588 beta-anchor=+12.960669 (+5.5673 %) sigma_beta=129.9891 sigma_beta/beta=0.5289
+n_line= 64 beta=245.310074 beta-anchor=+12.511156 (+5.3742 %) sigma_beta=130.7060 sigma_beta/beta=0.5328
+n_line= 84 beta=245.227838 beta-anchor=+12.428920 (+5.3389 %) sigma_beta=131.0077 sigma_beta/beta=0.5342
+
+=== Q3 |S21| vs clearance ===
+n_line= 54 close=  6 |S21|=0.127780 |S21|^2=0.016328 pow_sum=0.926775 (1-pow)=0.073225 pow_sum_two_wave=0.949240
+n_line= 64 close= 16 |S21|=0.138193 |S21|^2=0.019097 pow_sum=0.939485 (1-pow)=0.060515 pow_sum_two_wave=0.959568
+n_line= 84 close= 36 |S21|=0.136519 |S21|^2=0.018637 pow_sum=0.942237 (1-pow)=0.057763 pow_sum_two_wave=0.961540
+
+=== |V| per station, peak marked ===
+n_line= 54: PEAK station idx 3 of 9, col 35, x=0.014000 m, V=(850153.2329822308-172754.7330036407j), |V|=8.675279e+05
+   stations: c26:6.1655e+05  c29:7.6220e+05  c32:8.4825e+05  c35:8.6753e+05  c38:8.1765e+05  c41:7.0067e+05  c44:5.2173e+05  c47:2.8584e+05  c50:0.0000e+00
+n_line= 64: PEAK station idx 3 of 9, col 35, x=0.014000 m, V=(846367.2636343035-161774.95136455502j), |V|=8.616894e+05
+   stations: c26:6.1503e+05  c29:7.5893e+05  c32:8.4348e+05  c35:8.6169e+05  c38:8.1130e+05  c41:6.9451e+05  c44:5.1657e+05  c47:2.8271e+05  c50:0.0000e+00
+n_line= 84: PEAK station idx 3 of 9, col 35, x=0.014000 m, V=(846206.8804623-158988.81687759937j), |V|=8.610131e+05
+   stations: c26:6.1502e+05  c29:7.5867e+05  c32:8.4299e+05  c35:8.6101e+05  c38:8.1051e+05  c41:6.9370e+05  c44:5.1586e+05  c47:2.8225e+05  c50:0.0000e+00
+
+=== warnings ===
+n_line= 54: 2 -> RuntimeWarning: The loss-aware station-impedance fit could not be formed on this run (ValueError: sigma_beta (31.099042699308786) must be smaller than beta (8.7238733; RuntimeWarning: s11_at_plane is unavailable (valid = False): the extraction plane is node column 51 (x = 0.0204 m), strictly beyond the load's column 50 (x = 0.02 m).
+n_line= 64: 2 -> RuntimeWarning: The loss-aware station-impedance fit could not be formed on this run (ValueError: sigma_beta (31.035061268850356) must be smaller than beta (7.7124876; RuntimeWarning: s11_at_plane is unavailable (valid = False): the extraction plane is node column 51 (x = 0.0204 m), strictly beyond the load's column 50 (x = 0.02 m).
+n_line= 84: 2 -> RuntimeWarning: The loss-aware station-impedance fit could not be formed on this run (ValueError: sigma_beta (31.023970212313973) must be smaller than beta (7.3923676; RuntimeWarning: s11_at_plane is unavailable (valid = False): the extraction plane is node column 51 (x = 0.0204 m), strictly beyond the load's column 50 (x = 0.02 m).

@@ -66,8 +66,9 @@ AXIS_TOL = 1e-9
 
 
 #: The load kinds :class:`Load` understands.  ``series_r`` breaks the strip and
-#: puts a resistance in the break; ``shunt_c`` bridges the strip to the ground.
-LOAD_KINDS = ("series_r", "shunt_c")
+#: puts a resistance in the break; ``shunt_c`` bridges the strip to the ground;
+#: ``short`` is the same bridge with no impedance at all in it.
+LOAD_KINDS = ("series_r", "shunt_c", "short")
 
 
 @dataclass(frozen=True)
@@ -91,10 +92,20 @@ class Load:
     ohms of reactance at a few gigahertz, which is not small.  ``value`` of
     ``float("inf")`` gives a bare open cut.
 
+    A ``short`` is the strip's other termination: the strip-to-ground graph edge
+    on the load's own node column is pinned to zero volts, so the element is an
+    ideal short and nothing is transmitted past it.  It
+    carries no quantity, so ``value`` is *unused* for this kind and is neither
+    read nor validated -- ``0.0`` (the zero resistance a short has) and
+    ``float("inf")`` (how ``series_r`` spells "nothing there") are both
+    accepted, because the two spellings a caller reaches for lie on opposite
+    sides of the positive-value guard the other kinds need.
+
     Attributes:
         position: Where the element sits along the line [m].
         kind: One of :data:`LOAD_KINDS`.
-        value: Resistance [ohm] or capacitance [F], per ``kind``.
+        value: Resistance [ohm] or capacitance [F], per ``kind``; unused by
+            ``short``.
     """
 
     position: float
@@ -109,6 +120,14 @@ class Load:
         if self.kind not in LOAD_KINDS:
             raise ValueError(
                 f"kind must be one of {LOAD_KINDS}, got {self.kind!r}")
+        if self.kind == "short":
+            # The short's ``value`` is not a quantity: the element is the pinned
+            # column, so there is no impedance to write down and no placeholder
+            # to demand.  Answering the guard below with one would mean picking
+            # a spelling -- ``0.0`` reads as the resistance a short has,
+            # ``float("inf")`` as how ``series_r`` says "nothing there" -- and
+            # refusing the other, for a field nothing reads.
+            return
         if not self.value > 0.0:
             raise ValueError(
                 f"value must be positive, got {self.value!r} "

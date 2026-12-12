@@ -3255,6 +3255,23 @@ def microstrip_wave(
                 if load_netlist is None:
                     sigma[edges] += 1.0 / (edges.size * float(load.value))
                     load_resistance_used = float(load.value)
+            elif load.kind == "short":
+                # An ideal short is the SAME column ``shunt_c`` bridges, pinned to
+                # zero volts instead of loaded.  Pinning it is exactly a zero
+                # impedance across the gap: the E_z edges from the ground plane up
+                # to the strip are removed from the unknowns by the same
+                # ``e[PEC] = 0`` projection the walls get, so the strip is held at
+                # ground potential over the strip's whole width on that column.
+                # It is also the only honest stamp: the series-R arm writes a
+                # conductance ``1/(N*value)``, and no value makes that infinity
+                # (``1/0`` divides by zero and ``inf`` in ``value`` gives 0).
+                # Nothing is added to ``sigma`` or to ``eps`` -- there is no
+                # weighting to choose, and a PEC edge is linear, passive and
+                # stable by construction rather than by a step limit.
+                edges = np.concatenate(
+                    [column_path(cc, ix_load, int(j), 0, k_strip)
+                     for j in range(j0, j0 + n_strip)])
+                pec[edges] = True
             else:
                 # ``n_strip`` columns in parallel, each ``n_sub`` edges in
                 # series: C_edge = C * n_sub / n_strip reproduces C in total.
