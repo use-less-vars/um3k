@@ -20,6 +20,11 @@ ruling and is NON-AUTHORITATIVE, a checking aid only. The 1092-line
 not protocol; `identifiability_offset_model_provenance_probe.md` (152 lines; "the
 probe") records where its offsets come from.
 
+Owner declaration: the shared reference plane is declared by the owner on 2026-12-12,
+given directly and recorded verbatim at 3.7. It is a commitment to the plane, not a
+coordinate; 3.6 remains open. The draft status above is unchanged: the declaration
+authorises no acquisition and no host run.
+
 Nothing here is a measurement; every number is quoted from a cited source so that
 it can be checked. The ruling's closing line governs: "Protocol v2 may be drafted.
 No acquisition or host run is authorised."
@@ -124,7 +129,33 @@ from this route. That is a stop, not a fallback to another estimator.
 3.6 TO BE DECIDED: the numeric plane coordinate, its definition and its uncertainty.
 Decider: the fixture record or drawing, independent of the campaign, entered in 3.4
 and restated at freeze. Until it exists, item 2 of 3.2 is unsatisfied and no `beta`
-may be quoted.
+may be quoted. The declaration of commitment itself is recorded at 3.7 and is
+owner-direct; that does not fill this gap.
+
+3.7 Owner declaration of the plane, and what it does and does not close. The plane
+of 3.1 is declared by the owner of the measurement, not inferred by the analyst. The
+declaration was given directly, in the owner's own words, on 2026-12-12, and is
+recorded verbatim because the wording is the record:
+
+    "I agree with the shared testplane. Lets go, lets build this machine"
+
+Given directly in answer to the request that asked for it, so it is an owner
+statement and not a relay of one. What it closes: the choice of a declared common
+reference plane over per-length offsets is no longer a recommendation awaiting a
+decision; it is decided, dated and attributable. What it does not close: 3.2 item 2,
+because a commitment to the concept is not a coordinate. 3.6 stands unchanged and no
+`beta` may be quoted until the numeric plane coordinate and its uncertainty are
+entered in 3.4 from a source independent of the campaign. The declaration is recorded
+as "owner-declared 2026-12-12; numeric definition pending the fixture record" and
+must not be cited as satisfying 3.2 as a whole.
+
+Two disclosures, made here rather than left to be discovered. First, the owner gave
+the declaration with the identifiability analysis of section 2 in view; it was not
+made in ignorance of the result that the alternative is unidentifiable. Whether that
+bears on 3.2 item 1 - declared independently of the campaign measurements and of any
+fitted `beta` - is put to the reviewer at round 3 and is not resolved by this
+paragraph. Second, the declaration commits the campaign to acquiring a device row
+(11.1); it does not create one, and a row that does not exist yet cannot satisfy 6.1.
 
 ## 4. Physical basis, and what it can and cannot carry
 
@@ -289,6 +320,15 @@ envelope (36.3%), 800.0 s for the general reading (45.4%); on the banked rate of
 1.95, so the protocol states which it uses. Decider: the freeze record, on the rate
 the existing artefacts were produced at.
 
+6.10 The device row. That the campaign acquires a device row is decided, by the
+owner, on 2026-12-12 (3.7, 11.1); the banked loaded record is not used. What is not
+decided is the row itself. It is not listed at 6.1 because its geometry, step count,
+cells figure, expected wall time and analysis term are not yet fixed, and inventing
+them here would be the v1 defect that 6.1 exists to close. Until it is listed, the
+magnitude term of 6.2 has no row behind it, which 6.1 calls a defect; this paragraph
+leaves that on the record rather than papering over it. The row must satisfy 6.6 on
+termination, 6.7 on geometry and 6.9 on cost, and it is specified in one place only.
+
 ## 7. Uncertainty, tolerances and residual handling
 
 7.1 Three uncertainty classes are reported separately and never combined into one
@@ -395,8 +435,11 @@ anticipate.
 - 6.9 cost envelope and the sample rate it is computed on; decider: freeze record.
 - 7.4 fit-residual tolerance and 7.5 plane tolerance; decider: freeze record, from the
   record of 3.4.
-- whether a device row is acquired at all, or the banked loaded record is used, given
-  that the matrix currently contains no device measurement; decider: TE.
+- device row: DECIDED by the owner on 2026-12-12 and recorded at 3.7. A new device
+  row is acquired after the declaration; the banked loaded record, acquired before
+  it, is not used. Not resolved by that decision: the reviewer's confirmation that a
+  post-declaration row is admissible (round 3, Q3), and the row's own parameters at
+  6.7 and 6.9.
 
 11.2 Not yet satisfied, and not waivable by freeze: the declared plane record of 3.4
 does not exist; the fringe demonstration of 4.4 has not been made; the matrix of 6.7
@@ -444,7 +487,7 @@ The 31 items are those of `docs/design/identifiability_ruling_constraints.md`, w
 | 26 | no PEC-behind-absorber run treated as a modal short | satisfied | 6.6, 8.9 |
 | 27 | no far-wall run as a Gamma = -1 standard without a reachable termination | satisfied | 6.6, 8.9 |
 | 28 | earlier code-change authorisation never cited as a finding | satisfied | 6.6, 8.9 |
-| 29 | deliverable, plane prior, beta conditions and phase limits stated; matrix consistent with them | not yet satisfied | 1, 3, 4, 5 stated; matrix open at 6.7 TO BE DECIDED, no device row (11.1) |
+| 29 | deliverable, plane prior, beta conditions and phase limits stated; matrix consistent with them | not yet satisfied | 1, 3, 4, 5 stated; matrix open at 6.7 TO BE DECIDED, device row decided at 3.7 and 11.1 but not yet specified or acquired |
 | 30 | reviewed, frozen, hashed and committed before any acquisition | not yet satisfied | order fixed at 10.1; file is DRAFT per 11.3 |
 | 31 | no acquisition or host run claimed as authorised | satisfied | 8.12, 11.3 |
 
