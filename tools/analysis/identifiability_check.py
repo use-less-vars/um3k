@@ -55,16 +55,25 @@ THE SECOND GAUGE, AND THE BOUNDED FIT
   multi-start fit in CHECK (ii-a).  The result is reported whether or not bounding collapses
   the spread; if it does not, that is the finding.
 
+  CHECK (i-e) carries the same statement to the DUT plane: the DUT reflection
+  Gamma_DUT = -exp(-2 gamma T_DUT) is invariant when the DUT plane is gauged with the line
+  (T_DUT -> T_DUT/lambda) and is NOT when the plane is held at its declared T0, which is what a
+  beta error does to a published DUT prediction.  Both cases are measured, not asserted.
+
 USAGE
   python3 tools/analysis/identifiability_check.py           full run (4-6 minutes)
   python3 tools/analysis/identifiability_check.py --quick   same code paths, N = 2..3, 2 starts
+  python3 tools/analysis/identifiability_check.py --only=dut    CHECK (i-e) alone (seconds)
+  python3 tools/analysis/identifiability_check.py --only=null   CHECK (i-d) alone (seconds)
 
 EXIT CODES
   0  both claims survive       1  claim 2 falsified (free offsets DID recover beta)
   2  claim 2 over-stated (shared offsets failed to recover beta)
   3  both failed               4  the model self-check (G.4) failed, nothing else is trusted
   5  a structural check failed: claim 1 (box rank / eq 6 round trip), the two null
-     directions, or the bounded fit left the box it was given
+     directions, the bounded fit left the box it was given, or the MOVING DUT plane was not
+     gauge invariant
+  64 --only=NAME with an unknown NAME: a usage line is printed and nothing is run
 """
 
 import math
@@ -114,8 +123,24 @@ NULL_RTOL = 1.0e-13
 # |delta_k| <= BOX_CELLS.
 BOX_CELLS = 1.0
 
+# CHECK (i-e), the DUT reflection.  The two DUT lengths and the four beta errors (the gauge lam
+# of note C.2) are the ones the document cites; gamma is the script's own truth (ALPHA_TRUE,
+# BETA_TRUE through base_theta/unpack), so no constant is invented here.
+DUT_LENGTHS = (20.0e-3, 21.6e-3)      # m, the two DUT planes
+DUT_LAMBDAS = (1.01, 1.05, 1.37, 1.40)
+
+# The MOVING DUT plane is an invariance and must be EXACT: a row fails if the modulus moves by
+# more than DUT_RTOL relative or the phase by more than DUT_PHASE_TOL degrees.  The measured
+# values are bit-identical (0.000e+00, 0.0000 deg) at every lam and both lengths, so 1e-12 leaves
+# twelve orders of headroom and still catches any real defect in the bookkeeping.
+DUT_RTOL = 1.0e-12                    # relative
+DUT_PHASE_TOL = 1.0e-9               # degrees
+
 # True under --quick: same checks and same columns, N restricted to 2..3 and 2 starts.
 QUICK = False
+
+# --only=NAME runs one check alone and exits with that check's verdict (None: the whole suite).
+ONLY = None
 
 
 # ---------------------------------------------------------------- model
@@ -197,6 +222,17 @@ def dut_from_meas(gmeas, e00, P, e11):
     """eq (6)."""
     d = gmeas - e00
     return d / (P - e11 * d)
+
+
+def dut_reflection(gam, T):
+    """The DUT reflection referred to the launch box plane: the DUT's own reflection -1 at its
+    plane transported back over the DUT's length T, i.e. eq (7) of the DUT itself,
+
+        Gamma_DUT = -exp(-2 (alpha + j beta) T),
+
+    which is the z that eq (6) returns (SELF-CHECK 0 / SELF-CHECK 1 round trip).  Additive: no
+    existing function is touched by this one."""
+    return -np.exp(-2.0 * gam * T)
 
 
 # ---------------------------------------------------------------- jacobian / rank
@@ -686,6 +722,85 @@ def check_symmetry_data():
     return worst
 
 
+# ---------------------------------------------------------------- CHECK (i-e): the DUT reflection
+
+def wrap_deg(d):
+    """A phase difference in degrees, folded into (-180, +180]; a gauge needs no folding."""
+    d = math.fmod(d, 360.0)
+    if d > 180.0:
+        d -= 360.0
+    elif d <= -180.0:
+        d += 360.0
+    return d
+
+
+def check_dut_reflection():
+    """CHECK (i-e): what a beta error does to the DUT reflection.
+
+    The gauge of note C.2, lam: (alpha, beta, T_k) -> (lam alpha, lam beta, T_k/lam), carries a
+    plane T with it as gamma -> lam gamma, T -> T/lam.  Gamma_DUT = -exp(-2 gamma T_DUT) is the
+    DUT reflection referred to the launch box plane (dut_reflection, i.e. the z eq (6) returns).
+
+    MOVING: the DUT plane is gauged too, T_DUT -> T_DUT/lam, so the exponent is unchanged and
+            Gamma_DUT cannot move.  That is the invariance the note claims; anything else here
+            is a bug and fails the run.
+    PINNED: the DUT plane is held at its declared T0 while gamma -> lam gamma, so a beta error of
+            lam becomes a real error in the predicted DUT reflection.  That is the damage.
+
+    Both cases are computed from the script's own truth (alpha, beta out of base_theta/unpack),
+    never read from a table, and PINNED is printed as measured - no target, no tolerance.
+    """
+    banner("CHECK (i-e) - what a beta error (the gauge lam) does to the DUT reflection")
+    cfg = make_cfg(1, True, "shared")
+    _, _, _, alpha, beta, _, _, _ = unpack(base_theta(cfg), cfg)
+    gam = alpha + 1j * beta
+    print("  Gamma_DUT = -exp(-2 gamma T_DUT), gamma = alpha + j beta; the beta error is the gauge")
+    print("  lam of note C.2: (alpha, beta, T_k) -> (lam alpha, lam beta, T_k/lam).")
+    print("  alpha = %.8f Np/m, beta = %.8f rad/m, alpha/beta = %.10f  (the script's own truth)"
+          % (alpha, beta, alpha / beta))
+    print("  MOVING : the DUT plane is gauged too, T_DUT -> T_DUT/lam.  This is the INVARIANCE: the")
+    print("           beta error is a pure gauge and Gamma_DUT must not move at all.")
+    print("  PINNED : the DUT plane held at its declared T0 while gamma -> lam gamma.  This is the")
+    print("           DAMAGE: a beta error of lam then moves the predicted DUT reflection.")
+    ok = True
+    wrel, wrel_tag = 0.0, ""
+    wph, wph_tag = 0.0, ""
+    for t0 in DUT_LENGTHS:
+        g0 = dut_reflection(gam, t0)
+        print()
+        print("  --- DUT plane at T0 = %.3f mm   Gamma_DUT(lam=1) = %.8f%+.8fj"
+              % (t0 * 1e3, g0.real, g0.imag))
+        print("      |Gamma_DUT| = %.9f ; arg Gamma_DUT = %.6f deg"
+              % (abs(g0), math.degrees(np.angle(g0))))
+        print("  %-6s %-15s %-13s %-15s %-13s %s"
+              % ("lam", "MOVING |G| rel", "MOVING deg", "PINNED |G| rel", "PINNED deg",
+                 "verdict"))
+        for lam in DUT_LAMBDAS:
+            gm = dut_reflection(lam * gam, t0 / lam)   # MOVING: the plane is gauged with the line
+            gp = dut_reflection(lam * gam, t0)         # PINNED: the plane stays at its T0
+            rmv = abs(gm) / abs(g0) - 1.0
+            rpn = abs(gp) / abs(g0) - 1.0
+            dmv = wrap_deg(math.degrees(np.angle(gm) - np.angle(g0)))
+            dpn = wrap_deg(math.degrees(np.angle(gp) - np.angle(g0)))
+            good = abs(rmv) <= DUT_RTOL and abs(dmv) <= DUT_PHASE_TOL
+            ok = ok and good
+            for rv, dv in ((rmv, dmv), (rpn, dpn)):
+                if abs(rv) > abs(wrel):
+                    wrel, wrel_tag = rv, "T0 = %.3f mm, lam = %.2f" % (t0 * 1e3, lam)
+                if abs(dv) > abs(wph):
+                    wph, wph_tag = dv, "T0 = %.3f mm, lam = %.2f" % (t0 * 1e3, lam)
+            print("  %-6.2f %-15s %-+13.4f %-15s %-+13.4f %s"
+                  % (lam, fe(rmv), dmv, fe(rpn), dpn, "ok" if good else "FAIL"))
+    print()
+    print("  worst over all rows: |Gamma_DUT| relative change %s at %s" % (fe(wrel), wrel_tag))
+    print("  worst over all rows: phase change %+.4f deg at %s" % (wph, wph_tag))
+    print("  MOVING is the invariance and must be exact: a row fails above %s relative or %s deg."
+          % (fe(DUT_RTOL), fe(DUT_PHASE_TOL)))
+    print("  PINNED is the damage, printed as measured: no target and no tolerance is applied.")
+    print("  -> %s" % ("PASS" if ok else "FAIL"))
+    return ok
+
+
 # ---------------------------------------------------------------- CHECK (ii): recovery
 
 def check_recovery():
@@ -1088,6 +1203,7 @@ def main():
     check_degenerate_points()
     check_null_vector()
     sym_err = check_symmetry_data()
+    ok_dut = check_dut_reflection()
     res = check_recovery()
     ok_box, bound = check_bounded_recovery(res)
     check_profile(res)
@@ -1120,14 +1236,17 @@ def main():
     print("  CHECK (ii):  shared-offset case must recover beta ............ %s"
           % ("PASS" if ok_shared else "FAIL (beta was not recovered where it should be)"))
     print("  data-level symmetry worst relative change: %s (must be floating-point zero)" % fe(sym_err))
+    print("  CHECK (i-e): the MOVING DUT plane must be gauge invariant (measured in CHECK (i-e))"
+          " -> %s" % ("PASS" if ok_dut else "FAIL"))
 
     print()
     print("  runtime: %.2f s" % (time.time() - t0))
-    structural_ok = ok_claim1 and ok_null and ok_box and sym_ok
+    structural_ok = ok_claim1 and ok_null and ok_box and sym_ok and ok_dut
     if not structural_ok:
         print("  EXIT 5 - a structural check failed: claim 1 %s, the null directions %s, the bounded"
-              " fit %s, the data-level symmetry %s."
-              % tuple("ok" if v else "FAILED" for v in (ok_claim1, ok_null, ok_box, sym_ok)))
+              " fit %s, the data-level symmetry %s, the MOVING DUT invariance %s."
+              % tuple("ok" if v else "FAILED"
+                      for v in (ok_claim1, ok_null, ok_box, sym_ok, ok_dut)))
         return 5
     if ok_free and ok_shared:
         print("  EXIT 0 - both checks pass.")
@@ -1142,6 +1261,34 @@ def main():
     return 2
 
 
+ONLY_CHECKS = (("dut", "CHECK (i-e), the DUT reflection under the beta gauge", check_dut_reflection),
+               ("null", "CHECK (i-d), the two candidate null directions", check_null_vectors))
+
+
+def run_only(name):
+    """--only=NAME: run one check on its own, so a single table costs seconds, not minutes.
+
+    The check is the same function the full run calls, with the same code path and the same
+    printed numbers; only the rest of the suite is skipped.  Exit 0 if that check passed, 5 if
+    it failed, 64 for an unknown NAME (a usage line, nothing run).
+    """
+    table = dict((nm, (txt, fn)) for nm, txt, fn in ONLY_CHECKS)
+    if name not in table:
+        print("usage: %s [--quick] [--only=NAME]   NAME in {%s}"
+              % ("identifiability_check.py", ", ".join(nm for nm, _, _ in ONLY_CHECKS)))
+        print("  --only=NAME runs one check alone; with no --only the whole suite runs.")
+        return 64
+    txt, fn = table[name]
+    print("identifiability_check.py - --only=%s: %s, and nothing else" % (name, txt))
+    ok = bool(fn())
+    print()
+    print("  --only=%s -> %s" % (name, "PASS" if ok else "FAIL"))
+    return 0 if ok else 5
+
+
 if __name__ == "__main__":
     QUICK = "--quick" in sys.argv[1:]
-    sys.exit(main())
+    for arg in sys.argv[1:]:
+        if arg.startswith("--only"):
+            ONLY = arg[len("--only="):] if arg.startswith("--only=") else ""
+    sys.exit(main() if ONLY is None else run_only(ONLY))
