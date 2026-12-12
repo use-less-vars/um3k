@@ -2,10 +2,11 @@
 
 | Field | Value |
 | --- | --- |
-| Title | TE request 2026-12-13 -- host measurement campaign (round 2): three rulings on the identifiability ablation |
+| Title | TE request 2026-12-12 -- host measurement campaign (round 2): three rulings on the identifiability ablation |
 | What this is | a request for ruling, paste-ready. Not a ruling, not a protocol revision, not a freeze. |
 | Addressed to | the Theory Engineer |
-| Filed | 2026-12-13 |
+| Filed | 2026-12-12 |
+| Date correction | The first filing of this request, commit `ed241e5`, carried 2026-12-13 in this table, in its title and in its filename. The environment was checked on receipt of the ruling: the container and host clock read 2026-12-12T03:30:39 UTC, the timezone is UTC with no local offset, and the owner's relay file is named for 2026-12-12T03:12. So 2026-12-12 is correct and the first filing was one day ahead. Corrected here. The reviewer's ruling cites the pre-correction filename `te_request_2026_12_13_identifiability.md`, which is this same document. No substantive content changed. |
 | STATUS | BLOCKING REQUEST FOR RULING -- the campaign design cannot be written until R1-R3 are answered. Section 10 lists the Campaign B residuals the previous ruling already decided on 2026-12-12 and asks no ruling on them. |
 | Bottom line | The measurement map we intend to use puts `beta` in its nullspace at every length count when the per-length offsets are free, so this campaign can defend a magnitude and cannot defend a phase; we need rulings on whether the bounded-offset prior is dead, whether magnitude-only publication is admissible, and whether one externally declared reference plane may be used to fix the offsets. Section 10 records that the Campaign B residuals carried in round 1 were decided on 2026-12-12 and asks nothing of them. |
 | Supporting document | `docs/prereg/prereg_host_measurement_campaign_v1_identifiability.md` (1092 lines, 81,320 bytes, committed at `ecfedab`). Every number below is read out of its section J, which reads out of `.scratch/identifiability_run4.log` (479 lines, 39,162 bytes, EXIT 0, script runtime 449.01 s), produced by `python3 tools/analysis/identifiability_check.py` at commit `80c1657`. |
