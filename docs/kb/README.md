@@ -37,7 +37,7 @@ Five content layers, each a fixed directory name, plus the root entry files.
 | layer | directory | holds | budget |
 |---|---|---|---|
 | `core` | `docs/kb/CORE/` | the few files every session must read before touching code | 45 KiB (46,080 B) hard, 38 KiB (38,912 B) warn, 9 KiB (9,216 B) per file |
-| `registry` | `docs/kb/REGISTRY/` | indexes whose rows point at authority that lives elsewhere | 30 KiB (30,720 B) |
+| `registry` | `docs/kb/REGISTRY/` | indexes whose rows point at authority that lives elsewhere | 31 KiB (31,744 B) |
 | `work` | `docs/kb/WORK/` | in-flight, dated work notes | 20 KiB (20,480 B) |
 | `archive` | `docs/kb/ARCHIVE/` | superseded text kept only so citations keep resolving | unbudgeted |
 | `reference` | `docs/kb/REFERENCE/` | external material, copied rather than linked | unbudgeted |

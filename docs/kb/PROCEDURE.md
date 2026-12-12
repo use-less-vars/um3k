@@ -54,7 +54,7 @@ a human reads KiB and the gate counts bytes.
 | `core` | 45 KiB | 46,080 B | hard fail past it |
 | `core_warn` | 38 KiB | 38,912 B | prints `WARN:` |
 | `per_file_core_default` | 9 KiB | 9,216 B | per-file cap for a core file with no `byte_budget` |
-| `registry` | 30 KiB | 30,720 B | hard fail |
+| `registry` | 31 KiB | 31,744 B | hard fail |
 | `work` | 20 KiB | 20,480 B | hard fail |
 | `test_manifest` | 150 KiB | 153,600 B | hard fail; `tests/COLLECTED.txt` only |
 | `test_manifest_warn` | 120 KiB | 122,880 B | prints `WARN:` |

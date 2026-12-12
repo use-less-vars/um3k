@@ -18,17 +18,17 @@
   "files": [
     {
       "path": "docs/kb/CORE/00_invariants.md",
-      "sha256": "b96806621edb6a6420a637eeb6d4b8bfc2c462ced71e50e22fa6fdf21bb529e8",
+      "sha256": "844700d76c9e57fe9495b0f0c16cdd390d4958ba20d152c1a0aa9391e3ccab47",
       "layer": "core"
     },
     {
       "path": "docs/kb/PROCEDURE.md",
-      "sha256": "da5e75031f39e36ade05a9e5f57270f2827cd50d8841eb464a0d7bd32e74bf28",
+      "sha256": "bbca8903301f74007495aedc27d02823312b8b3651d2caa75327c72dd6b19091",
       "layer": "root"
     },
     {
       "path": "docs/kb/README.md",
-      "sha256": "20661f7722de23c4c78e9f89abfdd4cef9acdbb500dd7fe90a75decaedf8ef8b",
+      "sha256": "717307f0eb1a1edd1bf1b834fa23d0a7c236ec4932bb0157709f2eac841d6581",
       "layer": "root"
     },
     {
