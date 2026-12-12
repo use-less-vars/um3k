@@ -2,7 +2,8 @@
   "as_of": {
     "commit": "7a1534d",
     "date": "2026-12-12",
-    "branch": "main"
+    "branch": "sparams/one-port-contract",
+    "diverged_from_main_at": "4a1e52e"
   },
   "pack_version": 2,
   "supersedes": {
@@ -13,7 +14,7 @@
   "files": {
     "00_README.md": {
       "bytes": 5448,
-      "sha256": "14c90037e1e99fb04969656a21c60452aee48f529086e686b7ab4335048bdce3"
+      "sha256": "3e0edc102a6402a3a3936accb1442e9d4797f94b710550d675860cfcf637c3f5"
     },
     "01_ARCHITECTURE.md": {
       "bytes": 12865,
@@ -48,11 +49,11 @@
       "sha256": "c161a45c5861545a818e2fd8b8afe25056804c04a0f5483ef1dd4d509c5f1500"
     },
     "STATE.json": {
-      "bytes": 3512,
-      "sha256": "912a2707e7b54da2ea3c353fdebf09158ba2259bef9e5beb735b47394e108c76"
+      "bytes": 3573,
+      "sha256": "464a03976e120d8b08869392be645f49ff10006e75c406725f71e40131fb6a66"
     }
   },
-  "total_bytes": 85713,
+  "total_bytes": 85774,
   "total_limit_bytes": 100000,
   "verification": {
     "read_by_author": [

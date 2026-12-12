@@ -37,7 +37,7 @@ remains recoverable from git history.
 7. `07_GLOSSARY.md` — 5,377 B — what does this word mean?
 8. `08_OPERATING_LIMITS.md` — 5,005 B — what breaks, at what ceiling, and how do you run it?
 9. `00_README.md` — this file — where do I start, and what is in the box?
-10. `STATE.json` — 3,512 B — the same facts as data, for a program to read.
+10. `STATE.json` — 3,573 B — the same facts as data, for a program to read.
 
 ## IF YOU READ ONLY TWO
 
@@ -80,7 +80,7 @@ cd docs/design/onboarding && cat 06_CURRENT_WORK.md
 | `06_CURRENT_WORK.md` | 10,333 | `00c4bd89e3ccdc35` |
 | `07_GLOSSARY.md` | 5,377 | `3e84559b80f22786` |
 | `08_OPERATING_LIMITS.md` | 5,005 | `c161a45c5861545a` |
-| `STATE.json` | 3,512 | — |
+| `STATE.json` | 3,573 | — |
 
 Full 64-character hashes are in `STATE.json`; only the first 16 characters are
 shown here. A file cannot contain its own digest, so this README's row is blank in
@@ -97,7 +97,7 @@ pins the digest of its content with that one field zeroed.
   pass count anywhere.
 - Every line number in v1 was stale, so every one was re-measured for v2. If a
   line number reaches you from v1, do not trust it.
-- Total pack size: 85,713 B across ten files, as of commit `7a1534d`
+- Total pack size: 85,774 B across ten files, as of commit `7a1534d`
   (2026-12-12), against a 100,000 B limit.
 
 ## MAINTENANCE RULE
