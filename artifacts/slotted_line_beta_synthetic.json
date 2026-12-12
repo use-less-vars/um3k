@@ -1,0 +1,982 @@
+{
+  "what": "PART 2 validation of the standing-wave-extrema beta estimator on records built from the model it assumes",
+  "provenance": "Produced by an ad-hoc script that called emfit.studies.microstrip_wave directly (no CLI, no pacing, no trip machinery). NOT produced by evidence/termination/run_build_A.py",
+  "generated_utc": "2026-12-12T06:14:26Z",
+  "ladder": {
+    "x_first_m": 0.0036,
+    "x_last_m": 0.0196,
+    "n_stations": 41,
+    "cell_m": 0.0004
+  },
+  "betas": {
+    "anchor": 232.798918538032,
+    "two_wave": 245.7596
+  },
+  "tonight": {
+    "rho": 0.954173,
+    "phase_deg": -93.9651,
+    "note": "|Gamma| and arg Gamma measured on the short row; used only to shape the synthetic ripple depth"
+  },
+  "accuracy_bar_rel": 0.002,
+  "accuracy_bar_reason": "The 3-point parabola through |V|^2 is exact to first order in the offset of the true extremum from the middle sample; the residue is O((beta h)^2/12) of that offset, ~1.2e-6 m on a 6.4 mm spacing = 1.9e-4 relative at beta h = 0.098. A 1e-6 bar would be unmeetable; 2e-3 is an order of magnitude above the residue.",
+  "rows": [
+    {
+      "tag": "tonight|beta_two_wave|rho=|Gamma|,phase=arg Gamma",
+      "n_stations": 41,
+      "spacing_m": 0.0004000000000000002,
+      "span_m": 0.016,
+      "beta_true": 245.7596,
+      "rho": 0.954173,
+      "phase_deg": -93.9651,
+      "null_pinned_at_m": 0.02,
+      "case": "pinned at the short plane -- tonight's geometry",
+      "status": "ok",
+      "n_extrema": 2,
+      "extrema": [
+        {
+          "kind": "absV_null",
+          "x_m": 0.007216752172146005,
+          "x_sample_m": 0.0072,
+          "sigma_x_m": 0.00020000103761990705,
+          "value": 0.04653194204554735,
+          "beta_local": 245.75802275504705
+        },
+        {
+          "kind": "absV_peak",
+          "x_m": 0.01360837594318565,
+          "x_sample_m": 0.013600000000000001,
+          "sigma_x_m": 0.00020000103761990705,
+          "value": 1.954168835319559,
+          "beta_local": 245.76117723496387
+        }
+      ],
+      "variants_available": {
+        "same_kind": null,
+        "quarter_wave": 1,
+        "consistency_checked": false,
+        "consistency_reason": "only one variant is available, so there is nothing to cross-check: the extrema count is the limiting factor"
+      },
+      "beta_recovered": 245.758571384028,
+      "sigma_beta": 10.875386922677814,
+      "sigma_rel": 0.044252319914749524,
+      "error_abs": -0.0010286159720180876,
+      "error_rel": -4.185455917156797e-06,
+      "profile_ripple_frac": 1.632304774182134,
+      "absI_beta": 245.75857138402785,
+      "peak_null_offset": {
+        "available": true,
+        "n_pairs": 1,
+        "pairs": [
+          {
+            "x_absV_null_m": 0.007216752172146005,
+            "x_absI_peak_m": 0.007216752172146004,
+            "offset_m": -8.673617379884035e-19,
+            "sigma_m": 0.00028284417989076415,
+            "pulls": 3.066570923691564e-15
+          }
+        ],
+        "note": "|V| null and |I| peak must coincide; a separation that exceeds its sigma says the record carries more than one mode along the ladder"
+      }
+    },
+    {
+      "tag": "dense|beta=232.798919|rho=1.0",
+      "n_stations": 41,
+      "spacing_m": 0.0004000000000000002,
+      "span_m": 0.016,
+      "beta_true": 232.798918538032,
+      "rho": 1.0,
+      "phase_deg": -93.9651,
+      "null_pinned_at_m": 0.02,
+      "case": "pinned at the short plane -- tonight's geometry",
+      "status": "ok",
+      "n_extrema": 2,
+      "extrema": [
+        {
+          "kind": "absV_null",
+          "x_m": 0.006504903262949274,
+          "x_sample_m": 0.0063999999999999994,
+          "sigma_x_m": 0.00020000083544976098,
+          "value": 0.048940391564907496,
+          "beta_local": 232.74645025566684
+        },
+        {
+          "kind": "absV_peak",
+          "x_m": 0.013252420205119162,
+          "x_sample_m": 0.0132,
+          "sigma_x_m": 0.00020000083544976098,
+          "value": 1.9998502743590607,
+          "beta_local": 232.85137513472452
+        }
+      ],
+      "variants_available": {
+        "same_kind": null,
+        "quarter_wave": 1,
+        "consistency_checked": false,
+        "consistency_reason": "only one variant is available, so there is nothing to cross-check: the extrema count is the limiting factor"
+      },
+      "beta_recovered": 232.7962034415811,
+      "sigma_beta": 9.758402275870392,
+      "sigma_rel": 0.04191821916167635,
+      "error_abs": -0.002715096450913279,
+      "error_rel": -1.1662839621266186e-05,
+      "profile_ripple_frac": 1.655688965063348,
+      "absI_beta": 232.79620344158116,
+      "peak_null_offset": {
+        "available": true,
+        "n_pairs": 1,
+        "pairs": [
+          {
+            "x_absV_null_m": 0.006504903262949274,
+            "x_absI_peak_m": 0.0065049032629492754,
+            "offset_m": 1.734723475976807e-18,
+            "sigma_m": 0.0002828438939790017,
+            "pulls": 6.133148047048147e-15
+          }
+        ],
+        "note": "|V| null and |I| peak must coincide; a separation that exceeds its sigma says the record carries more than one mode along the ladder"
+      }
+    },
+    {
+      "tag": "dense|beta=232.798919|rho=0.99",
+      "n_stations": 41,
+      "spacing_m": 0.0004000000000000002,
+      "span_m": 0.016,
+      "beta_true": 232.798918538032,
+      "rho": 0.99,
+      "phase_deg": -93.9651,
+      "null_pinned_at_m": 0.02,
+      "case": "pinned at the short plane -- tonight's geometry",
+      "status": "ok",
+      "n_extrema": 2,
+      "extrema": [
+        {
+          "kind": "absV_null",
+          "x_m": 0.006504903262949274,
+          "x_sample_m": 0.0063999999999999994,
+          "sigma_x_m": 0.00020000083544976098,
+          "value": 0.049711269419128734,
+          "beta_local": 232.74645025566684
+        },
+        {
+          "kind": "absV_peak",
+          "x_m": 0.013252420205119159,
+          "x_sample_m": 0.0132,
+          "sigma_x_m": 0.00020000083544976098,
+          "value": 1.9898510267493574,
+          "beta_local": 232.8513751347241
+        }
+      ],
+      "variants_available": {
+        "same_kind": null,
+        "quarter_wave": 1,
+        "consistency_checked": false,
+        "consistency_reason": "only one variant is available, so there is nothing to cross-check: the extrema count is the limiting factor"
+      },
+      "beta_recovered": 232.79620344158124,
+      "sigma_beta": 9.758402275870402,
+      "sigma_rel": 0.04191821916167637,
+      "error_abs": -0.0027150964507711706,
+      "error_rel": -1.1662839620655751e-05,
+      "profile_ripple_frac": 1.6547145285068254,
+      "absI_beta": 232.79620344158087,
+      "peak_null_offset": {
+        "available": true,
+        "n_pairs": 1,
+        "pairs": [
+          {
+            "x_absV_null_m": 0.006504903262949274,
+            "x_absI_peak_m": 0.006504903262949267,
+            "offset_m": -6.938893903907228e-18,
+            "sigma_m": 0.0002828438939790017,
+            "pulls": 2.4532592188192586e-14
+          }
+        ],
+        "note": "|V| null and |I| peak must coincide; a separation that exceeds its sigma says the record carries more than one mode along the ladder"
+      }
+    },
+    {
+      "tag": "dense|beta=232.798919|rho=0.954173",
+      "n_stations": 41,
+      "spacing_m": 0.0004000000000000002,
+      "span_m": 0.016,
+      "beta_true": 232.798918538032,
+      "rho": 0.954173,
+      "phase_deg": -93.9651,
+      "null_pinned_at_m": 0.02,
+      "case": "pinned at the short plane -- tonight's geometry",
+      "status": "ok",
+      "n_extrema": 2,
+      "extrema": [
+        {
+          "kind": "absV_null",
+          "x_m": 0.006504903262949274,
+          "x_sample_m": 0.0063999999999999994,
+          "sigma_x_m": 0.00020000083544976098,
+          "value": 0.06622320416530399,
+          "beta_local": 232.74645025566684
+        },
+        {
+          "kind": "absV_peak",
+          "x_m": 0.01325242020511916,
+          "x_sample_m": 0.0132,
+          "sigma_x_m": 0.00020000083544976098,
+          "value": 1.9540267855542466,
+          "beta_local": 232.85137513472577
+        }
+      ],
+      "variants_available": {
+        "same_kind": null,
+        "quarter_wave": 1,
+        "consistency_checked": false,
+        "consistency_reason": "only one variant is available, so there is nothing to cross-check: the extrema count is the limiting factor"
+      },
+      "beta_recovered": 232.79620344158116,
+      "sigma_beta": 9.758402275870399,
+      "sigma_rel": 0.04191821916167637,
+      "error_abs": -0.0027150964508564357,
+      "error_rel": -1.1662839621022014e-05,
+      "profile_ripple_frac": 1.6374995173403266,
+      "absI_beta": 232.79620344158113,
+      "peak_null_offset": {
+        "available": true,
+        "n_pairs": 1,
+        "pairs": [
+          {
+            "x_absV_null_m": 0.006504903262949274,
+            "x_absI_peak_m": 0.006504903262949275,
+            "offset_m": 8.673617379884035e-19,
+            "sigma_m": 0.0002828438939790017,
+            "pulls": 3.0665740235240733e-15
+          }
+        ],
+        "note": "|V| null and |I| peak must coincide; a separation that exceeds its sigma says the record carries more than one mode along the ladder"
+      }
+    },
+    {
+      "tag": "dense|beta=232.798919|rho=0.9",
+      "n_stations": 41,
+      "spacing_m": 0.0004000000000000002,
+      "span_m": 0.016,
+      "beta_true": 232.798918538032,
+      "rho": 0.9,
+      "phase_deg": -93.9651,
+      "null_pinned_at_m": 0.02,
+      "case": "pinned at the short plane -- tonight's geometry",
+      "status": "ok",
+      "n_extrema": 2,
+      "extrema": [
+        {
+          "kind": "absV_null",
+          "x_m": 0.006504903262949274,
+          "x_sample_m": 0.0063999999999999994,
+          "sigma_x_m": 0.00020000083544976098,
+          "value": 0.1102526450198535,
+          "beta_local": 232.74645025566693
+        },
+        {
+          "kind": "absV_peak",
+          "x_m": 0.01325242020511916,
+          "x_sample_m": 0.0132,
+          "sigma_x_m": 0.00020000083544976098,
+          "value": 1.899858154670661,
+          "beta_local": 232.85137513472034
+        }
+      ],
+      "variants_available": {
+        "same_kind": null,
+        "quarter_wave": 1,
+        "consistency_checked": false,
+        "consistency_reason": "only one variant is available, so there is nothing to cross-check: the extrema count is the limiting factor"
+      },
+      "beta_recovered": 232.79620344158116,
+      "sigma_beta": 9.758402275870399,
+      "sigma_rel": 0.04191821916167637,
+      "error_abs": -0.0027150964508564357,
+      "error_rel": -1.1662839621022014e-05,
+      "profile_ripple_frac": 1.589098152438355,
+      "absI_beta": 232.79620344158113,
+      "peak_null_offset": {
+        "available": true,
+        "n_pairs": 1,
+        "pairs": [
+          {
+            "x_absV_null_m": 0.006504903262949274,
+            "x_absI_peak_m": 0.006504903262949275,
+            "offset_m": 8.673617379884035e-19,
+            "sigma_m": 0.0002828438939790017,
+            "pulls": 3.0665740235240733e-15
+          }
+        ],
+        "note": "|V| null and |I| peak must coincide; a separation that exceeds its sigma says the record carries more than one mode along the ladder"
+      }
+    },
+    {
+      "tag": "dense|beta=232.798919|rho=0.8",
+      "n_stations": 41,
+      "spacing_m": 0.0004000000000000002,
+      "span_m": 0.016,
+      "beta_true": 232.798918538032,
+      "rho": 0.8,
+      "phase_deg": -93.9651,
+      "null_pinned_at_m": 0.02,
+      "case": "pinned at the short plane -- tonight's geometry",
+      "status": "ok",
+      "n_extrema": 2,
+      "extrema": [
+        {
+          "kind": "absV_null",
+          "x_m": 0.006504903262949274,
+          "x_sample_m": 0.0063999999999999994,
+          "sigma_x_m": 0.00020000083544976098,
+          "value": 0.2047342900962639,
+          "beta_local": 232.74645025566707
+        },
+        {
+          "kind": "absV_peak",
+          "x_m": 0.013252420205119164,
+          "x_sample_m": 0.0132,
+          "sigma_x_m": 0.00020000083544976098,
+          "value": 1.7998669106028946,
+          "beta_local": 232.85137513472077
+        }
+      ],
+      "variants_available": {
+        "same_kind": null,
+        "quarter_wave": 1,
+        "consistency_checked": false,
+        "consistency_reason": "only one variant is available, so there is nothing to cross-check: the extrema count is the limiting factor"
+      },
+      "beta_recovered": 232.79620344158104,
+      "sigma_beta": 9.758402275870388,
+      "sigma_rel": 0.04191821916167635,
+      "error_abs": -0.0027150964509701225,
+      "error_rel": -1.166283962151036e-05,
+      "profile_ripple_frac": 1.470648528473752,
+      "absI_beta": 232.79620344158116,
+      "peak_null_offset": {
+        "available": true,
+        "n_pairs": 1,
+        "pairs": [
+          {
+            "x_absV_null_m": 0.006504903262949274,
+            "x_absI_peak_m": 0.0065049032629492754,
+            "offset_m": 1.734723475976807e-18,
+            "sigma_m": 0.0002828438939790017,
+            "pulls": 6.133148047048147e-15
+          }
+        ],
+        "note": "|V| null and |I| peak must coincide; a separation that exceeds its sigma says the record carries more than one mode along the ladder"
+      }
+    },
+    {
+      "tag": "dense|beta=232.798919|rho=0.7",
+      "n_stations": 41,
+      "spacing_m": 0.0004000000000000002,
+      "span_m": 0.016,
+      "beta_true": 232.798918538032,
+      "rho": 0.7,
+      "phase_deg": -93.9651,
+      "null_pinned_at_m": 0.02,
+      "case": "pinned at the short plane -- tonight's geometry",
+      "status": "ok",
+      "n_extrema": 2,
+      "extrema": [
+        {
+          "kind": "absV_null",
+          "x_m": 0.006504903262949274,
+          "x_sample_m": 0.0063999999999999994,
+          "sigma_x_m": 0.00020000083544976098,
+          "value": 0.30278146136870504,
+          "beta_local": 232.74645025566656
+        },
+        {
+          "kind": "absV_peak",
+          "x_m": 0.013252420205119164,
+          "x_sample_m": 0.0132,
+          "sigma_x_m": 0.00020000083544976098,
+          "value": 1.6998766966747345,
+          "beta_local": 232.85137513472023
+        }
+      ],
+      "variants_available": {
+        "same_kind": null,
+        "quarter_wave": 1,
+        "consistency_checked": false,
+        "consistency_reason": "only one variant is available, so there is nothing to cross-check: the extrema count is the limiting factor"
+      },
+      "beta_recovered": 232.79620344158104,
+      "sigma_beta": 9.758402275870388,
+      "sigma_rel": 0.04191821916167635,
+      "error_abs": -0.0027150964509701225,
+      "error_rel": -1.166283962151036e-05,
+      "profile_ripple_frac": 1.328533658483274,
+      "absI_beta": 232.79620344158104,
+      "peak_null_offset": {
+        "available": true,
+        "n_pairs": 1,
+        "pairs": [
+          {
+            "x_absV_null_m": 0.006504903262949274,
+            "x_absI_peak_m": 0.006504903262949272,
+            "offset_m": -1.734723475976807e-18,
+            "sigma_m": 0.0002828438939790017,
+            "pulls": 6.133148047048147e-15
+          }
+        ],
+        "note": "|V| null and |I| peak must coincide; a separation that exceeds its sigma says the record carries more than one mode along the ladder"
+      }
+    },
+    {
+      "tag": "dense|beta=232.798919|rho=0.5",
+      "n_stations": 41,
+      "spacing_m": 0.0004000000000000002,
+      "span_m": 0.016,
+      "beta_true": 232.798918538032,
+      "rho": 0.5,
+      "phase_deg": -93.9651,
+      "null_pinned_at_m": 0.02,
+      "case": "pinned at the short plane -- tonight's geometry",
+      "status": "ok",
+      "n_extrema": 2,
+      "extrema": [
+        {
+          "kind": "absV_null",
+          "x_m": 0.006504903262949275,
+          "x_sample_m": 0.0063999999999999994,
+          "sigma_x_m": 0.00020000083544976098,
+          "value": 0.501196150187991,
+          "beta_local": 232.74645025566747
+        },
+        {
+          "kind": "absV_peak",
+          "x_m": 0.013252420205119167,
+          "x_sample_m": 0.0132,
+          "sigma_x_m": 0.00020000083544976098,
+          "value": 1.499900183321212,
+          "beta_local": 232.85137513472299
+        }
+      ],
+      "variants_available": {
+        "same_kind": null,
+        "quarter_wave": 1,
+        "consistency_checked": false,
+        "consistency_reason": "only one variant is available, so there is nothing to cross-check: the extrema count is the limiting factor"
+      },
+      "beta_recovered": 232.79620344158096,
+      "sigma_beta": 9.75840227587038,
+      "sigma_rel": 0.041918219161676325,
+      "error_abs": -0.0027150964510553877,
+      "error_rel": -1.166283962187662e-05,
+      "profile_ripple_frac": 0.9916379194462696,
+      "absI_beta": 232.79620344158104,
+      "peak_null_offset": {
+        "available": true,
+        "n_pairs": 1,
+        "pairs": [
+          {
+            "x_absV_null_m": 0.006504903262949275,
+            "x_absI_peak_m": 0.006504903262949272,
+            "offset_m": -2.6020852139652106e-18,
+            "sigma_m": 0.0002828438939790017,
+            "pulls": 9.19972207057222e-15
+          }
+        ],
+        "note": "|V| null and |I| peak must coincide; a separation that exceeds its sigma says the record carries more than one mode along the ladder"
+      }
+    },
+    {
+      "tag": "dense|beta=245.759600|rho=1.0",
+      "n_stations": 41,
+      "spacing_m": 0.0004000000000000002,
+      "span_m": 0.016,
+      "beta_true": 245.7596,
+      "rho": 1.0,
+      "phase_deg": -93.9651,
+      "null_pinned_at_m": 0.02,
+      "case": "pinned at the short plane -- tonight's geometry",
+      "status": "ok",
+      "n_extrema": 2,
+      "extrema": [
+        {
+          "kind": "absV_null",
+          "x_m": 0.007216752172146005,
+          "x_sample_m": 0.0072,
+          "sigma_x_m": 0.00020000103761990705,
+          "value": 0.008260429334906984,
+          "beta_local": 245.75802275504705
+        },
+        {
+          "kind": "absV_peak",
+          "x_m": 0.013608375943185654,
+          "x_sample_m": 0.013600000000000001,
+          "sigma_x_m": 0.00020000103761990705,
+          "value": 1.999995735308966,
+          "beta_local": 245.76117723496304
+        }
+      ],
+      "variants_available": {
+        "same_kind": null,
+        "quarter_wave": 1,
+        "consistency_checked": false,
+        "consistency_reason": "only one variant is available, so there is nothing to cross-check: the extrema count is the limiting factor"
+      },
+      "beta_recovered": 245.7585713840278,
+      "sigma_beta": 10.875386922677801,
+      "sigma_rel": 0.04425231991474951,
+      "error_abs": -0.0010286159722170396,
+      "error_rel": -4.185455917966336e-06,
+      "profile_ripple_frac": 1.6680070972626815,
+      "absI_beta": 245.7585713840278,
+      "peak_null_offset": {
+        "available": true,
+        "n_pairs": 1,
+        "pairs": [
+          {
+            "x_absV_null_m": 0.007216752172146005,
+            "x_absI_peak_m": 0.007216752172146002,
+            "offset_m": -2.6020852139652106e-18,
+            "sigma_m": 0.00028284417989076415,
+            "pulls": 9.199712771074693e-15
+          }
+        ],
+        "note": "|V| null and |I| peak must coincide; a separation that exceeds its sigma says the record carries more than one mode along the ladder"
+      }
+    },
+    {
+      "tag": "dense|beta=245.759600|rho=0.99",
+      "n_stations": 41,
+      "spacing_m": 0.0004000000000000002,
+      "span_m": 0.016,
+      "beta_true": 245.7596,
+      "rho": 0.99,
+      "phase_deg": -93.9651,
+      "null_pinned_at_m": 0.02,
+      "case": "pinned at the short plane -- tonight's geometry",
+      "status": "ok",
+      "n_extrema": 2,
+      "extrema": [
+        {
+          "kind": "absV_null",
+          "x_m": 0.007216752172146005,
+          "x_sample_m": 0.0072,
+          "sigma_x_m": 0.00020000103761990705,
+          "value": 0.012944201244921271,
+          "beta_local": 245.75802275504702
+        },
+        {
+          "kind": "absV_peak",
+          "x_m": 0.013608375943185652,
+          "x_sample_m": 0.013600000000000001,
+          "sigma_x_m": 0.00020000103761990705,
+          "value": 1.9899957567395739,
+          "beta_local": 245.76117723496162
+        }
+      ],
+      "variants_available": {
+        "same_kind": null,
+        "quarter_wave": 1,
+        "consistency_checked": false,
+        "consistency_reason": "only one variant is available, so there is nothing to cross-check: the extrema count is the limiting factor"
+      },
+      "beta_recovered": 245.7585713840279,
+      "sigma_beta": 10.875386922677805,
+      "sigma_rel": 0.044252319914749504,
+      "error_abs": -0.0010286159721033528,
+      "error_rel": -4.185455917503742e-06,
+      "profile_ripple_frac": 1.6638016438084176,
+      "absI_beta": 245.75857138402765,
+      "peak_null_offset": {
+        "available": true,
+        "n_pairs": 1,
+        "pairs": [
+          {
+            "x_absV_null_m": 0.007216752172146005,
+            "x_absI_peak_m": 0.007216752172145999,
+            "offset_m": -6.071532165918825e-18,
+            "sigma_m": 0.00028284417989076415,
+            "pulls": 2.1465996465840947e-14
+          }
+        ],
+        "note": "|V| null and |I| peak must coincide; a separation that exceeds its sigma says the record carries more than one mode along the ladder"
+      }
+    },
+    {
+      "tag": "dense|beta=245.759600|rho=0.954173",
+      "n_stations": 41,
+      "spacing_m": 0.0004000000000000002,
+      "span_m": 0.016,
+      "beta_true": 245.7596,
+      "rho": 0.954173,
+      "phase_deg": -93.9651,
+      "null_pinned_at_m": 0.02,
+      "case": "pinned at the short plane -- tonight's geometry",
+      "status": "ok",
+      "n_extrema": 2,
+      "extrema": [
+        {
+          "kind": "absV_null",
+          "x_m": 0.007216752172146005,
+          "x_sample_m": 0.0072,
+          "sigma_x_m": 0.00020000103761990705,
+          "value": 0.04653194204554735,
+          "beta_local": 245.75802275504705
+        },
+        {
+          "kind": "absV_peak",
+          "x_m": 0.01360837594318565,
+          "x_sample_m": 0.013600000000000001,
+          "sigma_x_m": 0.00020000103761990705,
+          "value": 1.954168835319559,
+          "beta_local": 245.76117723496387
+        }
+      ],
+      "variants_available": {
+        "same_kind": null,
+        "quarter_wave": 1,
+        "consistency_checked": false,
+        "consistency_reason": "only one variant is available, so there is nothing to cross-check: the extrema count is the limiting factor"
+      },
+      "beta_recovered": 245.758571384028,
+      "sigma_beta": 10.875386922677814,
+      "sigma_rel": 0.044252319914749524,
+      "error_abs": -0.0010286159720180876,
+      "error_rel": -4.185455917156797e-06,
+      "profile_ripple_frac": 1.632304774182134,
+      "absI_beta": 245.75857138402785,
+      "peak_null_offset": {
+        "available": true,
+        "n_pairs": 1,
+        "pairs": [
+          {
+            "x_absV_null_m": 0.007216752172146005,
+            "x_absI_peak_m": 0.007216752172146004,
+            "offset_m": -8.673617379884035e-19,
+            "sigma_m": 0.00028284417989076415,
+            "pulls": 3.066570923691564e-15
+          }
+        ],
+        "note": "|V| null and |I| peak must coincide; a separation that exceeds its sigma says the record carries more than one mode along the ladder"
+      }
+    },
+    {
+      "tag": "dense|beta=245.759600|rho=0.9",
+      "n_stations": 41,
+      "spacing_m": 0.0004000000000000002,
+      "span_m": 0.016,
+      "beta_true": 245.7596,
+      "rho": 0.9,
+      "phase_deg": -93.9651,
+      "null_pinned_at_m": 0.02,
+      "case": "pinned at the short plane -- tonight's geometry",
+      "status": "ok",
+      "n_extrema": 2,
+      "extrema": [
+        {
+          "kind": "absV_null",
+          "x_m": 0.007216752172146005,
+          "x_sample_m": 0.0072,
+          "sigma_x_m": 0.00020000103761990705,
+          "value": 0.10030658614227334,
+          "beta_local": 245.75802275504702
+        },
+        {
+          "kind": "absV_peak",
+          "x_m": 0.013608375943185647,
+          "x_sample_m": 0.013600000000000001,
+          "sigma_x_m": 0.00020000103761990705,
+          "value": 1.8999959597664007,
+          "beta_local": 245.76117723496432
+        }
+      ],
+      "variants_available": {
+        "same_kind": null,
+        "quarter_wave": 1,
+        "consistency_checked": false,
+        "consistency_reason": "only one variant is available, so there is nothing to cross-check: the extrema count is the limiting factor"
+      },
+      "beta_recovered": 245.75857138402807,
+      "sigma_beta": 10.875386922677823,
+      "sigma_rel": 0.044252319914749545,
+      "error_abs": -0.0010286159719328225,
+      "error_rel": -4.185455916809852e-06,
+      "profile_ripple_frac": 1.57659216417974,
+      "absI_beta": 245.75857138402802,
+      "peak_null_offset": {
+        "available": true,
+        "n_pairs": 1,
+        "pairs": [
+          {
+            "x_absV_null_m": 0.007216752172146005,
+            "x_absI_peak_m": 0.007216752172146008,
+            "offset_m": 3.469446951953614e-18,
+            "sigma_m": 0.00028284417989076415,
+            "pulls": 1.2266283694766256e-14
+          }
+        ],
+        "note": "|V| null and |I| peak must coincide; a separation that exceeds its sigma says the record carries more than one mode along the ladder"
+      }
+    },
+    {
+      "tag": "dense|beta=245.759600|rho=0.8",
+      "n_stations": 41,
+      "spacing_m": 0.0004000000000000002,
+      "span_m": 0.016,
+      "beta_true": 245.7596,
+      "rho": 0.8,
+      "phase_deg": -93.9651,
+      "null_pinned_at_m": 0.02,
+      "case": "pinned at the short plane -- tonight's geometry",
+      "status": "ok",
+      "n_extrema": 2,
+      "extrema": [
+        {
+          "kind": "absV_null",
+          "x_m": 0.007216752172146005,
+          "x_sample_m": 0.0072,
+          "sigma_x_m": 0.00020000103761990705,
+          "value": 0.2001364228576037,
+          "beta_local": 245.75802275504708
+        },
+        {
+          "kind": "absV_peak",
+          "x_m": 0.01360837594318565,
+          "x_sample_m": 0.013600000000000001,
+          "sigma_x_m": 0.00020000103761990705,
+          "value": 1.7999962091635753,
+          "beta_local": 245.76117723496412
+        }
+      ],
+      "variants_available": {
+        "same_kind": null,
+        "quarter_wave": 1,
+        "consistency_checked": false,
+        "consistency_reason": "only one variant is available, so there is nothing to cross-check: the extrema count is the limiting factor"
+      },
+      "beta_recovered": 245.758571384028,
+      "sigma_beta": 10.875386922677814,
+      "sigma_rel": 0.044252319914749524,
+      "error_abs": -0.0010286159720180876,
+      "error_rel": -4.185455917156797e-06,
+      "profile_ripple_frac": 1.456412299618347,
+      "absI_beta": 245.7585713840279,
+      "peak_null_offset": {
+        "available": true,
+        "n_pairs": 1,
+        "pairs": [
+          {
+            "x_absV_null_m": 0.007216752172146005,
+            "x_absI_peak_m": 0.007216752172146005,
+            "offset_m": 0.0,
+            "sigma_m": 0.00028284417989076415,
+            "pulls": 0.0
+          }
+        ],
+        "note": "|V| null and |I| peak must coincide; a separation that exceeds its sigma says the record carries more than one mode along the ladder"
+      }
+    },
+    {
+      "tag": "dense|beta=245.759600|rho=0.7",
+      "n_stations": 41,
+      "spacing_m": 0.0004000000000000002,
+      "span_m": 0.016,
+      "beta_true": 245.7596,
+      "rho": 0.7,
+      "phase_deg": -93.9651,
+      "null_pinned_at_m": 0.02,
+      "case": "pinned at the short plane -- tonight's geometry",
+      "status": "ok",
+      "n_extrema": 2,
+      "extrema": [
+        {
+          "kind": "absV_null",
+          "x_m": 0.007216752172146004,
+          "x_sample_m": 0.0072,
+          "sigma_x_m": 0.00020000103761990705,
+          "value": 0.30007959658223665,
+          "beta_local": 245.75802275504708
+        },
+        {
+          "kind": "absV_peak",
+          "x_m": 0.013608375943185654,
+          "x_sample_m": 0.013600000000000001,
+          "sigma_x_m": 0.00020000103761990705,
+          "value": 1.6999964879016178,
+          "beta_local": 245.76117723496492
+        }
+      ],
+      "variants_available": {
+        "same_kind": null,
+        "quarter_wave": 1,
+        "consistency_checked": false,
+        "consistency_reason": "only one variant is available, so there is nothing to cross-check: the extrema count is the limiting factor"
+      },
+      "beta_recovered": 245.7585713840278,
+      "sigma_beta": 10.8753869226778,
+      "sigma_rel": 0.044252319914749504,
+      "error_abs": -0.0010286159722170396,
+      "error_rel": -4.185455917966336e-06,
+      "profile_ripple_frac": 1.3160740460964115,
+      "absI_beta": 245.75857138402822,
+      "peak_null_offset": {
+        "available": true,
+        "n_pairs": 1,
+        "pairs": [
+          {
+            "x_absV_null_m": 0.007216752172146004,
+            "x_absI_peak_m": 0.0072167521721460135,
+            "offset_m": 9.540979117872439e-18,
+            "sigma_m": 0.00028284417989076415,
+            "pulls": 3.3732280160607207e-14
+          }
+        ],
+        "note": "|V| null and |I| peak must coincide; a separation that exceeds its sigma says the record carries more than one mode along the ladder"
+      }
+    },
+    {
+      "tag": "dense|beta=245.759600|rho=0.5",
+      "n_stations": 41,
+      "spacing_m": 0.0004000000000000002,
+      "span_m": 0.016,
+      "beta_true": 245.7596,
+      "rho": 0.5,
+      "phase_deg": -93.9651,
+      "null_pinned_at_m": 0.02,
+      "case": "pinned at the short plane -- tonight's geometry",
+      "status": "ok",
+      "n_extrema": 2,
+      "extrema": [
+        {
+          "kind": "absV_null",
+          "x_m": 0.007216752172146004,
+          "x_sample_m": 0.0072,
+          "sigma_x_m": 0.00020000103761990705,
+          "value": 0.5000341161824845,
+          "beta_local": 245.75802275504756
+        },
+        {
+          "kind": "absV_peak",
+          "x_m": 0.013608375943185654,
+          "x_sample_m": 0.013600000000000001,
+          "sigma_x_m": 0.00020000103761990705,
+          "value": 1.4999971568729809,
+          "beta_local": 245.76117723496446
+        }
+      ],
+      "variants_available": {
+        "same_kind": null,
+        "quarter_wave": 1,
+        "consistency_checked": false,
+        "consistency_reason": "only one variant is available, so there is nothing to cross-check: the extrema count is the limiting factor"
+      },
+      "beta_recovered": 245.7585713840278,
+      "sigma_beta": 10.8753869226778,
+      "sigma_rel": 0.044252319914749504,
+      "error_abs": -0.0010286159722170396,
+      "error_rel": -4.185455917966336e-06,
+      "profile_ripple_frac": 0.9847890677059129,
+      "absI_beta": 245.7585713840278,
+      "peak_null_offset": {
+        "available": true,
+        "n_pairs": 1,
+        "pairs": [
+          {
+            "x_absV_null_m": 0.007216752172146004,
+            "x_absI_peak_m": 0.007216752172146002,
+            "offset_m": -1.734723475976807e-18,
+            "sigma_m": 0.00028284417989076415,
+            "pulls": 6.133141847383128e-15
+          }
+        ],
+        "note": "|V| null and |I| peak must coincide; a separation that exceeds its sigma says the record carries more than one mode along the ladder"
+      }
+    },
+    {
+      "tag": "coarse9|beta=245.759600|pinned",
+      "n_stations": 9,
+      "spacing_m": 0.0011999999999999997,
+      "span_m": 0.009600000000000001,
+      "beta_true": 245.7596,
+      "rho": 0.954173,
+      "phase_deg": -93.9651,
+      "null_pinned_at_m": 0.02,
+      "case": "pinned at the short plane -- tonight's geometry",
+      "status": "refused",
+      "refusal": "ExtremaInsufficient: coarse9|beta=245.759600|pinned: 1 extremum/extrema found and neither a same-kind spacing nor an opposite-kind pair can be formed from them: beta is not recoverable from this profile. Reasons: ['absV_peak: 1 extremum/extrema of this kind, so no same-kind spacing exists (need at least 2)', 'no adjacent pair of opposite-kind extrema exists, so no quarter-wave spacing exists']"
+    },
+    {
+      "tag": "dense_unpinned|beta=245.759600|phase=0",
+      "n_stations": 41,
+      "spacing_m": 0.0004000000000000002,
+      "span_m": 0.016,
+      "beta_true": 245.7596,
+      "rho": 0.954173,
+      "phase_deg": 0.0,
+      "null_pinned_at_m": null,
+      "case": "unpinned (|V| null at x = 0) -- a different case, shown for contrast: it puts more extrema in the same ladder",
+      "status": "ok",
+      "n_extrema": 3,
+      "extrema": [
+        {
+          "kind": "absV_peak",
+          "x_m": 0.00639162405681435,
+          "x_sample_m": 0.0063999999999999994,
+          "sigma_x_m": 0.00020000103759327035,
+          "value": 1.9541688353195588,
+          "beta_local": 245.76117723495796
+        },
+        {
+          "kind": "absV_null",
+          "x_m": 0.012783247827853995,
+          "x_sample_m": 0.012799999999999999,
+          "sigma_x_m": 0.00020000103759327035,
+          "value": 0.046531942045547024,
+          "beta_local": 245.75802275504657
+        },
+        {
+          "kind": "absV_peak",
+          "x_m": 0.019174871027305234,
+          "x_sample_m": 0.019200000000000002,
+          "sigma_x_m": 0.00020000103759327035,
+          "value": 1.954135517982772,
+          "beta_local": 245.75276525949565
+        }
+      ],
+      "variants_available": {
+        "same_kind": 1,
+        "quarter_wave": 2,
+        "consistency_checked": true,
+        "consistency_reason": "same-kind beta 245.75858237284405 and quarter-wave beta 245.75858237284262 differ by 1.4210854715202004e-12 rad/m, which is 1.51e-13 combined sigmas (limit 3.0)"
+      },
+      "beta_recovered": 245.75858237284356,
+      "sigma_beta": 4.439858515771408,
+      "sigma_rel": 0.018065934759648152,
+      "error_abs": -0.0010176271564432682,
+      "error_rel": -4.14074223933986e-06,
+      "profile_ripple_frac": 1.3920979240394227,
+      "absI_beta": 245.75858237284356,
+      "peak_null_offset": {
+        "available": true,
+        "n_pairs": 1,
+        "pairs": [
+          {
+            "x_absV_null_m": 0.012783247827853995,
+            "x_absI_peak_m": 0.012783247827853995,
+            "offset_m": 0.0,
+            "sigma_m": 0.00028284417985309415,
+            "pulls": 0.0
+          }
+        ],
+        "note": "|V| null and |I| peak must coincide; a separation that exceeds its sigma says the record carries more than one mode along the ladder"
+      }
+    }
+  ],
+  "discrimination": {
+    "separation_rad_m": 12.960681461967994,
+    "separation_rel": 0.05273723371118765,
+    "distance_to_anchor": 12.959652845995976,
+    "distance_to_two_wave": 0.0010286159720180876,
+    "nearer": "two-wave 245.7596",
+    "sigma_beta": 10.875386922677814,
+    "separation_in_sigma": 1.1917443999111275
+  }
+}
