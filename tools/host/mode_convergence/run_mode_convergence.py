@@ -9,7 +9,7 @@ One driver, one process, one case at a time:
     axis A   lateral box width   W  in {6.4, 9.6, 12.8, 16.0, 19.2} mm  at H = 4.0
     axis B   vertical box height H  in {4.0, 5.6, 7.2, 8.8} mm           at W = 12.8
     axis C   mesh refinement     dx in {0.4, 0.2} mm                     at small W
-    axis C'  the dx triplet {0.4, 0.2, 0.1333} mm at W = 6.4, H = 8.8 mm -- the
+    axis C'  the dx set {0.4, 0.2, 0.16, 0.1333} mm at W = 6.4, H = 8.8 mm -- the
              H-independence control for axis C: same refinement, 2.2x taller box
     x        closure             {"open", "pec_box"}   (every case, both)
 
@@ -145,6 +145,14 @@ DX_FINE_W_MM = (6.4, 9.6, 12.8)
 #: cross-section and is reported as such rather than passed off as exact.
 DX_COARSE_THIRD_MM = 0.1333
 
+#: Fourth cell size, inserted BETWEEN the 0.2 and 0.1333 mm points.  Unlike
+#: 0.1333 mm this one is an EXACT divisor of every geometric length in the
+#: study, on purpose: 6.4/0.16 = 40, 8.8/0.16 = 55, 3.2/0.16 = 20, 1.6/0.16 = 10,
+#: so ``build_geometry``'s round() is a no-op, the mesh carries the nominal box
+#: exactly, and no similarity correction (s_x, s_y) is needed.  It is therefore a
+#: clean member of the refinement sequence, not a repeat of the 0.1333 mm case.
+DX_EXACT_FOURTH_MM = 0.16
+
 #: exact-case calibration box (uniform fill, see ``calibrate_exact.py``): small on
 #: purpose, since the point is a known analytic answer, not a realistic mode.
 CAL_W_MM = 6.4
@@ -240,8 +248,11 @@ def build_case_specs():
     # sizes are asked for at a height where the vertical discretisation does the
     # same 22/44/66-cell work a 4.0 mm box does at 10/20/30 cells.  Same closure
     # pair as every other dx triplet so the two H values are directly comparable.
+    # The four cell sizes are the three above PLUS the exact-divisor 0.16 mm
+    # point, which sits between 0.2 and 0.1333 mm and costs no similarity
+    # correction (see DX_EXACT_FOURTH_MM).
     for closure in CLOSURES:
-        for dx in (0.4, DX_FINE_MM, DX_COARSE_THIRD_MM):
+        for dx in (0.4, DX_FINE_MM, DX_EXACT_FOURTH_MM, DX_COARSE_THIRD_MM):
             add(closure, 6.4, 8.8, dx)
 
     # ---- exact-case calibration: UNIFORM fill everywhere, so the discrete
