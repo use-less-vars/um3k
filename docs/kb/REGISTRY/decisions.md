@@ -15,8 +15,12 @@ superseded_by: null
 `docs/design/decisions.md` **does not exist** and is cited 585 times across 63
 files; 7+ banners name it as the successor to older logs. This file is the
 reconstruction: an *index* of the decision record, not a second copy of it. The
-authority stays in `docs/design/dispatch_log.md` and
-`docs/design/decision_register.md`; nothing is moved.
+authority stays in `docs/design/dispatch_log.md`; nothing is moved.
+
+**Designation (owner, 2026-12-12):** `docs/design/defect_register.md` is
+authoritative for defect state only; no general project-wide decision register
+is currently designated — a reversible designation, revisitable if a proper
+decision register is created later.
 
 ## How to read it
 
