@@ -230,3 +230,101 @@ the reported figure. Order of magnitude smaller, and of the opposite sign.
 `beta_infinity = 238 +/- 2 rad/m`, the closures agreeing to **0.67 %**
 (237.48 `open` vs 239.15 `pec_box`), after demoting the window-unstable fit
 families.
+
+## ERRATA 2026-12-13 (second entry - the mesh order)
+
+Append-only entry. It supersedes section **(a)** and the error hierarchy in
+section **(b)** of the previous ERRATA entry, and restates the converged value of
+section **(c)**. No earlier text has been edited or removed.
+
+Basis: the 20-case extension of the 2026-12-13 host run (3796.2 s, 42 ok /
+0 errors) — the large boxes, a **third mesh spacing at dx = 0.1333 mm** at
+W6.4/H4.0, and 12 uniform-fill calibration records. The 12 calibration records
+reproduce `beta = k0*sqrt(eps)` to a maximum relative deviation of **4.15e-11**
+over all three spacings and both closures, so the solver's operator chain adds
+no detectable error; everything below is physics of the strip, not of the code.
+
+### (a) The first entry's "+0.084 %" is superseded here
+
+The first entry concluded that total discretisation bias is **+0.084 %**
+(dx 0.4 mm) and that mesh is *third* in importance. That stands for **smooth
+modes** and is now **SUPERSEDED for this geometry**. Reason: the +0.084 % came
+from a **curl-carrying TE10 anchor**, which converges at second order (error
+ratio exactly 4.00, dx 0.4 -> 0.2). The microstrip itself does not.
+
+With the third spacing measured at W6.4/H4.0 the consecutive differences are
+
+- dx 0.4 -> 0.2: **0.940869 rad/m**
+- dx 0.2 -> 0.1333: **0.309692 rad/m**
+- ratio **3.0381** -> observed order **p = 1.02** (`open`)
+- `pec_box`: ratio **2.8602** -> **p = 0.92**
+
+Second order would require a ratio of **5.40**. So the strip's beta converges at
+**FIRST order in dx**, consistent with the strip-edge field singularity — an
+effect a smooth-mode anchor cannot see.
+
+Honest caveat: dx = 0.1333 mm is not an exact divisor of 6.4 mm, the realised
+geometry is **0.025 % small**, and correcting for that similarity moves the
+fitted order to **~0.66**. So p is uncertain within **0.7 - 1.0**, but it is
+unambiguously below 2.
+
+### (b) The mesh correction had never been applied
+
+Because the convergence is first order, the full correction at dx = 0.4 is about
+**twice** the measured (0.4 -> 0.2) difference:
+
+- **1.882 rad/m (0.743 %)** at W6.4/H4.0.
+- From an `a + b/W` fit to the measured (0.4 -> 0.2) changes at W6.4/9.6/12.8:
+  **0.485 %** (`open`) and **0.451 %** (`pec_box`) at W19.2, i.e. **1.15** and
+  **1.06 rad/m**.
+
+This is the **largest single systematic in the campaign**, and it had never been
+applied. Caveat recorded: there is **no dx refinement at any H > 4.0 mm**, so
+its independence of the vertical box size is **assumed, not measured**.
+
+### (c) Separability of the two box axes is refuted
+
+At W19.2/H8.8 the additive prediction built from single-axis corrections gives
+**238.838457** (`open`) and **237.456714** (`pec_box`); measured **237.659440**
+and **236.096132** — deficits of **-1.179** and **-1.361 rad/m**. The two axes
+are **not** separable, and they fail in opposite directions per closure:
+
+- `open`: both corrections **GROW** when the other axis grows — the W-correction
+  goes from **-1.073** at H4.0 to **-2.252** at H8.8; the H-correction from
+  **-1.365** at W12.8 to **-2.544** at W19.2.
+- `pec_box`: both **SHRINK** — **+3.575 -> +2.214** and **+5.960 -> +4.599**.
+
+All single-axis extrapolations are therefore **biased high**.
+
+### (d) The closure gap is now a measurement
+
+At **equal box**, not extrapolated: **16.10 %** (W6.4/H4.0), **8.93 %**,
+**5.86 %**, **4.46 %**, **3.76 %**, **3.19 %** (W25.6/H4.0), and **0.662 %**
+(**1.563 rad/m**) at W19.2/H8.8. It is still shrinking with box size.
+
+### (e) The pec_box W25.6/H4.0 record is sound
+
+That record (**232.697461**) breaks the monotone exponential W series and was
+investigated. The **record** is sound: residual **3.07e-18**, `chosen = 0` as in
+every case, `eps_eff`, the energy gap and the air fraction all interpolate
+smoothly, geometry exact. The **exponential prediction** was at fault — the
+increments decay faster than geometric (successive ratios
+**0.6008 / 0.6101 / 0.5903 / 0.453**). Excluding the record moves the W-limit by
+**0.11 rad/m**, so it is **kept**.
+
+### (f) Corrected converged value
+
+`beta_infinity = 236.4072 rad/m` — median of six independent estimator
+routes, which span **[236.2135, 236.7859]**. With the mesh-extrapolation
+systematic (**0.3 rad/m**) the honest band is about **236.4 +/- 1.0 rad/m**.
+This **SUPERSEDES 238 +/- 2** of the previous entry as the central value;
+238 +/- 2 is retained in this history as what the pipeline gave *before* the
+mesh correction was measured.
+
+Against the reference values:
+
+- dispersive **KJ = 235.582678** now sits **0.35 % BELOW** the centre and
+  **INSIDE** the band;
+- quasi-static **HJ = 229.953246** is **excluded** at **-2.7 %**;
+- the previously best candidate **237.66** is now **0.53 % ABOVE** the centre,
+  at or just above the upper edge of the band.
