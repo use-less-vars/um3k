@@ -275,6 +275,41 @@ def build_case_specs():
         for w in H_LINE_W_MM:
             add(closure, w, H_LINE_MM, 0.4)
 
+    # ---- measurement programme: the W = 25.6 mm H-series at dx = 0.4 mm ----
+    # PURPOSE: the open closure has NO record above H = 8.8 mm anywhere in this
+    # grid, so its H-limit and its dH_resid are currently TRANSFERRED from
+    # pec_box rather than measured.  These points make both quantities MEASURED
+    # at the widest box for the same closure pair every other axis uses.  The
+    # H = 16.0 mm member of this series is contributed by the H = 16.0 line
+    # below (one add, not two).  Cheapest first, so the run shows progress
+    # within minutes.
+    for h in (5.6, 7.2, 12.8):
+        add("open", 25.6, h, 0.4)
+
+    # ---- measurement programme: the H = 16.0 mm line at dx = 0.4 mm ----
+    # PURPOSE: gives the H interaction term a SECOND separation - H1 = 8.8 /
+    # H2 = 16.0 alongside the existing H1 = 4.0 / H2 = 8.8 - which tests
+    # whether the monotone growth of C(W) = b(W, 4.0) - b(W, 8.8) is physical
+    # or an artefact of the H = 4.0 point.  pec_box at W = 12.8 is already in
+    # the grid above, so only its open twin is new at that width.
+    for w in (12.8, 16.0, 19.2):
+        add("open", w, 16.0, 0.4)
+    add("open", 25.6, 16.0, 0.4)      # also the W-series' H = 16.0 member
+    for w in (16.0, 19.2, 25.6):      # ~20/35/89 min: last is the dearest of the line
+        add("pec_box", w, 16.0, 0.4)
+
+    # ---- NOT in the grid on purpose: dx = 0.2 mm at W = 25.6 / H = 8.8 ----
+    # A third measurement programme (a second doubly refined box at the widest
+    # tall box: open 22583 dof, pec_box 22152 dof) is deliberately NOT added
+    # here, so that a bare `python3 run_mode_convergence.py` stays a ~6 h run.
+    # It is 2 records at ~20-28 h EACH and needs `--max-gb 48`, because the RAM
+    # model below over-predicts the real peak by ~3x (45.6 GB modelled vs
+    # 15.3 GB measured-equivalent) and the default 12 GB gate would otherwise
+    # record both as skipped_budget.  Whoever funds ~2 days of wall time adds
+    # them here:
+    #     add("open", 25.6, 8.8, DX_FINE_MM)
+    #     add("pec_box", 25.6, 8.8, DX_FINE_MM)
+
     # ---- axis C extended to the third cell size, on the small box ----
     add("open", 6.4, 4.0, DX_COARSE_THIRD_MM)
     add("pec_box", 6.4, 4.0, DX_COARSE_THIRD_MM)
