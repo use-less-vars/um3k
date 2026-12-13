@@ -415,6 +415,28 @@ def _layer_entry(live) -> dict:
     return entry
 
 
+def _panel(live, axis: str) -> dict:
+    """The layer's cut panel for one axis ("y" or "z"), out of its own list."""
+    panels = _layer_entry(live)["panels"]
+    for panel in panels:
+        if panel["axis"] == axis:
+            return panel
+    raise AssertionError(
+        f"the layer drew no {axis} cut panel "
+        f"(panels: {sorted(one['axis'] for one in panels)})"
+    )
+
+
+def _panel_samples(live, axis: str) -> np.ndarray:
+    """The samples the layer's ``axis`` panel is actually painted on, flattened.
+
+    Read off the panel's OWN grid and in the order that grid stores them, so the
+    comparisons that use it are against the picture, not a restated array.
+    """
+    grid = _panel(live, axis)["grid"]
+    return np.asarray(grid.point_data[app.CUT_PANEL_SCALARS], dtype=float).ravel()
+
+
 def _volume_actor(live):
     """The ONE actor the |E| image is drawn as, out of the layer's own list."""
     import pyvista
@@ -501,8 +523,11 @@ def test_the_volume_clim_is_the_whole_recording_not_the_frame(volume_page):
     claims to fill the scale.  The dump here decays by 1e6 across the clip, so
     the two answers are three decades apart and cannot be confused.
 
-    Both frames are drawn with the clim cache EMPTIED first, so the number read
-    below is one this call measured, not one an earlier frame left behind.
+    WHAT is painted now: the layer paints two cut PANELS, not a volume, so the
+    range is read off both panels' own mappers.  Each panel is one window onto
+    the same recording, so both must carry the recording's range - and both are
+    drawn with the clim cache EMPTIED first, so the number read below is one
+    this call measured, not one an earlier frame left behind.
     """
     live = volume_page
     volume = live.page["info"]["e_abs_volume"]
@@ -525,23 +550,43 @@ def test_the_volume_clim_is_the_whole_recording_not_the_frame(volume_page):
 
     for index in (0, 3):
         _draw(live, index)
-        drawn = tuple(_volume_actor(live).mapper.scalar_range)
+        entry = _layer_entry(live)
+        drawn = tuple(float(value) for value in entry["clim"])
         assert drawn == pytest.approx(whole, rel=1e-9), (
             f"frame slider {index} was painted on {drawn}, but the recording's "
             f"own range is {whole}: a range per frame paints the recorded decay "
             "away and makes every frame claim the top of the scale"
         )
+        for axis in ("y", "z"):
+            actor = _panel(live, axis)["actor"]
+            panel_span = tuple(float(value) for value in actor.mapper.scalar_range)
+            assert panel_span == pytest.approx(whole, rel=1e-9), (
+                f"the {axis} cut panel of frame slider {index} is painted on "
+                f"{panel_span}, but the recording's own range is {whole}: a "
+                "range per frame paints the recorded decay away"
+            )
+            recorded = tuple(float(value) for value in entry["cut_clims"][axis])
+            assert recorded == pytest.approx(whole, rel=1e-9), (
+                f"the {axis} panel's recorded clim {recorded} is not the "
+                f"recording's {whole}: the range the picture is graded on and "
+                "the range the layer reports have parted"
+            )
 
 
-def test_clim_override_reaches_the_volume_and_stops_at_it(volume_page):
-    """The resolved range is applied to the |E| MESH - and to the cuts it is not.
+def test_both_cut_panels_are_painted_on_the_recordings_range(volume_page):
+    """The two cut panels grade on the |E| VOLUME's range, not their own slice's.
 
-    ``_draw_volume_scene`` takes ``clim_override`` and hands it to the volume's
-    ``add_volume(..., clim=...)``; the two cut sheets keep the ranges
-    ``build_cut_sheets`` measured off the samples each sheet actually holds.  One
-    range over both would be the lie that block refuses, so the test reads the
-    painted range off every actor of the layer: exactly one of them is the clip's
-    range, and it is the volume.
+    ``_draw_volume_layer`` resolves ONE range - the whole recording's, through
+    ``_volume_abs_global_clim`` - and paints BOTH panels with it.  The rejected
+    alternative is what ``build_cut_sheets`` does for the plane view: measure
+    each sheet's samples and give each sheet its own range.  That is right for
+    two independent planes and wrong here: the two panels are two windows onto
+    ONE field, so a range per panel paints the same sample in two colours and
+    invents a contrast between the cuts that the field does not have.
+
+    The numbers below are read off the actors' own mappers, and each panel's own
+    samples are peeked at too, so the dump is shown to decay far enough for a
+    per-panel range to be a visible difference.
     """
     live = volume_page
     info = live.page["info"]
@@ -552,32 +597,25 @@ def test_clim_override_reaches_the_volume_and_stops_at_it(volume_page):
     _draw(live, 3)
     painted = _scalar_ranges(live)
 
-    assert (whole[0], whole[1]) in painted, (
+    assert any(span == pytest.approx(whole, rel=1e-9) for span in painted), (
         "no actor of the layer is painted on the |E| volume's own range "
         f"{(whole[0], whole[1])}; the layer drew {sorted(painted)} - the clim "
-        "the caller resolved never reached the mesh"
+        "the layer resolved never reached a panel"
     )
-    assert tuple(_volume_actor(live).mapper.scalar_range) == pytest.approx(
-        whole, rel=1e-9
-    ), "the |E| volume actor itself is not on the recording's range"
 
-    sheet_clims = {
-        axis: tuple(float(v) for v in clim)
-        for axis, _sheet, clim in app.build_cut_sheets(info, app._cut_layout(info))
-    }
-    assert sheet_clims, (
-        "build_cut_sheets drew no sheet, so this test cannot tell whether the "
-        "override stopped at the volume"
-    )
-    for axis, clim in sheet_clims.items():
-        assert clim in painted, (
-            f"the {axis} cut sheet is not painted on its own range {clim}; the "
-            f"layer drew {sorted(painted)} - the volume's range was applied to a "
-            "sheet, which is the one thing clim_override must not do"
+    for axis in ("y", "z"):
+        actor = _panel(live, axis)["actor"]
+        panel_span = tuple(float(value) for value in actor.mapper.scalar_range)
+        assert panel_span == pytest.approx(whole, rel=1e-9), (
+            f"the {axis} cut panel is painted on {panel_span}, not on the "
+            f"recording's {whole}: the panel renormalises itself to its own "
+            "slice, so one sample is two colours across the two windows"
         )
-        assert max(clim) < whole[1], (
-            f"the {axis} sheet's own range {clim} is not below the volume's "
-            f"{whole}: this dump cannot show the override stopping at the volume"
+        own_peak = float(np.max(_panel_samples(live, axis)))
+        assert own_peak * 100.0 < whole[1], (
+            f"the {axis} panel's own samples peak at {own_peak!r} against the "
+            f"recording's {whole[1]!r}: a per-panel range would be within 100x "
+            "of the recording's, so this dump cannot tell the two apart"
         )
 
 
@@ -590,9 +628,21 @@ def test_the_volume_frame_is_looked_up_not_step_over_stride(volume_page):
     answers differ at two of the four frames - and the test states both, so a
     regression to arithmetic fails here instead of quietly drawing a different
     slice of time.
+
+    The panels are painted from the two captures BRACKETING the requested step
+    (``shown`` names them and the weight between them), so what is asserted is
+    which two captures those are AND that the samples really are a blend of
+    them: one sample off each of the two, at the weight the entry reports.
     """
     live = volume_page
     volume = live.page["info"]["e_abs_volume"]
+
+    def slice_of(frame: int, axis: str, panel: dict):
+        """The recording's own samples for one panel at one STORED frame."""
+        data = np.abs(np.asarray(volume[frame], dtype=float))
+        if axis == "y":
+            return data[:, panel["j"], :].ravel(order="F")
+        return data[:, :, panel["k"]].ravel(order="F")
 
     cases = ((3, FRAME_INDEX[3], 2), (2, FRAME_INDEX[2], 1))
     for index, step, expected_frame in cases:
@@ -614,15 +664,32 @@ def test_the_volume_frame_is_looked_up_not_step_over_stride(volume_page):
             f"(steps {VOLUME_STEPS}); step // {VOLUME_STRIDE} answers "
             f"{step // VOLUME_STRIDE}, which is a different slice of time"
         )
-        memo = live.page["info"][app.VOLUME_ABS_KEY]
-        on_screen = float(np.max(np.asarray(memo["image"].point_data["e_abs"])))
-        assert on_screen == pytest.approx(
-            float(np.max(volume[expected_frame])), rel=1e-6
-        ), (
-            f"the image on screen peaks at {on_screen!r}, but volume frame "
-            f"{expected_frame} peaks at {float(np.max(volume[expected_frame]))!r} "
-            "- the frame the bookkeeping named is not the frame that was drawn"
-        )
+        for axis in ("y", "z"):
+            panel = _panel(live, axis)
+            shown = panel["shown"]
+            assert shown is not None, (
+                f"the {axis} panel recorded no bracketing captures at all"
+            )
+            lower, upper, weight = shown
+            assert (lower, upper) == (expected_frame, expected_frame + 1), (
+                f"the {axis} panel blends captures {lower} and {upper} at step "
+                f"{step}, but the recorded frame is {expected_frame}: the "
+                "picture is blended across the wrong pair of captures"
+            )
+            assert 0.0 < weight < 1.0, (
+                f"the {axis} panel's blend weight is {weight}: it is painted "
+                "from a single capture, so the layer stutters between stored "
+                "frames instead of moving with the sim time"
+            )
+            first = slice_of(lower, axis, panel)
+            second = slice_of(upper, axis, panel)
+            blended = first + (second - first) * weight
+            on_panel = _panel_samples(live, axis)
+            assert np.allclose(on_panel, blended, rtol=1e-6, atol=0.0), (
+                f"the {axis} panel does not hold the blend of captures "
+                f"{lower} and {upper} at {weight}, the weight the entry "
+                "reports: the picture and the bookkeeping name different time"
+            )
 
 
 def test_a_cache_hit_still_reports_the_step_being_asked_for(bucket_page):
@@ -736,6 +803,10 @@ def test_the_layer_cannot_grow_with_the_number_of_frames_watched(volume_page):
     redraw that lands on the frame already on screen rebuilds nothing.  If either
     half regressed, watching a clip would pile up one image per frame - and the
     last one to leave also removes exactly its own actors and nothing else.
+
+    The drop takes the layer's BAR with it, and a bar is an actor on the
+    plotter, so the scene left behind is the baseline minus the layer's own
+    actors minus that one bar.
     """
     live = volume_page
     info = live.page["info"]
@@ -760,6 +831,7 @@ def test_the_layer_cannot_grow_with_the_number_of_frames_watched(volume_page):
     )
 
     dropped = len(_layer_entry(live)["actors"])
+    assert dropped, "the layer records no actors while it is on the plotter"
 
     try:
         info["e_abs_volume"] = None
@@ -768,10 +840,15 @@ def test_the_layer_cannot_grow_with_the_number_of_frames_watched(volume_page):
             "the layer survived a dump with no |E| volume: the entry and the "
             "screen no longer agree"
         )
-        assert len(live.plotter.actors) == baseline - dropped, (
+        assert CUT_BAR not in live.plotter.scalar_bars, (
+            f"the bar titled {CUT_BAR!r} outlived the layer: it grades a range "
+            "nothing on the plotter is painted on"
+        )
+        assert len(live.plotter.actors) == baseline - dropped - 1, (
             f"dropping the layer left {len(live.plotter.actors)} actors, "
-            f"expected {baseline - dropped} ({baseline} minus the {dropped} the "
-            "layer owned): it removed more or less than its own"
+            f"expected {baseline - dropped - 1} ({baseline} minus the {dropped} "
+            "the layer owned, minus the actor its bar took): it removed more or "
+            "less than its own"
         )
     finally:
         info["e_abs_volume"] = volume
@@ -1084,9 +1161,10 @@ def test_the_plan_maps_the_boundaries_and_the_tail(desync_page):
 
 
 # ---------------------------------------------------------------------------
-# THE TWO COLOUR BARS.  The plane sheets and the |E| volume are two DIFFERENT
-# fields on two different scales (the FFT normalisation makes the volume ~2053x
-# smaller in V/m), so each needs its own bar - and, because a title is pyvista's
+# THE TWO COLOUR BARS.  The plane sheets and the |E| cut panels are two
+# DIFFERENT readings - the sheets on the dump's own ``color_range``, the panels
+# on the recording's |E| range - so each needs its own bar, and, because a title
+# is pyvista's
 # KEY for a bar, "own bar" is a claim about the title as much as about the
 # numbers: a second bar added under an existing title is MERGED with it, and the
 # range becomes the UNION of both mappers'.  Everything below reads the bar off
@@ -1095,10 +1173,10 @@ def test_the_plan_maps_the_boundaries_and_the_tail(desync_page):
 # ---------------------------------------------------------------------------
 
 
-# The |E| bar's title carries the colour RAMP the picture was drawn under (log,
-# or linear on a pyvista that refused ``log_scale``), so it is read off the
-# page's own resolver rather than written out a second time here.
-VOLUME_BAR = app._volume_bar_title()
+# The layer's own bar grades the two cut PANELS on the recording's range; its
+# title is the module's constant here (test 5 writes both titles out as
+# literals, which is where a rename is caught).
+CUT_BAR = app.CUT_BAR_TITLE
 
 
 def _bar(live, title: str):
@@ -1132,9 +1210,8 @@ def _bar_span(bar) -> tuple:
 def test_the_page_stands_exactly_two_bars_named_for_the_two_fields(tmp_path):
     """TWO bars, titled for the two fields - at boot and after.
 
-    The |E| bar's title also NAMES the colour RAMP it was drawn with (log, or
-    linear on a pyvista that refused ``log_scale``); the literals below are the
-    log ramp's.
+    The |E| bar grades the two CUT PANELS on the recording's own range, and its
+    title says which cuts it is a reading of.
 
     WHY the titles are written out as literals here: they are what a reader of
     the picture sees, and they are pyvista's keys.  Asserting them against the
@@ -1152,7 +1229,7 @@ def test_the_page_stands_exactly_two_bars_named_for_the_two_fields(tmp_path):
 
         assert set(live.plotter.scalar_bars.keys()) == {
             app.PLANE_BAR_TITLE,
-            VOLUME_BAR,
+            CUT_BAR,
         }, (
             "the first picture the page draws stands "
             f"{sorted(live.plotter.scalar_bars.keys())}, not one bar for the "
@@ -1160,11 +1237,11 @@ def test_the_page_stands_exactly_two_bars_named_for_the_two_fields(tmp_path):
         )
         assert set(live.plotter.scalar_bars.keys()) == {
             "Ez (Linear)",
-            "|E| (Log)",
+            "|E| at the cuts [V/m]",
         }, (
             "the bars are titled "
             f"{sorted(live.plotter.scalar_bars.keys())}, not "
-            '{"Ez (Linear)", "|E| (Log)"}: a title is the '
+            '{"Ez (Linear)", "|E| at the cuts [V/m]"}: a title is the '
             "key pyvista stores a bar under, and it is what the reader is told "
             "the colours mean"
         )
@@ -1174,7 +1251,7 @@ def test_the_page_stands_exactly_two_bars_named_for_the_two_fields(tmp_path):
             live.draw(index, "ycut")
             assert set(live.plotter.scalar_bars.keys()) == {
                 app.PLANE_BAR_TITLE,
-                VOLUME_BAR,
+                CUT_BAR,
             }, (
                 f"after drawing frame slider {index} the page stands "
                 f"{sorted(live.plotter.scalar_bars.keys())}: a draw added or "
@@ -1215,7 +1292,7 @@ def test_the_volume_bar_never_touches_the_plane_bar(volume_page):
         "volume leaves it alone"
     )
 
-    volume_bar = _bar(live, VOLUME_BAR)
+    volume_bar = _bar(live, CUT_BAR)
     assert volume_bar is not plane, (
         "the plane and the |E| volume share ONE bar object: two fields on two "
         "scales cannot be read off one scale"
@@ -1266,7 +1343,7 @@ def test_watching_the_clip_piles_up_neither_bars_nor_actors(volume_page):
         )
         assert set(live.plotter.scalar_bars.keys()) == {
             app.PLANE_BAR_TITLE,
-            VOLUME_BAR,
+            CUT_BAR,
         }, (
             f"after {step + 1} frame steps the page stands "
             f"{sorted(live.plotter.scalar_bars.keys())}"
@@ -1277,7 +1354,7 @@ def test_watching_the_clip_piles_up_neither_bars_nor_actors(volume_page):
         )
 
     plane_span = _bar_span(_bar(live, app.PLANE_BAR_TITLE))
-    volume_span = _bar_span(_bar(live, VOLUME_BAR))
+    volume_span = _bar_span(_bar(live, CUT_BAR))
     assert (
         plane_span[1] <= volume_span[0] or volume_span[1] <= plane_span[0]
     ), (
@@ -1287,7 +1364,7 @@ def test_watching_the_clip_piles_up_neither_bars_nor_actors(volume_page):
     )
     for name, span in (
         (app.PLANE_BAR_TITLE, plane_span),
-        (VOLUME_BAR, volume_span),
+        (CUT_BAR, volume_span),
     ):
         assert 0.0 <= span[0] < span[1] <= 1.0, (
             f"the bar titled {name!r} spans {span} of the viewport, which is "
@@ -1658,99 +1735,117 @@ def _cut_sheet_plane(live, axis: str) -> float:
 
 
 def test_dragging_the_cut_slider_moves_the_sheet(volume_page):
-    """The cut is part of the cache KEY, so a moved slider REPAINTS the sheets.
+    """The cut is part of the cache KEY, so a moved slider REPAINTS the panel.
 
-    THE TRAP this pins: ``_draw_volume_layer`` caches on
-    ``(page, volume frame, load, port, cut_y, cut_z)``.  A cut that
-    stayed out of that key would make the second draw below a CACHE HIT - the
-    early return keeps the sheets where the first draw put them, and the
-    slider looks dead until the frame slider reaches another stored volume
-    frame.  So ``handles`` is deliberately LEFT ALONE between the two draws:
-    the only thing that changes is the cut index.
+    THE TRAP this pins: the layer caches on the frame it paints AND on both cut
+    indices.  A cut that stayed out of that key would make the second draw below
+    a CACHE HIT - the early return keeps the panels where the first draw put
+    them, and the slider looks dead until the frame slider reaches another
+    stored volume frame.  So ``handles`` is deliberately LEFT ALONE between the
+    draws: the only thing that changes is the cut index.
+
+    Both ends of each slider are set EXPLICITLY: the default cut is already the
+    middle of the lattice, so a test that compared the default against the
+    middle would be comparing one draw with itself and asserting nothing.
+    Position and samples are both read off the panel's OWN grid.
     """
     live = volume_page
     info = live.page["info"]
     index = 3
+    layout = app._cut_layout(info, 0, 0)
+    assert layout["source"] == "volume", (
+        f"the cut layout was measured against {layout['source']!r}, not the |E| "
+        "volume: the sample counts below are the wrong lattice"
+    )
+    cell = float(layout["cell_mm"])
+    n_j = int(layout["n_j"])
+    n_k = int(layout["n_k"])
     was_y = getattr(live.state, "cut_y", None)
     was_z = getattr(live.state, "cut_z", None)
     try:
         # --- the z cut -----------------------------------------------------
-        live.state.cut_z = None
+        live.state.cut_z = n_k - 1
         live.draw(index, "ycut")
-        first = _layer_entry(live)
-        n_k = app._cut_layout(info, 0, 0)["n_k"]
-        mid = n_k // 2
-        live.state.cut_z = mid
-        live.draw(index, "ycut")
-        after_mid = _layer_entry(live)
-        assert after_mid is not first, (
-            "moving the z cut reused the layer entry instead of rebuilding it: "
-            "cut_z does not participate in the cache key, so the next draw of "
-            "this same frame is a HIT and the sheet never moves"
+        last = _layer_entry(live)
+        assert _panel(live, "z")["k"] == n_k - 1, (
+            f"cut_z = {n_k - 1} drew the z panel at k = {_panel(live, 'z')['k']}"
         )
-        plane_mid = _cut_sheet_plane(live, "z")
-        cell = _lattice_cell(live)
+        plane_last = float(_panel(live, "z")["grid"].origin[2])
+        samples_last = _panel_samples(live, "z").copy()
+        y_samples = _panel_samples(live, "y").copy()
+
         live.state.cut_z = 0
         live.draw(index, "ycut")
-        assert _layer_entry(live) is not after_mid, (
-            "moving the z cut to its first sample was a cache HIT: the layer "
-            "was not rebuilt"
+        assert _layer_entry(live) is not last, (
+            "moving the z cut reused the layer entry instead of rebuilding it: "
+            "cut_z does not participate in the cache key, so the next draw of "
+            "this same frame is a HIT and the panel never moves"
         )
-        plane_first = _cut_sheet_plane(live, "z")
-        assert plane_first != plane_mid, (
-            f"the z sheet is at z = {plane_first} mm for BOTH cut_z = 0 and "
-            f"cut_z = {mid}: the slider moved and the sheet did not"
+        assert _panel(live, "z")["k"] == 0, (
+            f"cut_z = 0 drew the z panel at k = {_panel(live, 'z')['k']}"
         )
-        assert abs(plane_mid - plane_first) == pytest.approx(abs(mid) * cell, abs=1e-6), (
-            f"the z sheet went from z = {plane_first} mm at cut_z = 0 to "
-            f"z = {plane_mid} mm at cut_z = {mid}, a move of "
-            f"{abs(plane_mid - plane_first)} mm: {abs(mid)} slider step(s) on "
-            f"a {cell} mm lattice is a move of {abs(mid) * cell} mm, so the "
-            "sheet is not travelling one cell per step"
-        )
-        assert plane_first < plane_mid, (
-            f"cut_z = 0 drew the z sheet at {plane_first} mm and cut_z = {mid} "
-            f"drew it at {plane_mid} mm: a LARGER k must be a larger "
+        plane_first = float(_panel(live, "z")["grid"].origin[2])
+        assert plane_first < plane_last, (
+            f"cut_z = 0 drew the z panel at z = {plane_first} mm and cut_z = "
+            f"{n_k - 1} drew it at {plane_last} mm: a LARGER k must be a larger "
             "coordinate, so the two cut axes are swapped"
+        )
+        assert plane_last - plane_first == pytest.approx(
+            (n_k - 1) * cell, abs=1e-9
+        ), (
+            f"the z panel went from z = {plane_first} mm at cut_z = 0 to "
+            f"z = {plane_last} mm at cut_z = {n_k - 1}: {n_k - 1} slider step(s)"
+            f" on a {cell} mm lattice is a move of {(n_k - 1) * cell} mm, so the"
+            " panel is not travelling one cell per step"
+        )
+        assert not np.array_equal(_panel_samples(live, "z"), samples_last), (
+            "the z panel sits at a different cut but carries the SAME samples: "
+            "the slider moved the shell and left the field it cuts"
+        )
+        assert np.array_equal(_panel_samples(live, "y"), y_samples), (
+            "moving the z cut changed the y panel's samples: the two sliders "
+            "are not independent of each other"
         )
 
         # --- the y cut -----------------------------------------------------
         live.state.cut_z = was_z
         live.draw(index, "ycut")
         before_y = _layer_entry(live)
-        n_j = app._cut_layout(info, 0, 0)["n_j"]
+        y_samples = _panel_samples(live, "y").copy()
         live.state.cut_y = 0
         live.draw(index, "ycut")
         assert _layer_entry(live) is not before_y, (
-            "moving the y cut reused the layer entry: cut_y is not in the "
-            "cache key, so the y sheet cannot move"
+            "moving the y cut reused the layer entry: cut_y is not in the cache "
+            "key, so the y panel cannot move"
         )
-        plane_y = _cut_sheet_plane(live, "y")
+        assert _panel(live, "y")["j"] == 0, (
+            f"cut_y = 0 drew the y panel at j = {_panel(live, 'y')['j']}"
+        )
+        plane_y = float(_panel(live, "y")["grid"].origin[1])
         live.state.cut_y = n_j - 1
         live.draw(index, "ycut")
-        plane_y_last = _cut_sheet_plane(live, "y")
-        assert plane_y_last != plane_y, (
-            f"the y sheet is at y = {plane_y} mm for BOTH cut_y = 0 and "
-            f"cut_y = {n_j - 1}: the slider moved and the sheet did not"
+        assert _panel(live, "y")["j"] == n_j - 1, (
+            f"cut_y = {n_j - 1} drew the y panel at j = "
+            f"{_panel(live, 'y')['j']}"
         )
-        assert abs(plane_y_last - plane_y) == pytest.approx(
-            abs(n_j - 1) * cell, abs=1e-6
-        ), (
-            f"the y sheet went from y = {plane_y} mm at cut_y = 0 to "
-            f"y = {plane_y_last} mm at cut_y = {n_j - 1}, a move of "
-            f"{abs(plane_y_last - plane_y)} mm: {n_j - 1} slider step(s) on "
-            f"a {cell} mm lattice is a move of {(n_j - 1) * cell} mm, so the "
-            "sheet is not travelling one cell per step"
-        )
+        plane_y_last = float(_panel(live, "y")["grid"].origin[1])
         assert plane_y_last > plane_y, (
-            f"cut_y = 0 drew the y sheet at {plane_y} mm and cut_y = "
+            f"cut_y = 0 drew the y panel at y = {plane_y} mm and cut_y = "
             f"{n_j - 1} drew it at {plane_y_last} mm: a LARGER j must be a "
             "larger coordinate, so the two cut axes are swapped"
         )
-        # ONE volume beside the two sheets, whatever the cuts are: moving a cut
-        # rebuilds the layer, and a rebuild that left the old volume on the
-        # plotter would occlude the new one.
-        assert _volume_actor(live) is not None
+        assert plane_y_last - plane_y == pytest.approx(
+            (n_j - 1) * cell, abs=1e-9
+        ), (
+            f"the y panel went from y = {plane_y} mm at cut_y = 0 to "
+            f"y = {plane_y_last} mm at cut_y = {n_j - 1}: {n_j - 1} slider"
+            f" step(s) on a {cell} mm lattice is a move of {(n_j - 1) * cell} mm,"
+            " so the panel is not travelling one cell per step"
+        )
+        assert not np.array_equal(_panel_samples(live, "y"), y_samples), (
+            "the y panel sits at a different cut but carries the SAME samples: "
+            "the slider moved the shell and left the field it cuts"
+        )
     finally:
         live.state.cut_y = was_y
         live.state.cut_z = was_z
@@ -1808,10 +1903,8 @@ def test_a_page_policy_alone_draws_the_layer(tmp_path):
     station, so the page's policy is True - and the layer must be drawn with
     ``SHOW_VOLUME_LAYER_DEFAULT = False`` and no environment variable.  The
     converse is asserted the other way round, through ``_show``: the box
-    speaking OFF must take the layer and the volume OFF the plotter.
+    speaking OFF must take the layer and its panels OFF the plotter.
     """
-    import pyvista
-
     before = dict(app._VOLUME_LAYER_STATE)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(app, "SHOW_VOLUME_LAYER_DEFAULT", False)
@@ -1837,15 +1930,28 @@ def test_a_page_policy_alone_draws_the_layer(tmp_path):
                 "the page recorded a volume_layer entry with no actors: the "
                 "policy said draw and nothing was drawn"
             )
-            volume = _volume_actor(live)
-            assert isinstance(volume, pyvista.Volume), (
-                f"the layer's single volume is {type(volume)!r}, not a "
-                "pyvista.Volume"
+            assert [panel["axis"] for panel in entry["panels"]] == ["y", "z"], (
+                "the policy drew the layer without its two cut panels: "
+                f"{[panel['axis'] for panel in entry['panels']]}"
             )
+            drawn = list(entry["actors"])
+            on_screen = list(live.plotter.actors.values())
+            assert all(actor in on_screen for actor in drawn), (
+                "the layer recorded actors that are not on the plotter: the "
+                "entry and the screen disagree about what the policy drew"
+            )
+            for axis in ("y", "z"):
+                samples = _panel_samples(live, axis)
+                assert samples.size > 1, (
+                    f"the {axis} panel carries {samples.size} sample(s): "
+                    "nothing of the field is painted on it"
+                )
             # ... and it survives a redraw at another frame slider position.
             live.draw(1, "ycut")
-            assert _volume_actor(live) is not None, (
-                "redrawing at another position lost the volume the policy drew"
+            axes = [panel["axis"] for panel in _layer_entry(live)["panels"]]
+            assert axes == ["y", "z"], (
+                f"redrawing at another position left the panels {axes}: a panel "
+                "the policy drew was lost"
             )
 
             # THE CONVERSE, last: the box speaking OFF wins over the page.
@@ -1860,12 +1966,10 @@ def test_a_page_policy_alone_draws_the_layer(tmp_path):
                 "not leave it on the plotter"
             )
             stray = [
-                actor
-                for actor in live.plotter.actors.values()
-                if isinstance(actor, pyvista.Volume)
+                actor for actor in drawn if actor in live.plotter.actors.values()
             ]
             assert not stray, (
-                f"{len(stray)} pyvista.Volume actor(s) are still on the "
+                f"{len(stray)} actor(s) of the dropped layer are still on the "
                 "plotter after the switch went OFF: they would keep painting "
                 "the |E| layer the page says is off"
             )
