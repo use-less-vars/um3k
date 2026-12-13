@@ -92,7 +92,6 @@ def wiring(monkeypatch, tmp_path):
     recorders = {
         "print_keys": _Recorder(),
         "run_web_vis": _Recorder(),
-        "run_web": _Recorder(),
     }
     for name, recorder in recorders.items():
         monkeypatch.setattr(poc_app, name, recorder)
@@ -112,10 +111,7 @@ def test_main_sends_a_field_dump_to_the_unified_shell(wiring):
     rc = _main(info, wiring)
 
     assert rc == 0, f"main returned {rc}"
-    assert len(wiring["run_web"].calls) == 0, (
-        "a field dump was handed to run_web: "
-        f"{wiring['run_web'].calls}"
-    )
+    assert not hasattr(poc_app, "run_web")
     assert len(wiring["run_web_vis"].calls) == 1, (
         "the unified shell was not called once for a field dump: "
         f"{wiring['run_web_vis'].calls}"
@@ -144,7 +140,7 @@ def test_main_still_sends_a_vis_dump_to_the_unified_shell(wiring):
     rc = _main(info, wiring)
 
     assert rc == 0, f"main returned {rc}"
-    assert len(wiring["run_web"].calls) == 0
+    assert not hasattr(poc_app, "run_web")
     assert len(wiring["run_web_vis"].calls) == 1, (
         "the unified shell was not called once for an animation dump: "
         f"{wiring['run_web_vis'].calls}"
@@ -168,5 +164,5 @@ def test_main_list_keys_returns_before_either_shell(wiring):
     (args, kwargs) = wiring["print_keys"].calls[0]
     assert args[0] is info, "print_keys was handed something other than the info"
     assert kwargs == {}
-    assert wiring["run_web"].calls == []
+    assert not hasattr(poc_app, "run_web")
     assert wiring["run_web_vis"].calls == []

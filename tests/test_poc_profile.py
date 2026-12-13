@@ -701,7 +701,6 @@ def wiring(monkeypatch, tmp_path):
     recorders = {
         "print_keys": _Recorder(),
         "run_web_vis": _Recorder(),
-        "run_web": _Recorder(),
     }
     for name, recorder in recorders.items():
         monkeypatch.setattr(poc_app, name, recorder)

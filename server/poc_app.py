@@ -1230,6 +1230,62 @@ def _volume_layer_enabled() -> bool:
 
 
 # ---------------------------------------------------------------------------
+# HOW FAR THE |E| VOLUME IS SEEN THROUGH (default 0.25)
+#
+# WHY: the volume is handed to pyvista with no ``opacity`` argument at all, i.e.
+# at pyvista's own default, and it is drawn OVER the two cut sheets - which are
+# at 0.75 - so the field the layer exists to annotate is read through a box that
+# never said how far it could be seen through. 0.25 is the reading the substrate
+# slab's slider already encodes (a layer ANNOTATES a field, so it is seen
+# through), applied to the one volume this app draws.
+#
+# WHAT IT IS NOT: a default change anywhere else. The layer is OFF by default
+# (``SHOW_VOLUME_LAYER_DEFAULT`` above), so a bare run still draws no volume at
+# all and this number decides nothing about that - only HOW the layer looks once
+# something has asked for it.
+#
+# A PLAIN DICT, not a ``state`` attribute, for the same reason
+# ``_VOLUME_LAYER_STATE`` above keeps one: ``_draw_volume_scene`` is a
+# MODULE-level drawer that the plane page and the vis page (through
+# ``_draw_volume_layer``) both call, and the boot sheets are built BEFORE
+# ``server.state`` exists - a drawer that reached into state would NameError on
+# the very first frame. ``"value"`` is None until a control speaks, and None is
+# "no opinion yet", so a draw that happens before the page exists still gets the
+# default. What is NOT duplicated is the reader: every consumer asks
+# ``_volume_opacity`` below, so there is exactly one place that answers.
+# ---------------------------------------------------------------------------
+
+VOLUME_OPACITY_DEFAULT = 0.25
+
+_VOLUME_OPACITY_STATE: dict = {"value": None}
+
+
+def _volume_opacity() -> float:
+    """How opaque the 3-D |E| volume is drawn, clamped to 0.0..1.0.
+
+    THE ONE READER of that question - do not add a second. It cannot raise and
+    it cannot return nonsense: this is called from INSIDE a draw (see
+    ``_draw_volume_scene``), on a value a slider, a handler or a test may have
+    written as anything at all, and a picture is never worth failing for.
+    ``None`` in the cell means no control has spoken yet, so the module default
+    answers - see the comment above for why the cell is a dict.
+    """
+    try:
+        value = _VOLUME_OPACITY_STATE["value"]
+    except Exception:  # noqa: BLE001 - a missing cell is the default
+        return VOLUME_OPACITY_DEFAULT
+    if value is None:
+        return VOLUME_OPACITY_DEFAULT
+    try:
+        opacity = float(value)
+    except (TypeError, ValueError):  # noqa: BLE001 - a bad write is the default
+        return VOLUME_OPACITY_DEFAULT
+    if not (opacity == opacity):  # NaN compares unequal to itself
+        return VOLUME_OPACITY_DEFAULT
+    return min(1.0, max(0.0, opacity))
+
+
+# ---------------------------------------------------------------------------
 # THE PICTURE IS RENDERED BY THE SERVER UNLESS ASKED OTHERWISE (POC_LOCAL_VIEW)
 #
 # WHY: mode="server" (PyVistaRemoteView) renders here and streams the image, so
@@ -4043,6 +4099,108 @@ def _plotter_pushes_on_render(plotter) -> bool:
         return False
 
 
+# ---------------------------------------------------------------------------
+# A PICTURE THAT STOPPED ARRIVING MUST BE SAYABLE (the delivery notice)
+#
+# WHY: every still in the app goes through ``_push_still``, and until this
+# existed a push that RAISED cost one stderr line - read only by whoever was
+# looking at the server's terminal - plus a ``False`` that every caller but
+# ``_tick_render_and_push`` throws away. ``state.error``, ``state.status``,
+# ``notify``, ``snackbar`` and ``toast`` have zero hits in this file, so a browser
+# whose frames had stopped arriving had no way to learn it: the page simply
+# froze, which the person in front of it cannot tell apart from a slow one.
+#
+# WHAT THIS IS: the first user-facing delivery channel - a run of CONSECUTIVE
+# failed pushes, the sentence that run earns once it reaches
+# ``DELIVERY_FAILURE_NOTICE_AT``, and a ``push_failed:<site>`` profile counter so
+# a probe run can say WHICH control was losing frames. The stdout/stderr
+# contract of ``_push_still`` is untouched (a test pins the message and both
+# return values); this only adds what the PAGE can see.
+#
+# A PLAIN DICT, not ``state``, for the reason every other module cell here keeps
+# one: ``_push_still`` runs from tick closures and from tools that never had a
+# ``server.state``, and it must not NameError there. The page reads the sentence
+# through ONE reader, ``_delivery_notice``; ``run_web_vis`` publishes it to
+# ``state.delivery_notice`` on the frames it already repaints.
+#
+# ``"boot"`` is the OTHER thing the page has to be told: the --local-view
+# sentence, which used to reach the server's stdout and nothing else. Folded in
+# here so there is ONE strip and one channel rather than two.
+# ---------------------------------------------------------------------------
+
+DELIVERY_FAILURE_NOTICE_AT = 3
+
+_DELIVERY_STATE: dict = {"failed": 0, "notice": "", "boot": ""}
+
+
+def _delivery_notice_text(site, failed) -> str:
+    """The sentence a run of ``failed`` consecutive dropped frames has earned.
+
+    Empty below ``DELIVERY_FAILURE_NOTICE_AT``: ONE dropped frame is a browser tab
+    being resized, and a notice that fires on it would be the page's boy who cried
+    wolf. From there on the sentence names the count and the SITE (the short
+    spelling ``_push_still`` already accounts pushes to, never anything derived
+    from input), so the reader knows which control stopped delivering.
+    """
+    try:
+        count = int(failed)
+    except (TypeError, ValueError):  # noqa: BLE001 - no count, nothing to say
+        return ""
+    if count < DELIVERY_FAILURE_NOTICE_AT:
+        return ""
+    return (
+        "picture not updating: %d deliveries in a row for '%s' failed on the "
+        "server, so the last image on screen is frozen - the server log names "
+        "the reason for each one" % (count, site)
+    )
+
+
+def _delivery_record(site, delivered) -> None:
+    """Record ONE delivery attempt, and re-word the notice when it changes.
+
+    Called from ``_push_still`` on BOTH paths, so ``failed`` is a run of
+    CONSECUTIVE failures: a delivered frame resets it. The profile counter is
+    bumped only on a FAILURE, and only with the probe on - the success path must
+    keep costing exactly the two counts it always did.
+
+    The sentence is written only when it CHANGES (empty -> the notice when a run
+    crosses the threshold, the notice -> empty when a frame arrives again), so a
+    page that is delivering frames writes nothing at all. A freeze that continues
+    re-words it as the count grows - one short string, against the image push it
+    is already failing to make. NEVER raises: a counter is not the picture.
+    """
+    try:
+        if delivered:
+            _DELIVERY_STATE["failed"] = 0
+        else:
+            _DELIVERY_STATE["failed"] = int(_DELIVERY_STATE.get("failed", 0)) + 1
+            if _PROFILE["enabled"]:
+                # Named OUTSIDE the ``push:`` prefix on purpose: a failure is not
+                # an image that left, and the two lists are never added together.
+                _profile_count("push_failed:" + site)
+        notice = _delivery_notice_text(site, _DELIVERY_STATE["failed"])
+    except Exception:  # noqa: BLE001 - a counter is never the picture
+        return
+    if notice != _DELIVERY_STATE.get("notice"):
+        _DELIVERY_STATE["notice"] = notice
+
+
+def _delivery_notice() -> str:
+    """What the page should say about delivery, or "" when there is nothing.
+
+    THE ONE READER of the two sentences this app can show about a live picture:
+    the boot notice about a browser-rendered page (``run_web_vis`` seeds it), and
+    the delivery notice a run of failed pushes earns. Joined here rather than at
+    the page so a caller cannot show one and forget the other.
+    """
+    try:
+        boot = str(_DELIVERY_STATE.get("boot", "") or "")
+        live = str(_DELIVERY_STATE.get("notice", "") or "")
+    except Exception:  # noqa: BLE001 - a sentence is never the picture
+        return ""
+    return " ".join(part for part in (boot, live) if part)
+
+
 def _push_still(view_handle, site) -> bool:
     """Ship ONE still through ``view_handle``. True when an image really left.
 
@@ -4071,12 +4229,19 @@ def _push_still(view_handle, site) -> bool:
     except Exception as exc:  # noqa: BLE001 - a lost frame is not the loop
         _stall_flush_cancel(stall)
         print(f"[poc_app] view update skipped: {exc}", file=sys.stderr)
+        # The frame is lost; say so on the page too (see _delivery_record). The
+        # message above and the False below are the contract tests pin - this
+        # line only decides whether the page gets told.
+        _delivery_record(site, False)
         return False
     _stall_flush_end(stall)
     if _PROFILE["enabled"]:
         # With the suite off this costs one bool read.
         _profile_count("push")
         _profile_count("push:" + site)
+    # Delivered: the run of failures ends here, and the notice clears itself. No
+    # counter is bumped on this path - this image is the one counted above.
+    _delivery_record(site, True)
     return True
 
 
@@ -4777,6 +4942,27 @@ def _profile_summary_text() -> str:
     out.append(
         "push_by_site: "
         + (" ".join("%s=%d" % (name, value) for name, value in sites) or "none")
+    )
+    # The OTHER half of that breakdown: which site's stills FAILED. A dropped
+    # frame used to cost a False most callers discard (see ``_push_still``), so a
+    # run could report every push it ever counted and never say that some never
+    # arrived. ``push_failed:<site>`` is deliberately OUTSIDE the ``push:`` prefix
+    # above - a failure is not an image that left, and the two lists are never
+    # added together - and its own line keeps the add-up check readable.
+    failed_sites = sorted(
+        (
+            (name[len("push_failed:"):], int(value))
+            for name, value in counts.items()
+            if name.startswith("push_failed:")
+        ),
+        key=lambda item: (-item[1], item[0]),
+    )
+    out.append(
+        "push_failed_by_site: "
+        + (
+            " ".join("%s=%d" % (name, value) for name, value in failed_sites)
+            or "none"
+        )
     )
     noop = sum(int(agg["noop"]) for agg in _PROFILE["sheets"].values())
     repaints = sum(int(agg["repaints"]) for agg in _PROFILE["sheets"].values())
@@ -6602,20 +6788,6 @@ def _structure_option_label(structure) -> str:
     return f"{label} [" + " | ".join(parts) + "]"
 
 
-def _structure_options(structures=None) -> list:
-    """Picker items: disabled EXACTLY where the entry has no field dump."""
-    items = []
-    for entry in load_structures() if structures is None else structures:
-        sid = entry.get("id")
-        if not isinstance(sid, str):
-            continue
-        item = {"title": _structure_option_label(entry), "value": sid}
-        if _structure_is_record_only(entry):
-            item["props"] = {"disabled": True}
-        items.append(item)
-    return items
-
-
 def _git_head_short():
     """The commit HEAD points at, read with pathlib only - no subprocess.
 
@@ -7312,19 +7484,6 @@ def _port_wave_rows(port_waves) -> list[str]:
     return rows
 
 
-def _port_caption(port_waves, reason) -> str:
-    """One line naming the file, and what this panel is not."""
-    if port_waves is None:
-        return f"no station phasors to show: {reason}"
-    return (
-        f"{_PORT_TITLE} - {port_waves['n_stations']} stations from "
-        f"{Path(port_waves['file']).name}; markers only, nothing refitted here "
-        f"(beta_two {_fmt(port_waves.get('beta_two'), 4)} rad/m, beta_used "
-        f"{_fmt(port_waves.get('beta_used'), 4)} rad/m, status "
-        f"{port_waves.get('status') or 'not recorded'})"
-    )
-
-
 def _load_series_caption(load_series, reason) -> str:
     """One line naming the trace's file, its sample count and its element.
 
@@ -7352,84 +7511,6 @@ def _load_series_caption(load_series, reason) -> str:
         f"{Path(load_series.get('file') or 'the dump').name}, terminating the "
         f"cut in {element}"
     )
-
-
-def build_port_wave_chart(port_waves) -> dict:
-    """Render the recorded station phasors to a PNG data URI.
-
-    Two panels - voltage and current - markers only, against x in mm. Guarded
-    exactly like build_frequency_chart: matplotlib is imported lazily and a broken
-    installation costs the picture, never the page, because the caller falls back
-    to ``rows``. Nothing is fitted, smoothed or extrapolated off the station span.
-    """
-    rows = _port_wave_rows(port_waves)
-    try:
-        import base64
-        import io
-
-        import matplotlib
-
-        try:
-            matplotlib.use("Agg")
-        except Exception:  # noqa: BLE001 - an existing backend is acceptable
-            pass
-        import matplotlib.pyplot as plt
-    except Exception as exc:  # noqa: BLE001 - text rows instead of a picture
-        print(f"[poc_app] no port-wave chart (matplotlib unusable: {exc})", file=sys.stderr)
-        return {"image": None, "rows": rows, "reason": f"matplotlib unusable: {exc}"}
-
-    x_mm = [station["x_m"] * 1e3 for station in port_waves["stations"]]
-    try:
-        fig, (ax_v, ax_i) = plt.subplots(1, 2, figsize=(6.0, 1.9), dpi=110)
-        for ax, field_re, field_im, colour, symbol in (
-            (ax_v, "v_re", "v_im", "#1f77b4", "V"),
-            (ax_i, "i_re", "i_im", "#d62728", "I"),
-        ):
-            ax.plot(
-                x_mm,
-                [station[field_re] for station in port_waves["stations"]],
-                "o",
-                color=colour,
-                markersize=5,
-                linestyle="none",
-                label=f"{symbol} re",
-            )
-            ax.plot(
-                x_mm,
-                [station[field_im] for station in port_waves["stations"]],
-                "s",
-                color=colour,
-                markerfacecolor="none",
-                markeredgewidth=1.1,
-                markersize=5,
-                linestyle="none",
-                label=f"{symbol} im",
-            )
-            ax.set_xlabel("x [mm]", fontsize=7)
-            ax.tick_params(labelsize=6)
-            ax.grid(True, color="#dddddd", linewidth=0.5)
-            ax.legend(fontsize=6, frameon=False, loc="best")
-        ax_v.set_ylabel("voltage, as recorded", fontsize=7)
-        ax_i.set_ylabel("current, as recorded", fontsize=7)
-        fig.suptitle(
-            f"{_PORT_TITLE} - beta_two {_fmt(port_waves.get('beta_two'), 4)}, "
-            f"beta_used {_fmt(port_waves.get('beta_used'), 4)}, status "
-            f"{port_waves.get('status') or 'not recorded'}, "
-            f"n = {port_waves['n_stations']}",
-            fontsize=6.5,
-        )
-        fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.90))
-        buffer = io.BytesIO()
-        fig.savefig(buffer, format="png", bbox_inches="tight")
-        plt.close(fig)
-        png = buffer.getvalue()
-    except Exception as exc:  # noqa: BLE001 - never take the server down
-        print(f"[poc_app] port-wave chart skipped: {exc}", file=sys.stderr)
-        return {"image": None, "rows": rows, "reason": f"chart render failed: {exc}"}
-
-    uri = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
-    print(f"[poc_app] port-wave chart: {len(png)} PNG bytes")
-    return {"image": uri, "rows": rows, "reason": None, "png_bytes": len(png)}
 
 
 def build_port_series_chart(load_series) -> dict:
@@ -9794,46 +9875,6 @@ def build_grid(info: dict, stations_mm=None) -> "pyvista.ImageData":
     return image
 
 
-def create_plotter(info: dict):
-    # Deferred import: pyvista is only needed once we actually render.
-    import pyvista as pv
-
-    # No record is read here (create_plotter only ever sees ``info``), so the
-    # axis is whatever the dump itself carries: a recorded ``station_x_m`` when
-    # the npz has one, the stated uniform assumption when it has not. Every
-    # later frame comes from _draw_scene, which passes the record-backed axis it
-    # was handed in ``planes``.
-    stations_mm, _stations_src = _station_axis_mm(info)
-    grid = build_grid(info, stations_mm)
-    n_st = info[PLANE_KEY].shape[0]
-    cell_mm = _cell_mm(info)
-
-    # Off-screen rendering: the server host needs no display.
-    plotter = pv.Plotter(off_screen=True)
-    plotter.set_background("white")
-    plotter.add_volume(
-        grid,
-        scalars="ez_abs",
-        cmap="turbo",
-        scalar_bar_args={"title": "|Ez| [V/m]"},
-    )
-    plotter.add_mesh(grid.outline(), color="black", line_width=1)
-    plotter.add_axes(xlabel="x [mm]", ylabel="y [mm]", zlabel="z [mm]")
-    plotter.add_text(
-        _station_text(0, cell_mm, n_st, stations_mm),
-        name="station_label",
-        position="upper_left",
-        font_size=10,
-        color="black",
-    )
-    plotter.view_isometric()
-    try:
-        plotter.camera.zoom(0.85)
-    except Exception as exc:  # camera API not exercised here
-        print(f"[poc_app] camera zoom skipped: {exc}", file=sys.stderr)
-    return plotter
-
-
 def _add_plane_marker(
     plotter,
     what: str,
@@ -10211,6 +10252,10 @@ def _draw_volume_scene(
                 cmap="turbo",
                 log_scale=True,
                 clim=volume_clim,
+                # HOW FAR THE FIELD IS SEEN THROUGH: an argument of the draw and
+                # not a property of the actor, because this actor is rebuilt per
+                # frame. ``_volume_opacity`` is the ONE reader (it clamps).
+                opacity=_volume_opacity(),
                 show_scalar_bar=False,
             )
             abs_drawn = True
@@ -10226,6 +10271,9 @@ def _draw_volume_scene(
                     scalars="e_abs",
                     cmap="turbo",
                     clim=volume_clim,
+                    # The SAME opacity the failed draw above asked for: only
+                    # ``log_scale`` is dropped on this retry.
+                    opacity=_volume_opacity(),
                     show_scalar_bar=False,
                 )
                 abs_drawn = True
@@ -10277,6 +10325,9 @@ def _draw_volume_scene(
             scalars="ez_abs",
             cmap="turbo",
             scalar_bar_args={"title": "|Ez| [V/m]"},
+            # The fallback volume is the SAME layer and is seen through the same
+            # way: one reader, so the two draws cannot disagree.
+            opacity=_volume_opacity(),
             **ez_style,
         )
     elif not abs_drawn and _volume_layer_enabled():
@@ -10289,6 +10340,7 @@ def _draw_volume_scene(
                 scalars="ez_abs",
                 cmap="turbo",
                 scalar_bar_args={"title": "|Ez| [V/m]"},
+                opacity=_volume_opacity(),
                 **ez_style,
             )
         except Exception as exc:  # noqa: BLE001 - see comment above
@@ -11245,925 +11297,6 @@ def _port_for_serving(host: str, port: int) -> int:
             f"({holder or 'holder unknown'}); using {port} instead"
         )
     return port
-
-
-def run_web(
-    info: dict,
-    host: str,
-    port: int,
-    station: int,
-    structure=None,
-    structures=None,
-) -> int:
-    """Serve the viewer for ONE structure entry - LEGACY, [proposed-delete].
-
-    Nothing calls this function: ``main()`` dispatches every web path to
-    :func:`run_web_vis` (:13404, :13450), and this page is kept only because
-    comments in this module still cite its line numbers.  See
-    ``docs/kb/REGISTRY/decisions.md`` KB-4; delete it once those citations are
-    rewired.
-
-    ``structure`` is the registry entry the page names, ``structures`` the list
-    the picker lists; both fall back to what the registry resolves on its own, so
-    a caller that passes only the dump still gets a page.
-    """
-    # THE PORT IS SETTLED FIRST - see _port_for_serving. Everything below (the
-    # registry, the archive load, the chart builds, the frame scan) is minutes of
-    # work that a port already in use would otherwise throw away.
-    port = _port_for_serving(host, port)
-    structures = load_structures() if structures is None else structures
-    if structure is None:
-        structure = _structure_by_id(DEFAULT_STRUCTURE, structures)
-    structure_label = _structure_label(structure)
-    missing = check_web_requirements()
-    if missing:
-        print(
-            "[poc_app] the web UI cannot start: packages are missing.",
-            file=sys.stderr,
-        )
-        print(
-            "[poc_app] fix: python3 -m pip install " + " ".join(missing),
-            file=sys.stderr,
-        )
-        print(
-            "[poc_app] or:  python3 -m pip install -r requirements-web.txt",
-            file=sys.stderr,
-        )
-        print("[poc_app] then re-run the same command.", file=sys.stderr)
-        return 1
-    print("[poc_app] web dependencies present")
-
-    import importlib
-
-    from trame.app import get_server
-
-    try:
-        from importlib.metadata import version as _pkg_version
-
-        trame_version = _pkg_version("trame")
-    except Exception:
-        import trame
-
-        trame_version = getattr(trame, "__version__", "unknown")
-
-    # Probe chain, newest first. Every candidate is guarded in its own
-    # try/except: the old code guarded only the FIRST import, so a missing or
-    # broken vuetify2 fallback raised straight out of this function. No
-    # candidate may escape the loop here.
-    ui_module = None
-    widgets_module = None
-    SinglePageLayout = None
-    vuetify_variant = None
-    vuetify_ui_path = None
-    for label, ui_path, widgets_path in (
-        ("vuetify3", "trame.ui.vuetify3", "trame.widgets.vuetify3"),
-        ("vuetify2", "trame.ui.vuetify2", "trame.widgets.vuetify2"),
-        ("vuetify", "trame.ui.vuetify", "trame.widgets.vuetify"),
-    ):
-        try:
-            candidate_ui = importlib.import_module(ui_path)
-            candidate_widgets = importlib.import_module(widgets_path)
-            candidate_layout = getattr(candidate_ui, "SinglePageLayout")
-        except Exception as exc:  # noqa: BLE001 - deliberate, see comment above
-            print(f"[poc_app] probe {label} unusable: {exc}", file=sys.stderr)
-            continue
-        ui_module = candidate_ui
-        widgets_module = candidate_widgets
-        SinglePageLayout = candidate_layout
-        vuetify_variant = label
-        vuetify_ui_path = ui_path
-        break
-
-    if SinglePageLayout is None:
-        print(
-            "[poc_app] trame is installed but no Vuetify UI module was found.",
-            file=sys.stderr,
-        )
-        print(f"[poc_app] trame version: {trame_version}", file=sys.stderr)
-        print(
-            "[poc_app] modules tried: trame.ui.vuetify3, trame.ui.vuetify2, "
-            "trame.ui.vuetify",
-            file=sys.stderr,
-        )
-        print(
-            "[poc_app] fix: python3 -m pip install trame-vuetify", file=sys.stderr
-        )
-        print(
-            "[poc_app] then re-run: python3 server/poc_app.py --station 4",
-            file=sys.stderr,
-        )
-        return 1
-
-    print(f"[poc_app] trame {trame_version} - ui modules: {vuetify_ui_path}")
-
-    # Resolve the widget classes this layout needs instead of hardcoding them,
-    # so a variant that lacks one degrades to a placeholder instead of a
-    # traceback. The slider is a convenience, not a requirement.
-    widgets = {}
-    missing_widgets = []
-    # VBtn carries the view toggle added below; a variant without it degrades
-    # to a label that says the toggle is unavailable.
-    for name in ("VSpacer", "VSlider", "VLabel", "VContainer", "VBtn"):
-        try:
-            widgets[name] = getattr(widgets_module, name)
-        except Exception:
-            missing_widgets.append(name)
-
-    placeholder = None
-    if missing_widgets:
-        for name in missing_widgets:
-            print(
-                f"[poc_app] widget {name} missing from {vuetify_variant}",
-                file=sys.stderr,
-            )
-        try:
-            from trame.widgets.html import Div
-
-            placeholder = Div
-        except Exception:
-            placeholder = None
-            print(
-                "[poc_app] trame.widgets.html unavailable - no toolbar, "
-                "plotter view only",
-                file=sys.stderr,
-            )
-
-    try:
-        from pyvista.trame.ui import plotter_ui
-    except Exception as exc:  # noqa: BLE001 - diagnose instead of traceback
-        print(f"[poc_app] pyvista.trame.ui is unusable: {exc}", file=sys.stderr)
-        print(
-            "[poc_app] fix: python3 -m pip install -r requirements-web.txt",
-            file=sys.stderr,
-        )
-        return 1
-
-    plane = info[PLANE_KEY]
-    n_st = plane.shape[0]
-    n_j = plane.shape[1]
-    n_k = plane.shape[2]
-    cell_mm = _cell_mm(info)
-    plotter = create_plotter(info)
-
-    try:
-        server = get_server(
-            client_type="vue3" if vuetify_variant == "vuetify3" else "vue2"
-        )
-    except TypeError:
-        # Older trame builds do not accept client_type.
-        server = get_server()
-
-    state, ctrl = server.state, server.controller
-    state.trame__title = f"{structure_label} |Ez| PoC"
-    # Plane positions come from the record beside the dump, so the markers and
-    # the labels below cannot drift from the geometry that produced the numbers.
-    # Resolved BEFORE the first label: the station label prints the station axis
-    # those planes carry, and a label built first would have to guess it.
-    record = load_record(info["path"])
-    planes = _plane_layout(info, record)
-
-    # The page opens on `station` and labels it from the same index, so the two
-    # cannot disagree.  A plain write: this line is not what makes the change
-    # listener below (:11838) run at boot.  The slider's own v_model default is
-    # (state.py:298-306 setdefault registers the key for listeners whatever the
-    # write's context was), and that one call is handed the station already
-    # shown, so it repeats the draw below (:11363) once, before the port opens.
-    state.station = int(station)
-    state.station_label = _station_text(
-        int(station), cell_mm, n_st, planes["stations_mm"]
-    )
-    structure_id = structure.get("id") if isinstance(structure, dict) else None
-    structure_options = _structure_options(structures)
-    state.structure = structure_id
-    state.structure_note = f"showing {structure_label}"
-
-    # The page state the banner and the port-wave panel read from: the same
-    # document --dump-state writes, so the warning sentence and the two cell
-    # counts inside it are the state file's own numbers - computed once, never a
-    # second reading that could disagree with the report.
-    page_state = build_state_dump(info, structure, structures)
-    mismatch = page_state["mismatch"]
-    banner_text = _mismatch_banner_text(mismatch)
-    # The temporal-aliasing report for the 3-D player, built once here from the
-    # recording itself: None on a page with no volume (a 2-D page has nothing
-    # decimated, so it has nothing to say), and a report whose text is None when
-    # the recording cannot decide or the motion is not decimated.
-    aliasing = _volume_aliasing(info)
-    aliasing_text = aliasing.text if aliasing is not None else None
-    port_waves = page_state["port_waves"]
-    port_reason = page_state["port_waves_reason"]
-    # The toggle needs the button widget AND the toolbar that carries it: when
-    # any probed widget is missing the layout falls back to a label-only bar, so
-    # the label then says the toggle is unavailable rather than lying.
-    toggle_available = (not missing_widgets) and ("VBtn" in widgets)
-    # Default cuts: the middle sample of each transverse axis, which is where
-    # the markers already sit, so the first frame is the picture the previous
-    # version drew. The sliders move these two numbers and nothing else.
-    _init_cut_state(state, info, n_j, n_k, planes, toggle_available)
-    # The dump's own single frequency, printed beside the view toggle so the
-    # number can only be read as belonging to the 3-D field on screen - never to
-    # the sweep panel below, which is a different artefact.
-    dump_f_ghz = _own_frequency_ghz(record)
-    state.dump_freq_label = (
-        f"Current 3D dump frequency: {dump_f_ghz:.4f} GHz"
-        if dump_f_ghz is not None
-        else "Current 3D dump frequency: not recorded beside the dump"
-    )
-    # The 3-D vectors are OFF at boot: the plane picture is what the page is
-    # for, and the arrows are something a reader asks for. The value is the one
-    # the checkbox below binds to, so it must exist before the layout is built.
-    state.show_volume_quiver = False
-
-    # The multi-frequency sweep, if one was written beside the dump. Optional
-    # at every step: no file, no matplotlib, an unusable row - the 3-D view
-    # still comes up, and the caption says what is missing rather than going
-    # quiet.
-    multifreq = load_multifreq(info["path"], info.get("structure_id"))
-    frequency_panel = (
-        None
-        if multifreq is None
-        else build_frequency_chart(
-            multifreq, multifreq.get("title") or _chart_title(structure)
-        )
-    )
-    if multifreq is None:
-        # From the ARM, not from DEFAULT_MULTIFREQ: that constant is A's own
-        # summary, and naming it for a B dump - let alone a D one, which has no
-        # summary at all - claimed a candidate file that could never have been
-        # this dump's sweep.  Rejected alternative: keeping the constant and
-        # appending "or nothing", which still points a reader at A's numbers.
-        frequency_caption = _absent_multifreq_reason(
-            _structure_key(info.get("structure_id")), info["path"]
-        )
-    else:
-        frequency_caption = _frequency_caption(
-            multifreq, record, _structure_key(info.get("structure_id"))
-        )
-    # The recorded station phasors. No matplotlib costs the picture and prints the
-    # rows instead - build_port_wave_chart returns its rows and the reason rather
-    # than raising, so the 3-D view and the caption still come up.
-    port_wave_chart = (
-        None if port_waves is None else build_port_wave_chart(port_waves)
-    )
-    # The plotter_ui handle only exists once the layout has been built, so the
-    # handlers below reach it through this dict instead of closing over it.
-    handles: dict = {}
-
-    # The glyphed whole-volume arrow field, built ONCE and lazily: the first tick
-    # of the checkbox pays the glyph, every redraw after that re-adds the cached
-    # mesh. ``built`` is separate from ``mesh`` because None is a real answer
-    # (no volume, nothing above the floor) and must not be re-attempted on every
-    # click.
-    quiver_cache: dict = {"mesh": None, "built": False}
-
-    def _clear_volume_quiver() -> None:
-        """Drop this page's arrow actor. Never raises."""
-        entry = handles.pop("volume_quiver", None)
-        if entry is None:
-            return
-        try:
-            plotter.remove_actor(entry["actor"], render=False)
-        except Exception as exc:  # noqa: BLE001 - a stale actor is not fatal
-            print(
-                f"[poc_app] 3D vectors clear skipped: {exc}", file=sys.stderr
-            )
-
-    def _show_volume_quiver() -> None:
-        """Put the cached arrow mesh on the plotter, or take it off. Never raises.
-
-        Called at the END of every redraw, never from inside _draw_scene: that
-        function starts with plotter.clear(), so an actor added before it is
-        gone by the time it returns. Re-adding costs nothing - the mesh is
-        cached, and pyvista's add_actor() replaces the actor of the same name -
-        and it is what makes the arrows survive a cut or station change.
-        """
-        _clear_volume_quiver()
-        if not state.show_volume_quiver:
-            return
-        mesh = quiver_cache["mesh"]
-        if mesh is None:
-            return
-        try:
-            # BLACK, not white: this plotter's background is white
-            # (create_plotter calls set_background("white")), so white geometry
-            # cannot be seen on it. Black is absent from the turbo colour map
-            # the surface uses and is maximally distinct from that background.
-            actor = plotter.add_mesh(
-                mesh,
-                color="black",
-                lighting=False,
-                show_scalar_bar=False,
-                name="volume_e_quiver",
-            )
-            handles["volume_quiver"] = {"actor": actor}
-            # Stated rather than assumed: a variant that adds the actor hidden
-            # must not leave the arrows invisible with the box ticked.
-            actor.SetVisibility(True)
-            print(
-                f"[poc_app] 3D vectors actor: "
-                f"{getattr(actor, 'name', None)} bounds={actor.GetBounds()}",
-                file=sys.stderr,
-            )
-        except Exception as exc:  # noqa: BLE001 - the arrows are not the page
-            print(f"[poc_app] 3D vectors skipped: {exc}", file=sys.stderr)
-
-    def _redraw() -> None:
-        """Rebuild the scene in the one plotter. Failure leaves the old picture."""
-        _redraw_scene(plotter, info, planes, state, _show_volume_quiver)
-
-    # Registered BEFORE the layout is built, so ctrl.toggle_view exists by the
-    # time the toolbar button binds to it.
-    @ctrl.set("toggle_view")
-    def _on_toggle_view(**_kwargs) -> None:
-        state.view_mode = "port" if state.view_mode == "volume" else "volume"
-        state.view_label = _view_label(
-            state.view_mode,
-            planes,
-            toggle_available,
-            _cut_layout(
-                info, int(state.cut_y), int(state.cut_z), planes.get("stations_mm")
-            ),
-        )
-        _redraw()
-        _push_still(handles.get("view"), "toggle")
-
-    # WHY @state.change and not @ctrl.set: the slider is declared
-    # ``v_model=("cut_y", int(state.cut_y))`` (:10859), so a drag arrives as a
-    # WRITE to state.cut_y and a controller trigger is never called - bound with
-    # @ctrl.set the slider is dead and nothing fails (a dead slider and a
-    # working one look identical in a layout). @state.change is the decorator
-    # the flush consults (state.py:429-447, registration :488-517). The seed is
-    # the opening index, for the fallback in _on_cut_change (:10771-10792).
-    handles["cut_last_y"] = int(state.cut_y)
-    # The same seed for the z slider: ``cut_z`` is the other bound key
-    # (:10869), so ``_on_cut_change``'s fallback needs a last-good index for it
-    # as well - a separate dict entry, never shared with ``cut_last_y``.
-    handles["cut_last_z"] = int(state.cut_z)
-
-    @state.change("cut_y")
-    def _on_cut_y(*args, **_kwargs) -> None:
-        value = args[0] if args else _kwargs.get("cut_y", state.cut_y)
-        _on_cut_change(
-            "y",
-            value,
-            state,
-            n_j,
-            n_k,
-            info,
-            planes,
-            toggle_available,
-            _redraw,
-            handles,
-        )
-
-    # WHY @state.change on cut_z too, and not @ctrl.set: ``v_model=("cut_z",
-    # int(state.cut_z))`` (:10869) is the SAME kind of binding as cut_y above,
-    # so the same silent death applied to it. Its own function, not a second
-    # decorator on _on_cut_y: one handler per key is what the two seeds
-    # (:11353, :11357) and a traceback can be read against.
-    @state.change("cut_z")
-    def _on_cut_z(*args, **_kwargs) -> None:
-        value = args[0] if args else _kwargs.get("cut_z", state.cut_z)
-        _on_cut_change(
-            "z",
-            value,
-            state,
-            n_j,
-            n_k,
-            info,
-            planes,
-            toggle_available,
-            _redraw,
-            handles,
-        )
-
-    @ctrl.set("show_volume_quiver")
-    def _on_volume_quiver_toggle(*args, **_kwargs) -> None:
-        """Tick or untick the 3-D arrows: build the mesh at most once, redraw."""
-        value = args[0] if args else _kwargs.get("show_volume_quiver", False)
-        state.show_volume_quiver = bool(value)
-        # Built on the FIRST tick, not at boot: a reader who never asks for the
-        # vectors never pays the glyph. ``info`` cannot change under a running
-        # page, so one build per page is all there can ever be.
-        if state.show_volume_quiver and not quiver_cache["built"]:
-            quiver_cache["mesh"] = _volume_quiver_mesh(info)
-            quiver_cache["built"] = True
-        _show_volume_quiver()
-        try:
-            plotter.render()
-        except Exception as exc:  # noqa: BLE001 - the box still holds the truth
-            print(
-                f"[poc_app] 3D vectors render skipped: {exc}", file=sys.stderr
-            )
-
-    # First draw goes through the same function the toggle uses, so the marker
-    # layer is on screen before the first click and both views share one camera
-    # path. create_plotter's own draw is superseded here, not modified.
-    _redraw()
-
-    def _focus(idx: int) -> None:
-        try:
-            bounds = plotter.bounds
-            y_mid = 0.5 * (bounds[2] + bounds[3])
-            z_mid = 0.5 * (bounds[4] + bounds[5])
-            span = max(
-                bounds[1] - bounds[0],
-                bounds[3] - bounds[2],
-                bounds[5] - bounds[4],
-                1.0,
-            )
-            # Look down +x: the station axis is the thin one, so keep y/z centred.
-            plotter.camera_position = [
-                (bounds[1] + 2.0 * span, y_mid, z_mid),
-                (bounds[0], y_mid, z_mid),
-                (0.0, 0.0, 1.0),
-            ]
-            plotter.reset_camera_clipping_range()
-            plotter.add_text(
-                _station_text(idx, cell_mm, n_st, planes.get("stations_mm")),
-                name="station_label",
-                position="upper_left",
-                font_size=10,
-                color="black",
-            )
-            plotter.render()
-        except Exception as exc:
-            print(f"[poc_app] station focus skipped: {exc}", file=sys.stderr)
-
-    # trame's html widgets carry the cut-slider row and the frequency panel.
-    # Probed exactly like the Vuetify classes: html widgets that will not import
-    # cost the extra row and the panel, never the 3-D view.
-    html_widgets = None
-    html_div = None
-    try:
-        from trame.widgets import html as html_widgets
-
-        html_div = getattr(html_widgets, "Div", None)
-    except Exception as exc:  # noqa: BLE001 - optional layer
-        print(
-            f"[poc_app] trame.widgets.html unavailable ({exc}): "
-            "no cut sliders and no frequency panel",
-            file=sys.stderr,
-        )
-
-    # The structure picker is a convenience exactly like the sliders, so it is
-    # probed on its own: a Vuetify variant without VSelect costs the picker, never
-    # the toolbar. VSelect is deliberately NOT in the probed widget tuple above -
-    # putting it there would degrade the whole layout whenever only the picker is
-    # unavailable.
-    select_cls = None
-    try:
-        select_cls = getattr(widgets_module, "VSelect", None)
-    except Exception as exc:  # noqa: BLE001 - optional layer
-        print(f"[poc_app] VSelect unavailable: {exc}", file=sys.stderr)
-
-    # The 3-D vectors checkbox is probed the same way and for the same reason,
-    # and is offered only when this dump really carries an ``e`` edge vector to
-    # arrow: a control that cannot change the picture is a lie about the page.
-    # The gate is the RAW key because that is what the loader stashes on every
-    # dump -- the colocation happens on the first tick, not here, so gating on
-    # the colocated volume would hide the checkbox on exactly the dumps that
-    # deferred it. It is deliberately NOT in the probed widget tuple above -
-    # putting it there would degrade the whole toolbar whenever only the
-    # checkbox is missing.
-    quiver_checkbox_cls = None
-    try:
-        if VOLUME_RAW_KEY in info:
-            quiver_checkbox_cls = getattr(widgets_module, "VCheckbox", None)
-    except Exception as exc:  # noqa: BLE001 - optional layer
-        print(f"[poc_app] VCheckbox unavailable: {exc}", file=sys.stderr)
-
-    def _emit_mismatch_banner() -> None:
-        """The full-width warning, or nothing at all when the two runs agree.
-
-        The sentence and both cell counts come out of the state dump's mismatch
-        block; no cell count is typed here. The block is built ONLY when that
-        block is flagged, so an agreeing page carries no empty box whose presence
-        would imply something is wrong.
-        """
-        if banner_text is None:
-            return
-        if html_div is None:
-            if placeholder is not None:
-                placeholder(banner_text)
-                return
-            print(
-                "[poc_app] mismatch banner not shown: no html widgets",
-                file=sys.stderr,
-            )
-            return
-        with html_div(
-            style=(
-                "width: 100%; box-sizing: border-box; background: #fff3cd; "
-                "color: #8a1c00; border: 3px solid #b00020; "
-                "border-radius: 4px; padding: 8px 14px; margin: 6px 12px; "
-                "font-size: 15px; font-weight: 700; line-height: 1.35;"
-            )
-        ):
-            html_div(banner_text)
-
-    def _emit_aliasing_banner() -> None:
-        """The temporal-aliasing warning, or nothing at all.
-
-        ``aliasing_text`` is None on a page with no 3-D volume, when the
-        recording cannot decide the frame-to-frame phase advance, and when the
-        motion is not decimated - so this block draws only when the sentence is
-        true of the field on screen. The sentence itself is built by
-        :func:`_volume_aliasing`; no number is typed here.
-        """
-        if not _volume_layer_enabled():
-            # The sentence names the decimation of a volume this page is not
-            # drawing, so on a layer-off page it would describe nothing.
-            return
-        if aliasing_text is None:
-            return
-        if html_div is None:
-            if placeholder is not None:
-                placeholder(aliasing_text)
-                return
-            print(
-                "[poc_app] aliasing banner not shown: no html widgets",
-                file=sys.stderr,
-            )
-            return
-        with html_div(
-            style=(
-                "width: 100%; box-sizing: border-box; background: #fff3cd; "
-                "color: #8a1c00; border: 3px solid #b00020; "
-                "border-radius: 4px; padding: 8px 14px; margin: 6px 12px; "
-                "font-size: 15px; font-weight: 700; line-height: 1.35;"
-            )
-        ):
-            html_div(aliasing_text)
-
-    def _emit_volume_quiver_toggle() -> None:
-        """The 3-D vectors checkbox, or nothing when it cannot do anything.
-
-        Silent when the class is missing: run_web_vis prints its own line for
-        this probe, but on THIS page an absent VCheckbox costs the extra and
-        nothing else, and the stderr probe message above already said so. It is
-        silent when the dump has no volume too, because then there is nothing a
-        tick could draw.
-        """
-        if quiver_checkbox_cls is None:
-            return
-        try:
-            # A (state_name, default) tuple, the picker's own binding idiom: it
-            # binds state rather than inlining a value, so the checkbox reads
-            # and writes ``show_volume_quiver`` and the controller below - not
-            # the widget - decides what a change means.
-            quiver_checkbox_cls(
-                v_model=("show_volume_quiver", False),
-                label="Show 3D Vectors",
-                hide_details=True,
-                style="padding: 2px 0;",
-            )
-        except Exception as exc:  # noqa: BLE001 - a toggle is never the page
-            print(
-                f"[poc_app] 3D vectors toggle unavailable: {exc}", file=sys.stderr
-            )
-
-    def _emit_structure_picker() -> None:
-        """The case picker: every entry, record-only ones present but disabled.
-
-        Each label carries that entry's cell counts and run letters, so the seam
-        between two runs is readable BEFORE a case is opened - the picker is the
-        only place that is possible. Picking another entry cannot reload a dump
-        into a running page (the npz, the record, the markers and the plotter are
-        all built once), so the note beside the picker names the command that
-        opens the picked case instead of pretending to switch to it.
-        """
-        if not structure_options:
-            if placeholder is not None:
-                placeholder(f"no structures in {STRUCTURES_FILE}")
-            return
-        if select_cls is None:
-            # No VSelect: the labels still come out, disabled state spelled out in
-            # words, rather than the page going quiet about the other cases.
-            if placeholder is not None:
-                placeholder(
-                    "structure: "
-                    + "; ".join(item["title"] for item in structure_options)
-                )
-            return
-        try:
-            select_cls(
-                v_model=("structure", structure_id),
-                # v_bind_* is the only py-name trame maps back to `:items`, and a
-                # (state_name, default) TUPLE is how trame is told to bind rather
-                # than to inline: it puts the tuple's second element in its own
-                # state under the tuple's first element and emits that NAME as
-                # the JS expression, so the attribute becomes the bare
-                # `:items="structure_items"`. That indirection is the point. Any
-                # literal form here - repr() or json.dumps() - would have to
-                # spell Python's True/False into a JavaScript expression, where
-                # `True` is an undefined identifier rather than a boolean, and the
-                # record-only entries would come out enabled. Held in state the
-                # value crosses to the browser as JSON, so Vuetify sees true/false
-                # and `props: {disabled: ...}` survives. A LIST here must not be
-                # used: trame reads a list as (state_name, default) too, but its
-                # FIRST ELEMENT alone reaches the attribute, which is label text
-                # where JavaScript belongs, and the whole page template is
-                # compiled at once so one bad expression takes the page down. The
-                # keys are the ones item_title / item_value below read: title,
-                # value, and props on a record-only entry.
-                v_bind_items=("structure_items", structure_options),
-                # Vuetify 2 spells these item-text, Vuetify 3 item-title. Both are
-                # passed because every variant is probed at runtime; whichever
-                # one this variant knows is the one that names the label.
-                item_title="title",
-                item_text="title",
-                item_value="value",
-                label="structure",
-                hide_details=True,
-                style="max-width: 520px; margin-right: 16px;",
-            )
-            # The note is a plain html label, not a Vuetify fallback: the picker
-            # itself is a probed widget, so a missing probed class must not take
-            # the note with it. It is what tells the reader a pick cannot swap
-            # the dump under a running page.
-            if html_div is not None:
-                html_div(
-                    "{{ structure_note }}",
-                    style=(
-                        "align-self: center; margin-left: 4px; font-size: 13px; "
-                        "color: #444;"
-                    ),
-                )
-            elif placeholder is not None:
-                placeholder("{{ structure_note }}")
-        except Exception as exc:  # noqa: BLE001 - label only, never the page
-            print(f"[poc_app] structure picker unavailable: {exc}", file=sys.stderr)
-            if placeholder is not None:
-                placeholder(f"structure: {structure_label}")
-
-    def _emit_frequency_panel() -> None:
-        """Emit the |S11| / |S21| panel under the 3-D view, caption first.
-
-        The caption always comes out, even when nothing could be plotted: a
-        blank strip would look like a zero, and the whole point of this layer is
-        that the sweep is a separate artefact from the dump beside it.
-        """
-        if html_div is None:
-            return
-        with html_div(
-            style="border-top: 1px solid #d0d0d0; padding: 2px 0 4px 0;"
-        ):
-            html_div(
-                frequency_caption,
-                style="font-size: 11px; color: #333; padding: 2px 12px;",
-            )
-            if frequency_panel is None:
-                return
-            image = frequency_panel.get("image")
-            img_cls = getattr(html_widgets, "Img", None)
-            if image and img_cls is not None:
-                img_cls(
-                    src=image,
-                    style=(
-                        "height: 170px; display: block; margin: 0 12px;"
-                    ),
-                )
-                return
-            pre_cls = getattr(html_widgets, "Pre", None)
-            if pre_cls is not None:
-                pre_cls(
-                    "\n".join(frequency_panel["rows"]),
-                    style="font-size: 11px; margin: 0 12px;",
-                )
-
-    def _emit_port_wave_panel() -> None:
-        """Emit the recorded station phasors under the frequency panel.
-
-        The caption comes out even when no picture could be drawn: a missing panel
-        reads as "no phasors were recorded", which is a different statement from
-        "matplotlib is not installed here" or "the parallel arrays were short".
-        The heading is _PORT_TITLE - the same words the caption and the chart
-        title use - so the panel cannot be read as a refit or an extrapolation.
-        """
-        if html_div is None:
-            return
-        with html_div(
-            style="border-top: 1px solid #d0d0d0; padding: 2px 0 4px 0;"
-        ):
-            html_div(
-                _PORT_TITLE,
-                style="font-size: 12px; font-weight: 600; padding: 2px 12px;",
-            )
-            html_div(
-                _port_caption(port_waves, port_reason),
-                style="font-size: 11px; color: #333; padding: 0 12px 2px 12px;",
-            )
-            if port_waves is None or port_wave_chart is None:
-                return
-            image = port_wave_chart.get("image")
-            img_cls = getattr(html_widgets, "Img", None)
-            if image and img_cls is not None:
-                img_cls(
-                    src=image,
-                    style="height: 170px; display: block; margin: 0 12px;",
-                )
-                return
-            reason = port_wave_chart.get("reason")
-            if reason:
-                html_div(
-                    f"no picture drawn ({reason}); the recorded rows are "
-                    "printed instead",
-                    style="font-size: 11px; color: #8a1c00; padding: 0 12px;",
-                )
-            pre_cls = getattr(html_widgets, "Pre", None)
-            if pre_cls is not None:
-                pre_cls(
-                    "\n".join(port_wave_chart["rows"]),
-                    style="font-size: 11px; margin: 0 12px;",
-                )
-
-    with SinglePageLayout(server) as layout:
-        layout.icon.hide()
-        layout.title.set_text(
-            f"{structure_label} - |Ez| ({n_st} captured x-planes)"
-        )
-        if not missing_widgets:
-            with layout.toolbar:
-                widgets["VSpacer"]()
-                _emit_structure_picker()
-                widgets["VSlider"](
-                    v_model=("station", station),
-                    min=0,
-                    max=n_st - 1,
-                    step=1,
-                    thumb_label=True,
-                    hide_details=True,
-                    style="max-width: 420px; margin-right: 16px;",
-                )
-                # The view toggle. The VBtn call is deliberately bare: no
-                # variant, no icon, no size - those keyword names differ between
-                # Vuetify 2 and 3 and cannot be checked in this environment. If
-                # trame refuses the binding, the label says the toggle is gone
-                # instead of taking the page down.
-                if toggle_available:
-                    try:
-                        widgets["VBtn"]("Switch view", click=ctrl.toggle_view)
-                        widgets["VLabel"]("{{ view_label }}")
-                        widgets["VLabel"]("{{ dump_freq_label }}")
-                    except Exception as exc:  # noqa: BLE001
-                        print(
-                            f"[poc_app] view toggle unavailable: {exc}",
-                            file=sys.stderr,
-                        )
-                        widgets["VLabel"](
-                            "view toggle unavailable (button binding failed)"
-                        )
-        elif placeholder is not None:
-            # No usable slider: keep a plain toolbar that still shows the label.
-            with layout.toolbar:
-                placeholder("{{ station_label }}")
-        with layout.content:
-            container = widgets.get("VContainer")
-            if container is None:
-                _emit_mismatch_banner()
-                _emit_aliasing_banner()
-                if placeholder is not None:
-                    with placeholder():
-                        view = plotter_ui(plotter)
-                else:
-                    view = plotter_ui(plotter)
-            elif html_div is None:
-                # No html widgets: the plotter keeps the whole content area.
-                with container(fluid=True, classes="pa-0 fill-height"):
-                    _emit_mismatch_banner()
-                    _emit_aliasing_banner()
-                    view = plotter_ui(plotter)
-            else:
-                # Fixed slider + panel rows around a flexed plotter, so the
-                # sliders are always reachable and the panel never floats over
-                # the 3-D view. The banner is FIRST in that column: a reader who
-                # never scrolls still meets the warning.
-                #
-                # height: 100vh, not 100%: the parent is a Vuetify
-                # ``fill-height`` container, and a percentage height there
-                # resolves against the CONTENT, so the column grew to whatever
-                # its children demanded - the sliders, the plotter's old 320px
-                # floor and both panels - and the overflow:hidden below then
-                # clipped the panel box off the bottom of the window instead of
-                # the plotter giving up height. A fixed pixel height was
-                # rejected for the mirror-image reason: it overflows any window
-                # shorter than the number chosen here. Letting the column scroll
-                # (overflow-y: auto) was rejected too - the 3-D view then slides
-                # out of sight while the sliders stay put, which is worse than
-                # the defect for a page whose whole point is the picture. One
-                # viewport is the only length that matches the space the page is
-                # actually allowed to occupy.
-                with container(fluid=True, classes="pa-0 fill-height"):
-                    with html_div(
-                        style=(
-                            "display: flex; flex-direction: column; "
-                            "height: 100vh; width: 100%; overflow: hidden;"
-                        )
-                    ):
-                        _emit_mismatch_banner()
-                        _emit_aliasing_banner()
-                        with html_div(
-                            style=(
-                                "display: flex; flex-wrap: wrap; "
-                                "align-items: center; padding: 2px 12px;"
-                            )
-                        ):
-                            _emit_cut_sliders(
-                                missing_widgets,
-                                placeholder,
-                                html_div,
-                                widgets,
-                                state,
-                                n_j,
-                                n_k,
-                                info,
-                            )
-                            # Same row as the cut sliders: both are ways of
-                            # reading the one field on screen, so they belong
-                            # side by side rather than in a second toolbar row.
-                            _emit_volume_quiver_toggle()
-                        # min-height: 0, not a pixel floor. A flex item's
-                        # default min-height is its content, so 320px was a
-                        # floor the column could not shrink below: on a window
-                        # shorter than that floor plus the rows above and below
-                        # it, the panels box was pushed past the bottom edge.
-                        # The plotter sizes itself from the box it is given, so
-                        # it needs no floor of its own to stay drawable - flex:
-                        # 1 1 auto is what keeps it taking every pixel the fixed
-                        # rows leave.
-                        with html_div(
-                            style="flex: 1 1 auto; min-height: 0;"
-                        ):
-                            view = plotter_ui(plotter)
-                        # The two panels share one scroll box: each is a fixed
-                        # height image while the plotter takes the leftover height, and
-                        # without this the second panel would be clipped by the
-                        # column's overflow:hidden instead of shown.
-                        with html_div(
-                            style=(
-                                "flex: 0 0 auto; max-height: 42%; "
-                                "overflow-y: auto;"
-                            )
-                        ):
-                            _emit_frequency_panel()
-                            _emit_port_wave_panel()
-                            html_div("{{ station_label }}")
-
-    # Now that the plotter_ui handle exists, hand it to the toggle handler.
-    handles["view"] = view
-
-    @ctrl.set("structure")
-    def _on_structure_change(*args, **_kwargs):
-        """Say what picking another entry would take; never half-reload the page.
-
-        The npz, the record, the markers and the plotter are built once, for the
-        ONE structure this process was started with. Switching the dropdown cannot
-        rebuild them, so the page keeps its numbers and the note names the command
-        that opens the picked case.
-        """
-        value = args[0] if args else _kwargs.get("structure", state.structure)
-        if value is None or value == structure_id:
-            state.structure_note = f"showing {structure_label}"
-            return
-        entry = _structure_by_id(value, structures)
-        state.structure_note = (
-            f"{_structure_label(entry)} is not loaded in this page - re-run "
-            f"python3 server/poc_app.py --structure {value} to open it "
-            f"(still showing {structure_label})"
-        )
-
-    @state.change("station")
-    def _on_station_change(*args, **_kwargs):
-        value = args[0] if args else _kwargs.get("station", state.station)
-        try:
-            idx = int(round(float(value)))
-        except (TypeError, ValueError):
-            idx = int(state.station)
-        idx = max(0, min(n_st - 1, idx))
-        # A clamped or coerced index CHANGES the very variable this listener is
-        # bound to: an out-of-range drag, a float or a string from the client
-        # differs from the value just pushed, so the write is a new pending key
-        # (state.py:225-236) and the flush loop (state.py:454-469) runs this
-        # handler again - two _focus and two _push_still for one drag. Same
-        # guard, same reason as the play_rate write-back (:17665).
-        with state.suppress_change_listeners("station"):
-            state.station = idx
-        state.station_label = _station_text(
-            idx, cell_mm, n_st, planes.get("stations_mm")
-        )
-        _focus(idx)
-        _push_still(view, "station")
-
-    print(f"[poc_app] serving on http://{host}:{port}")
-    print("[poc_app] open that URL in a browser; Ctrl-C to stop")
-    # NO PORT CHECK HERE: the port was settled at the TOP of this function, before
-    # the archive was read and every chart built. Reaching this line with the
-    # port taken means another process won a race in between, and the bind error
-    # is then the truthful report - there is nothing to say here that the
-    # pre-flight line did not already say, minus the work it saved.
-    server.start(host=host, port=port, open_browser=False)
-    return 0
 
 
 # --- the wave animation page ------------------------------------------------
@@ -16515,6 +15648,22 @@ def run_web_vis(
     # peak, which shows structure inside weak frames and, honestly, hides that
     # decay - the warning the panel will carry, not this line.
     state.volume_clim_mode = VOLUME_CLIM_DEFAULT
+    # HOW FAR THE |E| VOLUME IS SEEN THROUGH, asked of the ONE reader rather than
+    # taken from the module constant, for the same reason the box beside it asks
+    # ``_volume_layer_enabled`` at EMIT time: the control must start telling the
+    # truth about the picture it sits beside. The slider binds this name
+    # (``_emit_vector_toggle``) and ``_on_volume_opacity`` is what a change to it
+    # means.
+    state.volume_opacity = _volume_opacity()
+
+    # THE PAGE'S ONLY FAULT LINE, empty at boot: "" is "nothing to say", so a page
+    # that is delivering frames carries no strip at all. This is the copy the
+    # BROWSER reads - the delivery cell itself is a module dict
+    # (``_DELIVERY_STATE``) written from ``_push_still``, which also runs where
+    # ``server.state`` does not exist yet; ``_publish_delivery_notice`` is the
+    # bridge. Seeded again with the boot sentence just before the layout is built.
+    state.delivery_notice = ""
+
     # The warning flag lives BESIDE the mode it warns about, and is INITIALISED
     # here rather than left to the first change: the card reads it on the very
     # first paint, so a flag that only appears once somebody touches the select
@@ -16973,6 +16122,28 @@ def run_web_vis(
                 )
         except Exception as exc:  # noqa: BLE001 - decoration only
             print(f"[poc_app] picture title kept: {exc}", file=sys.stderr)
+
+    def _publish_delivery_notice() -> None:
+        """Put the delivery sentence on the PAGE, on frames already repainting.
+
+        WHY not in ``_push_still``: that function has to work where
+        ``server.state`` does not exist (tick closures, tools, tests), so it only
+        writes the module cell. This is the bridge - called from ``_show``, the
+        one path every repaint already goes through, immediately after the push
+        that may just have failed.
+
+        COMPARE BEFORE ASSIGN: trame ships a state patch per assignment, so a page
+        that is delivering frames must cost nothing here. NEVER raises: a notice
+        is not the picture.
+        """
+        try:
+            notice = _delivery_notice()
+            if state.delivery_notice != notice:
+                state.delivery_notice = notice
+        except Exception as exc:  # noqa: BLE001 - a notice is never the page
+            print(
+                f"[poc_app] delivery notice not published: {exc}", file=sys.stderr
+            )
 
     def _visible_families(mode: str) -> frozenset:
         """The families this view is showing, as ONE set every caller asks.
@@ -18054,6 +17225,10 @@ def run_web_vis(
         # that pushes from its own render callback must not be pushed again
         # (see _tick_render_and_push).
         rendered = _tick_render_and_push(plotter, handles.get("view"), site)
+        # The push above may just have failed. Say so on the page - this is the
+        # one path every repaint goes through, so a freeze reported here reaches
+        # the reader even though the frame it was reported on never arrived.
+        _publish_delivery_notice()
         if rendered:
             # The GL strings are only askable once a frame has really drawn, and a
             # view push only QUEUES that draw - so this says the report on the
@@ -19000,6 +18175,41 @@ def run_web_vis(
         except Exception as exc:  # noqa: BLE001 - one frame is not the page
             print(
                 f"[poc_app] volume layer redraw skipped: {exc}", file=sys.stderr
+            )
+
+    # The |E| volume's OPACITY slider. The SAME rule as the box above it, and NOT
+    # the substrate slider's: a volume is a picture built and thrown away WHOLE, so
+    # its opacity is an argument of the draw rather than a property of an actor
+    # already on screen - changing it costs a real redraw, through ``_show``, which
+    # is exactly where that layer is drawn or dropped.
+    @state.change("volume_opacity")
+    def _on_volume_opacity(**_kwargs) -> None:
+        """Re-draw the 3-D |E| volume layer at the requested opacity. NEVER raises.
+
+        Two steps, each guarded on its own because each can fail without the
+        other being wrong: the value the module drawer reads, and the redraw
+        that puts it on screen.
+        """
+        # 1. The value, into the MODULE cell: the drawer is module-level and runs
+        #    before/without ``server.state``, so it cannot be handed this from the
+        #    page. ``_volume_opacity`` is what clamps it, at read time, once.
+        try:
+            _VOLUME_OPACITY_STATE["value"] = float(
+                _kwargs.get("volume_opacity", _volume_opacity())
+            )
+        except (TypeError, ValueError) as exc:  # noqa: BLE001 - a bad tick
+            print(f"[poc_app] volume opacity ignored: {exc}", file=sys.stderr)
+            return
+        # 2. The redraw, in ONE direction only: the layer has no light/dark pair
+        #    to undo, it is simply rebuilt at the new opacity. ``site`` is only the
+        #    ``push_by_site:`` TIMING label the frame is accounted to - the same
+        #    "cut" the box above uses, because this page repaints through the same
+        #    repaint its cut sliders use.
+        try:
+            _show(getattr(state, "frame", 0), getattr(state, "mode", None), "cut")
+        except Exception as exc:  # noqa: BLE001 - one frame is not the page
+            print(
+                f"[poc_app] volume opacity redraw skipped: {exc}", file=sys.stderr
             )
 
     # n_line: the board-size note under the box. Same shape as the Grid box above.
@@ -20711,6 +19921,32 @@ def run_web_vis(
                     f"[poc_app] volume layer toggle unavailable: {exc}",
                     file=sys.stderr,
                 )
+            # ... and HOW FAR IT IS SEEN THROUGH, beside the box that asks for it.
+            # A SLIDER for the same reason the substrate's is one: the volume
+            # annotates the field it encloses, so how far it is read THROUGH is a
+            # matter of degree, and the operator is the one reading it. Emitted
+            # under the SAME volume gate as the box above - a page with no volume
+            # has nothing to make transparent - and probed and wrapped like every
+            # sibling here: a build without VSlider loses the slider, not the
+            # panel.
+            try:
+                opacity_slider_cls = getattr(widgets_module, "VSlider", None)
+                if opacity_slider_cls is None:
+                    raise RuntimeError("this build has no VSlider")
+                opacity_slider_cls(
+                    v_model=("volume_opacity", _volume_opacity()),
+                    min=0.0,
+                    max=1.0,
+                    step=0.02,
+                    label="|E| volume opacity",
+                    hide_details=True,
+                    style="padding: 2px 0;",
+                )
+            except Exception as exc:  # noqa: BLE001 - a slider is never the page
+                print(
+                    f"[poc_app] volume opacity slider unavailable: {exc}",
+                    file=sys.stderr,
+                )
         # The substrate's opacity. A SLIDER and not a box: the slab is drawn over
         # the field it annotates, so how far it is seen THROUGH is a matter of
         # degree, and the operator is the one reading it. Probed and wrapped like
@@ -20803,6 +20039,36 @@ def run_web_vis(
         except Exception as exc:  # noqa: BLE001 - a caption is never the page
             print(f"[poc_app] station readout not emitted: {exc}", file=sys.stderr)
 
+    def _emit_delivery_notice() -> None:
+        """The delivery notice as SHELL TEXT: one strip, always built, inert at "".
+
+        WHY it exists: a dropped frame used to cost one stderr line and a ``False``
+        nobody reads, and the --local-view sentence was printed to the server's
+        stdout only - so a picture that had stopped arriving was unsayable IN THE
+        PAGE. This is that page half: one div bound to ``state.delivery_notice``
+        (published by ``_publish_delivery_notice``), empty - and therefore zero
+        pixels - until there is something to say.
+
+        ALWAYS EMITTED, unlike the station sentence: this is not a caption for one
+        panel but the page's only way to report a fault, and a page already losing
+        frames is the LAST one that can afford to have skipped it. A layout
+        failure loses the STRIP, never the page.
+        """
+        if html_div is None:
+            return
+        try:
+            html_div(
+                "{{ delivery_notice }}",
+                style=(
+                    "padding: 0 12px; font-size: 12px; color: #b00020; "
+                    "white-space: pre-wrap;"
+                ),
+            )
+        except Exception as exc:  # noqa: BLE001 - a notice is never the page
+            print(
+                f"[poc_app] delivery notice not emitted: {exc}", file=sys.stderr
+            )
+
     # The still quality only reaches the browser if the view is CREATED with it
     # (a later assignment edits this process's copy, not the page), so every
     # plotter_ui call below - and the one the centre column resolves through
@@ -20825,6 +20091,29 @@ def run_web_vis(
     notice = _local_view_notice(render_local)
     if notice is not None:
         print(notice)
+
+    # THE SAME SENTENCE, ON THE PAGE. Until now a browser-rendered run said this
+    # once, on the server's stdout, where the person looking at a screenshot that
+    # will never update does not read it - the same defect class as a dropped
+    # frame that only reaches stderr. It is seeded into the delivery cell's
+    # ``"boot"`` half, so the page shows it in the ONE strip this app has for
+    # "what you are looking at may not be live"; the stdout line above is
+    # unchanged, byte for byte.
+    try:
+        _DELIVERY_STATE["boot"] = notice or ""
+    except Exception as exc:  # noqa: BLE001 - a notice is never the page
+        print(
+            f"[poc_app] local view notice not published: {exc}", file=sys.stderr
+        )
+    # Published BEFORE the layout is built, so the page's FIRST paint already
+    # carries it rather than waiting for a frame that may never be pushed
+    # (_show keeps it current from there on).
+    try:
+        state.delivery_notice = _delivery_notice()
+    except Exception as exc:  # noqa: BLE001 - a notice is never the page
+        print(
+            f"[poc_app] delivery notice not published: {exc}", file=sys.stderr
+        )
 
     with SinglePageLayout(server) as layout:
         # The header is the second place the page title lives, so it is written
@@ -20922,6 +20211,9 @@ def run_web_vis(
                         # The station sentence that row carries, for the same
                         # reason and behind the same gate (see the emitter).
                         ctx.register("_emit_station_readout", _emit_station_readout)
+                        # The page's fault strip, for the same reason and behind
+                        # no panel gate at all (see the emitter).
+                        ctx.register("_emit_delivery_notice", _emit_delivery_notice)
                         ctx.register_handle("state", state)
                         ctx.register_handle("missing_widgets", missing_widgets)
                         # The DATA column's two page objects and its 11
@@ -20940,6 +20232,13 @@ def run_web_vis(
                         ctx.register("_emit_vector_toggle", _emit_vector_toggle)
                         ctx.register("_emit_circuit_netlist", _emit_circuit_netlist)
                         ctx.register("_emit_load_series_panel", _emit_load_series_panel)
+                        # THE PAGE'S ONLY FAULT LINE, built HERE rather than inside
+                        # a panel builder: the notice is about the whole page - a
+                        # picture that stopped arriving is not one panel's problem
+                        # - and a strip whose presence depended on a panel
+                        # surviving would be missing in exactly the case it exists
+                        # for. Inert (zero pixels) while there is nothing to say.
+                        _emit_delivery_notice()
                         with VRow(
                             style=(
                                 "flex: 1 1 auto; align-items: stretch; "
