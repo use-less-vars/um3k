@@ -842,37 +842,22 @@ def test_a_page_with_no_data_at_all_may_be_solved(bare_page) -> None:
     )
 
 
-def test_the_clim_select_is_not_gated_with_the_form(bare_page) -> None:
-    """The gate is on the ten run fields, not on the Clim Mode select.
+def test_only_the_run_form_is_gated_and_the_card_carries_no_render_control(bare_page) -> None:
+    """The gate is the ten run fields', because the card holds no render control.
 
-    Clim Mode changes how a volume is RENDERED, so it is meaningful exactly
-    where there is a volume - gating it with the run form would make it dead in
-    the place it matters. The ten run fields are the opposite kind of control
-    (a run that has not happened) so they carry the ``v_if``; the select must
-    not, and both halves are read off the widgets the boot actually emitted.
+    WHAT THIS USED TO SAY AND WHY IT CHANGED: it asserted that the run form's
+    ``v_if`` had not caught the Clim Mode select - a render control is meaningful
+    exactly where there is a volume, so hiding it with a form for the NEXT run
+    would have made it dead in the place it mattered. Clim Mode is gone: the field
+    layer is drawn from ONE global range, so the second option it offered changed
+    nothing, and the Run Config card now carries the ten run fields and nothing
+    else. There is no render control left in the card for the flag to gate, so the
+    half worth pinning is the run form's own: those ten boxes carry ``v_if ==
+    ("run_config_visible", True)``, and that is what stops a solved page offering
+    a form for a run that has already happened.
     """
     records = bare_page.records
     run_state_names = {state_name for state_name, _label, _field in app.RUN_CONFIG_FIELDS}
-
-    clim = [
-        record
-        for record in records
-        if record[0] == "VSelect"
-        and _v_model(record)
-        and _v_model(record)[0] == "volume_clim_mode"
-    ]
-    assert len(clim) == 1, (
-        f"the Clim Mode select was emitted {len(clim)} times on a page with no "
-        "field data: it is the run form that is gated, not the select"
-    )
-    assert _v_model(clim[0]) == ("volume_clim_mode", app.VOLUME_CLIM_DEFAULT), (
-        f"the Clim Mode select binds {_v_model(clim[0])!r}, not the module "
-        f"default {app.VOLUME_CLIM_DEFAULT!r}"
-    )
-    assert "v_if" not in clim[0][2], (
-        "the Clim Mode select carries a v_if: it was gated with the run form, so "
-        "it disappears on exactly the pages that have a volume to colour"
-    )
 
     fields = [
         record

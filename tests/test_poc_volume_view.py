@@ -432,9 +432,9 @@ def test_the_scene_draws_the_volume_log_scaled_with_its_own_title(monkeypatch):
     # the first's. It is placed once, below, under the |E| title.
     assert kwargs["show_scalar_bar"] is False
     titles = [call["title"] for call in plotter.bar_calls]
-    # The title now ALSO states the colour-scale window in force, so it is asked
-    # of the function that builds it rather than read off the bare constant.
-    expected_title = poc_app._volume_bar_title(poc_app.VOLUME_CLIM_DEFAULT)
+    # The title is asked of the function that builds it rather than read off
+    # the bare constant: one place spells it.
+    expected_title = poc_app._volume_bar_title()
     assert titles == [expected_title], (
         f"expected one bar titled {expected_title!r}, got {titles}"
     )

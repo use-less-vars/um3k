@@ -259,8 +259,8 @@ def test_the_int_and_float_kinds_split_the_table_exactly():
             )
 
 
-def test_the_clim_select_is_on_this_page_too(bare_boot):
-    """The select is NOT gated: it changes how a volume is rendered."""
+def test_the_run_config_card_carries_no_color_scale_control(bare_boot):
+    """The card is the run form and nothing else: there is no mode to choose."""
     _live, records, _page = bare_boot
     found = [
         record
@@ -269,11 +269,10 @@ def test_the_clim_select_is_on_this_page_too(bare_boot):
         and _v_model(record)
         and _v_model(record)[0] == "volume_clim_mode"
     ]
-    assert len(found) == 1, (
-        f"the Clim Mode select was emitted {len(found)} times on a page with no "
-        "field data: it is the run form that is gated, not the select"
+    assert not found, (
+        f"the Run Config card emitted {len(found)} Clim Mode select(s): the "
+        "per-frame colour mode is gone, so the card offers no such control"
     )
-    assert _v_model(found[0]) == ("volume_clim_mode", app.VOLUME_CLIM_DEFAULT)
 
 
 GUARD_ROWS = (

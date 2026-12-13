@@ -9938,7 +9938,6 @@ def _build_field_layer(
         "cut_actors": sheet_names,
         "marker_actors": marker_names,
         "clim": clim,
-        "clim_mode": VOLUME_CLIM_DEFAULT,
         "cut_clims": {p["axis"]: clim for p in panels},
     }
 
@@ -10737,7 +10736,6 @@ def _draw_volume_field(
     grid,
     cell_mm: float,
     clim_override=None,
-    clim_mode=None,
 ) -> None:
     """Draw the ONE volume actor and its colour bar.
 
@@ -10758,16 +10756,17 @@ def _draw_volume_field(
     # the retry below draws a LINEAR volume, and a linear ramp under a log title
     # would be the one lie a colour bar must not tell.
     abs_actor = None
-    abs_bar_title = _volume_bar_title(clim_mode)
+    abs_bar_title = _volume_bar_title()
     # The |E| volume and its bar are the LAYER (`_volume_layer_enabled`): the
     # cut sheets below are not, and are drawn either way.
     if abs_image is not None and _volume_layer_enabled():
         # WHY the bar is NOT made here: ``add_volume(show_scalar_bar=True)``
         # keys its bar on a title, and the next frame of this page re-uses that
         # same title - which pyvista answers by MERGING into the standing bar
-        # and widening it to the UNION of every mapper bound so far.  A
-        # per-frame range would then be painted over by its own history.  The
-        # bar is placed by hand BELOW, from the actor this call returns.
+        # and widening it to the UNION of every mapper bound so far.  A range
+        # that moved between frames would then be painted over by its own
+        # history.  The bar is placed by hand BELOW, from the actor this call
+        # returns.
         # WHY its title is not the plane stack's: these are two different
         # fields, and the FFT normalisation makes the colocated volume ~2053x
         # smaller in V/m than the captured |Ez| planes, so one bar carrying the
@@ -10804,7 +10803,7 @@ def _draw_volume_field(
                     show_scalar_bar=False,
                 )
                 abs_drawn = True
-                abs_bar_title = _volume_bar_title(clim_mode, log_scale=False)
+                abs_bar_title = _volume_bar_title(log_scale=False)
             except Exception as exc_again:  # noqa: BLE001 - see below
                 abs_actor = None
                 print(
@@ -10990,7 +10989,6 @@ def _draw_volume_scene(
     cut_layout: dict,
     cell_mm: float,
     clim_override=None,
-    clim_mode=None,
 ):
     """Draw the volume view's FIELD layer: the volume and the two cut sheets.
 
@@ -11012,13 +11010,6 @@ def _draw_volume_scene(
     actually holds, and one range over both would be the lie that block
     refuses.
 
-    ``clim_mode`` names the WINDOW that range was measured over, and is here for
-    one reason: the |E| bar's title has to state it (``_volume_bar_title``). It
-    moves no range - ``clim_override`` already IS the range - so passing it
-    changes the reading on the bar and nothing else. ``None`` (what
-    ``_draw_scene`` passes) titles the bar for the default window, which is the
-    window ``abs_meta["clim"]`` is measured over.
-
     Returns ``(cuts_drawn, cut_clims)``: whether pyvista accepted the sheets,
     and per axis the range each volume sheet was drawn on. Both belong to the
     caller, because the corner legend is built from them and it must not claim
@@ -11033,7 +11024,6 @@ def _draw_volume_scene(
         grid=grid,
         cell_mm=cell_mm,
         clim_override=clim_override,
-        clim_mode=clim_mode,
     )
     return _draw_volume_sheets(plotter, info, cut_layout)
 
@@ -14692,8 +14682,7 @@ def _volume_abs_global_clim(volume):
     paint the recorded decay away, which is the one thing an animation must not
     do. The ceiling is the VOLUME's alone: each cut sheet is drawn on the range
     measured off its own samples (``_cut_sheet_clim``), so colours are not
-    comparable between the volume and the cuts - ``VOLUME_CLIM_CAPTION`` is what
-    says so on the page.
+    comparable between the volume and the cuts.
 
     None when there is nothing to measure - no volume, an empty one, the wrong
     rank, or a peak that is not finite and positive - and the caller then draws
@@ -14715,141 +14704,25 @@ def _volume_abs_global_clim(volume):
     return (peak * 1e-3, peak)
 
 
-#: The two references the |E| volume's colour range can be measured against.
-#:
-#: ``"global"`` is the DEFAULT and the honest picture: ONE range measured over
-#: the whole recording, so the decay from the loud frames to the weak ones is
-#: painted AS decay - and a late frame that really has left the domain really
-#: does come out empty. ``"per_frame"`` takes the same 60 dB span but references
-#: it to the CURRENT frame's own peak, which reveals structure inside weak
-#: frames at the honest cost of painting that decay away.
-VOLUME_CLIM_GLOBAL = "global"
-VOLUME_CLIM_PER_FRAME = "per_frame"
-VOLUME_CLIM_MODES = (VOLUME_CLIM_GLOBAL, VOLUME_CLIM_PER_FRAME)
+def _volume_bar_title(*, log_scale: bool = True) -> str:
+    """The |E| colour bar's title: the RAMP is part of the reading.
 
-#: What the layer uses when nothing says otherwise. A page - and a caller - that
-#: never mentions the mode therefore draws exactly the layer it always drew.
-VOLUME_CLIM_DEFAULT = VOLUME_CLIM_GLOBAL
-
-#: How the Color Scale control DISPLAYS each backend token. The tokens above are
-#: what the layer reads, so a token is what the select's VALUE must be; these are
-#: what a reader sees. Keyed BY token and walked in VOLUME_CLIM_MODES order at emit
-#: time, so a mode added above with no label here raises KeyError at build time
-#: instead of showing a raw token in the UI.
-#:
-#: WHY "Comparable" AND NOT "Absolute": the global window really does put every
-#: frame of ONE volume on one measured range, so frames can be compared with each
-#: other - that is the whole claim, and VOLUME_CLIM_CAPTION below is what bounds it
-#: (it says nothing about the plane stack or the cut sheets). "Max Contrast" names
-#: what per-frame mode buys instead of hiding it behind the neutral "Relative".
-VOLUME_CLIM_TITLES = {
-    VOLUME_CLIM_GLOBAL: "Global (Comparable)",
-    VOLUME_CLIM_PER_FRAME: "Per-Frame (Max Contrast)",
-}
-
-#: The Run Config card's warning, character for character. It sits under the
-#: select and is visible ONLY while the renormalising mode is selected: per-frame
-#: scaling is legitimate, and what it costs the picture is the one thing a reader
-#: choosing it has to be told. It names the mode by the TITLE the reader just
-#: picked, so the warning and the control cannot describe two different windows.
-VOLUME_CLIM_PER_FRAME_WARNING = (
-    "Warning: Per-Frame (Max Contrast) re-references the color scale to each "
-    "frame's own peak, so the amplitude decay between frames is not visible."
-)
-
-
-def _volume_clim_items_literal() -> str:
-    """The Color Scale select's items, as the JS array literal ``v_bind_items`` wants.
-
-    WHY A STRING AT ALL: a python LIST handed to ``v_bind_items`` is read by trame
-    as ``(state_name, default)`` and emitted as a bare ``:items="A"`` - the JS
-    identifier of its first element - which selects nothing (:11647 spells the trap
-    out). A str there is passed through as a JS EXPRESSION instead, so the literal
-    survives verbatim.
-
-    WHY ``repr`` AND NOT ``json.dumps``: trame re-wraps this string in DOUBLE quotes
-    before it reaches the attribute, so a ``"`` inside it would end the attribute
-    mid-array - the second half of the same comment at :11652. ``repr`` emits single
-    quotes, which Vue's expression parser accepts and which therefore survive the
-    wrapping. A python list of dicts is a valid JS array of object literals, so no
-    second serialiser is needed and none is introduced.
+    WHY the ramp goes in the title: the caller knows whether it drew the log volume
+    or the older-pyvista LINEAR retry, and a linear ramp under a log title is the
+    one lie a colour bar must not tell.
     """
-    return repr(
-        [
-            {"title": VOLUME_CLIM_TITLES[token], "value": token}
-            for token in VOLUME_CLIM_MODES
-        ]
-    )
-
-
-#: What the Color Scale select BUYS and what it does not, character for character:
-#: the caption under it in the Run Config card. The option called "Comparable"
-#: claims exactly one thing - every frame of THIS volume is painted on one measured
-#: range, so frames of this volume can be read against each other. It does not claim
-#: comparability with the plane stack (one global p99.5 linear ceiling for every
-#: frame, see ``_vis_colour_limit``) or with the cut sheets (each sheet carries the
-#: range measured off the samples that sheet actually holds), and saying so HERE is
-#: what keeps the option's title honest instead of merely confident.
-VOLUME_CLIM_CAPTION = (
-    "Global puts every frame of this volume on one measured range, so its frames "
-    "can be compared with each other. The |Ez| plane sheets and each cut sheet "
-    "keep ranges of their own, so colors are not comparable between them and the "
-    "volume."
-)
-
-
-def _volume_bar_title(mode=VOLUME_CLIM_DEFAULT, *, log_scale: bool = True) -> str:
-    """The |E| colour bar's title for ``mode``: the WINDOW is part of the reading.
-
-    WHY the window goes in the title and not only in the control above it: the bar
-    is what a reader's eye lands on while looking at a frame, and the same frame
-    under the two modes is the same picture with a different claim about it. A bar
-    that said only "|E| (Log)" would be correct in both modes and would tell nobody
-    which of the two windows - the recording's, or this frame's own peak - the
-    colours in front of them were referenced to.
-
-    ``log_scale`` names the RAMP, which the title has always carried: the caller
-    knows whether it drew the log volume or the older-pyvista LINEAR retry, and a
-    linear ramp under a log title is the one lie a colour bar must not tell.
-
-    An unknown ``mode`` normalises to the default (``_volume_clim_mode``), so a
-    caller that passes junk gets the title of the window the layer really drew.
-    """
-    ramp = VOLUME_BAR_TITLE if log_scale else VOLUME_BAR_TITLE_LINEAR
-    return f"{ramp} - {VOLUME_CLIM_TITLES[_volume_clim_mode(mode)]}"
+    return VOLUME_BAR_TITLE if log_scale else VOLUME_BAR_TITLE_LINEAR
 
 
 def _volume_bar_titles() -> tuple:
-    """Every title ``_volume_bar_title`` can produce: both ramps, both windows.
+    """Every title ``_volume_bar_title`` can produce: both ramps.
 
-    WHY a set of them rather than the two module constants: pyvista keys a bar by
+    WHY a tuple of them rather than the two module constants: pyvista keys a bar by
     its title, so a stale bar is only removable under the exact title it was placed
-    with. The window is now IN that title, which means dropping the volume layer
-    has to sweep every spelling it could have left behind - see
-    ``_volume_layer_drop``.
+    with, which is why dropping the volume layer sweeps every spelling that title
+    can carry - see ``_volume_layer_drop``.
     """
-    return tuple(
-        _volume_bar_title(mode, log_scale=log_scale)
-        for log_scale in (True, False)
-        for mode in VOLUME_CLIM_MODES
-    )
-
-
-def _volume_clim_warning(mode) -> str:
-    """The Run Config warning for ``mode``: the text in per-frame mode, else ``""``.
-
-    WHY it returns the TEXT and not a bool: the boot value, the change handler and
-    the VAlert's condition all have to agree that the warning belongs to exactly
-    one mode, and they agree by asking this one question. ``bool("")`` is False, so
-    the same value drives both the alert's visibility and the sentence it shows.
-
-    An unknown ``mode`` normalises to the default and therefore warns about
-    nothing: the page is drawing the global window in that case, so a per-frame
-    warning would describe a picture nobody is looking at.
-    """
-    if _volume_clim_mode(mode) == VOLUME_CLIM_PER_FRAME:
-        return VOLUME_CLIM_PER_FRAME_WARNING
-    return ""
+    return tuple(_volume_bar_title(log_scale=ls) for ls in (True, False))
 
 
 # How many cells the box may put on the line. The grid is nx = n_pml(6) + n_ref(2)
@@ -15143,77 +15016,6 @@ def _run_config_argv(config) -> list[str]:
     if config.load_ohm is not None:
         flags += ["--load-ohm", f"{float(config.load_ohm):g}"]
     return flags
-
-
-def _volume_clim_mode(value):
-    """The clim mode ``value`` asks for, or the DEFAULT when it does not ask.
-
-    The ONE normaliser every reader goes through. An absent state field, a
-    ``None``, and a string this build does not know all answer ``"global"``, so
-    the mode can never silently become the renormalising one by being misspelled
-    or by a control that has not been built yet.
-    """
-    if isinstance(value, str) and value in VOLUME_CLIM_MODES:
-        return value
-    return VOLUME_CLIM_DEFAULT
-
-
-def _volume_abs_frame_clim(volume, frame):
-    """The colour range ONE stored frame of ``e_abs_volume`` is drawn on.
-
-    ``(peak / 1000, peak)`` over THAT frame alone: the same 60 dB span
-    ``_volume_abs_global_clim`` takes over the whole clip, referenced to the
-    frame's own peak instead of the recording's.
-
-    None when the frame cannot name a reference: no volume, the wrong rank, a
-    frame index off either end, or a peak that is not finite and positive. WHY
-    that answer and not a tuple: ``(0.0, 0.0)`` is degenerate (every voxel sits
-    at the bottom of it, and a range whose ends are equal is a range VTK must
-    guess about) and any widening of it would be a number this function
-    invented. ``_volume_clim_for`` turns the None into the whole-recording
-    range, which is measured, finite and never inverted.
-    """
-    if volume is None:
-        return None
-    try:
-        vol = np.asarray(volume)
-        if vol.ndim != 4 or vol.size < 1:
-            return None
-        if np.iscomplexobj(vol):
-            vol = np.abs(vol)
-        position = int(frame)
-        if position < 0 or position >= vol.shape[0]:
-            return None
-        peak = float(np.max(vol[position]))
-    except Exception:  # noqa: BLE001 - see the docstring's None
-        return None
-    if not np.isfinite(peak) or peak <= 0.0:
-        return None
-    return (peak * 1e-3, peak)
-
-
-def _volume_clim_for(volume, frame, mode):
-    """The |E| volume layer's colour range under clim ``mode``.
-
-    ``VOLUME_CLIM_PER_FRAME`` -> ``_volume_abs_frame_clim``, with the
-    whole-recording range as the FALLBACK for a frame that cannot name one of
-    its own (peak 0, NaN or inf - see that function). Every other value,
-    ``VOLUME_CLIM_DEFAULT`` and an absent one included ->
-    ``_volume_abs_global_clim``, untouched: that is what makes a caller which
-    says nothing byte-identical to the layer that predates the mode.
-
-    WHY the fallback is the GLOBAL range and not a degenerate one and not
-    "draw nothing": the frame IS part of the recording, so the global range is
-    the one range that is honest about it without inventing a number. A dead
-    frame then shows as empty (it is below that floor, which is true) while the
-    layer, its cut sheets and its markers stay drawn and in agreement. None - no
-    volume at all - is passed straight through and the caller drops the layer.
-    """
-    if _volume_clim_mode(mode) == VOLUME_CLIM_PER_FRAME:
-        clim = _volume_abs_frame_clim(volume, frame)
-        if clim is not None:
-            return clim
-    return _volume_abs_global_clim(volume)
 
 
 def _volume_frame_grid(info: dict, frame, cell_mm: float, clim):
@@ -16305,14 +16107,6 @@ def run_web_vis(
     state.show_load_plane = True
     state.show_port_plane = True
 
-    # WHICH reference the |E| volume's colour range is measured against - the ONE
-    # state name a left-panel control will write, so the layer reads it here and
-    # nowhere else. "global" at boot is the picture this layer has always drawn:
-    # one range over the whole recording, so the recorded decay is painted as
-    # decay. "per_frame" re-references the same 60 dB window to each frame's own
-    # peak, which shows structure inside weak frames and, honestly, hides that
-    # decay - the warning the panel will carry, not this line.
-    state.volume_clim_mode = VOLUME_CLIM_DEFAULT
     # HOW FAR THE |E| VOLUME IS SEEN THROUGH, asked of the ONE reader rather than
     # taken from the module constant, for the same reason the box beside it asks
     # ``_volume_layer_enabled`` at EMIT time: the control must start telling the
@@ -16329,19 +16123,11 @@ def run_web_vis(
     # bridge. Seeded again with the boot sentence just before the layout is built.
     state.delivery_notice = ""
 
-    # The warning flag lives BESIDE the mode it warns about, and is INITIALISED
-    # here rather than left to the first change: the card reads it on the very
-    # first paint, so a flag that only appears once somebody touches the select
-    # would make the warning either absent at boot or bound to nothing. Derived
-    # from the mode by the same helper the change handler and the alert use, so the
-    # three cannot disagree about which mode carries a warning.
-    state.clim_relative_warning = bool(_volume_clim_warning(state.volume_clim_mode))
-
     # THE Run Config form's ten numbers, at the reference run's own defaults (see
     # ``_run_config_defaults``): the form is a STARTING POINT for a later run, so a
     # field that started at a number this file invented would make every run that
-    # did not retype it a run nobody specified. Initialised beside the mode for the
-    # same reason - the first paint reads them.
+    # did not retype it a run nobody specified. Initialised up front for the same
+    # reason - the first paint reads them.
     _run_defaults = _run_config_defaults()
     for _run_state_name, _run_default in _run_defaults.items():
         setattr(state, _run_state_name, _run_default)
@@ -17305,11 +17091,11 @@ def run_web_vis(
         # volume's |E| range. Left behind it would describe a layer that is no
         # longer on screen - and, since a title is pyvista's KEY for a bar, a
         # later frame rebuilding it under the same title would UNION the two
-        # ranges instead of replacing one. EVERY spelling is cleared, not the two
-        # constants: the title now states the window in force and the ramp, so
-        # both modes and both ramps are swept - a bar left over from the other
-        # mode would otherwise survive a mode change under a title nobody looks
-        # for. ``_remove_scalar_bar`` is a no-op for a title that is not there.
+        # ranges instead of replacing one. EVERY spelling is cleared, not one
+        # constant: the title states the ramp, so both ramps are swept - a bar
+        # left over from the other ramp would otherwise survive under a title
+        # nobody looks for. ``_remove_scalar_bar`` is a no-op for a title that is
+        # not there.
         for stale_title in _volume_bar_titles() + (CUT_BAR_TITLE,):
             _remove_scalar_bar(plotter, stale_title)
 
@@ -18479,51 +18265,6 @@ def run_web_vis(
         state.mode_view_caption = _mode_choice_caption_text(result, index)
         _push_still(handles.get("view"), "choice")
 
-    # The Color Scale select's repaint. v_model=("volume_clim_mode", ...) only
-    # WRITES state["volume_clim_mode"]: trame turns a callable into a server call
-    # for EVENT kwargs (click=, change=), never for v_model, so an
-    # @ctrl.set("volume_clim_mode") trigger would never be reached. The repaint
-    # therefore hangs off the state change itself - the rule the frame slider
-    # (:10922) and the Mode picker (:11280) already follow - and every writer of
-    # the field (the select, a proof, a future button) takes ONE path.
-    @state.change("volume_clim_mode")
-    def _on_volume_clim_mode(volume_clim_mode=None, **_kwargs) -> None:
-        """Re-reference the |E| layer's colour range and repaint it. NEVER raises.
-
-        WHY ``_show`` and not ``plotter.render()``: the range is chosen INSIDE the
-        volume-layer code path, which only ``_show`` re-enters - a bare render
-        would repaint the frame on the OLD clim and the control would look dead
-        until the slider moved. ``plotter.render()`` is then inside ``_show``, so
-        there is exactly one draw.
-
-        WHY EVERY STEP IS GUARDED: this handler fires on the first browser write
-        and can fire before a plotter exists, on a page with no volume, or on a
-        frame the page cannot name. None of those is a reason to take the server
-        down, and the flag it maintains must be right even when the repaint is not
-        possible.
-        """
-        try:
-            mode = _volume_clim_mode(
-                state.volume_clim_mode
-                if volume_clim_mode is None
-                else volume_clim_mode
-            )
-            state.clim_relative_warning = bool(_volume_clim_warning(mode))
-            try:
-                frame = int(round(float(state.frame)))
-            except (TypeError, ValueError):
-                frame = 0  # no frame axis yet: frame 0 is the one that is drawn
-            _show(frame, getattr(state, "mode", None), "clim")
-        except Exception as exc:  # noqa: BLE001 - a control is never the page
-            print(
-                f"[poc_app] clim mode repaint skipped: {exc}", file=sys.stderr
-            )
-            return
-        # A SECOND still for one control: _show above already pushed this frame,
-        # so this one is a duplicate send - named separately so the summary shows
-        # it instead of folding it into the clim repaint's own count.
-        _push_still(handles.get("view"), "clim_resend")
-
     # The arrow overlay's toggle. The checkbox only WRITES state["show_quiver"],
     # so the redraw hangs off the state change itself - the rule the frame slider
     # and the mode picker already follow, and every writer of the flag then takes
@@ -19200,62 +18941,14 @@ def run_web_vis(
         has_field_data = not _run_config_form_shown(ctx.available)
 
         def _run_config() -> None:
-            """Emit the Run Config card: Color Scale always, the form on a data-less page.
+            """Emit the ten run fields: the form for a run that has not started.
 
-            WHY THE COLOR SCALE SELECT IS NOT GATED: it changes how the |E| volume is
-            RENDERED, so it is meaningful exactly when a volume is on screen - it
-            is the page WITH data that needs it, and gating it on 'no data' would
-            make it dead where it matters. The ten run fields are the opposite
-            kind of control (they describe a run that has not happened) and are
-            gated at build time instead.
+            The card carries nothing else, so whether it exists at all is decided
+            at the CALL SITE (the ``_section("Run Config", ...)`` below) and not
+            by an early return here: ``_section`` gives every callable it is
+            handed a card and a heading, so a body that returned early would
+            leave a titled box standing over nothing.
             """
-            clim_cls = getattr(widgets_module, "VSelect", None)
-            if clim_cls is not None:
-                # The VALUE is the backend's own token, bound straight to the ONE
-                # state name the |E| layer reads (state.volume_clim_mode): there is
-                # no shadow state to keep in step, and the @state.change handler
-                # named for it is what repaints.
-                clim_cls(
-                    v_model=("volume_clim_mode", VOLUME_CLIM_DEFAULT),
-                    v_bind_items=_volume_clim_items_literal(),
-                    item_title="title",
-                    item_value="value",
-                    label="Color Scale:",
-                    density="compact",
-                    hide_details=True,
-                    classes="mb-1",
-                )
-            # WHAT the chosen option buys, and what it does not, directly under the
-            # control: a caption is not a control, so it rides the same html_div the
-            # degraded warning path uses. It is the bound on the word "Comparable" -
-            # frames of this volume, not of the plane stack or the cut sheets.
-            if html_div is not None:
-                html_div(
-                    VOLUME_CLIM_CAPTION,
-                    style="font-size: 11px; color: #555; padding: 2px 0;",
-                )
-            # The warning, shown only while the renormalising mode is selected. The
-            # flag is maintained by the change handler and true in no other state,
-            # so the sentence cannot outlive the setting it describes.
-            alert_cls = getattr(widgets_module, "VAlert", None)
-            if alert_cls is not None:
-                alert_cls(
-                    VOLUME_CLIM_PER_FRAME_WARNING,
-                    v_if=("clim_relative_warning", False),
-                    type="warning",
-                    density="compact",
-                    classes="mb-1",
-                )
-            elif html_div is not None:
-                # The degraded path: a variant with no VAlert still SAYS it, in the
-                # page's own text idiom, under the same flag.
-                html_div(
-                    VOLUME_CLIM_PER_FRAME_WARNING,
-                    v_if=("clim_relative_warning", False),
-                    style="font-size: 11px; color: #8a1c00; padding: 2px 0;",
-                )
-            if has_field_data:
-                return  # a page that already has a run behind it: no form
             run_field = getattr(widgets_module, "VTextField", None)
             if run_field is None:
                 return
@@ -19296,7 +18989,21 @@ def run_web_vis(
             _section("Project", _project, first=True)
             _section("Mesh & Geometry", _mesh_and_geometry)
             _section("Circuit", _emit_circuit_netlist)
-            _section("Run Config", _run_config)
+            # No Run Config section at all on a page WITH field data. WHY: the
+            # form is for the NEXT run, and a page already showing a field has a
+            # run behind it - so the form is offered exactly where there is
+            # nothing to look at, and withheld where the numbers it edits are
+            # already fixed by the recording. The decision is made HERE, once,
+            # at build time, because ``_section`` emits its card, its title and
+            # its body for whatever callable it is given: gating the body alone
+            # would leave an empty card and a "Run Config" heading over nothing,
+            # and a panel that opens onto nothing is a lie about what is there.
+            # The card has held nothing but the form since the Clim Mode select
+            # was removed - the |E| layer settled on ONE global range, so there
+            # was nothing left to select, and the caption and warning that rode
+            # that select went with it.
+            if not has_field_data:
+                _section("Run Config", _run_config)
             _section("Action", _action)
         except Exception as exc:  # noqa: BLE001 - solve UI is optional
             print(
@@ -20245,7 +19952,7 @@ def run_web_vis(
         # "solved" sentence over the OLD picture read as "this view is now the
         # new run" when it was not. The axis is re-read from the new page first,
         # then one ordinary repaint - the same two steps every other handler uses
-        # (_on_volume_clim_mode, :11420) - and every step can only cost the
+        # (``_on_mode_choice``) - and every step can only cost the
         # redraw, never the solve that has already been applied.
         refresh_note = ""
         try:

@@ -106,11 +106,6 @@ VOLUME_STRIDE = 3
 LOUD_FRAME = 1
 QUIET_FRAME = 2
 
-#: The player POSITION whose held sample IS ``QUIET_FRAME`` - step 9 holds the
-#: capture taken at step 7.  A position and a sample index are two different
-#: numbers once the volume is a held layer, and the draws below need the former.
-QUIET_POSITION = 3
-
 FPS = 25
 TRIGGER_NAME = "step_fwd"
 
@@ -782,42 +777,16 @@ def test_the_layer_cannot_grow_with_the_number_of_frames_watched(volume_page):
         info["e_abs_volume"] = volume
 
 
-# ---------------------------------------------------------------------------
-# THE SELECTABLE CLIM MODE.  ``state.volume_clim_mode`` is the ONE name a
-# left-panel control will write; there is no control yet, so these tests write
-# that field themselves and then redraw - exactly what the control's handler will
-# do - and read the range back off the VOLUME ACTOR's mapper, never off a
-# promise.  "global" (the default) is today's whole-recording range;
-# "per_frame" is the same 60 dB window referenced to the current frame's peak.
-# ---------------------------------------------------------------------------
-
-
-@contextlib.contextmanager
-def _clim_mode(live, mode):
-    """Set the page's clim mode for the block, and put the boot value back."""
-    before = getattr(live.state, "volume_clim_mode", None)
-    live.state.volume_clim_mode = mode
-    try:
-        yield
-    finally:
-        live.state.volume_clim_mode = before
-
-
-def _drawn_range(live) -> tuple:
-    """The colour range the |E| VOLUME actor is actually painted on."""
-    return tuple(float(value) for value in _volume_actor(live).mapper.scalar_range)
-
-
 def _only_the_layers_volume(live) -> None:
     """Forget the clim memo AND take every stray volume OFF the plotter.
 
     WHY the second half is not optional (measured on pyvista 0.49.2): a scene
     shares ONE volume scalar range between every volume actor in it, so with two
     volumes present ``mapper.scalar_range`` - and the transfer function the
-    renderer uploads - reads the UNION of their ranges.  A per-frame window
-    measured next to an earlier whole-clip volume therefore comes back as
-    ``(frame floor, clip peak)``: neither range, and no picture this page ever
-    draws.  ``_draw_volume_layer`` never has two volumes - ``_volume_layer_drop``
+    renderer uploads - reads the UNION of their ranges.  A range measured next to
+    an earlier volume therefore comes back as the union of the two, which is
+    neither range and no picture this page ever draws.  ``_draw_volume_layer``
+    never has two volumes - ``_volume_layer_drop``
     takes the old one off before the new one is added - so a test that pops
     ``handles`` to force a rebuild has to take the orphan off itself.
     """
@@ -831,340 +800,13 @@ def _only_the_layers_volume(live) -> None:
         if isinstance(actor, pyvista.Volume):
             live.plotter.remove_actor(actor, render=False)
     # The bar goes with the volume: a colour bar is a reading of a volume that is
-    # no longer on the plotter, and a stale bar's TITLE now names the window in
-    # force, so it is not one the next draw replaces.  ``_volume_layer_drop`` does
-    # sweep every spelling, but only once the handle above is still there, and
-    # popping it is what this helper is for - so the orphan is this helper's to
-    # take off, exactly like the actors.
+    # no longer on the plotter, and a stale bar's TITLE names the RAMP it was
+    # drawn with, so it is not one the next draw replaces.  ``_volume_layer_drop``
+    # does sweep every spelling, but only once the handle above is still there,
+    # and popping it is what this helper is for - so the orphan is this helper's
+    # to take off, exactly like the actors.
     for stale_title in app._volume_bar_titles():
         app._remove_scalar_bar(live.plotter, stale_title)
-
-
-def test_switching_the_clim_mode_repaints_the_frame_already_on_screen(volume_page):
-    """The mode is part of the cache KEY, not a field a stale entry keeps.
-
-    THE TRAP this pins: the layer caches on ``(page, volume frame, load, port)``
-    and remembers the clim it painted.  A mode that only changes the clim is
-    invisible to that key, so the second draw below would be a CACHE HIT - the
-    early return keeps the global range and the control looks dead until the
-    slider reaches another stored frame.  So the SAME frame slider position is
-    drawn twice with ``handles`` left ALONE in between: a cache hit is the
-    failure this test exists to catch.
-    """
-    live = volume_page
-    volume = live.page["info"]["e_abs_volume"]
-    peak = float(np.max(volume))
-    whole = (peak * 1e-3, peak)
-    index = 3
-    _only_the_layers_volume(live)
-
-    with _clim_mode(live, app.VOLUME_CLIM_GLOBAL):
-        live.draw(index, "ycut")
-        first = _layer_entry(live)
-        before = _drawn_range(live)
-
-    # NOTHING is popped from handles here: the only thing that changed is the
-    # mode, which is exactly the state a dead toggle leaves behind.
-    with _clim_mode(live, app.VOLUME_CLIM_PER_FRAME):
-        live.draw(index, "ycut")
-        second = _layer_entry(live)
-        after = _drawn_range(live)
-
-    assert first["frame"] == second["frame"], (
-        f"the two draws landed on volume frames {first['frame']} and "
-        f"{second['frame']}: this test needs ONE frame, so that the mode is the "
-        "only difference between the two ranges"
-    )
-    frame_peak = float(np.max(volume[first["frame"]]))
-    assert frame_peak * 100.0 < peak, (
-        f"volume frame {first['frame']} peaks at {frame_peak!r} against a clip "
-        f"peak of {peak!r}: the two ranges are too close for this test to tell "
-        "a per-frame clim from a global one"
-    )
-
-    assert first["key"] != second["key"], (
-        f"changing the clim mode left the cache key unchanged ({first['key']!r}): "
-        "the mode does not participate in the key, so the next draw of this same "
-        "frame is a HIT and keeps the old clim"
-    )
-    assert second is not first, (
-        "the second draw reused the first entry instead of rebuilding the layer: "
-        "a mode change must repaint, not repaint-nothing"
-    )
-    assert before == pytest.approx(whole, rel=1e-9), (
-        f"the global-mode draw painted {before}, expected the whole-recording "
-        f"range {whole}"
-    )
-    assert after == pytest.approx((frame_peak * 1e-3, frame_peak), rel=1e-9), (
-        f"after switching to per_frame the SAME frame is still painted on "
-        f"{after}; its own 60 dB window is {(frame_peak * 1e-3, frame_peak)}. A "
-        "cache hit keeps the global clim and the mode switch does nothing until "
-        "the slider moves"
-    )
-    assert after != pytest.approx(before), (
-        f"the clim did not change when the mode did ({before} -> {after}): the "
-        "toggle is inert on a frame that is already on screen"
-    )
-
-    # ... and back, so the mode is read on EVERY draw and not latched once.
-    with _clim_mode(live, app.VOLUME_CLIM_GLOBAL):
-        live.draw(index, "ycut")
-        assert _drawn_range(live) == pytest.approx(whole, rel=1e-9), (
-            "switching back to global did not restore the whole-recording range"
-        )
-
-
-def _zero_peak_payload() -> dict:
-    """``_payload``'s dump with one stored |E| frame that peaks at EXACTLY 0.0.
-
-    ``QUIET_FRAME`` is zeroed: per-frame scaling divides that frame by its own
-    peak, and 0/0 is the number that must never reach a clim.
-    """
-    payload = _payload(with_volume=True)
-    payload["e_abs_volume"][QUIET_FRAME] = 0.0
-    return payload
-
-
-@pytest.fixture(scope="module")
-def zero_peak_page(tmp_path_factory):
-    """A page serving a dump whose ``QUIET_FRAME`` |E| frame peaks at 0.0."""
-    with _render_doubled():
-        live = _boot(
-            tmp_path_factory.mktemp("zeropeak"),
-            with_volume=True,
-            payload=_zero_peak_payload(),
-        )
-        _silence_view(live)
-        assert float(np.max(live.page["info"]["e_abs_volume"][QUIET_FRAME])) == 0.0, (
-            "the fixture's zeroed |E| frame is not flat zero: this page cannot "
-            "test the 0/0 branch"
-        )
-        yield live
-
-
-def test_a_frame_with_no_peak_falls_back_to_the_global_range(zero_peak_page):
-    """A 0 / NaN / inf frame peak must not make a degenerate or invented clim.
-
-    THE FALLBACK, stated: ``_volume_abs_frame_clim`` answers **None** for a frame
-    that cannot name a reference (peak 0, not finite, wrong rank, index off the
-    end) and ``_volume_clim_for`` turns that None into the WHOLE-RECORDING range.
-    So a dead frame is drawn on the measured global range - on which it is
-    empty, which is the truth - instead of on ``(0.0, 0.0)`` (degenerate: every
-    voxel at the bottom of a zero-width range) or on a number this code invented.
-    """
-    live = zero_peak_page
-    volume = live.page["info"]["e_abs_volume"]
-    peak = float(np.max(volume))
-    whole = (peak * 1e-3, peak)
-    assert np.isfinite(peak) and peak > 0.0, (
-        f"the fixture's whole-clip peak is {peak!r}: this page cannot test a "
-        "frame-local fallback against a real global range"
-    )
-
-    # The resolver, directly: None - never a tuple - for a 0 peak.
-    assert app._volume_abs_frame_clim(volume, QUIET_FRAME) is None, (
-        "a frame that peaks at 0.0 was given a colour range "
-        f"{app._volume_abs_frame_clim(volume, QUIET_FRAME)!r}: 0/0 has produced "
-        "a degenerate clim instead of 'no reference'"
-    )
-    assert app._volume_clim_for(
-        volume, QUIET_FRAME, app.VOLUME_CLIM_PER_FRAME
-    ) == pytest.approx(whole, rel=1e-12), (
-        "the per_frame range for the zero-peak frame is not the whole-recording "
-        f"range {whole}: the fallback is missing, so the layer would be painted "
-        "on a degenerate range"
-    )
-
-    # A non-finite peak cannot name a reference either - no crash, no tuple.
-    for poison in (np.nan, np.inf, -np.inf):
-        poisoned = np.array(volume, dtype=float, copy=True)
-        poisoned[QUIET_FRAME] = poison
-        assert app._volume_abs_frame_clim(poisoned, QUIET_FRAME) is None, (
-            f"a frame holding a {poison!r} sample was given a colour range "
-            f"{app._volume_abs_frame_clim(poisoned, QUIET_FRAME)!r} instead of "
-            "'no reference'"
-        )
-    # A NaN poisons the global peak too, so THAT dump has no honest range at
-    # all and the caller drops the layer (``clim is None``) rather than paint.
-    nan_volume = np.array(volume, dtype=float, copy=True)
-    nan_volume[QUIET_FRAME] = np.nan
-    assert app._volume_clim_for(
-        nan_volume, QUIET_FRAME, app.VOLUME_CLIM_PER_FRAME
-    ) is None, (
-        "an all-NaN recording still produced a colour range: the fallback "
-        "invented one instead of reporting that there is none"
-    )
-
-    # The LIVE layer on the zero-peak frame: rebuilt, drawn, on the fallback.
-    with _clim_mode(live, app.VOLUME_CLIM_PER_FRAME):
-        _only_the_layers_volume(live)
-        live.draw(QUIET_POSITION, "xcut")  # step 9 -> held sample 2, the frame that peaks at 0.0
-        entry = _layer_entry(live)
-        drawn = _drawn_range(live)
-    assert entry["frame"] == QUIET_FRAME, (
-        f"this draw landed on volume frame {entry['frame']}, not the zero-peak "
-        f"frame {QUIET_FRAME}: the branch below was never reached"
-    )
-    assert entry["clim_mode"] == app.VOLUME_CLIM_PER_FRAME, (
-        f"the entry stamped clim mode {entry['clim_mode']!r}"
-    )
-    assert drawn == pytest.approx(whole, rel=1e-9), (
-        f"the zero-peak frame was painted on {drawn}, not on the fallback "
-        f"whole-recording range {whole}"
-    )
-    assert drawn[1] > drawn[0] > 0.0, (
-        f"the fallback range is degenerate or inverted: {drawn}"
-    )
-
-
-def test_a_page_that_never_touches_the_mode_draws_todays_layer(volume_page):
-    """Requirement 3: the DEFAULT draw is byte-for-byte the layer that shipped.
-
-    A page (or a caller) that never mentions the mode must get the same clim and
-    the same actors as before the mode existed - that is what makes this safe to
-    land while no control sets it.  Asserted three ways: the boot value and the
-    normaliser, the range read off the actor, and the layer compared against an
-    EXPLICIT ``"global"`` draw (which must equal it exactly).
-    """
-    live = volume_page
-    volume = live.page["info"]["e_abs_volume"]
-    peak = float(np.max(volume))
-    whole = (peak * 1e-3, peak)
-
-    assert live.state.volume_clim_mode == app.VOLUME_CLIM_DEFAULT == "global", (
-        f"the page boots with clim mode {live.state.volume_clim_mode!r}, not the "
-        "default 'global'"
-    )
-    for absent in (None, "", "GLOBAL", "per-frame", "perFrame"):
-        assert app._volume_clim_mode(absent) == "global", (
-            f"a mode of {absent!r} normalises to "
-            f"{app._volume_clim_mode(absent)!r}: an absent or misspelled mode "
-            "must not select the renormalising one"
-        )
-
-    # A plain rebuild with NOTHING set: no fixture, no explicit mode.
-    _only_the_layers_volume(live)
-    live.draw(0, "ycut")
-    default_entry = _layer_entry(live)
-    default_drawn = _drawn_range(live)
-    default_ranges = _scalar_ranges(live)
-    default_actor_count = len(live.plotter.actors)
-    assert default_drawn == pytest.approx(whole, rel=1e-9), (
-        f"the default draw painted the volume on {default_drawn}, but today's "
-        f"layer is (global_peak * 1e-3, global_peak) = {whole}"
-    )
-    assert default_entry["clim"] == pytest.approx(whole, rel=1e-12), (
-        f"the entry recorded clim {default_entry['clim']!r} for a default draw"
-    )
-    assert default_entry["clim_mode"] == "global", (
-        f"a default draw stamped clim mode {default_entry['clim_mode']!r}"
-    )
-    assert default_entry["key"][-1] == "global", (
-        f"the default draw's cache key {default_entry['key']!r} does not carry "
-        "the default mode"
-    )
-
-    # ... and that is exactly what an explicit "global" (and a state object
-    # that holds no mode at all) draws.
-    for explicit in ("global", None):
-        with _clim_mode(live, explicit):
-            _only_the_layers_volume(live)
-            live.draw(0, "ycut")
-            entry = _layer_entry(live)
-            assert _drawn_range(live) == pytest.approx(default_drawn, rel=1e-12), (
-                f"clim mode {explicit!r} painted the volume on "
-                f"{_drawn_range(live)}, not on the default draw's "
-                f"{default_drawn}: the default is not today's behaviour"
-            )
-            assert _scalar_ranges(live) == default_ranges, (
-                f"clim mode {explicit!r} drew the layer's actors on "
-                f"{sorted(_scalar_ranges(live))} instead of "
-                f"{sorted(default_ranges)}"
-            )
-            assert len(entry["actors"]) == len(default_entry["actors"]), (
-                "the layer drew "
-                f"{len(entry['actors'])} actors under {explicit!r} against "
-                f"{len(default_entry['actors'])} for the default draw"
-            )
-            assert len(live.plotter.actors) == default_actor_count, (
-                f"the scene holds {len(live.plotter.actors)} actors under "
-                f"{explicit!r}, against {default_actor_count} for the default "
-                "draw"
-            )
-
-
-def test_a_weak_frame_is_blank_in_global_mode_and_drawn_per_frame(volume_page):
-    """The behavioural payoff, both branches on ONE weak frame.
-
-    ``QUIET_FRAME`` peaks six decades below the loud one, which puts it BELOW the
-    global floor ``global_peak * 1e-3`` - the shape the real dump has on its late
-    frames (peak 0.128 against a floor of 0.1587).  Under the default mode that
-    frame is painted entirely below its own range, i.e. fully transparent, while
-    the cut sheets and markers stay drawn: the picture a PI reads as "the volume
-    was clipped away".  Under per_frame the floor is that frame's own peak / 1000,
-    so the frame renders.
-
-    The transparency is asserted on the numbers that decide it (the frame against
-    the range the mapper was given), not on pixels: this image has no OpenGL.
-
-    WHY the draw is position 3 and not a position the volume's own numbering
-    suggests: the player's clock is the plane family's, so the last position of
-    this dump is step 9, and under sample-and-hold that step shows the LAST
-    sample captured at or before it - sample 2, captured at step 7. The weak
-    frame is sample 2 for that reason; sample 3 was captured at step 11, beyond
-    the end of a 12-step film, and a viewer must never be shown it.
-    """
-    live = volume_page
-    volume = live.page["info"]["e_abs_volume"]
-    frame = volume[QUIET_FRAME]
-    frame_peak = float(np.max(frame))
-    global_clim = app._volume_abs_global_clim(volume)
-    assert global_clim is not None, "the dump's whole-recording range is missing"
-    assert frame_peak < global_clim[0], (
-        f"the quiet frame peaks at {frame_peak!r}, not below the global floor "
-        f"{global_clim[0]!r}: this dump cannot show a frame the default mode "
-        "leaves empty"
-    )
-    assert int(np.count_nonzero(frame >= global_clim[0])) == 0
-
-    _only_the_layers_volume(live)
-    live.draw(QUIET_POSITION, "xcut")  # step 9 -> held sample 2, the quiet stored frame
-    entry = _layer_entry(live)
-    assert entry["frame"] == QUIET_FRAME
-    drawn_global = _drawn_range(live)
-    assert drawn_global == pytest.approx(global_clim, rel=1e-9), (
-        f"the default draw painted the weak frame on {drawn_global}, not on the "
-        f"whole-recording range {global_clim}"
-    )
-    above_global = int(np.count_nonzero(frame >= drawn_global[0]))
-    assert above_global == 0, (
-        f"{above_global} of {frame.size} voxels of the weak frame are above the "
-        f"global floor {drawn_global[0]!r}: the default mode should leave this "
-        "frame empty"
-    )
-
-    with _clim_mode(live, app.VOLUME_CLIM_PER_FRAME):
-        _only_the_layers_volume(live)
-        live.draw(QUIET_POSITION, "xcut")  # the same held sample, so only the mode changed
-        assert _layer_entry(live)["frame"] == QUIET_FRAME
-        drawn_frame = _drawn_range(live)
-    assert drawn_frame != pytest.approx(drawn_global), (
-        f"per_frame painted the weak frame on the same range as global "
-        f"({drawn_frame}): the mode changes nothing"
-    )
-    assert drawn_frame == pytest.approx((frame_peak * 1e-3, frame_peak), rel=1e-9), (
-        f"per_frame painted the weak frame on {drawn_frame}, not on its own 60 dB "
-        f"window {(frame_peak * 1e-3, frame_peak)}"
-    )
-    assert drawn_frame[0] < frame_peak, (
-        f"the per-frame floor {drawn_frame[0]!r} is not below the frame's own peak "
-        f"{frame_peak!r}: nothing on this frame can render"
-    )
-    above_frame = int(np.count_nonzero(frame >= drawn_frame[0]))
-    assert above_frame > 0.9 * frame.size, (
-        f"only {above_frame} of {frame.size} voxels of the weak frame are above "
-        f"the per-frame floor {drawn_frame[0]!r}: the frame still does not render"
-    )
 
 
 
@@ -1441,61 +1083,6 @@ def test_the_plan_maps_the_boundaries_and_the_tail(desync_page):
     )
 
 
-def test_per_frame_clim_follows_the_volume_frame_the_player_is_showing(desync_page):
-    """Requirement 3, on the frame the PLAYER is showing.
-
-    A per-frame colour range is only meaningful if it is measured on the frame
-    on screen, and on this dump that frame is the capture NEAREST the position's
-    step (``_volume_player_plan``'s ``volume``) - never the position itself,
-    because the |E| recording is decimated. A window taken from any other
-    capture grades a picture that is not there, and the nearest ones are a stride
-    apart, so that is a different pair of numbers and not a rounding difference.
-    Asserted on the numbers the mapper was given (this image has no OpenGL), for
-    every position, plus the sequence of frames the layer actually reported -
-    which is the plan's mapping and NOT a walk through the captures: positions
-    0..2 all show frame 0, so asserting ``range(3)`` would be asserting the
-    coarse timeline back.
-    """
-    live = desync_page
-    info = live.page["info"]
-    volume = info["e_abs_volume"]
-    plan = app._volume_player_plan(info, "ycut")
-    assert plan is not None, "no plan: the positions below would not be the volume's"
-
-    seen = []
-    with _clim_mode(live, app.VOLUME_CLIM_PER_FRAME), _render_doubled():
-        for position in range(plan["frames"]):
-            # One volume at a time: pyvista shares ONE scalar range between the
-            # volumes in a scene, so an orphan from the previous position would
-            # widen this position's window into a union of two ranges.
-            _only_the_layers_volume(live)
-            live.show(position, "ycut")
-            frame = int(_layer_entry(live)["frame"])
-            expected = int(plan["volume"][position])
-            assert frame == expected, (
-                f"position {position} painted volume frame {frame}, not the "
-                f"nearest capture {expected}: the window below would be "
-                "measured on whatever this layer happened to show"
-            )
-            peak = float(np.max(np.abs(volume[expected])))
-            window = (peak * 1e-3, peak)
-            assert _drawn_range(live) == pytest.approx(window, rel=1e-6), (
-                f"position {position} painted volume frame {frame} on "
-                f"{_drawn_range(live)}, not on that frame's own 60 dB window "
-                f"{window}: the range is measured on a picture that is not on "
-                "screen"
-            )
-            seen.append(frame)
-
-    assert seen == list(plan["volume"]), (
-        f"the player painted volume frames {seen} over "
-        f"{plan['frames']} positions, not the plan's {list(plan['volume'])}: "
-        "the positions are counted on one clock and painted on another"
-    )
-
-
-
-
 # ---------------------------------------------------------------------------
 # THE TWO COLOUR BARS.  The plane sheets and the |E| volume are two DIFFERENT
 # fields on two different scales (the FFT normalisation makes the volume ~2053x
@@ -1508,11 +1095,10 @@ def test_per_frame_clim_follows_the_volume_frame_the_player_is_showing(desync_pa
 # ---------------------------------------------------------------------------
 
 
-# The |E| bar's title NAMES the colour-scale window the picture was drawn under,
-# so it is no longer one fixed string.  These two are the titles of the two modes;
-# a test reading a bar asks for the one the draw in front of it used.
-VOLUME_BAR = app._volume_bar_title(app.VOLUME_CLIM_DEFAULT)
-VOLUME_BAR_PER_FRAME = app._volume_bar_title(app.VOLUME_CLIM_PER_FRAME)
+# The |E| bar's title carries the colour RAMP the picture was drawn under (log,
+# or linear on a pyvista that refused ``log_scale``), so it is read off the
+# page's own resolver rather than written out a second time here.
+VOLUME_BAR = app._volume_bar_title()
 
 
 def _bar(live, title: str):
@@ -1542,25 +1128,13 @@ def _bar_span(bar) -> tuple:
     return (left, left + float(bar.GetWidth()))
 
 
-def _volume_frame_shown(info: dict, index: int, mode: str = "ycut") -> int:
-    """The stored |E| frame animation position ``index`` maps onto."""
-    axis = info["frame_index" if mode == "ycut" else "frame_index_xcut"]
-    # OBSOLETE as written: ``_volume_frame_for_step`` is gone; the |E| frame for
-    # a step is the timeline volume layer's sample-and-hold.
-    layer = app._timeline_for(info).layer(app._timeline.VOLUME_LAYER)
-    frame = None if layer is None else layer.index_for(int(axis[index]))
-    assert frame is not None, (
-        f"animation position {index} (step {int(axis[index])}) maps onto no "
-        "stored |E| frame, so the assertions below would have nothing to read"
-    )
-    return int(frame)
-
 
 def test_the_page_stands_exactly_two_bars_named_for_the_two_fields(tmp_path):
     """TWO bars, titled for the two fields - at boot and after.
 
-    The |E| bar's title also NAMES the colour-scale window in force, so the exact
-    strings asserted here are the default (global) window's.
+    The |E| bar's title also NAMES the colour RAMP it was drawn with (log, or
+    linear on a pyvista that refused ``log_scale``); the literals below are the
+    log ramp's.
 
     WHY the titles are written out as literals here: they are what a reader of
     the picture sees, and they are pyvista's keys.  Asserting them against the
@@ -1586,11 +1160,11 @@ def test_the_page_stands_exactly_two_bars_named_for_the_two_fields(tmp_path):
         )
         assert set(live.plotter.scalar_bars.keys()) == {
             "Ez (Linear)",
-            "|E| (Log) - Global (Comparable)",
+            "|E| (Log)",
         }, (
             "the bars are titled "
             f"{sorted(live.plotter.scalar_bars.keys())}, not "
-            '{"Ez (Linear)", "|E| (Log) - Global (Comparable)"}: a title is the '
+            '{"Ez (Linear)", "|E| (Log)"}: a title is the '
             "key pyvista stores a bar under, and it is what the reader is told "
             "the colours mean"
         )
@@ -1615,76 +1189,6 @@ def test_the_page_stands_exactly_two_bars_named_for_the_two_fields(tmp_path):
         "are placed by explicit position and must take none"
     )
 
-
-def test_the_volume_bar_follows_the_frame_the_volume_is_painted_on(volume_page):
-    """The |E| bar grades each frame's OWN window - and SHRINKS back after a peak.
-
-    WHY the shrink is the assertion and not merely the value: a bar re-added
-    under an existing title is MERGED, and the merged range is the union of
-    every mapper ever bound to that key.  On this dump the loud frame peaks 1e6
-    above the quiet one, so a merged bar would keep the loud peak forever and
-    every later frame would paint itself into the bottom pixel of the scale -
-    the reading would be wrong while the colours still looked plausible.
-    """
-    live = volume_page
-    info = live.page["info"]
-    volume = info["e_abs_volume"]
-
-    loud = _volume_frame_shown(info, LOUD_FRAME)
-    quiet = _volume_frame_shown(info, QUIET_POSITION)
-    assert quiet == QUIET_FRAME, (
-        f"the last player position holds volume frame {quiet}, not the quiet "
-        f"sample {QUIET_FRAME}: this dump has no weak frame at a drawable "
-        "position, so the readings below would be about another picture"
-    )
-    loud_peak = float(np.max(volume[loud]))
-    quiet_peak = float(np.max(volume[quiet]))
-    assert loud_peak > quiet_peak * 100.0, (
-        f"volume frame {loud} peaks at {loud_peak!r} against {quiet_peak!r} on "
-        f"frame {quiet}: the two are too close for this test to tell a fresh "
-        "range from a union of both"
-    )
-
-    with _clim_mode(live, app.VOLUME_CLIM_PER_FRAME):
-        for index in range(NT):
-            # One volume at a time: a scene shares ONE scalar range between the
-            # volumes in it, so an orphan would widen this frame's window.
-            _only_the_layers_volume(live)
-            live.draw(index, "ycut")
-            frame = _volume_frame_shown(info, index)
-            assert int(_layer_entry(live)["frame"]) == frame, (
-                f"frame slider {index} drew volume frame "
-                f"{_layer_entry(live)['frame']}, expected {frame}: the "
-                "assertions below would be reading another frame's bar"
-            )
-            peak = float(np.max(volume[frame]))
-            window = app._volume_abs_frame_clim(volume, frame)
-            assert window == pytest.approx((peak * 1e-3, peak), rel=1e-12), (
-                f"the resolver answers {window} for frame {frame}, not its own "
-                f"60 dB window {(peak * 1e-3, peak)}"
-            )
-            drawn = _bar_range(live, VOLUME_BAR_PER_FRAME)
-            assert drawn == pytest.approx(window, rel=1e-6), (
-                f"frame slider {index} (volume frame {frame}) leaves the "
-                f"\"{VOLUME_BAR_PER_FRAME}\" bar grading {drawn}, not that "
-                f"frame's own window {window}: the bar does not describe the "
-                "picture it stands over"
-            )
-
-    # The LAST position drawn was the quiet frame, right after the loud one - and
-    # nothing has been redrawn since, so the bar still stands under the per-frame
-    # title (the mode the block drew with).
-    last = _bar_range(live, VOLUME_BAR_PER_FRAME)
-    assert last[1] == pytest.approx(quiet_peak, rel=1e-6), (
-        f"after the loud frame {loud} the bar still reads up to {last[1]!r}, "
-        f"not the quiet frame {quiet}'s peak {quiet_peak!r}: the range was "
-        "UNIONed with the frame before it (a bar re-added under the same title "
-        "merges) instead of being replaced"
-    )
-    assert last[1] < loud_peak, (
-        f"the bar never came back down from {loud_peak!r} (still {last[1]!r}): "
-        "one loud frame left its peak on the scale for good"
-    )
 
 
 def test_the_volume_bar_never_touches_the_plane_bar(volume_page):
@@ -1724,9 +1228,6 @@ def test_the_volume_bar_never_touches_the_plane_bar(volume_page):
     for index in (1, 2, 3):
         _only_the_layers_volume(live)
         live.draw(index, "ycut")
-    with _clim_mode(live, app.VOLUME_CLIM_PER_FRAME):
-        _only_the_layers_volume(live)
-        live.draw(1, "ycut")
 
     assert _bar(live, app.PLANE_BAR_TITLE) is plane, (
         "a volume draw replaced the plane bar: the new one is bound to whatever "
@@ -2160,7 +1661,7 @@ def test_dragging_the_cut_slider_moves_the_sheet(volume_page):
     """The cut is part of the cache KEY, so a moved slider REPAINTS the sheets.
 
     THE TRAP this pins: ``_draw_volume_layer`` caches on
-    ``(page, volume frame, load, port, cut_y, cut_z, clim mode)``.  A cut that
+    ``(page, volume frame, load, port, cut_y, cut_z)``.  A cut that
     stayed out of that key would make the second draw below a CACHE HIT - the
     early return keeps the sheets where the first draw put them, and the
     slider looks dead until the frame slider reaches another stored volume

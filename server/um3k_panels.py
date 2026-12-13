@@ -281,9 +281,8 @@ def build_center_panel(ctx) -> object:
                 # column carries no second copy of the wording.
                 #
                 # repr, NOT json.dumps: trame re-wraps this string in DOUBLE
-                # quotes, so a `"` inside it ends the attribute mid-array - the
-                # trap poc_app._volume_clim_items_literal documents. repr emits
-                # single quotes, which Vue's expression parser accepts.
+                # quotes, so a `"` inside it ends the attribute mid-array. repr
+                # emits single quotes, which Vue's expression parser accepts.
                 rate_items = repr(list(options["items"]))
                 select_cls(
                     label="steps per tick",
