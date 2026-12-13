@@ -4282,6 +4282,130 @@ def _play_press_is_stop(state, handles) -> bool:
     return playing or label == "pause"
 
 
+# ---------------------------------------------------------------------------
+# WHAT THE PLAY LOOP IS DOING RIGHT NOW: a NEUTRAL line, never a fault.
+#
+# WHY this is a SECOND element and not part of ``_delivery_notice``: that strip
+# is the page's FAULT channel - it is written in the error colour (#b00020) and
+# it says "picture not updating: N deliveries in a row failed". A PLAY LOOP HOLD
+# is NOT a fault: it is the loop deliberately skipping a beat because the view is
+# still animating, because the operator is dragging the playhead, or because the
+# paint cap is throttling the repaint rate. Writing that in the error colour, or
+# into the element an operator has learned to read as "the picture is broken",
+# would report a healthy loop as a broken page - and a real freeze beside it
+# would stop looking like one. So the two channels stay separate: red for a
+# fault, neutral blue-grey for "here is what the loop is doing".
+#
+# WHY the line is published from the GATE PATH and not from ``_show``: a gated
+# beat never reaches ``_show`` (that is what gating MEANS), so the publisher
+# ``_show`` drives (``_publish_delivery_notice``) cannot see a hold at all. The
+# gate sites are the only places that know, which is why ``_PlayStatus`` is
+# handed the reason from there.
+# ---------------------------------------------------------------------------
+
+# The reason a gated beat is holding, in the operator's words. A reason with no
+# entry here is QUOTED rather than silently dropped: an unknown gate is still a
+# hold, and a line that vanished would leave the operator with no notice at all.
+_PLAY_STATUS_REASONS = {
+    "delivery_hold": "view is moving",
+    "scrub_hold": "you are dragging the playhead",
+    "paint_cap": "paint cap",
+}
+_PLAY_STATUS_HOLD_BEATS = 2      # one gated beat is the paint cap's NORMAL cadence
+_PLAY_STATUS_MIN_RATE_S = 0.5    # no achieved rate until the run has a span
+
+
+def _play_status_holding(reason: str) -> str:
+    """The hold line: 'holding - <why>'; an unknown reason is QUOTED.
+
+    Never silently dropped: a gate this table does not name is still a beat the
+    loop skipped, and a line that vanished would be the page saying nothing
+    about something that happened. ``%s`` on the raw reason keeps the line
+    honest about a gate nobody documented yet.
+    """
+    why = _PLAY_STATUS_REASONS.get(reason)
+    if why is None:
+        why = "'%s'" % (reason,)
+    return "holding - " + why
+
+
+def _play_status_playing(fps) -> str:
+    """The playing line: 'playing - N fps' with N = int(round(fps)).
+
+    Empty for a non-finite or non-positive rate, or for anything that is not a
+    number at all: a run shorter than one paint, a clock that was reset, a NaN
+    from a division nobody guarded. "playing - 0 fps" and "playing - nan fps"
+    are both worse than saying nothing, and this line is the page's claim about
+    what the loop ACHIEVED, so it must never print a rate that is not one.
+    """
+    try:
+        value = float(fps)
+    except (TypeError, ValueError):
+        return ""
+    if not math.isfinite(value) or value <= 0:
+        return ""
+    return "playing - %d fps" % int(round(value))
+
+
+class _PlayStatus:
+    """Per play RUN (not per session): decides the ONE line, or None for no change.
+
+    A fresh instance is made for each ``_play_loop`` call, so its streak and its
+    last-written text describe THIS run and no other. Nothing here may be derived
+    from ``_PROFILE['counts']['*_hold']`` instead: those counters are SESSION-
+    CUMULATIVE (nothing calls ``_profile_reset``), so a per-run rate or a per-run
+    hold count taken from them would describe every run so far.
+
+    ONE GATED BEAT IS NOT A HOLD, and that is the anti-flicker decision
+    (``_PLAY_STATUS_HOLD_BEATS = 2``): at a paint cap below the loop rate the loop
+    gates every other beat, so a one-beat rule would flip this line between
+    'holding - paint cap' and 'playing - N fps' at the LOOP rate - a line that
+    changes 25 times a second is unreadable and reads as a fault. Requiring TWO
+    CONSECUTIVE gated beats means the routine cadence never shows a hold (the
+    achieved rate in the playing line already says it), while a real hold - an
+    animation in flight, a drag: many beats - appears after about 80 ms.
+    ``on_paint`` resets the streak, so a streak is exactly "gated beats in a
+    row".
+
+    The rate is ``painted / (loop.time() - t0)``, and BOTH of those are locals of
+    the loop, i.e. per-run by construction - which is the whole point.
+
+    Change-only: every ``on_*`` method returns the text to write, or None when
+    the line would be the one already on screen, so a page that is behaving
+    writes nothing at all.
+    """
+
+    def __init__(self):
+        self._streak = 0
+        self._text = ""
+
+    def on_gate(self, reason: str):
+        """Called at each gate site: the text to write, or None for no change."""
+        self._streak += 1
+        if self._streak < _PLAY_STATUS_HOLD_BEATS:
+            return None
+        return self._offer(_play_status_holding(reason))
+
+    def on_paint(self, painted: int, elapsed_s: float):
+        """Called once per DELIVERED paint: the rate, or None for no change."""
+        self._streak = 0
+        if elapsed_s < _PLAY_STATUS_MIN_RATE_S or painted < 2:
+            return None
+        return self._offer(_play_status_playing(painted / elapsed_s))
+
+    def reset(self):
+        """The run is over: clear the line once, then say nothing more."""
+        self._streak = 0
+        return self._offer("")
+
+    def _offer(self, text):
+        """The text only if it CHANGED: trame patches state per assignment."""
+        if text == self._text:
+            return None
+        self._text = text
+        return text
+
+
 def _delivery_notice() -> str:
     """What the page should say about delivery, or "" when there is nothing.
 
@@ -16093,6 +16217,18 @@ def run_web_vis(
     # bridge. Seeded again with the boot sentence just before the layout is built.
     state.delivery_notice = ""
 
+    # WHAT THE PLAY LOOP IS DOING RIGHT NOW, empty at boot, and a DIFFERENT LINE
+    # from the fault strip above: "" is "nothing to say", so a page whose loop is
+    # behaving carries no line at all. It is a separate state name and a separate
+    # element because a hold is not a fault - a hold is the loop deliberately
+    # skipping a beat (the view is still moving, the playhead is being dragged, the
+    # paint cap is throttling), and it must never wear the error colour that says
+    # "the picture is broken". Written from the GATE PATH by
+    # ``_publish_play_status``, because a gated beat never reaches ``_show`` and
+    # the delivery publisher lives there. Seeded again just before the layout is
+    # built, like the notice.
+    state.play_status = ""
+
     # THE Run Config form's ten numbers, at the reference run's own defaults (see
     # ``_run_config_defaults``): the form is a STARTING POINT for a later run, so a
     # field that started at a number this file invented would make every run that
@@ -16564,6 +16700,37 @@ def run_web_vis(
         except Exception as exc:  # noqa: BLE001 - a notice is never the page
             print(
                 f"[poc_app] delivery notice not published: {exc}", file=sys.stderr
+            )
+
+    def _publish_play_status(text) -> None:
+        """Put the play-status line on the PAGE when it CHANGES.
+
+        ``None`` means "nothing to say this beat": the run's ``_PlayStatus``
+        returns it when the line would be the one already on screen, or when the
+        gate is not yet a hold. Anything else - including "", which CLEARS the
+        line - is compared before assignment, exactly like
+        ``_publish_delivery_notice``, because trame ships a state patch per
+        assignment and a page whose loop is behaving must cost nothing here.
+
+        WHY a second publisher and a second state name: the delivery strip is
+        the page's channel for a FAULT (red, #b00020, "picture not updating"),
+        and a play-loop hold is not one - it is the loop deliberately skipping a
+        beat. Written into the fault strip, a healthy loop would read as a broken
+        page. The reasoning is spelled out above ``_PlayStatus``.
+
+        WHY the hold text arrives from the GATE PATH: a gated beat never reaches
+        ``_show``, so the publisher ``_show`` drives can never see one.
+
+        NEVER raises: a status line is not the picture.
+        """
+        if text is None:
+            return
+        try:
+            if state.play_status != text:
+                state.play_status = text
+        except Exception as exc:  # noqa: BLE001 - a status line is never the page
+            print(
+                f"[poc_app] play status not published: {exc}", file=sys.stderr
             )
 
     def _visible_families(mode: str) -> frozenset:
@@ -19193,6 +19360,12 @@ def run_web_vis(
         # playback that is alive but delivering nothing is exactly the state
         # that used to be silent.
         painted = 0
+        # THE STATUS LINE OF THIS RUN, beside the count it reports on: a fresh
+        # instance per run, so its streak and its last-written text describe THIS
+        # playback. It decides BOTH messages - the hold from a gate, the achieved
+        # rate from a delivered paint - and returns None when the page already
+        # says it (see _PlayStatus for why one gated beat is not a hold).
+        status = _PlayStatus()
         # Wall clock of the PREVIOUS tick's deadline, so the log can show the
         # interval this loop actually achieved beside the one it asked for.
         _last_tick_at = None
@@ -19291,6 +19464,11 @@ def run_web_vis(
                 # Counted, not profiled, for the reason the two gates below give: a
                 # held beat never reaches _show, so it emits no tick row of its own.
                 _profile_count("scrub_hold")
+                # AND THE PAGE IS TOLD, which only a gated beat can do: this beat
+                # never reaches _show, so the publisher that runs there cannot see
+                # the hold. None when the streak has not reached the anti-flicker
+                # threshold, or when the line already says this.
+                _publish_play_status(status.on_gate("scrub_hold"))
                 # THE DEADLINE GRID IS REBASED HERE, and that is not cosmetic:
                 # ``tick`` keeps counting through the hold, so ``t0 + tick * period``
                 # would run ahead of the wall clock by one period per held beat -
@@ -19333,6 +19511,12 @@ def run_web_vis(
                 # emits no tick row of its own - the count is attributed to the
                 # next row that IS written (see _profile_tick_end).
                 _profile_count("paint_cap")
+                # Published for the scrub hold's reason, and it is why a hold needs
+                # TWO consecutive beats: at a cap below the loop rate this gate
+                # fires every other beat, so a one-beat rule would flip the line
+                # between 'holding - paint cap' and 'playing - N fps' at the loop
+                # rate.
+                _publish_play_status(status.on_gate("paint_cap"))
                 # Rebased like the scrub hold above, for the rule stated there: the
                 # cap skips this beat on purpose, so the skip is not part of the
                 # interval the next delivered paint reports.
@@ -19349,6 +19533,10 @@ def run_web_vis(
                 # Same attribution as the paint cap above: a held beat has no
                 # tick row, so the count rides on the next written row.
                 _profile_count("delivery_hold")
+                # Published like the two gates above: a held beat has no tick row
+                # and no _show call, so this is the only moment the page can be
+                # told the view is still moving.
+                _publish_play_status(status.on_gate("delivery_hold"))
                 # And rebased beside it: the animation's length is a stand-off this
                 # loop chose to wait out, not a tick it took.
                 _last_tick_at = loop.time()
@@ -19452,6 +19640,14 @@ def run_web_vis(
                     # is why this re-anchor happens AFTER the draw and overrides it.
                     anchor_time, anchor_frame = now, wrote
                     painted += 1
+                    # THIS IS THE ONE PLACE THAT KNOWS A PAINT WAS DELIVERED: the
+                    # draw above succeeded, _show published it and the flush went
+                    # out, so the rate this run has ACHIEVED can be stated (None
+                    # while the run is younger than _PLAY_STATUS_MIN_RATE_S or has
+                    # fewer than two paints).
+                    _publish_play_status(
+                        status.on_paint(painted, loop.time() - t0)
+                    )
                     if painted % _PLAY_TRACE_EVERY == 0:
                         _play_trace(
                             "painted=%d frame=%d fails=%d"
@@ -19552,6 +19748,12 @@ def run_web_vis(
         if stop:
             state.playing = False
             state.play_label = "play"
+            # THE LINE THE STOPPED RUN WROTE IS NOW WRONG: that run is over, so a
+            # 'holding - ...' or 'playing - N fps' left on the page would describe
+            # a loop that no longer exists. Published from here rather than by the
+            # loop because the loop is already returning, and "" is the cleared
+            # line (_PlayStatus offers it once, then says nothing).
+            _publish_play_status("")
             _play_trace("stopped -> %r" % (_play_state(state, handles),))
             if _PROFILE["enabled"]:
                 _profile_client_record("pause")
@@ -20480,6 +20682,42 @@ def run_web_vis(
                 f"[poc_app] delivery notice not emitted: {exc}", file=sys.stderr
             )
 
+    def _emit_play_status() -> None:
+        """What the play loop is doing, as SHELL TEXT: one line, inert at "".
+
+        WHY a SECOND element beside the delivery notice instead of a sentence in
+        it: that strip is the page's FAULT channel - it is written in the error
+        colour (#b00020) and it says "picture not updating: N deliveries in a row
+        failed". What the play loop is doing right now is NOT a fault: a hold is
+        the loop deliberately skipping a beat because the view is still moving,
+        because the operator is dragging the playhead, or because the paint cap is
+        throttling the repaint rate. In the error colour, and inside the element
+        an operator has learned to read as "the picture is broken", a healthy loop
+        would report itself as a broken page - and a real freeze beside it would
+        stop looking like one. Hence a neutral blue-grey line of its own.
+
+        EMPTY TEXT RENDERS AS ZERO PIXELS, the same property the notice div has,
+        so a page with nothing to report carries no line. ALWAYS EMITTED, for the
+        notice's reason: the element has to exist before there is news for it, and
+        a strip whose presence depended on some other builder surviving would be
+        missing in exactly the case it exists for. A layout failure loses the
+        LINE, never the page.
+        """
+        if html_div is None:
+            return
+        try:
+            html_div(
+                "{{ play_status }}",
+                style=(
+                    "padding: 0 12px; font-size: 12px; color: #546E7A; "
+                    "white-space: pre-wrap;"
+                ),
+            )
+        except Exception as exc:  # noqa: BLE001 - a status line is never the page
+            print(
+                f"[poc_app] play status not emitted: {exc}", file=sys.stderr
+            )
+
     # The still quality only reaches the browser if the view is CREATED with it
     # (a later assignment edits this process's copy, not the page), so every
     # plotter_ui call below - and the one the centre column resolves through
@@ -20525,6 +20763,11 @@ def run_web_vis(
         print(
             f"[poc_app] delivery notice not published: {exc}", file=sys.stderr
         )
+    # THE PLAY-STATUS LINE'S OWN SEED, beside the notice's and for the same
+    # reason: the state name must exist BEFORE the layout is built, or the div
+    # renders the literal "{{ play_status }}" on the first paint. "" is "nothing
+    # to say", so the first paint carries no line until a loop has news.
+    state.play_status = state.play_status or ""
 
     with SinglePageLayout(server) as layout:
         # The header is the second place the page title lives, so it is written
@@ -20659,6 +20902,11 @@ def run_web_vis(
                         # surviving would be missing in exactly the case it exists
                         # for. Inert (zero pixels) while there is nothing to say.
                         _emit_delivery_notice()
+                        # The NEUTRAL line beside it: same place, same reason -
+                        # it is about the whole page's loop, not one panel - but
+                        # a different channel: this one says what the loop is
+                        # doing, never that something failed.
+                        _emit_play_status()
                         with VRow(
                             style=(
                                 "flex: 1 1 auto; align-items: stretch; "
