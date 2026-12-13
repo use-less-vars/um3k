@@ -249,3 +249,319 @@ def test_the_wrapper_runs_the_pump_it_is_named_after():
     assert source.count("asyncio.create_task(_play_loop(generation))") == 1, (
         "the play trigger no longer schedules the wrapper"
     )
+
+
+# ---------------------------------------------------------------------------
+# c) The per-tick re-assert: the browser writes the SAME slot the tick writes.
+# ---------------------------------------------------------------------------
+#
+# ``trame-vtk.js`` does not know a play tick from an operator drag: it writes
+# the view's one quality/ratio pair at component setup, on startInteraction, on
+# mount and on every interactor EndAnimation. A cheap pair set once at play
+# start is therefore overwritten mid-playback and the window jumps back to full
+# size - the operator's own report. So the play loop HOLDS the pair it wants and
+# every render tick re-asserts it, writing only when it really drifted.
+
+
+def _fresh_play_view(helper=None):
+    """A view with the play pair HELD, on a clean slate for the drift log."""
+    app._PLAY_QUALITY.clear()
+    app._PLAY_QUALITY_DRIFT.clear()
+    view = _View(helper if helper is not None else _Helper())
+    app._hold_play_quality(view, app._INTERACTIVE_QUALITY, app._INTERACTIVE_RATIO)
+    return view
+
+
+def _writes(helper):
+    return [event for event in helper.events if event[0] == "write"]
+
+
+def test_no_view_is_held_silently_and_re_asserts_nothing(capsys):
+    """There is no client to cheapen: nothing to hold, nothing to write, no line."""
+    app._PLAY_QUALITY.clear()
+    app._PLAY_QUALITY_DRIFT.clear()
+    assert app._hold_play_quality(None, app._INTERACTIVE_QUALITY,
+                                  app._INTERACTIVE_RATIO) is None
+    assert app._reassert_play_quality(None) is None
+    assert app._PLAY_QUALITY == {}, app._PLAY_QUALITY
+    assert capsys.readouterr().err == ""
+
+
+def test_the_steady_state_is_one_read_and_no_write(capsys):
+    """THE WHOLE POINT OF THE DESIGN: at 24 fps a pointless write would be the bug.
+
+    A delivery that already reads the play pair must be left alone - one read per
+    tick and no RPC - and an int/float spelling of the same pair is NOT drift, or
+    the re-assert would write 24 times a second for nothing.
+    """
+    helper = _Helper(current={"quality": 30.0, "ratio": 0.5})
+    view = _fresh_play_view(helper)
+    assert app._reassert_play_quality(view) == {"quality": 30, "ratio": 0.5}
+    assert [event[0] for event in helper.events] == ["read"], helper.events
+    assert capsys.readouterr().err == ""
+
+    helper.current = {"quality": 30, "ratio": 0.5}
+    helper.events.clear()
+    app._reassert_play_quality(view)
+    assert _writes(helper) == [], (
+        "an unchanged pair was written again, which pays the cost the cheap pair "
+        f"exists to avoid: {helper.events!r}"
+    )
+
+
+def test_one_tick_of_drift_is_one_write_and_one_report(capsys):
+    """The operator's report: the browser resets the pair and the window grows.
+
+    The tick puts the pair back exactly once and says so exactly once, naming the
+    pair it found and the pair it re-asserted.
+    """
+    helper = _Helper(current={"quality": 100, "ratio": 1.0})
+    view = _fresh_play_view(helper)
+    app._reassert_play_quality(view, site="show")
+    assert _writes(helper) == [("write", 30, 0.5)], helper.events
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1, err
+    assert "100/1.00" in err and "30/0.50" in err, err
+
+
+def test_the_same_foreign_pair_is_reported_once_not_once_per_tick(capsys):
+    """The client rewrites the slot on EVERY EndAnimation, so the same reset
+    arrives again and again: the write repeats, the line does not."""
+    helper = _Helper(current={"quality": 100, "ratio": 1.0})
+    view = _fresh_play_view(helper)
+    app._reassert_play_quality(view)
+    helper.current = {"quality": 100, "ratio": 1.0}
+    app._reassert_play_quality(view)
+    assert _writes(helper) == [("write", 30, 0.5), ("write", 30, 0.5)], helper.events
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1, (
+        f"the same foreign pair was reported more than once: {err!r}"
+    )
+
+
+def test_a_different_foreign_pair_earns_its_own_line(capsys):
+    """A second, DIFFERENT reset is a new fact, not a repeat of the first."""
+    helper = _Helper(current={"quality": 100, "ratio": 1.0})
+    view = _fresh_play_view(helper)
+    app._reassert_play_quality(view)
+    helper.current = {"quality": 80, "ratio": 0.75}
+    app._reassert_play_quality(view)
+    err = capsys.readouterr().err
+    assert err.count("\n") == 2, err
+    assert "80/0.75" in err, err
+
+
+def test_a_released_view_is_never_re_cheapened(capsys):
+    """THE ORDERING CONTRACT: playback's pair must be gone before the still is
+    restored, or the ``play_restore`` still would be cheapened again. Release is
+    also safe for a handle that was never held and for no handle at all."""
+    helper = _Helper(current={"quality": 100, "ratio": 1.0})
+    view = _fresh_play_view(helper)
+    assert app._release_play_quality(view) == {"quality": 30, "ratio": 0.5}
+    helper.events.clear()
+    assert app._reassert_play_quality(view) is None
+    assert helper.events == [], (
+        f"a released view was still written to: {helper.events!r}"
+    )
+    assert capsys.readouterr().err == ""
+    assert app._release_play_quality(_View(_Helper())) is None
+    assert app._release_play_quality(None) is None
+
+
+def test_a_broken_delivery_is_silent_on_the_hot_path(capsys):
+    """24 ticks a second: the one line about a delivery that is not there belongs
+    to ``_play_view_quality`` at play start, never to this path."""
+    helper = _Helper(explode="read")
+    view = _fresh_play_view(helper)
+    assert app._reassert_play_quality(view) is None
+    assert helper.events == [], helper.events
+
+    class _NoPlotter:
+        def __init__(self):
+            self._helper = _Helper()
+            self.plotter = None
+
+    class _NoHelper:
+        class plotter:
+            render_window = object()
+
+    for broken in (_NoPlotter(), _NoHelper()):
+        app._hold_play_quality(broken, 30, 0.5)
+        assert app._reassert_play_quality(broken) is None
+        assert _writes(getattr(broken, "_helper", _Helper())) == [], (
+            f"a view with no delivery was written to: {broken!r}"
+        )
+    assert capsys.readouterr().err == "", (
+        "the hot path logged about a broken delivery, which would flood stderr"
+    )
+
+
+# ---------------------------------------------------------------------------
+# d) Where the re-assert sits, read off the shipped source.
+# ---------------------------------------------------------------------------
+
+
+def _function_node(name):
+    tree = ast.parse(Path(app.__file__).read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
+            return node
+    return None
+
+
+def _in_source_order(nodes, name):
+    found = _calls_in(nodes, name)
+    found.sort(key=lambda node: (node.lineno, node.col_offset))
+    return found
+
+
+def test_the_tick_re_asserts_the_pair_before_it_pushes():
+    """The re-assert has to be in the ONE path every play tick takes, and before
+    the push, because the push is what reads the pair out of the slot."""
+    node = _function_node("_tick_render_and_push")
+    assert node is not None, "no _tick_render_and_push in the shipped source"
+    reasserts = _in_source_order(node, "_reassert_play_quality")
+    assert len(reasserts) == 1, f"{len(reasserts)} re-asserts in the tick, expected 1"
+    pushes = _in_source_order(node, "_push_still")
+    assert pushes, "the tick no longer pushes an image"
+    assert reasserts[0].lineno < pushes[0].lineno, (
+        "the pair is re-asserted after the push: the image that leaves would be "
+        "the one the browser asked for"
+    )
+    assert reasserts[0].args, reasserts[0].lineno
+    handle = reasserts[0].args[0]
+    assert isinstance(handle, ast.Name) and handle.id == "view_handle", ast.dump(handle)
+
+
+def test_the_play_pair_is_released_before_the_restore_and_the_still():
+    """Ordering is the contract: released first, then the still values restored,
+    then the one repaint - so the picture the operator pauses on is the still."""
+    wrapper = _wrapper_node()
+    assert wrapper is not None, "no async _play_loop inside run_web_vis"
+    guard = [
+        node for node in ast.walk(wrapper)
+        if isinstance(node, ast.Try) and node.finalbody
+        and _calls_in(node.body, "_play_loop_body")
+    ][0]
+    finalbody = guard.finalbody
+
+    released = _in_source_order(finalbody, "_release_play_quality")
+    assert len(released) == 1, f"{len(released)} releases in the finally, expected 1"
+    restores = [
+        call for call in _in_source_order(finalbody, "_play_view_quality")
+        if "play_end" in _strings(call)
+    ]
+    stills = [
+        call for call in _in_source_order(finalbody, "_push_still")
+        if "play_restore" in _strings(call)
+    ]
+    assert restores and stills, "the finally no longer restores and repaints"
+    assert released[0].lineno < restores[0].lineno, (
+        "the play pair is released AFTER the still values are restored"
+    )
+    assert released[0].lineno < stills[0].lineno, (
+        "the play pair is released after the repaint: the paused picture would be "
+        "re-cheapened on its way out"
+    )
+
+# ---------------------------------------------------------------------------
+# e) Never print a claim the code cannot support.
+# ---------------------------------------------------------------------------
+#
+# The re-assert reads the slot in order to COMPARE, so a read with nothing usable
+# in it leaves it with no opinion at all: printing ``None/nan`` there was a claim
+# about a value nobody saw. The wanted pair is still put back, and the line is
+# not printed. The count of browser resets is the other half of the same rule -
+# it is recorded on the hot path (where a line per tick would flood stderr) and
+# has to be said ONCE, where playback ends, or the record has told nobody.
+
+
+class _MuteHelper(_Helper):
+    """A delivery whose read answers exactly what it was told to, nothing included.
+
+    ``_Helper`` hands back a dict for the slot; this one returns the RAW answer, so
+    a read of ``None`` - or of a dict holding no numbers - really reaches the
+    re-assert instead of being normalised by the double.
+    """
+
+    def __init__(self, answer):
+        super().__init__()
+        self.answer = answer
+
+    def get_current_image_quality(self, render_window):
+        self.events.append(("read", self.answer))
+        return self.answer
+
+
+def test_a_read_with_no_opinion_writes_silently(capsys):
+    """``None`` is not a foreign pair: nothing was read, so nothing may be claimed.
+
+    The wanted pair is still put back - cheapening the tick is the whole job - but
+    the report is a statement about a value, and this tick never had one.
+    """
+    helper = _MuteHelper(None)
+    view = _fresh_play_view(helper)
+    assert app._reassert_play_quality(view) == {"quality": 30, "ratio": 0.5}
+    assert _writes(helper) == [("write", 30, 0.5)], helper.events
+    assert capsys.readouterr().err == "", (
+        "a read that answered nothing was reported as a reset to None/nan"
+    )
+
+
+def test_a_pair_of_non_numbers_is_put_back_without_a_line(capsys):
+    """A dict is not a pair: ``{'quality': 'x', 'ratio': None}`` reads no values.
+
+    The old path compared it, wrote, and then formatted ``x`` and ``nan`` into a
+    line - two numbers it never had. Unreadable is silent, and the write is the
+    same best-effort write, so nothing is lost but the false claim.
+    """
+    helper = _MuteHelper({"quality": "x", "ratio": None})
+    view = _fresh_play_view(helper)
+    assert app._reassert_play_quality(view) == {"quality": 30, "ratio": 0.5}
+    assert _writes(helper) == [("write", 30, 0.5)], helper.events
+    assert capsys.readouterr().err == "", (
+        f"a value that was never read was printed as one: {helper.events!r}"
+    )
+
+
+def test_the_end_of_play_reports_how_often_the_browser_moved_the_pair(capsys):
+    """The count is kept every tick and shown ONCE, or it is kept for nobody.
+
+    The hot path cannot afford the line (24 ticks a second, all the same event);
+    the release is the one place that can say it. A playback that never drifted
+    has no record at all and stays silent, so a clean run does not end in noise.
+    """
+    helper = _Helper(current={"quality": 100, "ratio": 1.0})
+    view = _fresh_play_view(helper)
+    app._reassert_play_quality(view)
+    capsys.readouterr()  # the once-per-foreign-pair line belongs to the tick
+    assert app._release_play_quality(view) == {"quality": 30, "ratio": 0.5}
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1, f"{err!r} - expected ONE summary line"
+    assert "moved the view quality" in err and "1 time(s)" in err, err
+
+    clean = _fresh_play_view()
+    app._release_play_quality(clean)
+    assert capsys.readouterr().err == "", (
+        "a drift-free playback ended in a line about a drift it never saw"
+    )
+
+
+def test_a_steady_tick_after_a_reset_does_not_make_it_two_events(capsys):
+    """The SAME foreign pair is one event, however many ticks it lives through.
+
+    The browser rewrites the slot again and again, so the count has to say how
+    often the pair was MOVED, not how often a tick happened to see it.
+    """
+    helper = _Helper(current={"quality": 100, "ratio": 1.0})
+    view = _fresh_play_view(helper)
+    app._reassert_play_quality(view)
+    helper.events.clear()
+    app._reassert_play_quality(view)  # the write above already put the play pair back
+    assert _writes(helper) == [], helper.events
+    capsys.readouterr()
+    app._release_play_quality(view)
+    err = capsys.readouterr().err
+    assert "1 time(s)" in err, (
+        f"{err!r} - a steady tick after a reset was counted as a second reset"
+    )

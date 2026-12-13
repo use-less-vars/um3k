@@ -4684,6 +4684,129 @@ def _play_view_quality(view_handle, quality, ratio, *, site):
     }
 
 
+# THE BROWSER OWNS THE SAME QUALITY SLOT THE PLAY TICK DOES. Trame's delivery
+# manager keeps ONE quality/ratio pair per view (publish_image_delivery.py:41,
+# :263) and ``set_view_quality`` resizes the render window with it (:329), so a
+# push reads whatever the slot holds at that instant. The bundled trame-vtk.js
+# WRITES it too (placeholder at setup, the interactive pair on
+# startInteraction, the full still pair on mount and EVERY EndAnimation), so a
+# cheap pair set once at play start gets overwritten mid-playback and the
+# window jumps back to full size - hence the per-tick re-assert, on drift only.
+_PLAY_QUALITY: dict = {}
+_PLAY_QUALITY_DRIFT: dict = {}
+
+
+def _hold_play_quality(view_handle, quality, ratio):
+    """Record the pair playback WANTS; the render ticks re-assert it from here.
+
+    Keyed by ``id`` so no attribute of the handle is touched here: the key is the
+    handle the pump already passes to ``_tick_render_and_push``. A ``None`` view
+    has no client and nothing to cheapen, so it is a silent no-op.
+    """
+    if view_handle is None:
+        return None
+    want = {"quality": int(quality), "ratio": float(ratio)}
+    _PLAY_QUALITY[id(view_handle)] = want
+    return want
+
+
+def _release_play_quality(view_handle):
+    """Forget what playback wanted; safe for a handle that was never held.
+
+    The drift record is dropped here too, and ONE summary line says how often the
+    browser moved the pair during play - the record keeps the hot path quiet, it
+    does not exist to lose the fact. No record is the drift-free case: no line.
+    """
+    if view_handle is None:
+        return None
+    key = id(view_handle)
+    want = _PLAY_QUALITY.pop(key, None)
+    drift = _PLAY_QUALITY_DRIFT.pop(key, None)
+    if drift is not None:
+        count = int(drift.get("count", 0))
+        if count >= 1:
+            print(
+                f"[poc_app] play: the browser moved the view quality "
+                f"{count} time(s) during play",
+                file=sys.stderr,
+            )
+    return want
+
+
+def _reassert_play_quality(view_handle, *, site="show"):
+    """Put the play tick's cheap pair back when somebody else moved it. Never raises.
+
+    THE HOT PATH: once per render tick during playback (24x/s). The steady state
+    is ONE read - the pair is written only when it really drifted - because the
+    cost of this running 24x/s is exactly the cost it exists to remove.
+
+    SILENT, unlike ``_play_view_quality``: an unreachable or missing delivery is a
+    None and not a line, because the one line about a delivery that is not there
+    belongs to the play start, not to every tick that follows it. A delivery that
+    has been reset by the BROWSER is reported once per foreign pair (the client
+    rewrites the slot on mount and on every interactor EndAnimation, so the same
+    pair would otherwise print on every tick). A read with no usable numbers in it
+    is the same silence: a value that was never read is not a fact to report.
+    """
+    if view_handle is None:
+        return None
+    want = _PLAY_QUALITY.get(id(view_handle))
+    if want is None:
+        return None
+    try:
+        render_window = view_handle.plotter.render_window
+        helper = view_handle._helper
+    except Exception:  # noqa: BLE001 - a view with no delivery is not a lost tick
+        return None
+    try:
+        current = helper.get_current_image_quality(render_window)
+    except Exception:  # noqa: BLE001 - a stamp with no image behind it is not a lost frame
+        return None
+    seen = current if isinstance(current, dict) else {}
+    want_quality = want["quality"]
+    want_ratio = want["ratio"]
+    # float() on both sides: 0.5 as float and 30 as int are the same setting, and
+    # an int/float mismatch must not look like a drift (it would write 24x/s).
+    # Normalised here: a read that is not a dict, or holds values that are not
+    # numbers, is NOT a pair - it is None, and None has no opinion to compare.
+    try:
+        observed = (float(seen.get("quality")), float(seen.get("ratio")))
+    except (TypeError, ValueError):
+        observed = None
+    if observed is None:
+        # Nothing was read, so there is nothing to report: put the wanted pair
+        # back and say NOTHING - a line here would claim a value nobody saw.
+        try:
+            helper.set_image_quality(render_window, want_quality, want_ratio)
+        except Exception:  # noqa: BLE001 - the next tick puts it back
+            pass
+        return want
+    if observed == (float(want_quality), float(want_ratio)):
+        return want
+    try:
+        helper.set_image_quality(render_window, want_quality, want_ratio)
+    except Exception:  # noqa: BLE001 - the next tick puts it back; nothing was moved
+        return want
+    foreign_quality = seen.get("quality")
+    key = id(view_handle)
+    record = _PLAY_QUALITY_DRIFT.get(key)
+    if record is None or record.get("pair") != observed:
+        # A NEW foreign pair: say it once. The count is kept so a repeated pair
+        # can be recognised as the same event (and stay quiet).
+        _PLAY_QUALITY_DRIFT[key] = {"pair": observed, "count": 1}
+        # Parsed above, so both halves format: the ratio from the float that was
+        # compared, the quality exactly as it was read.
+        print(
+            f"[poc_app] play: the browser reset the view quality to "
+            f"{foreign_quality}/{observed[1]:.2f} at {site} - re-asserted "
+            f"{want_quality}/{want_ratio:.2f}",
+            file=sys.stderr,
+        )
+    else:
+        record["count"] = int(record.get("count", 0)) + 1
+    return want
+
+
 def _tick_render_and_push(plotter, view_handle, site="show") -> bool:
     """Draw this tick ONCE, publish it ONCE. True when the tick painted a frame.
 
@@ -4721,6 +4844,8 @@ def _tick_render_and_push(plotter, view_handle, site="show") -> bool:
     # ONE image leaves the server this tick, or none. With a view the update below
     # IS the render (trame renders through the app), so there is nothing else to
     # send; a real send is counted, a tick with nothing to push adds nothing.
+    # The browser owns this same quality slot: re-assert the play pair every tick.
+    _reassert_play_quality(view_handle, site=site)
     pushed = _push_still(view_handle, site)
     _timing_mark("push_end")
     return rendered or pushed
@@ -19411,6 +19536,7 @@ def run_web_vis(
         if replaced is None:
             _play_trace("view quality kept: the play tick was not cheapened")
         else:
+            _hold_play_quality(view, _INTERACTIVE_QUALITY, _INTERACTIVE_RATIO)
             _play_trace(
                 "view quality -> %d/%.2f for play (was %d/%.2f)"
                 % (
@@ -19423,6 +19549,8 @@ def run_web_vis(
         try:
             await _play_loop_body(generation)
         finally:
+            # Released BEFORE the restore: the still below must not be re-cheapened.
+            _release_play_quality(view)
             if replaced is not None:
                 back = _play_view_quality(
                     view,
