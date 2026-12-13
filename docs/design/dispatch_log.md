@@ -252,3 +252,63 @@ having been answered once already, and are recorded with a pointer rather than r
    companion — so any listing that puts it in the Q1 table as well as the Q2 table reports six rows for five
    files, and `n_strip = 2` twice. Per-arm guards are counted over the four graded Q1 arms (G6's `n_cells`
    `415072 / 416976 / 418880 / 420784`), and `W08n` is graded by nothing in §4.1.
+
+## Dispatch `ui-revive-2026-12-13` — W0 pre-registration (2026-12-13)
+
+Opened by EE2 (UI strand). Pre-registered BEFORE the first commit of code on `ui/revive`.
+
+**Scope:** `server/poc_app.py`, plus new `server/vis_*.py`. Nothing under `emfit/`,
+`evidence/`, `artifacts/`, `schemas/`, `tools/host/`.
+
+**Non-goals (EE1 tier, verbatim):** no solver change, no study change, no schema change, no
+register edit, no change to any number in any artefact. EE2 does not build the machine; EE2
+builds the window onto it.
+
+**W0 — stop the rot. Five changes, one commit:**
+1. Delete `run_web` (`server/poc_app.py:11250-12166`, 917 lines, zero call sites). It holds
+   six decorators: `ctrl.set(toggle_view)`, `state.change(cut_y)`, `state.change(cut_z)`,
+   `ctrl.set(show_volume_quiver)`, `ctrl.set(structure)`, `state.change(station)`
+   (:11576, 11603, 11624, 11640, 12116, 12136).
+2. Delete four helpers whose only caller was `run_web`: `_structure_options` (:6605),
+   `_port_caption` (:7315), `build_port_wave_chart` (:7357), `create_plotter` (:9797).
+   Keep `_volume_aliasing` (:5172, called 6x by `tests/test_playback_honesty.py`) and
+   `_mismatch_banner_text` (:8255 — unreachable, RESERVED for W2).
+3. Delete, with their subject, the tests that reference `run_web` as a symbol or boot it
+   (`tests/test_poc_dispatch.py:94-95,115,147`; `tests/test_poc_profile.py:704`;
+   `tests/test_poc_playback.py:345,2734,2781-2784,3616,3650,3668,5882`), and put
+   `assert not hasattr(app, "run_web")` in their place so it cannot come back.
+4. Volume opacity: the |E| volume is drawn at pyvista's default with no `opacity` argument
+   (:10208, retry :10224; plane fallback :10275, retry :10287), there is not one
+   `SetOpacity`/`GetProperty()` call in 21,363 lines, and the cut sheets it encloses are at
+   0.75 (:10338). Add `volume_opacity` (default 0.25) and pass it to all four sites. This is
+   NOT a default change: the layer is already off by default
+   (`SHOW_VOLUME_LAYER_DEFAULT = False`, :1190; gate `_volume_layer_enabled()`, :1212-1229),
+   and so the defect is "when on it is opaque", not "on by default". The value is held in a
+   module dict mirroring `_VOLUME_LAYER_STATE` (:1209) because the boot sheets are drawn
+   before `server.state` exists (:1193-1196).
+5. Delivery channel: `_push_still`'s dropped-frame path (:4069-4074) costs one stderr line
+   and a `False` that every caller but `_tick_render_and_push` (:4120) and :20355 discards;
+   the profile counters bump only on the SUCCESS path (:4076-4079); and
+   `state.error|status|notify|snackbar|toast` has ZERO hits in the file — a frozen picture is
+   currently unsayable. Add the first user-facing channel: consecutive-failure counter,
+   edge-triggered notice, `push_failed:<site>` profile counter. Purely additive — the stderr
+   string and the True/False contract are pinned by `test_poc_profile.py:1144,1163,1257`
+   (message) and :1225,:1226,:1256 (return), and stay unchanged.
+
+**Pre-registered expectation (falsifiable):** the page still boots; `--dump-state` output is
+**byte-identical, unconditionally** — `build_state_dump` (:8456) is a numpy composite of the
+info dict, schema `emfit.poc-state/3` (`tests/test_poc_state.py:480,512`), and never sees
+trame's `state`, so no trame key can perturb it; no shipped test asserts on `run_web`; the
+|E| volume, when switched on, no longer hides the cut sheets; and a stalled delivery is
+visible in the page rather than only on stderr.
+
+**Findings to report in the W0 handoff, NOT fixed in W0:** three live controls (`station`,
+`toggle_view`, `structure`) emit into nothing because their only handlers lived in `run_web`;
+wiring them is W2 (structure identity) and W3 (field mode) work. Also reported: the
+`_push_still` counters-on-success-only defect, and the zero-status-channel fact above.
+
+**Negative results banked:** (a) `--local-view` / `mode="client"` (:20851) lives only in the
+degraded no-widget branch and is not a route to animation; the only delivery is server-side
+still frames — do not retry it. (b) `_local_view_notice` (:1273-1289) is printed to server
+stdout only (:20825-20827) and never reaches the page — the same defect class as item 5; W0
+folds that sentence into the delivery notice.
