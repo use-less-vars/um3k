@@ -1,0 +1,1649 @@
+{
+  "generated_by": "tools/host/mode_convergence/analyse_interaction.py",
+  "task": "mixed-difference (interaction) term of the finite-box deficit",
+  "sources": {
+    "cases_dir": "tools/host/mode_convergence/out/cases",
+    "n_case_files": 58,
+    "n_ok": 56,
+    "skipped": {
+      "open__W6.4mm_H8.8mm_dx0.1333mm.json": "skipped_budget",
+      "pec_box__W6.4mm_H8.8mm_dx0.1333mm.json": "skipped_budget"
+    },
+    "table_csv": "tools/host/mode_convergence/out/table.csv"
+  },
+  "grid_dx_0_4": {
+    "open": {
+      "4.0": {
+        "6.4": 253.21113527759368,
+        "9.6": 244.25638794400174,
+        "12.8": 241.27627003518214,
+        "16.0": 240.43011698777843,
+        "19.2": 240.20354139135597,
+        "25.6": 240.1296166244954
+      },
+      "8.8": {
+        "6.4": 253.1992024821885,
+        "9.6": 243.7698952586891,
+        "12.8": 239.91118640691542,
+        "16.0": 238.3322429206857,
+        "19.2": 237.659439527759,
+        "25.6": 237.23830208599009
+      }
+    },
+    "pec_box": {
+      "4.0": {
+        "6.4": 218.10538941902993,
+        "9.6": 224.2375487000533,
+        "12.8": 227.92185706606355,
+        "16.0": 230.16981709079346,
+        "19.2": 231.49685945581805,
+        "25.6": 232.69746116309793
+      },
+      "8.8": {
+        "6.4": 222.28581295463565,
+        "9.6": 230.43712441420183,
+        "12.8": 233.8817119311282,
+        "16.0": 235.38781692972415,
+        "19.2": 236.09613174346177,
+        "25.6": 236.62896029100094
+      }
+    }
+  },
+  "interaction": {
+    "open": {
+      "method": "M = b(W2,H2) - b(W1,H2) - b(W2,H1) + b(W1,H1)",
+      "h1_mm": 4.0,
+      "h2_mm": 8.8,
+      "dx_mm": 0.4,
+      "intervals": [
+        {
+          "w1_mm": 6.4,
+          "w2_mm": 9.6,
+          "mixed": -0.4745598899074537,
+          "increment": -0.4745598899074537,
+          "cumulative_from_w6_4": -0.4745598899074537
+        },
+        {
+          "w1_mm": 9.6,
+          "w2_mm": 12.8,
+          "mixed": -0.8785909429540766,
+          "increment": -0.8785909429540766,
+          "cumulative_from_w6_4": -1.3531508328615303
+        },
+        {
+          "w1_mm": 12.8,
+          "w2_mm": 16.0,
+          "mixed": -0.7327904388260151,
+          "increment": -0.7327904388260151,
+          "cumulative_from_w6_4": -2.0859412716875454
+        },
+        {
+          "w1_mm": 16.0,
+          "w2_mm": 19.2,
+          "mixed": -0.44622779650424604,
+          "increment": -0.44622779650424604,
+          "cumulative_from_w6_4": -2.5321690681917914
+        },
+        {
+          "w1_mm": 19.2,
+          "w2_mm": 25.6,
+          "mixed": -0.3472126749083486,
+          "increment": -0.3472126749083486,
+          "cumulative_from_w6_4": -2.87938174310014
+        }
+      ],
+      "increments": [
+        -0.4745598899074537,
+        -0.8785909429540766,
+        -0.7327904388260151,
+        -0.44622779650424604,
+        -0.3472126749083486
+      ],
+      "cumulative_from_w6_4": [
+        -0.4745598899074537,
+        -1.3531508328615303,
+        -2.0859412716875454,
+        -2.5321690681917914,
+        -2.87938174310014
+      ],
+      "cumulative_at_w25_6": -2.87938174310014,
+      "cumulative_at_w25_6_quoted": -2.87938174272283,
+      "cumulative_at_w25_6_delta": -3.7731018309727915e-10,
+      "sum_of_increments": -2.87938174310014,
+      "telescope_residual": 0.0,
+      "sum_of_increments_minus_quoted": -3.7731018309727915e-10,
+      "sign_pattern": [
+        "negative",
+        "negative",
+        "negative",
+        "negative",
+        "negative"
+      ]
+    },
+    "pec_box": {
+      "method": "M = b(W2,H2) - b(W1,H2) - b(W2,H1) + b(W1,H1)",
+      "h1_mm": 4.0,
+      "h2_mm": 8.8,
+      "dx_mm": 0.4,
+      "intervals": [
+        {
+          "w1_mm": 6.4,
+          "w2_mm": 9.6,
+          "mixed": 2.019152178542811,
+          "increment": 2.019152178542811,
+          "cumulative_from_w6_4": 2.019152178542811
+        },
+        {
+          "w1_mm": 9.6,
+          "w2_mm": 12.8,
+          "mixed": -0.2397208490838807,
+          "increment": -0.2397208490838807,
+          "cumulative_from_w6_4": 1.7794313294589301
+        },
+        {
+          "w1_mm": 12.8,
+          "w2_mm": 16.0,
+          "mixed": -0.7418550261339476,
+          "increment": -0.7418550261339476,
+          "cumulative_from_w6_4": 1.0375763033249825
+        },
+        {
+          "w1_mm": 16.0,
+          "w2_mm": 19.2,
+          "mixed": -0.6187275512869803,
+          "increment": -0.6187275512869803,
+          "cumulative_from_w6_4": 0.4188487520380022
+        },
+        {
+          "w1_mm": 19.2,
+          "w2_mm": 25.6,
+          "mixed": -0.6677731597407046,
+          "increment": -0.6677731597407046,
+          "cumulative_from_w6_4": -0.2489244077027024
+        }
+      ],
+      "increments": [
+        2.019152178542811,
+        -0.2397208490838807,
+        -0.7418550261339476,
+        -0.6187275512869803,
+        -0.6677731597407046
+      ],
+      "cumulative_from_w6_4": [
+        2.019152178542811,
+        1.7794313294589301,
+        1.0375763033249825,
+        0.4188487520380022,
+        -0.2489244077027024
+      ],
+      "cumulative_at_w25_6": -0.2489244077027024,
+      "cumulative_at_w25_6_quoted": -0.48864534210471,
+      "cumulative_at_w25_6_delta": 0.2397209344020076,
+      "sum_of_increments": -0.2489244077027024,
+      "telescope_residual": 0.0,
+      "sum_of_increments_minus_quoted": 0.2397209344020076,
+      "sign_pattern": [
+        "positive",
+        "negative",
+        "negative",
+        "negative",
+        "negative"
+      ]
+    }
+  },
+  "interaction_tail_task2": {
+    "definition": "deficit(W; H1, H2) = b(W,H1) - b(W,H2), dx = 0.4 mm; its limit as W -> inf is estimated twice: directly from the deficit series, and indirectly as limit(b(W,H1)) - limit(b(W,H2)) with the models paired one to one",
+    "h1_mm": 4.0,
+    "h2_mm": 8.8,
+    "dx_mm": 0.4,
+    "w_nodes_mm": [
+      6.4,
+      9.6,
+      12.8,
+      16.0,
+      19.2,
+      25.6
+    ],
+    "growth_note": "growth_beyond_anchor is the deficit that is still un-sampled at anchor_w_mm: a model limit minus the measured deficit there.  Only the three primary models enter; aitken_last3 is never admitted",
+    "per_closure": {
+      "open": {
+        "deficit_dx04": [
+          0.01193279540518688,
+          0.48649268531264056,
+          1.3650836282667171,
+          2.0978740670927323,
+          2.5441018635969783,
+          2.891314538505327
+        ],
+        "deficit_increments": [
+          0.4745598899074537,
+          0.8785909429540766,
+          0.7327904388260151,
+          0.44622779650424604,
+          0.3472126749083486
+        ],
+        "direct_models": {
+          "geom_per_3.2mm": {
+            "limit": 3.2450846108601024,
+            "ratio": 0.3890531670465363,
+            "remaining": 0.35377007235477564
+          },
+          "geom_raw": {
+            "limit": 4.1088724193008375,
+            "ratio": 0.778106334093073,
+            "remaining": 1.21755788079551
+          },
+          "exp_fit_all": {
+            "limit": 3.6349489039938665,
+            "k_per_mm": 0.08170615834174019,
+            "amplitude_per_mm": 0.4920602758558483,
+            "remaining": 0.7436343654885395
+          },
+          "exp_fit_drop_first": {
+            "limit": 3.1443934924628696,
+            "k_per_mm": 0.14864549056737475,
+            "amplitude_per_mm": 1.690593625006904,
+            "remaining": 0.2530789539575426
+          },
+          "exp_fit_last2": {
+            "limit": 3.038322011051983,
+            "k_per_mm": 0.19667484760226314,
+            "amplitude_per_mm": 4.443315380582112,
+            "remaining": 0.1470074725466559
+          },
+          "aitken_last3": {
+            "limit": 4.108872419300837,
+            "increments": [
+              0.44622779650424604,
+              0.3472126749083486
+            ]
+          }
+        },
+        "direct_summary": {
+          "n": 3,
+          "central": 3.306118508635317,
+          "half_width": 0.2983134464709418,
+          "min": 3.038322011051983,
+          "max": 3.6349489039938665
+        },
+        "indirect_models": {
+          "geom_per_3.2mm": {
+            "h1_limit": 240.10655970322227,
+            "h2_limit": 236.9313467568694,
+            "limit": 3.1752129463528718
+          },
+          "geom_raw": {
+            "h1_limit": 240.0938168114772,
+            "h2_limit": 236.53357129486113,
+            "limit": 3.560245516616078
+          },
+          "exp_fit_all": {
+            "h1_limit": 240.1208212547815,
+            "h2_limit": 237.13768581988393,
+            "limit": 2.9831354348975765
+          },
+          "exp_fit_drop_first": {
+            "h1_limit": 240.12146260764337,
+            "h2_limit": 237.13142067403993,
+            "limit": 2.990041933603436
+          },
+          "exp_fit_last2": {
+            "h1_limit": 240.12048722882517,
+            "h2_limit": 237.11296384053043,
+            "limit": 3.007523388294743
+          },
+          "aitken_last3": {
+            "h1_limit": 240.0938168114772,
+            "h2_limit": 236.53357129486113,
+            "limit": 3.560245516616078
+          }
+        },
+        "indirect_summary": {
+          "n": 3,
+          "central": 3.055290589848397,
+          "half_width": 0.09603875572764764,
+          "min": 2.9831354348975765,
+          "max": 3.1752129463528718
+        },
+        "h_line_models": {
+          "4.0": {
+            "geom_per_3.2mm": {
+              "limit": 240.10655970322227,
+              "ratio": 0.16313488307611015,
+              "remaining": -0.0230569212731518
+            },
+            "geom_raw": {
+              "limit": 240.0938168114772,
+              "ratio": 0.3262697661522205,
+              "remaining": -0.035799813018189214
+            },
+            "exp_fit_all": {
+              "limit": 240.1208212547815,
+              "k_per_mm": 0.3852228369350793,
+              "amplitude_per_mm": 64.99052212428118,
+              "remaining": -0.00879536971390422
+            },
+            "exp_fit_drop_first": {
+              "limit": 240.12146260764337,
+              "k_per_mm": 0.39300286346880875,
+              "amplitude_per_mm": 75.01516671622606,
+              "remaining": -0.008154016852034764
+            },
+            "exp_fit_last2": {
+              "limit": 240.12048722882517,
+              "k_per_mm": 0.37774539934025747,
+              "amplitude_per_mm": 54.624996420012124,
+              "remaining": -0.00912939567023177
+            },
+            "aitken_last3": {
+              "limit": 240.0938168114772,
+              "increments": [
+                -0.22657559642246383,
+                -0.07392476686055716
+              ]
+            }
+          },
+          "8.8": {
+            "geom_per_3.2mm": {
+              "limit": 236.9313467568694,
+              "ratio": 0.31297214475758534,
+              "remaining": -0.30695532912069323
+            },
+            "geom_raw": {
+              "limit": 236.53357129486113,
+              "ratio": 0.6259442895151709,
+              "remaining": -0.704730791128948
+            },
+            "exp_fit_all": {
+              "limit": 237.13768581988393,
+              "k_per_mm": 0.26482593851982106,
+              "amplitude_per_mm": 23.43944244747013,
+              "remaining": -0.1006162661061625
+            },
+            "exp_fit_drop_first": {
+              "limit": 237.13142067403993,
+              "k_per_mm": 0.2593233559808101,
+              "amplitude_per_mm": 21.178002756044883,
+              "remaining": -0.10688141195014794
+            },
+            "exp_fit_last2": {
+              "limit": 237.11296384053043,
+              "k_per_mm": 0.24200855974727703,
+              "amplitude_per_mm": 14.878209820492645,
+              "remaining": -0.12533824545966524
+            },
+            "aitken_last3": {
+              "limit": 236.53357129486113,
+              "increments": [
+                -0.6728033929267099,
+                -0.4211374417689058
+              ]
+            }
+          }
+        },
+        "growth_beyond_anchor": {
+          "anchor_w_mm": 12.8,
+          "measured_deficit_at_anchor": 1.3650836282667171,
+          "lower": 1.6180518066308593,
+          "mean_of_six": 1.8156209209751402,
+          "bracket_upper": 1.8800009825933852,
+          "ceiling": 2.2698652757271494,
+          "admissible": true,
+          "direction": "one-sided DOWN"
+        }
+      },
+      "pec_box": {
+        "deficit_dx04": [
+          -4.180423535605712,
+          -6.199575714148523,
+          -5.959854865064642,
+          -5.2179998389306945,
+          -4.599272287643714,
+          -3.9314991279030096
+        ],
+        "deficit_increments": [
+          -2.019152178542811,
+          0.2397208490838807,
+          0.7418550261339476,
+          0.6187275512869803,
+          0.6677731597407046
+        ],
+        "direct_models": {
+          "geom_per_3.2mm": {
+            "limit": null,
+            "refused": "increments change sign",
+            "increments": [
+              -2.019152178542811,
+              0.2397208490838807,
+              0.7418550261339476,
+              0.6187275512869803,
+              0.6677731597407046
+            ]
+          },
+          "geom_raw": {
+            "limit": null,
+            "refused": "increments change sign",
+            "increments": [
+              -2.019152178542811,
+              0.2397208490838807,
+              0.7418550261339476,
+              0.6187275512869803,
+              0.6677731597407046
+            ]
+          },
+          "exp_fit_all": {
+            "limit": null,
+            "refused": "increments change sign",
+            "increments": [
+              -2.019152178542811,
+              0.2397208490838807,
+              0.7418550261339476,
+              0.6187275512869803,
+              0.6677731597407046
+            ]
+          },
+          "exp_fit_drop_first": {
+            "limit": null,
+            "refused": "increments change sign",
+            "increments": [
+              -2.019152178542811,
+              0.2397208490838807,
+              0.7418550261339476,
+              0.6187275512869803,
+              0.6677731597407046
+            ]
+          },
+          "exp_fit_last2": {
+            "limit": null,
+            "refused": "increments change sign",
+            "increments": [
+              -2.019152178542811,
+              0.2397208490838807,
+              0.7418550261339476,
+              0.6187275512869803,
+              0.6677731597407046
+            ]
+          },
+          "aitken_last3": {
+            "limit": -13.023464890562916,
+            "increments": [
+              0.6187275512869803,
+              0.6677731597407046
+            ]
+          }
+        },
+        "direct_summary": {
+          "n": 0,
+          "central": null,
+          "half_width": null,
+          "min": null,
+          "max": null
+        },
+        "indirect_models": {
+          "geom_per_3.2mm": {
+            "h1_limit": 234.2842090639046,
+            "h2_limit": 237.14293343272777,
+            "limit": -2.858724368823175
+          },
+          "geom_raw": {
+            "h1_limit": 244.097626942317,
+            "h2_limit": 238.24678638772605,
+            "limit": 5.850840554590945
+          },
+          "exp_fit_all": {
+            "h1_limit": 233.40060224939023,
+            "h2_limit": 236.77821682627578,
+            "limit": -3.3776145768855486
+          },
+          "exp_fit_drop_first": {
+            "h1_limit": 233.38928686840055,
+            "h2_limit": 236.79674366180848,
+            "limit": -3.407456793407931
+          },
+          "exp_fit_last2": {
+            "h1_limit": 233.36635644966344,
+            "h2_limit": 236.84190659757897,
+            "limit": -3.475550147915527
+          },
+          "aitken_last3": {
+            "h1_limit": 244.097626942317,
+            "h2_limit": 238.24678638772605,
+            "limit": 5.850840554590945
+          }
+        },
+        "indirect_summary": {
+          "n": 3,
+          "central": -3.237296364541417,
+          "half_width": 0.30841288954617596,
+          "min": -3.475550147915527,
+          "max": -2.858724368823175
+        },
+        "h_line_models": {
+          "4.0": {
+            "geom_per_3.2mm": {
+              "limit": 234.2842090639046,
+              "ratio": 0.4523599769392516,
+              "remaining": 1.58674790080667
+            },
+            "geom_raw": {
+              "limit": 244.097626942317,
+              "ratio": 0.9047199538785036,
+              "remaining": 11.400165779219078
+            },
+            "exp_fit_all": {
+              "limit": 233.40060224939023,
+              "k_per_mm": 0.16122087483130998,
+              "amplitude_per_mm": 7.029226837205772,
+              "remaining": 0.7031410862923014
+            },
+            "exp_fit_drop_first": {
+              "limit": 233.38928686840055,
+              "k_per_mm": 0.16243691152702594,
+              "amplitude_per_mm": 7.188612089857412,
+              "remaining": 0.691825705302609
+            },
+            "exp_fit_last2": {
+              "limit": 233.36635644966344,
+              "k_per_mm": 0.16526604311620072,
+              "amplitude_per_mm": 7.602553892220534,
+              "remaining": 0.6688952865655012
+            },
+            "aitken_last3": {
+              "limit": 244.097626942317,
+              "increments": [
+                1.327042365024596,
+                1.2006017072798727
+              ]
+            }
+          },
+          "8.8": {
+            "geom_per_3.2mm": {
+              "limit": 237.14293343272777,
+              "ratio": 0.37612410273304414,
+              "remaining": 0.5139731417268474
+            },
+            "geom_raw": {
+              "limit": 238.24678638772605,
+              "ratio": 0.7522482054660885,
+              "remaining": 1.6178260967251188
+            },
+            "exp_fit_all": {
+              "limit": 236.77821682627578,
+              "k_per_mm": 0.23802457487434361,
+              "amplitude_per_mm": 15.7361249537456,
+              "remaining": 0.14925653527485408
+            },
+            "exp_fit_drop_first": {
+              "limit": 236.79674366180848,
+              "k_per_mm": 0.22781092102497072,
+              "amplitude_per_mm": 13.035008497461611,
+              "remaining": 0.16778337080753028
+            },
+            "exp_fit_last2": {
+              "limit": 236.84190659757897,
+              "k_per_mm": 0.20371586033124792,
+              "amplitude_per_mm": 7.983538227337182,
+              "remaining": 0.21294630657802285
+            },
+            "aitken_last3": {
+              "limit": 238.24678638772605,
+              "increments": [
+                0.7083148137376156,
+                0.5328285475391681
+              ]
+            }
+          }
+        },
+        "growth_beyond_anchor": {
+          "anchor_w_mm": 12.8,
+          "measured_deficit_at_anchor": -5.959854865064642,
+          "lower": 2.484304717149115,
+          "mean_of_six": null,
+          "bracket_upper": null,
+          "ceiling": null,
+          "admissible": false,
+          "direction": "unquantified: no admissible tail limit"
+        }
+      }
+    }
+  },
+  "h_series_crosscheck_task2": {
+    "closure": "pec_box",
+    "w_mm": 12.8,
+    "nodes_mm": [
+      4.0,
+      5.6,
+      7.2,
+      8.8,
+      12.8,
+      16.0
+    ],
+    "rows": [
+      {
+        "node": 4.0,
+        "quoted": 227.92185706606355,
+        "measured": 227.92185706606355,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "node": 5.6,
+        "quoted": 232.13294102344543,
+        "measured": 232.13294102344543,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "node": 7.2,
+        "quoted": 233.43297056253138,
+        "measured": 233.43297056253138,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "node": 8.8,
+        "quoted": 233.8817119311282,
+        "measured": 233.8817119311282,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "node": 12.8,
+        "quoted": 234.11383692435697,
+        "measured": 234.11383692435697,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "node": 16.0,
+        "quoted": 234.1313252915837,
+        "measured": 234.1313252915837,
+        "delta": 0.0,
+        "match": true
+      }
+    ],
+    "models": {
+      "geom_per_3.2mm": {
+        "limit": 234.13714354313862,
+        "ratio": 0.09417537822759457,
+        "remaining": 0.0058182515549173525
+      },
+      "geom_raw": {
+        "limit": 234.13275022540768,
+        "ratio": 0.07534030258207565,
+        "remaining": 0.0014249338239859669
+      },
+      "exp_fit_all": {
+        "limit": 234.13446918292013,
+        "k_per_mm": 0.6329020201192415,
+        "amplitude_per_mm": 49.73449214512512,
+        "remaining": 0.0031438913364432363
+      },
+      "exp_fit_drop_first": {
+        "limit": 234.13473263723017,
+        "k_per_mm": 0.6192337639302216,
+        "amplitude_per_mm": 42.37870940337095,
+        "remaining": 0.0034073456464867188
+      },
+      "exp_fit_last2": {
+        "limit": 234.134239257009,
+        "k_per_mm": 0.6562768081087014,
+        "amplitude_per_mm": 69.47839757354087,
+        "remaining": 0.0029139654253138186
+      },
+      "aitken_last3": {
+        "limit": 234.13275022540768,
+        "increments": [
+          0.23212499322877989,
+          0.017488367226718537
+        ]
+      }
+    },
+    "summary": {
+      "n": 3,
+      "central": 234.13528399435594,
+      "half_width": 0.0014521430648102296,
+      "min": 234.134239257009,
+      "max": 234.13714354313862
+    },
+    "reference_h_mm": 8.8,
+    "b_at_reference_h": 233.8817119311282,
+    "h_residual_by_model": {
+      "geom_per_3.2mm": 0.2554316120104261,
+      "geom_raw": 0.251038294279482,
+      "exp_fit_all": 0.25275725179193387,
+      "exp_fit_drop_first": 0.253020706101978,
+      "exp_fit_last2": 0.2525273258808056,
+      "aitken_last3": 0.251038294279482
+    },
+    "h_residual": 0.2535720632277503,
+    "h_residual_range": [
+      0.2525273258808056,
+      0.2554316120104261
+    ],
+    "transfer_note": "the residual is measured at W = 12.8 mm, the only width carrying an H-series, and is reused at W = 25.6 mm in route D: the H-curvature is transferred unchanged in W, so it is a proxy and not a measurement at the reference box"
+  },
+  "mesh_fit_task4": {
+    "tolerance": 1e-09,
+    "model": "100 * (b(dx=0.2) - b(dx=0.4)) / b(dx=0.4) = a + b / W, fitted at H = 4.0 mm on the nodes [6.4, 9.6, 12.8]; the quoted pair is this fit, hence negative",
+    "nodes_mm": [
+      6.4,
+      9.6,
+      12.8
+    ],
+    "per_closure": {
+      "open": {
+        "a_pct": -0.17721907660992295,
+        "b_pct_mm": -1.253382764149346,
+        "rms_pct": 0.0032081200509465287,
+        "quoted": [
+          -0.17721907660992386,
+          -1.253382764149339
+        ],
+        "match": true,
+        "h_mm": 4.0,
+        "dx_mm": [
+          0.4,
+          0.2
+        ],
+        "nodes_mm": [
+          6.4,
+          9.6,
+          12.8
+        ],
+        "coarse_dx_0_4": [
+          253.21113527759368,
+          244.25638794400174,
+          241.27627003518214
+        ],
+        "fine_dx_0_2": [
+          252.27026584344057,
+          243.49373402515616,
+          240.61958970660027
+        ],
+        "relative_pct": [
+          -0.37157506249543315,
+          -0.3122349942472877,
+          -0.2721694630334412
+        ],
+        "half_correction_pct_at_ref_w": -0.22617934083450678,
+        "full_correction_pct_at_ref_w": -0.45235868166901355,
+        "full_correction_rad_per_m_at_ref_w": -1.069705931809451
+      },
+      "pec_box": {
+        "a_pct": -0.32352744999519584,
+        "b_pct_mm": 1.880816024533378,
+        "rms_pct": 0.0013836095296971488,
+        "quoted": [
+          -0.32352744999519584,
+          1.8808160245333772
+        ],
+        "match": true,
+        "h_mm": 4.0,
+        "dx_mm": [
+          0.4,
+          0.2
+        ],
+        "nodes_mm": [
+          6.4,
+          9.6,
+          12.8
+        ],
+        "coarse_dx_0_4": [
+          218.10538941902993,
+          224.2375487000533,
+          227.92185706606355
+        ],
+        "fine_dx_0_2": [
+          218.03932435235683,
+          223.95570978607049,
+          227.51645320741522
+        ],
+        "relative_pct": [
+          -0.030290432918270733,
+          -0.12568765383705655,
+          -0.17786967159135608
+        ],
+        "half_correction_pct_at_ref_w": -0.25005807403686076,
+        "full_correction_pct_at_ref_w": -0.5001161480737215,
+        "full_correction_rad_per_m_at_ref_w": -1.1826394228011994
+      }
+    },
+    "rows": [
+      {
+        "closure": "open",
+        "w_mm": 6.4,
+        "beta_dx_0_4": 253.21113527759368,
+        "beta_dx_0_2": 252.27026584344057,
+        "relative_pct": -0.37157506249543315
+      },
+      {
+        "closure": "open",
+        "w_mm": 9.6,
+        "beta_dx_0_4": 244.25638794400174,
+        "beta_dx_0_2": 243.49373402515616,
+        "relative_pct": -0.3122349942472877
+      },
+      {
+        "closure": "open",
+        "w_mm": 12.8,
+        "beta_dx_0_4": 241.27627003518214,
+        "beta_dx_0_2": 240.61958970660027,
+        "relative_pct": -0.2721694630334412
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 6.4,
+        "beta_dx_0_4": 218.10538941902993,
+        "beta_dx_0_2": 218.03932435235683,
+        "relative_pct": -0.030290432918270733
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 9.6,
+        "beta_dx_0_4": 224.2375487000533,
+        "beta_dx_0_2": 223.95570978607049,
+        "relative_pct": -0.12568765383705655
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 12.8,
+        "beta_dx_0_4": 227.92185706606355,
+        "beta_dx_0_2": 227.51645320741522,
+        "relative_pct": -0.17786967159135608
+      }
+    ]
+  },
+  "route_d_task4": {
+    "per_closure": {
+      "open": {
+        "raw": {
+          "geom_per_3.2mm": {
+            "b_inf_h2": 236.9313467568694,
+            "h_residual": 0.2535720632277503,
+            "route_d": 236.67777469364165
+          },
+          "exp_fit_all": {
+            "b_inf_h2": 237.13768581988393,
+            "h_residual": 0.2535720632277503,
+            "route_d": 236.88411375665618
+          },
+          "exp_fit_last2": {
+            "b_inf_h2": 237.11296384053043,
+            "h_residual": 0.2535720632277503,
+            "route_d": 236.85939177730268
+          },
+          "aitken_last3": {
+            "b_inf_h2": 236.53357129486113,
+            "h_residual": 0.2535720632277503,
+            "route_d": 236.27999923163338
+          }
+        },
+        "raw_summary": {
+          "n": 3,
+          "min": 236.67777469364165,
+          "max": 236.88411375665618,
+          "mean": 236.80709340920018,
+          "spread": 0.20633906301452498,
+          "half_width": 0.10316953150726249
+        },
+        "mesh_corrected": {
+          "geom_per_3.2mm": {
+            "b_inf_h2": 235.95118169565433,
+            "h_residual": 0.2521767088811089,
+            "route_d": 235.69900498677322
+          },
+          "exp_fit_all": {
+            "b_inf_h2": 236.08758029380445,
+            "h_residual": 0.2521767088811089,
+            "route_d": 235.83540358492334
+          },
+          "exp_fit_last2": {
+            "b_inf_h2": 236.07840156605133,
+            "h_residual": 0.2521767088811089,
+            "route_d": 235.82622485717022
+          },
+          "aitken_last3": {
+            "b_inf_h2": 235.7257101715192,
+            "h_residual": 0.2521767088811089,
+            "route_d": 235.4735334626381
+          }
+        },
+        "mesh_corrected_summary": {
+          "n": 3,
+          "min": 235.69900498677322,
+          "max": 235.83540358492334,
+          "mean": 235.78687780962227,
+          "spread": 0.136398598150123,
+          "half_width": 0.0681992990750615
+        },
+        "route_spread_v2": {
+          "n": 3,
+          "min": 236.44395869653204,
+          "max": 236.51206334151507,
+          "mean": 236.48598965005763,
+          "spread": 0.06810464498303759,
+          "half_width": 0.034052322491518794
+        },
+        "comparison": {
+          "median_v2": 236.47295280432894,
+          "raw_mean_minus_median": 0.3341406048712372,
+          "mesh_corrected_mean_minus_median": -0.6860749947066722
+        }
+      },
+      "pec_box": {
+        "raw": {
+          "geom_per_3.2mm": {
+            "b_inf_h2": 237.14293343272777,
+            "h_residual": 0.2535720632277503,
+            "route_d": 236.88936136950002
+          },
+          "exp_fit_all": {
+            "b_inf_h2": 236.77821682627578,
+            "h_residual": 0.2535720632277503,
+            "route_d": 236.52464476304803
+          },
+          "exp_fit_last2": {
+            "b_inf_h2": 236.84190659757897,
+            "h_residual": 0.2535720632277503,
+            "route_d": 236.58833453435122
+          },
+          "aitken_last3": {
+            "b_inf_h2": 238.24678638772605,
+            "h_residual": 0.2535720632277503,
+            "route_d": 237.9932143244983
+          }
+        },
+        "raw_summary": {
+          "n": 3,
+          "min": 236.52464476304803,
+          "max": 236.88936136950002,
+          "mean": 236.66744688896642,
+          "spread": 0.3647166064519922,
+          "half_width": 0.1823583032259961
+        },
+        "mesh_corrected": {
+          "geom_per_3.2mm": {
+            "b_inf_h2": 235.7844380793365,
+            "h_residual": 0.2526765040174439,
+            "route_d": 235.53176157531905
+          },
+          "exp_fit_all": {
+            "b_inf_h2": 235.55332013454273,
+            "h_residual": 0.2526765040174439,
+            "route_d": 235.3006436305253
+          },
+          "exp_fit_last2": {
+            "b_inf_h2": 235.58472788858435,
+            "h_residual": 0.2526765040174439,
+            "route_d": 235.3320513845669
+          },
+          "aitken_last3": {
+            "b_inf_h2": 236.31179449016852,
+            "h_residual": 0.2526765040174439,
+            "route_d": 236.05911798615108
+          }
+        },
+        "mesh_corrected_summary": {
+          "n": 3,
+          "min": 235.3006436305253,
+          "max": 235.53176157531905,
+          "mean": 235.38815219680373,
+          "spread": 0.23111794479376613,
+          "half_width": 0.11555897239688306
+        },
+        "route_spread_v2": {
+          "n": 3,
+          "min": 236.21354015682604,
+          "max": 236.7858674309346,
+          "mean": 236.45140147891485,
+          "spread": 0.5723272741085452,
+          "half_width": 0.2861636370542726
+        },
+        "comparison": {
+          "median_v2": 236.47295280432894,
+          "raw_mean_minus_median": 0.1944940846374834,
+          "mesh_corrected_mean_minus_median": -1.0848006075252101
+        }
+      }
+    },
+    "note": {
+      "algebra": "route D = b_inf(W -> inf, H = 8.8 mm) - h_residual",
+      "residual_zero_variant": "b_inf_h2 in every block is route D with the H-tail residual set to zero",
+      "h_residual_source": "TASK 2b: the W = 12.8 mm H-series tail beyond H = 8.8 mm, transferred unchanged in W",
+      "h_residual": {
+        "raw": {
+          "open": 0.2535720632277503,
+          "pec_box": 0.2535720632277503
+        },
+        "mesh_corrected": {
+          "open": 0.2521767088811089,
+          "pec_box": 0.2526765040174439
+        }
+      }
+    }
+  },
+  "uncertainty_ledger_task5": {
+    "purpose": "carry each source of uncertainty as a separate, named term; the terms are not combined into a band",
+    "terms": {
+      "a_route_spread": {
+        "per_closure": {
+          "open": {
+            "n": 3,
+            "min": 236.44395869653204,
+            "max": 236.51206334151507,
+            "mean": 236.48598965005763,
+            "spread": 0.06810464498303759,
+            "half_width": 0.034052322491518794
+          },
+          "pec_box": {
+            "n": 3,
+            "min": 236.21354015682604,
+            "max": 236.7858674309346,
+            "mean": 236.45140147891485,
+            "spread": 0.5723272741085452,
+            "half_width": 0.2861636370542726
+          }
+        },
+        "all_routes": {
+          "n": 6,
+          "min": 236.21354015682604,
+          "max": 236.7858674309346,
+          "mean": 236.46869556448624,
+          "spread": 0.5723272741085452,
+          "half_width": 0.2861636370542726
+        },
+        "note": "half width of the three routes a/b/c of the earlier analysis (ROUTES_V2); the pec_box routes are the widest, so they also set the six-route half width"
+      },
+      "b_quoted_delta": {
+        "median_v2": 236.47295280432894,
+        "median_quoted": 236.40716496350944,
+        "v2_minus_quoted": 0.06578784081949607
+      },
+      "c_w_tail_remainder": {
+        "open": {
+          "model": "geometric tail of the cumulative interaction beyond W = 25.6 mm, with the anchor W = 6.4 mm taken as zero; the limit is the interaction still un-sampled at the largest recorded width",
+          "limit": -3.2331518154549155,
+          "ratio": 0.3890531670465363,
+          "remaining": -0.35377007235477564
+        },
+        "pec_box": {
+          "model": "geometric tail of the cumulative interaction beyond W = 25.6 mm, with the anchor W = 6.4 mm taken as zero; the limit is the interaction still un-sampled at the largest recorded width",
+          "limit": null,
+          "refused": "increments change sign",
+          "increments": [
+            2.019152178542811,
+            -0.2397208490838807,
+            -0.7418550261339476,
+            -0.6187275512869803,
+            -0.6677731597407046
+          ]
+        }
+      },
+      "d_w_deficit_growth_beyond_anchor": {
+        "open": {
+          "anchor_w_mm": 12.8,
+          "measured_deficit_at_anchor": 1.3650836282667171,
+          "lower": 1.6180518066308593,
+          "mean_of_six": 1.8156209209751402,
+          "bracket_upper": 1.8800009825933852,
+          "ceiling": 2.2698652757271494,
+          "admissible": true,
+          "direction": "one-sided DOWN"
+        },
+        "pec_box": {
+          "anchor_w_mm": 12.8,
+          "measured_deficit_at_anchor": -5.959854865064642,
+          "lower": 2.484304717149115,
+          "mean_of_six": null,
+          "bracket_upper": null,
+          "ceiling": null,
+          "admissible": false,
+          "direction": "unquantified: no admissible tail limit"
+        }
+      },
+      "e_mesh_order_bracket": {
+        "open": {
+          "order_p": [
+            0.6981,
+            1.0219
+          ],
+          "m_factors": [
+            2.6067696130652607,
+            1.9703166108388281
+          ],
+          "half_correction_pct_at_ref_w": -0.22617934083450678,
+          "width_pct_at_ref_w": 0.14395252051571739,
+          "width_rad_per_m": 0.34040877589977436,
+          "half_width_rad_per_m": 0.17020438794988718,
+          "quoted_bracket_rad_per_m": 0.117062,
+          "half_minus_quoted": 0.05314238794988718
+        },
+        "pec_box": {
+          "order_p": [
+            0.9169,
+            1.2518
+          ],
+          "m_factors": [
+            2.126057695502821,
+            1.7239119091178012
+          ],
+          "half_correction_pct_at_ref_w": -0.25005807403686076,
+          "width_pct_at_ref_w": 0.10055980082547686,
+          "width_rad_per_m": 0.2377967303461571,
+          "half_width_rad_per_m": 0.11889836517307854,
+          "quoted_bracket_rad_per_m": 0.104919,
+          "half_minus_quoted": 0.013979365173078545
+        }
+      },
+      "f_closure_gap_at_h8_8": {
+        "6.4": 30.91338952755285,
+        "9.6": 13.332770844487271,
+        "12.8": 6.029474475787225,
+        "16.0": 2.9444259909615482,
+        "19.2": 1.5633077842972227,
+        "25.6": 0.6093417949891489
+      }
+    },
+    "combined": null,
+    "no_band_note": "no combined figure and no credibility band are emitted: the terms are of different character (model spread, un-sampled tail, mesh order, closure choice) and adding them would invent a confidence statement the data do not support"
+  },
+  "verification": {
+    "anchor_tolerance": 1e-12,
+    "grid_vs_quoted_table": [
+      {
+        "closure": "open",
+        "w_mm": 6.4,
+        "h_mm": 4.0,
+        "quoted": 253.21113527759368,
+        "measured": 253.21113527759368,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 9.6,
+        "h_mm": 4.0,
+        "quoted": 244.25638794400174,
+        "measured": 244.25638794400174,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 12.8,
+        "h_mm": 4.0,
+        "quoted": 241.27627003518214,
+        "measured": 241.27627003518214,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 16.0,
+        "h_mm": 4.0,
+        "quoted": 240.43011698777843,
+        "measured": 240.43011698777843,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 19.2,
+        "h_mm": 4.0,
+        "quoted": 240.20354139135597,
+        "measured": 240.20354139135597,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 25.6,
+        "h_mm": 4.0,
+        "quoted": 240.1296166244954,
+        "measured": 240.1296166244954,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 6.4,
+        "h_mm": 8.8,
+        "quoted": 253.1992024821885,
+        "measured": 253.1992024821885,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 9.6,
+        "h_mm": 8.8,
+        "quoted": 243.7698952586891,
+        "measured": 243.7698952586891,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 12.8,
+        "h_mm": 8.8,
+        "quoted": 239.91118640691542,
+        "measured": 239.91118640691542,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 16.0,
+        "h_mm": 8.8,
+        "quoted": 238.3322429206857,
+        "measured": 238.3322429206857,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 19.2,
+        "h_mm": 8.8,
+        "quoted": 237.659439527759,
+        "measured": 237.659439527759,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 25.6,
+        "h_mm": 8.8,
+        "quoted": 237.23830208599009,
+        "measured": 237.23830208599009,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 6.4,
+        "h_mm": 4.0,
+        "quoted": 218.10538941902993,
+        "measured": 218.10538941902993,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 9.6,
+        "h_mm": 4.0,
+        "quoted": 224.2375487000533,
+        "measured": 224.2375487000533,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 12.8,
+        "h_mm": 4.0,
+        "quoted": 227.92185706606355,
+        "measured": 227.92185706606355,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 16.0,
+        "h_mm": 4.0,
+        "quoted": 230.16981709079346,
+        "measured": 230.16981709079346,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 19.2,
+        "h_mm": 4.0,
+        "quoted": 231.49685945581805,
+        "measured": 231.49685945581805,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 25.6,
+        "h_mm": 4.0,
+        "quoted": 232.69746116309793,
+        "measured": 232.69746116309793,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 6.4,
+        "h_mm": 8.8,
+        "quoted": 222.28581295463565,
+        "measured": 222.28581295463565,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 9.6,
+        "h_mm": 8.8,
+        "quoted": 230.43712441420183,
+        "measured": 230.43712441420183,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 12.8,
+        "h_mm": 8.8,
+        "quoted": 233.8817119311282,
+        "measured": 233.8817119311282,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 16.0,
+        "h_mm": 8.8,
+        "quoted": 235.38781692972415,
+        "measured": 235.38781692972415,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 19.2,
+        "h_mm": 8.8,
+        "quoted": 236.09613174346177,
+        "measured": 236.09613174346177,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 25.6,
+        "h_mm": 8.8,
+        "quoted": 236.62896029100094,
+        "measured": 236.62896029100094,
+        "delta": 0.0,
+        "match": true
+      }
+    ],
+    "sub_rectangles": [
+      {
+        "closure": "open",
+        "w1_mm": 6.4,
+        "w2_mm": 12.8,
+        "quoted": -1.35315083286174,
+        "measured": -1.3531508328615303,
+        "delta": 2.0983215165415459e-13,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w1_mm": 12.8,
+        "w2_mm": 19.2,
+        "quoted": -1.17901823533025,
+        "measured": -1.1790182353302612,
+        "delta": -1.1102230246251565e-14,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w1_mm": 6.4,
+        "w2_mm": 12.8,
+        "quoted": 1.77943132945893,
+        "measured": 1.7794313294589301,
+        "delta": 2.220446049250313e-16,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w1_mm": 12.8,
+        "w2_mm": 19.2,
+        "quoted": -1.36058260142093,
+        "measured": -1.360582577420928,
+        "delta": 2.4000001985768904e-08,
+        "match": false
+      }
+    ],
+    "table_csv_crosscheck": [
+      {
+        "closure": "open",
+        "w_mm": 6.4,
+        "h_mm": 4.0,
+        "json": 253.21113527759368,
+        "csv": 253.21113527759368,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 9.6,
+        "h_mm": 4.0,
+        "json": 244.25638794400174,
+        "csv": 244.25638794400174,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 12.8,
+        "h_mm": 4.0,
+        "json": 241.27627003518214,
+        "csv": 241.27627003518214,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 16.0,
+        "h_mm": 4.0,
+        "json": 240.43011698777843,
+        "csv": 240.43011698777843,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 19.2,
+        "h_mm": 4.0,
+        "json": 240.20354139135597,
+        "csv": 240.20354139135597,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 25.6,
+        "h_mm": 4.0,
+        "json": 240.1296166244954,
+        "csv": 240.1296166244954,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 6.4,
+        "h_mm": 8.8,
+        "json": 253.1992024821885,
+        "csv": 253.1992024821885,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 9.6,
+        "h_mm": 8.8,
+        "json": 243.7698952586891,
+        "csv": 243.7698952586891,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 12.8,
+        "h_mm": 8.8,
+        "json": 239.91118640691542,
+        "csv": 239.91118640691542,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 16.0,
+        "h_mm": 8.8,
+        "json": 238.3322429206857,
+        "csv": 238.3322429206857,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 19.2,
+        "h_mm": 8.8,
+        "json": 237.659439527759,
+        "csv": 237.659439527759,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "open",
+        "w_mm": 25.6,
+        "h_mm": 8.8,
+        "json": 237.23830208599009,
+        "csv": 237.23830208599009,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 6.4,
+        "h_mm": 4.0,
+        "json": 218.10538941902993,
+        "csv": 218.10538941902993,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 9.6,
+        "h_mm": 4.0,
+        "json": 224.2375487000533,
+        "csv": 224.2375487000533,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 12.8,
+        "h_mm": 4.0,
+        "json": 227.92185706606355,
+        "csv": 227.92185706606355,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 16.0,
+        "h_mm": 4.0,
+        "json": 230.16981709079346,
+        "csv": 230.16981709079346,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 19.2,
+        "h_mm": 4.0,
+        "json": 231.49685945581805,
+        "csv": 231.49685945581805,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 25.6,
+        "h_mm": 4.0,
+        "json": 232.69746116309793,
+        "csv": 232.69746116309793,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 6.4,
+        "h_mm": 8.8,
+        "json": 222.28581295463565,
+        "csv": 222.28581295463565,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 9.6,
+        "h_mm": 8.8,
+        "json": 230.43712441420183,
+        "csv": 230.43712441420183,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 12.8,
+        "h_mm": 8.8,
+        "json": 233.8817119311282,
+        "csv": 233.8817119311282,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 16.0,
+        "h_mm": 8.8,
+        "json": 235.38781692972415,
+        "csv": 235.38781692972415,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 19.2,
+        "h_mm": 8.8,
+        "json": 236.09613174346177,
+        "csv": 236.09613174346177,
+        "delta": 0.0,
+        "match": true
+      },
+      {
+        "closure": "pec_box",
+        "w_mm": 25.6,
+        "h_mm": 8.8,
+        "json": 236.62896029100094,
+        "csv": 236.62896029100094,
+        "delta": 0.0,
+        "match": true
+      }
+    ],
+    "failures": [],
+    "anchor_disagreements": [
+      {
+        "figure": "cumulative interaction at W25.6 (open)",
+        "quoted": -2.87938174272283,
+        "measured": -2.87938174310014,
+        "delta": -3.7731018309727915e-10
+      },
+      {
+        "figure": "cumulative interaction at W25.6 (pec_box)",
+        "quoted": -0.48864534210471,
+        "measured": -0.2489244077027024,
+        "delta": 0.2397209344020076
+      },
+      {
+        "figure": "sub-rectangle [12.8,19.2] (pec_box)",
+        "quoted": -1.36058260142093,
+        "measured": -1.360582577420928,
+        "delta": 2.4000001985768904e-08
+      }
+    ]
+  }
+}
