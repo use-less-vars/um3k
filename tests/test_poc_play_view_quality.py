@@ -29,6 +29,8 @@ import ast
 import inspect
 from pathlib import Path
 
+import pytest
+
 import poc_app as app
 
 
@@ -565,3 +567,133 @@ def test_a_steady_tick_after_a_reset_does_not_make_it_two_events(capsys):
     assert "1 time(s)" in err, (
         f"{err!r} - a steady tick after a reset was counted as a second reset"
     )
+
+
+# ---------------------------------------------------------------------------
+# f) The play pair is a RUNTIME KNOB, and its default is pinned here.
+# ---------------------------------------------------------------------------
+#
+# What a play tick costs used to be a literal copied into the play path; the
+# operator A/Bs image quality on the SAME checkout, so the pair is now a module
+# runtime value (``_PLAY_VIEW_QUALITY``/``_PLAY_VIEW_RATIO``) seeded from the
+# defaults below and written from ``--play-quality``/``--play-ratio``. It stays
+# SEPARATE from the drag pair, whose cheapness is the fix for "I can hardly move
+# the view" and is not up for A/B.
+
+
+def test_the_play_pair_defaults_are_the_configured_ones():
+    """The defaults are a DECISION, so they are pinned as numbers, not as names."""
+    assert app.PLAY_VIEW_QUALITY_DEFAULT == 70
+    assert app.PLAY_VIEW_RATIO_DEFAULT == 1.0
+    assert app._play_view_pair() == (70, 1.0), app._play_view_pair()
+    assert app._play_view_pair(None) == (70, 1.0), (
+        "a view that is not held has no pair to report, so the no-handle answer "
+        "must be the CONFIGURED pair"
+    )
+    assert app._play_view_pair(_View(_Helper())) is None, (
+        "an unheld view reported a pair: a still view would be re-cheapened"
+    )
+    assert (app._INTERACTIVE_QUALITY, app._INTERACTIVE_RATIO) == (30, 0.5), (
+        "the play pair moved the DRAG pair: a drag has to stay cheap"
+    )
+
+
+def test_a_configured_play_pair_is_the_pair_the_tick_re_asserts(capsys):
+    """Set the pair, then let the REAL tick run: what leaves is what was configured."""
+    before = app._play_view_pair()
+    try:
+        app._PLAY_QUALITY.clear()
+        app._PLAY_QUALITY_DRIFT.clear()
+        app._set_play_view_pair(quality=55, ratio=0.75)
+        assert app._play_view_pair() == (55, 0.75)
+        helper = _Helper(current={"quality": 100, "ratio": 1.0})
+        view = _View(helper)
+        assert app._hold_play_quality(view) == {"quality": 55, "ratio": 0.75}, (
+            "the held pair is not the configured one"
+        )
+        app._tick_render_and_push(_Plotter(), view, site="show")
+        assert _writes(helper) == [("write", 55, 0.75)], helper.events
+        err = capsys.readouterr().err
+        assert "55/0.75" in err, err
+        assert "30/0.50" not in err, (
+            f"the tick re-asserted the DRAG pair, not the configured one: {err!r}"
+        )
+    finally:
+        app._set_play_view_pair(*before)
+        app._PLAY_QUALITY.clear()
+        app._PLAY_QUALITY_DRIFT.clear()
+
+
+def test_the_play_quality_flag_refuses_a_value_outside_1_to_100():
+    """A value the encoder would clamp is a USAGE error, never a silent knob."""
+    for bad in (0, 101, -5):
+        with pytest.raises(ValueError) as caught:
+            app._resolve_play_view_knobs(play_quality=bad)
+        message = str(caught.value)
+        assert "--play-quality" in message and "1..100" in message, message
+    assert app._resolve_play_view_knobs(play_quality=1)["play_quality"] == 1
+    assert app._resolve_play_view_knobs(play_quality=100)["play_quality"] == 100
+    assert app._resolve_play_view_knobs() == {
+        "play_quality": None, "play_ratio": None,
+    }, "an unflagged run has no opinion, so the defaults stand"
+
+
+def test_the_play_ratio_flag_refuses_a_value_outside_0_05_to_1():
+    """The ratio is a multiplier on the window: >1 is not offered, 0 is refused."""
+    for bad in (0.0, 0.04, 1.01, 2.0):
+        with pytest.raises(ValueError) as caught:
+            app._resolve_play_view_knobs(play_ratio=bad)
+        message = str(caught.value)
+        assert "--play-ratio" in message and "0.05..1.0" in message, message
+    assert app._resolve_play_view_knobs(play_ratio=0.05)["play_ratio"] == 0.05
+    assert app._resolve_play_view_knobs(play_ratio=1.0)["play_ratio"] == 1.0
+
+    class _Parser:
+        def __init__(self):
+            self.errors = []
+
+        def error(self, message):
+            self.errors.append(message)
+            raise SystemExit(2)
+
+    class _Args:
+        play_quality = None
+        play_ratio = 2.0
+
+    parser = _Parser()
+    with pytest.raises(SystemExit):
+        app._play_view_knobs_or_exit(parser, _Args())
+    assert parser.errors and "--play-ratio" in parser.errors[0], parser.errors
+
+
+def test_the_play_start_line_quotes_the_configured_pair():
+    """The trace line must quote the pair IN FORCE - a literal would be a claim."""
+    wrapper = _wrapper_node()
+    assert wrapper is not None, "no async _play_loop inside run_web_vis"
+
+    lines = []
+    for call in _calls_in(wrapper, "_play_trace"):
+        if len(call.args) != 1:
+            continue
+        arg = call.args[0]
+        if not (isinstance(arg, ast.BinOp) and isinstance(arg.op, ast.Mod)):
+            continue
+        fmt = arg.left
+        if isinstance(fmt, ast.Constant) and isinstance(fmt.value, str) \
+                and "for play (was" in fmt.value:
+            lines.append(arg)
+    assert len(lines) == 1, f"{len(lines)} play-quality trace lines, expected 1"
+
+    parts = lines[0].right
+    assert isinstance(parts, ast.Tuple) and len(parts.elts) == 4, ast.dump(parts)
+    names = [part.id for part in parts.elts[:2] if isinstance(part, ast.Name)]
+    assert names == ["play_quality", "play_ratio"], (
+        f"the line quotes {names} instead of the configured pair, so it could say "
+        "'for play' about a quality the run was not using"
+    )
+    fmt_value = lines[0].left.value
+    text = fmt_value % (
+        app.PLAY_VIEW_QUALITY_DEFAULT, app.PLAY_VIEW_RATIO_DEFAULT, 100, 1.0,
+    )
+    assert text == "view quality -> 70/1.00 for play (was 100/1.00)", text
+

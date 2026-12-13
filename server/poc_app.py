@@ -4036,6 +4036,58 @@ def _display_knobs_or_exit(parser, args):
         parser.error(str(exc))
 
 
+def _resolve_play_view_knobs(play_quality=None, play_ratio=None):
+    """Validate the two play-mode knobs. A bad value raises ValueError, named.
+
+    Same rule as ``_resolve_display_knobs`` and for the same reason: a quality
+    the encoder would clamp or a ratio ``set_view_quality`` would ignore must be
+    a USAGE error naming the flag and the range, never a knob that silently did
+    something other than what was asked. Nothing is clamped here - a value out of
+    range is refused, because flooring ``--play-quality 0`` to 1 would be the same
+    class of lie as a caption that does not match the picture.
+    """
+    resolved = {"play_quality": None, "play_ratio": None}
+    if play_quality is not None:
+        try:
+            value = int(play_quality)
+        except (TypeError, ValueError):
+            raise ValueError(
+                "--play-quality must be an integer 1..100, got %r" % (play_quality,)
+            )
+        if not 1 <= value <= 100:
+            raise ValueError("--play-quality must be 1..100, got %d" % value)
+        resolved["play_quality"] = value
+    if play_ratio is not None:
+        try:
+            value = float(play_ratio)
+        except (TypeError, ValueError):
+            raise ValueError(
+                "--play-ratio must be a number 0.05..1.0, got %r" % (play_ratio,)
+            )
+        # NaN fails both comparisons, so it is refused here rather than reaching
+        # the delivery as a ratio no render window can take.
+        if not 0.05 <= value <= 1.0:
+            raise ValueError("--play-ratio must be 0.05..1.0, got %s" % value)
+        resolved["play_ratio"] = value
+    return resolved
+
+
+def _play_view_knobs_or_exit(parser, args):
+    """``_resolve_play_view_knobs`` over parsed args, a bad knob being a USAGE error.
+
+    The refusal is the parser's (exit 2, the message names the flag and the
+    range), so a pair the delivery would ignore never reaches a run looking like
+    a knob that was honoured.
+    """
+    try:
+        return _resolve_play_view_knobs(
+            getattr(args, "play_quality", None),
+            getattr(args, "play_ratio", None),
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+
+
 def _knob_text(value):
     """A knob as the report spells it: its value, or default when not given."""
     return "default" if value is None else str(value)
@@ -4618,10 +4670,11 @@ def _push_still_now(view_handle, site) -> bool:
 def _play_view_quality(view_handle, quality, ratio, *, site):
     """Point the view's image delivery at ``quality``/``ratio``; return what it replaced.
 
-    THE PLAY TICK IS AN INTERACTIVE VIEW, so during playback it gets the drag's own
-    knobs (``_INTERACTIVE_QUALITY``/``_INTERACTIVE_RATIO``): at 24 fps it is the
-    tick, not the hand, that pays for a full-size still, and a quarter of the pixels
-    at JPEG 30 is what makes the beat affordable. The route is
+    During playback the view is pointed at the PLAY pair (``_play_view_pair``, i.e.
+    ``PLAY_VIEW_QUALITY_DEFAULT``/``PLAY_VIEW_RATIO_DEFAULT`` unless
+    ``--play-quality``/``--play-ratio`` said otherwise), NOT at the drag's
+    ``_INTERACTIVE_*`` knobs: at 24 fps it is the tick, not the hand, that pays for
+    a full-size still. The route is
     ``Helper.set_image_quality`` (trame_vtk/modules/vtk/__init__.py:126) reached
     through the view's own helper and render window - the same RPC the operator's
     drags already drive on this view (see ``_interactive_view_kwargs``).
@@ -4696,8 +4749,12 @@ _PLAY_QUALITY: dict = {}
 _PLAY_QUALITY_DRIFT: dict = {}
 
 
-def _hold_play_quality(view_handle, quality, ratio):
+def _hold_play_quality(view_handle, quality=None, ratio=None):
     """Record the pair playback WANTS; the render ticks re-assert it from here.
+
+    The pair DEFAULTS to what is configured (``_play_view_pair``): the play path
+    holds no cheap pair of its own, so a run started with ``--play-quality``/
+    ``--play-ratio`` is held at exactly that pair and nothing else.
 
     Keyed by ``id`` so no attribute of the handle is touched here: the key is the
     handle the pump already passes to ``_tick_render_and_push``. A ``None`` view
@@ -4705,6 +4762,8 @@ def _hold_play_quality(view_handle, quality, ratio):
     """
     if view_handle is None:
         return None
+    if quality is None or ratio is None:
+        quality, ratio = _play_view_pair()
     want = {"quality": int(quality), "ratio": float(ratio)}
     _PLAY_QUALITY[id(view_handle)] = want
     return want
@@ -4750,9 +4809,11 @@ def _reassert_play_quality(view_handle, *, site="show"):
     """
     if view_handle is None:
         return None
-    want = _PLAY_QUALITY.get(id(view_handle))
-    if want is None:
+    pair = _play_view_pair(view_handle)
+    if pair is None:
         return None
+    want_quality, want_ratio = pair
+    want = {"quality": want_quality, "ratio": want_ratio}
     try:
         render_window = view_handle.plotter.render_window
         helper = view_handle._helper
@@ -4763,8 +4824,6 @@ def _reassert_play_quality(view_handle, *, site="show"):
     except Exception:  # noqa: BLE001 - a stamp with no image behind it is not a lost frame
         return None
     seen = current if isinstance(current, dict) else {}
-    want_quality = want["quality"]
-    want_ratio = want["ratio"]
     # float() on both sides: 0.5 as float and 30 as int are the same setting, and
     # an int/float mismatch must not look like a drift (it would write 24x/s).
     # Normalised here: a read that is not a dict, or holds values that are not
@@ -4932,6 +4991,57 @@ def _image_view_kwargs(quality=None):
 _INTERACTIVE_RATIO = 0.5
 _INTERACTIVE_QUALITY = 30
 _STILL_RATIO = 1.0
+
+# THE PLAY KNOBS: what a PLAYBACK TICK costs, as opposed to what a drag costs.
+# The measured tick is 26.5 ms against a 41.7 ms grid, so the headroom the drag
+# knobs spend on blur is spent on the picture instead: full ratio, and a quality
+# the operator can A/B (``--play-quality``/``--play-ratio``) without waiting for a
+# new commit each time. SEPARATE from the ``_INTERACTIVE_*`` pair above on
+# purpose - a drag stays cheap, and only the play tick is configurable.
+PLAY_VIEW_QUALITY_DEFAULT = 70
+PLAY_VIEW_RATIO_DEFAULT = 1.0
+
+# What is IN FORCE. Seeded from the defaults, then written from the flags (see
+# ``_set_play_view_pair``); READ AT CALL TIME, so a test can change the pair
+# between ticks without a re-import - the same reason ``SHOW_VOLUME_LAYER_DEFAULT``
+# is read at call time rather than frozen into an argument default.
+_PLAY_VIEW_QUALITY = PLAY_VIEW_QUALITY_DEFAULT
+_PLAY_VIEW_RATIO = PLAY_VIEW_RATIO_DEFAULT
+
+
+def _play_view_pair(view_handle=None):
+    """The ``(quality, ratio)`` the play path uses RIGHT NOW. The ONE reader.
+
+    With NO handle the answer is the CONFIGURED pair: the values the operator
+    asked for (``--play-quality``/``--play-ratio``) or the module defaults. That
+    is what play start points the view at, what the ticks re-assert and what both
+    trace lines quote - so no place in the play path carries a cheap pair of its
+    own.
+
+    With a handle the answer is the pair THAT VIEW was held at (see
+    ``_hold_play_quality``), or ``None`` when it is not being held: a still view
+    must never be re-cheapened, so "not held" has no pair to report.
+    """
+    if view_handle is None:
+        return int(_PLAY_VIEW_QUALITY), float(_PLAY_VIEW_RATIO)
+    want = _PLAY_QUALITY.get(id(view_handle))
+    if want is None:
+        return None
+    return int(want["quality"]), float(want["ratio"])
+
+
+def _set_play_view_pair(quality=None, ratio=None):
+    """Point the play path at a pair; a ``None`` half keeps the one in force.
+
+    The validated flag values land here (see ``_play_view_knobs_or_exit``), so
+    the range rule has one home and the play path has one place to read.
+    """
+    global _PLAY_VIEW_QUALITY, _PLAY_VIEW_RATIO
+    if quality is not None:
+        _PLAY_VIEW_QUALITY = int(quality)
+    if ratio is not None:
+        _PLAY_VIEW_RATIO = float(ratio)
+    return _play_view_pair()
 
 
 def _interactive_view_kwargs(quality=None):
@@ -19512,7 +19622,8 @@ def run_web_vis(
         ``_play_loop_body`` is the pump itself and knows nothing about delivery
         quality. At 24 fps it is the tick, not the operator's hand, that pays for a
         full-size still, so for the duration of playback the view is pointed at the
-        drag's own knobs (``_INTERACTIVE_QUALITY``/``_INTERACTIVE_RATIO``). The
+        pair ``_play_view_pair`` reports (``--play-quality``/``--play-ratio``, else
+        the module defaults). The
         values the still had are READ BACK before the cheap set (see
         ``_play_view_quality``) and restored in a ``finally``, so a pause, a
         generation bump, a delivery that ends playback and an exception all leave the
@@ -19530,18 +19641,21 @@ def run_web_vis(
         own traces are untouched.
         """
         view = handles.get("view")
+        # ONE accessor: the configured pair is what play start sets, what every
+        # tick re-asserts, and what both trace lines quote.
+        play_quality, play_ratio = _play_view_pair()
         replaced = _play_view_quality(
-            view, _INTERACTIVE_QUALITY, _INTERACTIVE_RATIO, site="play_start"
+            view, play_quality, play_ratio, site="play_start"
         )
         if replaced is None:
             _play_trace("view quality kept: the play tick was not cheapened")
         else:
-            _hold_play_quality(view, _INTERACTIVE_QUALITY, _INTERACTIVE_RATIO)
+            _hold_play_quality(view, play_quality, play_ratio)
             _play_trace(
                 "view quality -> %d/%.2f for play (was %d/%.2f)"
                 % (
-                    _INTERACTIVE_QUALITY,
-                    _INTERACTIVE_RATIO,
+                    play_quality,
+                    play_ratio,
                     replaced["quality"],
                     replaced["ratio"],
                 )
@@ -19562,7 +19676,7 @@ def run_web_vis(
                     _play_trace(
                         "view quality restore NOT applied: the still setting may "
                         "still be %d/%.2f"
-                        % (_INTERACTIVE_QUALITY, _INTERACTIVE_RATIO)
+                        % (play_quality, play_ratio)
                     )
                 else:
                     _play_trace(
@@ -21441,6 +21555,30 @@ def main(argv=None) -> int:
         ),
     )
     parser.add_argument(
+        "--play-quality",
+        dest="play_quality",
+        type=int,
+        default=None,
+        help=(
+            "JPEG quality 1..100 for the PLAY tick (default: "
+            f"{PLAY_VIEW_QUALITY_DEFAULT}); playback is the one place the app "
+            "picks a quality for you, so it is the one place with a flag - a "
+            "value outside 1..100 is refused rather than clamped"
+        ),
+    )
+    parser.add_argument(
+        "--play-ratio",
+        dest="play_ratio",
+        type=float,
+        default=None,
+        help=(
+            "render-window ratio 0.05..1.0 for the PLAY tick (default: "
+            f"{PLAY_VIEW_RATIO_DEFAULT}); 0.5 halves each side, 1.0 renders the "
+            "window at full size - a value outside 0.05..1.0 is refused rather "
+            "than clamped"
+        ),
+    )
+    parser.add_argument(
         "--profile",
         action="store_true",
         dest="profile",
@@ -21485,6 +21623,12 @@ def main(argv=None) -> int:
     # three numbers, and a value VTK or the transport would ignore is a usage
     # error rather than a knob that silently did nothing.
     knobs = _display_knobs_or_exit(parser, args)
+    # The play pair is a RUNTIME knob: the operator A/Bs quality on the SAME
+    # checkout, so the validated values are written where the play path reads
+    # them (``_play_view_pair``) instead of being baked in at import. Refused
+    # BEFORE a run starts, so a bad pair never gets as far as a play button.
+    play_knobs = _play_view_knobs_or_exit(parser, args)
+    _set_play_view_pair(play_knobs["play_quality"], play_knobs["play_ratio"])
     # Recorded whatever the profile suite is doing: the knobs are a fact about
     # the run, and a summary written later must not have to guess them.
     _profile_knobs(
