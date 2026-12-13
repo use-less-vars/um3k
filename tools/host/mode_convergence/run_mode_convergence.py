@@ -136,6 +136,12 @@ H_AXIS_MM = (4.0, 5.6, 7.2, 8.8)           # axis B, W = 12.8 mm, dx = 0.4 mm
 DX_FINE_MM = 0.2                           # axis C, H = 4.0 mm
 DX_FINE_W_MM = (6.4, 9.6, 12.8)
 
+#: the H = 8.8 mm line at the COARSE cell size.  W = 6.4 (dx family), 12.8 (axis
+#: B) and 19.2 (corner) are already on that line; these fill it in between and
+#: beyond them, all at dx = 0.4 mm like every other point on it.
+H_LINE_MM = 8.8
+H_LINE_W_MM = (9.6, 16.0, 25.6)
+
 #: Third cell size.  0.1333 mm is NOT an exact divisor of the physical box, so
 #: ``build_geometry`` rounds each count to the nearest integer number of cells
 #: and the mesh carries the nearest REPRESENTABLE box instead of the nominal one:
@@ -256,6 +262,18 @@ def build_case_specs():
     add("open", 25.6, 4.0, 0.4)
     add("open", 19.2, 8.8, 0.4)
     add("pec_box", 19.2, 8.8, 0.4)
+
+    # ---- the H = 8.8 mm line filled in at dx = 0.4 mm -------------------
+    # The additivity deficit (B3 of analyse_convergence_v2.py) is measured at one
+    # box only, W = 19.2 / H = 8.8.  Three more COARSE boxes on the same H = 8.8
+    # line re-measure the W correction at a height where it is already known to
+    # be smaller than at H = 4.0, so the deficit becomes observable at more than
+    # one W instead of resting on a single box.  dx = 0.4 mm is the cell size
+    # every other point on that line uses (axis B, the 19.2/25.6 corners, the
+    # W = 6.4 dx family), so the new points are directly comparable with them.
+    for closure in CLOSURES:
+        for w in H_LINE_W_MM:
+            add(closure, w, H_LINE_MM, 0.4)
 
     # ---- axis C extended to the third cell size, on the small box ----
     add("open", 6.4, 4.0, DX_COARSE_THIRD_MM)

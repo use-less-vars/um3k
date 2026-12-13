@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""analyse_convergence_v2.py -- joint re-analysis of the 42-case mode-solve campaign.
+"""analyse_convergence_v2.py -- joint re-analysis of the mode-solve campaign.
 
 Read-only post-processing of the banked records in
 ``tools/host/mode_convergence/out/`` (table.csv + cases/*.json).  No solver is
@@ -53,16 +53,28 @@ PRIOR_BAND = 2.0
 # loading
 # --------------------------------------------------------------------------- #
 def load():
-    """Grid records keyed by (closure, W, H, dx) with full-precision beta."""
+    """Grid records keyed by (closure, W, H, dx) with full-precision beta.
+
+    Returns ``(recs, uni, n_solved)``, where ``n_solved`` is the number of case
+    files under ``out/cases`` that carry a solver ``result``.  The expected
+    record counts are DERIVED from the file set (see ``main``), never hard-coded:
+    that way a record dropped on the way in (unreadable spec, colliding key, a
+    new non-``ok`` status) breaks the run instead of silently narrowing the
+    sample the analysis is computed from.
+    """
     table = {}
     with open(os.path.join(OUT_DIR, "table.csv")) as fh:
         for row in csv.DictReader(fh):
             table[row["key"]] = row
 
     recs, uni = {}, {}
+    n_solved = 0
     for path in sorted(glob.glob(os.path.join(OUT_DIR, "cases", "*.json"))):
         with open(path) as fh:
             d = json.load(fh)
+        if "result" not in d:
+            continue          # status=skipped_budget: recorded spec, no solver result
+        n_solved += 1
         spec, res = d["spec"], d["result"]
         key = (spec["closure"], float(spec["box_w_mm"]), float(spec["box_h_mm"]),
                float(spec["dx_mm"]))
@@ -93,7 +105,7 @@ def load():
             uni[d["key"]] = item      # eps1/eps4.4 share (closure, W, H, dx): key by name
         else:
             recs[key] = item
-    return recs, uni
+    return recs, uni, n_solved
 
 
 def realised_geometry(rec):
@@ -419,9 +431,14 @@ def b7_calibration(uni):
 # main
 # --------------------------------------------------------------------------- #
 def main():
-    recs, uni = load()
-    assert len(recs) == 30, len(recs)          # 30 grid records (42 - 12 calibration)
-    assert len(uni) == 12, len(uni)
+    recs, uni, n_solved = load()
+    # both counts are derived from out/cases/*.json above; the two asserts below
+    # close the book on them, so anything the loader skipped by accident shows up
+    # here rather than as a quietly smaller sample.
+    assert len(uni) == 12, len(uni)            # 6 calibration meshes x 2 closures
+    assert len(recs) + len(uni) == n_solved, (len(recs), len(uni), n_solved)
+    print("loaded %d grid records + %d calibration records = %d of %d case files "
+          "carrying a result" % (len(recs), len(uni), len(recs) + len(uni), n_solved))
 
     b1 = b1_mesh_order(recs)
     b2 = b2_mesh_vs_W(recs)
@@ -487,7 +504,9 @@ def main():
     # ----------------------------- report ---------------------------------- #
     R = []
     R.append("=" * 78)
-    R.append("mode_convergence v2 -- 30 grid records + 12 calibration records")
+    R.append("mode_convergence v2 -- %d grid records + %d calibration records "
+             "(from %d case files carrying a result)"
+             % (len(recs), len(uni), n_solved))
     R.append(f"k0(6 GHz) = {K0:.9f} rad/m   lambda0 = {2e3*math.pi/K0:.4f} mm")
     R.append("=" * 78)
     for cl in CLOSURES:
