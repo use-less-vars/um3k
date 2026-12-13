@@ -464,3 +464,99 @@ dx 0.4 -> 0.2 at W12.8 is **0.493997**, five times its W6.4 value **0.099593**.
   **16.10 %** at W6.4/H4.0.
 - No `beta_infinity` is published until the corner term of (f)/(g) is measured
   at a larger box or admitted as the band.
+
+## ERRATA 2026-12-14 (fourth entry - the central value, route D and the missing band)
+
+Append-only entry. It supersedes section **(a)** of the third ERRATA entry (its
+**236.50700512682 rad/m** central value) and corrects one quoted sub-rectangle
+of section **(f)** of that entry. It records the route D diagnostic and states,
+once, that **no credibility band is emitted**. No earlier text has been edited,
+renumbered or removed.
+
+### (a) The central value is 236.47295280432894 rad/m
+
+Three generations of `artifacts/mode_convergence_result_v2.json` exist, and what
+separates them is route **B** and the median, nothing else:
+
+- committed / HEAD, **30** grid records: open A **236.50194691212587** / B
+  **236.312383014893** / C **236.51206334151507**; pec A **236.7858674309346**
+  / B **236.2246570939447** / C **236.21354015682604**; median
+  **236.40716496350944**.
+- pre-run working tree, **38** grid records (an uncommitted regeneration, and
+  the source of **236.50700512682**): open B **236.483849**, pec B
+  **237.127918**, median **236.50700512682**.
+- current, **44** grid + **12** calibration records (`loaded 44 grid records +
+  12 calibration records = 56 of 56`): open A **236.50194691212587** / B
+  **236.44395869653204** / C **236.51206334151507**; pec A **236.7858674309346**
+  / B **236.3547968489839** / C **236.21354015682604**; median
+  **236.47295280432894**, range **[236.21354015682604, 236.7858674309346]**.
+
+Routes A and C are **bit-identical** in all three generations (they are fixed
+subsets); **only route B** reacts to newly banked cases (open n **10 -> 14**,
+pec_box n **12 -> 16**). Any quoted A or C value therefore cannot have moved -
+only B and the median can. The **236.50700512682** of section **(a)** of the
+third entry must not be quoted again.
+
+### (b) The open [12.8, 19.2] sub-rectangle is -1.17901823533026
+
+Section **(f)** of the third entry quotes the open [12.8, 19.2] sub-rectangle as
+**-1.179017**. That is a one-digit typo: the exact value is
+**-1.17901823533026** (a six-decimal truncation of it reads `-1.179018`).
+
+### (c) Route D as originally planned is an algebraic identity
+
+Route D was planned as `b(inf, 4.0) - D(inf)`. That is identically
+`b(inf, 8.8)`, the W-limit on the H = 8.8 mm line, so the planned route carries
+no independent information. The corrected form is
+
+`beta_inf = b(inf, 8.8) - dH_resid`,
+
+with `dH_resid` transferred from the pec_box closure - **+0.25357206** raw,
+**+0.25217671** mesh-corrected - which is an explicit assumption for open, where
+no H record exists outside [4.0, 8.8]. Raw corrected route D per model
+(geom_per_3.2mm / exp_fit_all / exp_fit_last2 / aitken_last3):
+
+- open: **236.67777469364165** / **236.88411375665618** / **236.85939177730268**
+  / **236.27999923163338**, mean **236.80709341** +/- **0.10316953**
+- pec_box: **236.88936136950002** / **236.52464476304803** /
+  **236.58833453435122** / **237.99321432449830**, mean **236.66744689** +/-
+  **0.18235830**
+
+Mesh-corrected (H = 4.0 mm, dx 0.4 -> 0.2 mm; open a **-0.17721907660992**, b
+**-1.25338276414935**, full correction at W = 25.6 mm **-0.4523586817 %**
+(**-1.06970593 rad/m**); pec_box a **-0.32352744999520**, b
+**+1.88081602453338**, full correction **-0.5001161481 %**
+(**-1.18263942 rad/m**)):
+
+- open mean **235.78687781** +/- **0.06819930**
+- pec_box mean **235.38815220** +/- **0.11555897**
+
+Route D remains a **diagnostic**: it agrees with route B (open
+**236.44395869653204**, pec_box **236.3547968489839**) to order **0.3**, but it
+is not independent of it.
+
+### (d) No credibility band is emitted anywhere
+
+**No credibility band is emitted.** The uncertainty ledger's `combined` field is
+**null** by design; its five terms - route spread, W-tail, deficit growth, mesh
+bracket, closure gap - are kept apart and must be combined by whatever consumes
+them. No band is published in this README and none is published in any
+artifact.
+
+### (e) Provenance of this entry
+
+Run completed **2336.3 s**, records = **58**, ok = **56**, errors = **0**, plus
+**2** pre-existing `skipped_budget` (RAM model error, not a real limit).
+`artifacts/interaction_term.json` md5
+**408d6314d17420bf6f67976f5ba741a0**;
+`artifacts/mode_convergence_result_v2.json` md5
+**8fc9dd380be7bfeead7fb355b45422d6**; analysis script
+`tools/host/mode_convergence/analyse_interaction.py` (**stdlib only**). The
+report ends with `integrity OK; 3 anchor disagreement(s)`. Those three quoted
+anchors are interaction-tail values held inside the analysis script, **not** in
+this README - open cumulative at W = 25.6 mm (delta **-3.773102e-10**), pec_box
+cumulative at W = 25.6 mm (delta **+2.397209e-01**) and pec_box [12.8, 19.2]
+(delta **+2.400000e-08**) - so the checker now flags the quoted values it
+contradicts. They are recorded in full under `verification.anchor_disagreements`
+in `artifacts/interaction_term.json`.
+
