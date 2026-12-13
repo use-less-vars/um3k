@@ -1605,7 +1605,9 @@ def _timing_line(row):
         f"layer={row.get('layer')}",
         f"total_ms={_timing_num(row.get('total_ms'))}",
         f"sheet_ms={_timing_num(row.get('sheet_ms'))}",
+        f"build_ms={_timing_num(row.get('build_ms'))}",
         f"layer_ms={_timing_num(row.get('layer_ms'))}",
+        f"paint_ms={_timing_num(row.get('paint_ms'))}",
         f"render_ms={_timing_num(row.get('render_ms'))}",
         f"push_ms={_timing_num(row.get('push_ms'))}",
         f"other_ms={_timing_num(row.get('other_ms'))}",
@@ -1616,16 +1618,6 @@ def _timing_line(row):
         f"interval_ms={_timing_num(row.get('interval_ms'))}",
         f"slip_ms={_timing_num(row.get('slip_ms'))}",
     ]
-    if row.get("layer") == "MISS":
-        parts.extend(
-            [
-                f"drop_ms={_timing_num(row.get('drop_ms'))}",
-                f"scene_ms={_timing_num(row.get('scene_ms'))}",
-                f"markers_ms={_timing_num(row.get('markers_ms'))}",
-                f"actors_before={row.get('actors_before')}",
-                f"actors_after={row.get('actors_after')}",
-            ]
-        )
     return " ".join(parts)
 
 
@@ -1686,22 +1678,22 @@ def _timing_write_summary() -> None:
         if not _TIMING_ENABLED:
             return
         rows = list(_TIMING.get("rows") or [])
-        miss_rows = [r for r in rows if r.get("layer") == "MISS"]
-        hit_rows = [r for r in rows if r.get("layer") == "HIT"]
+        build_rows = [r for r in rows if r.get("layer") == "BUILD"]
+        paint_rows = [r for r in rows if r.get("layer") == "PAINT"]
         lines = ["POC TIMING SUMMARY", ""]
         lines.append(
-            f"ticks={len(rows)}  miss={len(miss_rows)}  hit={len(hit_rows)}  "
+            f"ticks={len(rows)}  build={len(build_rows)}  paint={len(paint_rows)}  "
             f"screenshots={int(_TIMING.get('shot_count', 0) or 0)}"
         )
         lines.append(f"log={_TIMING_LOG_PATH}")
         lines.append("")
-        for label, subset in (("all ", rows), ("MISS", miss_rows), ("HIT ", hit_rows)):
+        for label, subset in (("all", rows), ("BUILD", build_rows), ("PAINT", paint_rows)):
             stats = _timing_stats([r.get("total_ms") for r in subset])
             if stats is None:
-                lines.append(f"total_ms {label}  n=0  (nothing measured)")
+                lines.append(f"total_ms {label:<5}  n=0  (nothing measured)")
                 continue
             lines.append(
-                f"total_ms {label}  n={stats['n']}  "
+                f"total_ms {label:<5}  n={stats['n']}  "
                 f"mean={_timing_num(stats['mean'])}  "
                 f"median={_timing_num(stats['median'])}  "
                 f"p95={_timing_num(stats['p95'])}  "
@@ -1711,7 +1703,9 @@ def _timing_write_summary() -> None:
         lines.append("mean of each phase over ALL ticks (ms):")
         for key in (
             "sheet_ms",
+            "build_ms",
             "layer_ms",
+            "paint_ms",
             "render_ms",
             "push_ms",
             "other_ms",
@@ -1720,10 +1714,16 @@ def _timing_write_summary() -> None:
         ):
             value = _timing_mean([r.get(key) for r in rows])
             lines.append(f"  {key:<15}{_timing_num(value)}")
-        lines.append("mean of the MISS-only phases over MISS ticks (ms):")
-        for key in ("drop_ms", "scene_ms", "markers_ms"):
-            value = _timing_mean([r.get(key) for r in miss_rows])
-            lines.append(f"  {key:<15}{_timing_num(value)}")
+        # The rebuilding ticks are the expensive ones, so they keep their own
+        # mean: spread over ALL ticks a rebuild is diluted by every repaint
+        # beside it. ``drop_ms``/``scene_ms``/``markers_ms`` used to sit here and
+        # are gone with the marks that measured them, rather than printed as a
+        # dash for the life of the log.
+        lines.append("mean of the rebuild phase over BUILD ticks (ms):")
+        lines.append(
+            f"  {'build_ms':<15}"
+            f"{_timing_num(_timing_mean([r.get('build_ms') for r in build_rows]))}"
+        )
         lines.append("")
         slip = _timing_stats([r.get("slip_ms") for r in rows])
         periods = [r.get("period_ms") for r in rows if r.get("period_ms") is not None]
@@ -1809,10 +1809,12 @@ def _timing_tick_end(
         # The remainder is REPORTED, not hidden: a phase this probe does not
         # name yet still shows up in the total, so the columns add up.
         phases["other_ms"] = None if total_ms is None else total_ms - measured
-        if "layer_hit" in marks:
-            layer_state = "HIT"
-        elif "miss_start" in marks:
-            layer_state = "MISS"
+        # BUILD is a tick that REBUILT the field geometry, PAINT one that merely
+        # repainted its scalars: the split the volume layer itself makes.
+        if "build_start" in marks:
+            layer_state = "BUILD"
+        elif "paint_start" in marks:
+            layer_state = "PAINT"
         else:
             layer_state = "-"
         play = probe.get("play") or {}
@@ -1829,9 +1831,8 @@ def _timing_tick_end(
             period_ms=play.get("period_ms"),
             interval_ms=play.get("interval_ms"),
             slip_ms=play.get("slip_ms"),
-            drop_ms=_timing_span("miss_start", "miss_drop"),
-            scene_ms=_timing_span("miss_scene_start", "miss_scene_end"),
-            markers_ms=_timing_span("miss_markers_start", "miss_markers_end"),
+            build_ms=_timing_span("build_start", "build_end"),
+            paint_ms=_timing_span("paint_start", "paint_end"),
             actors_before=fields.get("actors_before"),
             actors_after=fields.get("actors_after"),
         )
@@ -19507,6 +19508,11 @@ def run_web_vis(
         # cap of 10 is one paint every 3 ticks = 8.3/s, not every 2 = 12.5/s).
         # Computed once: fps and the cap are both fixed for the life of this task.
         paint_every = max(1, int(math.ceil(max(1, int(fps)) / max(1, int(paint_fps)))))
+        # Beats this loop could not deliver because an iteration overran, and the
+        # wall clock of the last time it said so: a stall is reported once per
+        # 2 s, never once per dropped beat - a drag must not flood stderr.
+        _dropped_beats = 0
+        _last_drop_notice = 0.0
         while True:
             # THE STOP IS A BEAT, NOT A SIDE EFFECT. This loop used to test
             # ``state.playing`` in its ``while`` condition and NOWHERE else, so a
@@ -19531,9 +19537,33 @@ def run_web_vis(
             tick += 1
             # Deadline, not period: the draw time comes out of the NEXT sleep
             # instead of being added to it (see the docstring).
-            delay = (t0 + tick * period) - loop.time()
+            deadline = t0 + tick * period
+            delay = deadline - loop.time()
             if delay > 0:
                 await asyncio.sleep(delay)
+            else:
+                # THE DEBT IS FORGIVEN, NOT REPAID. A beat that overran leaves
+                # every later deadline in the past, so a loop that only slept on
+                # a positive delay would never sleep again - measured as
+                # thousands of back-to-back paints after one stall, which the
+                # operator reads as "nothing, then fast fast fast". Past a WHOLE
+                # period of lateness the grid is re-anchored on the wall clock
+                # instead: the playback DROPS the beats it could not deliver and
+                # carries on at the rate it was asked for. A lateness SHORTER
+                # than a period is deliberately left alone - the shorter next
+                # sleep pulls it back in phase by itself, which is the
+                # self-correcting behaviour worth keeping.
+                overrun = -delay
+                if overrun >= period:
+                    _dropped_beats += int(overrun // period)
+                    t0 = loop.time() - tick * period
+                    if loop.time() - _last_drop_notice >= 2.0:
+                        _last_drop_notice = loop.time()
+                        _play_trace(
+                            "%d beat(s) dropped, %d in this run - the grid "
+                            "re-anchors on the wall clock instead of repaying"
+                            % (int(overrun // period), _dropped_beats)
+                        )
             # Re-checked after the sleep: a pause, a step or a mode swap during
             # the wait may have ended this loop.
             _gen_now = int(handles.get("generation", 0))
