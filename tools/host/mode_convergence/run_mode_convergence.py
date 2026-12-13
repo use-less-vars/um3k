@@ -6,12 +6,19 @@ WHAT IT IS
 ----------
 One driver, one process, one case at a time:
 
-    axis A   lateral box width   W  in {6.4, 9.6, 12.8, 16.0, 19.2} mm  at H = 4.0
+    axis A   lateral box width   W  in {6.4, 9.6, 12.8, 16.0, 19.2, 25.6} mm  at H = 4.0
     axis B   vertical box height H  in {4.0, 5.6, 7.2, 8.8} mm           at W = 12.8
     axis C   mesh refinement     dx in {0.4, 0.2} mm                     at small W
     axis C'  the dx set {0.4, 0.2, 0.16, 0.1333} mm at W = 6.4, H = 8.8 mm -- the
              H-independence control for axis C: same refinement, 2.2x taller box
     x        closure             {"open", "pec_box"}   (every case, both)
+
+Optional, OFF by default: ``--stage2-second-width`` adds FOUR records to the grid
+above -- W = 19.2 mm at H = 4.0 and 8.8 mm, dx = 0.2 mm, one per closure.  That
+is the first mesh refinement at a width other than 6.4 / 12.8 mm, so the dx
+correction is measured at a width where the b/W fit only extrapolates.  Without
+the flag the grid is exactly what the axis list above describes, and a bare run
+is unchanged.
 
 The PHYSICAL cross-section is held fixed while the computational box grows:
 substrate height 1.6 mm, strip width 3.2 mm, eps_r = 4.4, f = 6.0 GHz
@@ -221,8 +228,12 @@ def spec_hash(spec):
     return hashlib.sha256(blob).hexdigest()[:16]
 
 
-def build_case_specs():
-    """The proposed grid, deduplicated, deterministic order."""
+def build_case_specs(include_stage2=False):
+    """The proposed grid, deduplicated, deterministic order.
+
+    ``include_stage2`` (--stage2-second-width, OFF by default) appends the four
+    STAGE 2 records described at the end of this function; nothing else changes.
+    """
     specs = []
 
     def add(closure, w, h, dx):
@@ -340,6 +351,17 @@ def build_case_specs():
                 spec["guard"] = False
                 specs.append(spec)
 
+    # ---- STAGE 2 (opt-in: --stage2-second-width): a second-width mesh pair ---
+    # Every dx = 0.2 mm case in the grid sits at W = 6.4, 9.6 or 12.8 mm (axis C)
+    # or at W = 6.4 / 19.2 / 25.6 mm with H = 8.8 mm.  W = 19.2 mm is beyond the
+    # W <= 12.8 mm range the b/W fit is fitted on, so the pair below measures the
+    # dx correction where that fit EXTRAPOLATES, at ~2x less cost than the same
+    # pair at W = 25.6 mm.  Off by default: a bare run keeps its previous grid.
+    if include_stage2:
+        for closure in CLOSURES:
+            for h in (4.0, 8.8):
+                add(closure, 19.2, h, DX_FINE_MM)
+
     seen, out = set(), []
     for spec in specs:
         key = case_key(spec)
@@ -351,7 +373,7 @@ def build_case_specs():
 
 
 def select_specs(args):
-    specs = build_case_specs()
+    specs = build_case_specs(include_stage2=getattr(args, "stage2_second_width", False))
     if args.only:
         specs = [s for s in specs if any(pat in case_key(s) for pat in args.only)]
     if args.max_cases is not None:
@@ -991,6 +1013,10 @@ def parse_args(argv):
                     help="output directory (default <script>/out)")
     ap.add_argument("--retry-errors", action="store_true",
                     help="re-run cases whose record has status=error (default: skip them)")
+    ap.add_argument("--stage2-second-width", action="store_true",
+                    help="also emit the STAGE 2 pair -- W = 19.2 mm at H = 4.0 and "
+                         "8.8 mm, dx = 0.2 mm, both closures (4 extra cases).  OFF by "
+                         "default: without it the grid and its cost are unchanged")
     return ap.parse_args(argv)
 
 

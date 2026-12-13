@@ -129,7 +129,8 @@ is silently dropped. On the reference machine the grid peaks at 2.35 GB
 (`pec_box__W12.8mm_H4.0mm_dx0.2mm`) against the default 12 GB.
 
 Other flags: `--only SUBSTR` (repeatable), `--max-cases N`, `--out DIR`,
-`--max-gb GB`, `--retry-errors`. `--jobs` exists but only `1` is accepted: LAPACK
+`--max-gb GB`, `--retry-errors`, `--stage2-second-width` (adds the 4 stage-2
+records; default OFF). `--jobs` exists but only `1` is accepted: LAPACK
 already threads the dense eigensolve, and the RAM model assumes one case at a
 time. Exit status: `0` finished, `1` at least one case errored, `2` bad CLI.
 
@@ -680,3 +681,22 @@ assumed H-independent -- this fit measures it at H = 4.0 only, though
 `B4_closure_gap` does carry dx = 0.4/0.2 pairs at H = 8.8 (W = 6.4 and 12.8)."
 The B2 numbers, the extrapolants at W = 19.2/25.6 mm and every value downstream
 of them are unchanged.
+
+### (e) The pec_box first interval is not larger than the other four in magnitude
+
+Line 46 of the packet closes its `pec_box` sentence with the claim that the
+single sign-changing interval is "larger than the sum of the other four".  The
+raw increments are **+2.019152178542811**, **-0.2397208490838807**,
+**-0.7418550261339476**, **-0.6187275512869803**, **-0.6677731597407046**; the
+sum of the other four is **-2.2680765862455132**.  The clause is true only
+vacuously, as a positive number compared against a negative one.  On its natural
+reading - the first interval larger in **magnitude** than the four combined - it
+is false, because **2.019152178542811 < 2.2680765862455132**.  The defensible
+statement is: the `pec_box` series changes sign once, in the first interval, and
+that interval is a clear majority of the **total variation** while being smaller
+than the magnitude of the remainder.
+
+No number in any artifact changes and the seven-point width series stands as
+reported.  Nothing derives from the clause - it was narrative only - and section
+**(b)** of this entry corrects the open-closure wording at the same place in the
+packet.
