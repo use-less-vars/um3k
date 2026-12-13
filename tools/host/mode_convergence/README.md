@@ -595,3 +595,88 @@ per closure and applied to its own closure.
 **No number and no analysis result changes.** No route D value, no median and no
 central value moves; the H-sweep measurement itself was pec_box only and stays
 so. What changes is bookkeeping only: which closure each stored key lives under.
+
+## ERRATA 2026-12-13 (sixth entry - the half-width claim, the deceleration and the B2 note)
+
+Append-only entry. It records three defects in the round-5 query packet
+`docs/design/te_query_round5_interaction_term_2026_12_14.md`, one false sentence
+in an artifact note, and the single source string corrected for it. It
+supersedes no measurement, withdraws no number and restates no result. No
+earlier text has been edited, renumbered or removed.
+
+Basis: the packet, quoted by line number; `artifacts/interaction_term.json` -
+`interaction.<closure>.increments`; `artifacts/mode_convergence_result_v2.json` -
+`B2_mesh_vs_W.<closure>.note` and `B4_closure_gap`.
+
+### (a) The route separation clears one half-width, not both
+
+Packet line 79 puts the two open central values **0.25** rad/m apart and adds
+"i.e. more than either half-width". The first half of that is right; the addition
+is false. The centrals are **3.306118509** and **3.055290590** rad/m, so the
+separation is **0.250827919** rad/m. The **direct** half-width is
+**0.2983134464709418** rad/m and the **indirect** half-width is
+**0.09603875572764764** rad/m. The separation exceeds the **indirect** one by
+**0.15478916327235237** rad/m and falls short of the **direct** one by
+**0.04748552747094181** rad/m.
+
+Read line 79 as: the separation exceeds the indirect half-width only, and the
+direct half-width is the wider of the two. The same claim is restated as the
+packet's "Expected objection" (line 156) and again in its ruling request (c)
+(line 158); the correction applies to all three. No number moves - the two
+half-widths and the separation stand as printed.
+
+### (b) The five increments do not decelerate
+
+Packet line 144 says the open term "is sign-definite, grows monotonically in
+magnitude, and decelerates:" and then lists the five increments
+**0.4745598899074537**, **0.8785909429540766**, **0.7327904388260151**,
+**0.44622779650424604**, **0.3472126749083486**. The list refutes the words: the
+first interval is **smaller** than the second, so the increments rise before they
+fall. What is monotone is the **cumulative**, whose magnitude grows at every step
+- **0.4745598899074537**, **1.3531508328615303**, **2.0859412716875454**,
+**2.5321690681917914**, **2.87938174310014**. Line 46 carries the shorter form of
+the same defect - "The open differences are sign-definite and decelerating" -
+about those same five numbers.
+
+Read line 144 as: the **cumulative** is sign-definite and grows monotonically in
+magnitude; the **individual increments** are sign-definite but neither monotone
+nor decelerating. Nothing is withdrawn: the tail ratio **0.3890531670465363** and
+the un-sampled remainder **-0.35377007235477564** stand as printed; the geometric
+tail that rests on the complete sequence is not re-derived here.
+
+### (c) The packet's date labels are a day ahead
+
+The packet is `te_query_round5_interaction_term_2026_12_14.md` and its header
+field reads "**Date:** 2026-12-14". The campaign date is **2026-12-13**: the TE
+ruling of that date answers Q14-Q18 of this packet and names the file as its
+scope, so the query cannot postdate the answer it received. The labels are a day
+ahead.
+
+No file is renamed - the packet keeps the filename and the header it carries,
+and the earlier ERRATA headings that read 2026-12-14 (third, fourth and fifth
+entries) are left exactly as written. This entry is dated **2026-12-13**, the
+date the campaign records carry. Nothing in the analysis consumes the label, so
+no value and no file identity depends on it.
+
+### (d) The B2 note denies dx refinement that B4 stores
+
+`B2_mesh_vs_W.open.note` and `B2_mesh_vs_W.pec_box.note` end: "The correction is
+assumed H-independent -- there is NO dx refinement at any H>4.0, so that is
+unmeasured." The second sentence is false. `B4_closure_gap`, in the same
+artifact, stores **11** rows above H = 4.0 mm, and one box carries a three-point
+spacing family there - W = **6.4** mm, H = **8.8** mm, dx = **0.16 / 0.2 / 0.4**
+mm - with a two-point pair at W = **12.8** mm, H = **8.8** mm, dx = **0.2 /
+0.4** mm. dx refinement above H = 4.0 mm therefore exists; the B2 fit does not
+use it, because that fit holds its own dx pair at H = 4.0 mm only.
+
+The first sentence of the note stands: at H = 4.0 mm the boxes with a second
+spacing are W = 6.4/9.6/12.8 mm, and 19.2 and 25.6 are extrapolations.
+
+The emitting string is in `analyse_convergence_v2.py` (the `meta.script` of the
+artifact) and only that string was changed - no grid, threshold, formula or
+number was touched and nothing was re-run, so the stored artifact keeps the old
+text until that script next runs. The sentence now reads: "The correction is
+assumed H-independent -- this fit measures it at H = 4.0 only, though
+`B4_closure_gap` does carry dx = 0.4/0.2 pairs at H = 8.8 (W = 6.4 and 12.8)."
+The B2 numbers, the extrapolants at W = 19.2/25.6 mm and every value downstream
+of them are unchanged.

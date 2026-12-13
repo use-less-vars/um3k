@@ -201,9 +201,10 @@ def b2_mesh_vs_W(recs):
                    "predicted_pct_04_to_02": extrap,
                    "full_mesh_correction_pct_at_dx04": full,
                    "note": ("fit uses only W=6.4/9.6/12.8 (the only boxes with a second "
-                            "spacing); 19.2 and 25.6 are extrapolations. The correction "
-                            "is assumed H-independent -- there is NO dx refinement at "
-                            "any H>4.0, so that is unmeasured.")}
+                            "spacing at H=4.0); 19.2 and 25.6 are extrapolations. The "
+                            "correction is assumed H-independent -- this fit measures it "
+                            "at H=4.0 only, though B4_closure_gap does carry dx=0.4/0.2 "
+                            "pairs at H=8.8 (W=6.4 and 12.8).")}
     return out
 
 
