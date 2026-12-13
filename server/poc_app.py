@@ -9807,6 +9807,16 @@ def _cut_text(layout: dict) -> str:
     )
 
 
+# The 60 dB window these sheets are painted on is BY CONSTRUCTION: every clim
+# below is ``(peak * 1e-3, peak)``, three decades under the sheet's own peak -
+# because |E| spans tens of decades and a bar whose bottom is a linear zero shows
+# the peak and nothing else. The sheets are DISPLAYED through a log lookup table
+# over exactly that window (``_build_field_layer`` for the panels, the plane view
+# in ``_draw_volume_scene``), so the first number is a WINDOW's low end and not a
+# linear black floor to be "fixed": a log ramp needs a positive floor to sit on,
+# and the decades between it and the peak are what the bar's spaced ticks grade.
+# Moving the floor, or changing this arithmetic at all, is the R3
+# range-unification job - not a change to make to make a picture look brighter.
 def _cut_sheet_clim(sheet, scalars: str):
     """One cut sheet's own colour range ``(peak / 1000, peak)``, or None.
 
@@ -9876,7 +9886,12 @@ CUT_PANEL_SCALARS = "e_abs"
 #: One bar for the cut panels, and its own title: a bar title is pyvista's KEY,
 #: so sharing the plane bar's title would UNION two different ranges into one
 #: standing bar instead of replacing it.
-CUT_BAR_TITLE = "|E| at the cuts [V/m]"
+#: WHY the ramp is in the title too: the panels are painted through a LOG lookup
+#: table (see ``_build_field_layer``), and a log ramp under a title that said
+#: nothing about it is the one lie a colour bar must not tell - the same rule
+#: ``_volume_bar_title`` follows, and the suffix goes at the END of the title as
+#: it does there, so the two bars read as one family of readings.
+CUT_BAR_TITLE = "|E| at the cuts [V/m] (Log)"
 CUT_BAR_POSITION = (0.86, 0.06)
 
 
@@ -10009,6 +10024,21 @@ def _build_field_layer(
                 scalars=CUT_PANEL_SCALARS,
                 cmap="turbo",
                 clim=clim,
+                # LOG, and the reason is the WINDOW rather than a taste: ``clim``
+                # above is the recording's 60 dB range (peak * 1e-3 .. peak), a
+                # factor of 1000, and a LINEAR ramp spends 99.9 % of ``turbo`` on
+                # values within 3x of the peak - so everything that is not right
+                # at the source is painted black, and the bar's floor label (159
+                # over 0.159) reads on screen as a synonym for zero. Linear was
+                # never chosen: it is the leftover of a page whose volume view
+                # went log, and it left this page printing ``|E| (Log)`` on one
+                # bar and painting the same field linearly on the other. The log
+                # lives on the LOOKUP TABLE and not in the samples - pyvista
+                # forwards it to ``LookupTable.SetScale(LOG10)``, so the data,
+                # the mapper's range and ``fmt="%.3g"`` all still speak V/m, the
+                # tick labels stay DATA values, and ``(Log)`` in CUT_BAR_TITLE is
+                # what tells the reader which transform they are looking at.
+                log_scale=True,
                 show_scalar_bar=False,
                 smooth_shading=False,
                 # A FLAT field of values: a normal must not shade the very colour

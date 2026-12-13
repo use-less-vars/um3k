@@ -618,6 +618,34 @@ def test_both_cut_panels_are_painted_on_the_recordings_range(volume_page):
             f"recording's {whole}: the panel renormalises itself to its own "
             "slice, so one sample is two colours across the two windows"
         )
+        # THE TRANSFORM ITSELF, not the title that names it: the bar reads
+        # "|E| at the cuts [V/m] (Log)", and a title is a string a linear ramp
+        # can wear while lying about the picture under it.  The log lives on the
+        # LOOKUP TABLE - ``add_mesh(..., log_scale=True)`` forwards it to
+        # ``LookupTable.SetScale`` - so the table is where it is read off.  It
+        # has to be log, because ``whole`` above is a 60 dB window
+        # (peak * 1e-3 .. peak): a linear ramp spends 99.9 % of ``turbo`` on
+        # values within 3x of the peak and paints everything else black.
+        # 1 == VTK_SCALE_LOG10
+        assert int(actor.mapper.lookup_table.GetScale()) == 1, (
+            f"the {axis} cut panel's lookup table is NOT log-scaled (GetScale "
+            f"answers {int(actor.mapper.lookup_table.GetScale())}, and 1 is "
+            f"VTK_SCALE_LOG10): the bar titled {app.CUT_BAR_TITLE!r} claims "
+            f"(Log) over a linear ramp, so the {whole[0]!r} .. {whole[1]!r} "
+            "60 dB window is painted linearly and 99.9 % of it lands in black"
+        )
+        # And the other half, the one a refactor that took ``np.log10`` of the
+        # SAMPLES would break in silence: the table's range is still the DATA
+        # window in V/m, so the tick labels are V/m values and not log units of
+        # them.  A table ranged on the log of the field would tick 0 .. 2.2.
+        table_span = tuple(
+            float(value) for value in actor.mapper.lookup_table.GetRange()
+        )
+        assert table_span == pytest.approx(whole, rel=1e-9), (
+            f"the {axis} cut panel's lookup table is ranged on {table_span}, "
+            f"not on the data window {whole}: the bar says V/m, so a table "
+            "ranged on log10 of the samples ticks in units nobody measured"
+        )
         own_peak = float(np.max(_panel_samples(live, axis)))
         assert own_peak * 100.0 < whole[1], (
             f"the {axis} panel's own samples peak at {own_peak!r} against the "
@@ -1218,7 +1246,12 @@ def test_the_page_stands_exactly_two_bars_named_for_the_two_fields(tmp_path):
     """TWO bars, titled for the two fields - at boot and after.
 
     The |E| bar grades the two CUT PANELS on the recording's own range, and its
-    title says which cuts it is a reading of.
+    title says which cuts it is a reading of - and, since the panels are painted
+    through a LOG lookup table from this commit on, which TRANSFORM they are graded
+    through: linear was a leftover from before the volume view went log, and over a
+    60 dB window it put 99.9 % of the ramp into black. The suffix goes at the END,
+    exactly as the volume bar's ``|E| (Log)`` does, so the two readings of |E|
+    cannot disagree about which transform they are telling the reader about.
 
     WHY the titles are written out as literals here: they are what a reader of
     the picture sees, and they are pyvista's keys.  Asserting them against the
@@ -1244,11 +1277,11 @@ def test_the_page_stands_exactly_two_bars_named_for_the_two_fields(tmp_path):
         )
         assert set(live.plotter.scalar_bars.keys()) == {
             "Ez (Linear)",
-            "|E| at the cuts [V/m]",
+            "|E| at the cuts [V/m] (Log)",
         }, (
             "the bars are titled "
             f"{sorted(live.plotter.scalar_bars.keys())}, not "
-            '{"Ez (Linear)", "|E| at the cuts [V/m]"}: a title is the '
+            '{"Ez (Linear)", "|E| at the cuts [V/m] (Log)"}: a title is the '
             "key pyvista stores a bar under, and it is what the reader is told "
             "the colours mean"
         )
