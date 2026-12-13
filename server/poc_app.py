@@ -4750,8 +4750,35 @@ def _play_view_quality(view_handle, quality, ratio, *, site):
 # startInteraction, the full still pair on mount and EVERY EndAnimation), so a
 # cheap pair set once at play start gets overwritten mid-playback and the
 # window jumps back to full size - hence the per-tick re-assert, on drift only.
+#
+# ...and the re-assert COOPERATES, because the same write says why it happened.
+# The interactive pair is the browser asking for cheap frames mid-drag, so it is
+# YIELDED to (nothing written, the push renders at the browser's pair and the
+# drag follows the hand); every other pair is the slot being put back to full
+# size under a playing tick, and the play pair goes back on. See
+# ``_reassert_play_quality`` - it is the ONE writer in the tick path.
 _PLAY_QUALITY: dict = {}
 _PLAY_QUALITY_DRIFT: dict = {}
+
+
+def _play_quality_record(key):
+    """What the browser did to this view's slot during play: created on first use.
+
+    ``pair`` is the last pair we did not write ourselves, remembered so a repeat is
+    recognised as the SAME event and stays quiet (the client rewrites the slot on
+    mount and on every EndAnimation, so a line per tick would be a flood).
+
+    ``interactions``/``puts_back`` are the two counts the summary needs and they are
+    DIFFERENT facts, which is why they are not one number: how often the browser
+    took the slot for a drag and we honoured it, versus how many times the play pair
+    was actually written back. No record at all is a playback the browser never
+    touched: nothing to say, so no summary line.
+    """
+    record = _PLAY_QUALITY_DRIFT.get(key)
+    if record is None:
+        record = {"pair": None, "interactions": 0, "puts_back": 0}
+        _PLAY_QUALITY_DRIFT[key] = record
+    return record
 
 
 def _hold_play_quality(view_handle, quality=None, ratio=None):
@@ -4777,21 +4804,29 @@ def _hold_play_quality(view_handle, quality=None, ratio=None):
 def _release_play_quality(view_handle):
     """Forget what playback wanted; safe for a handle that was never held.
 
-    The drift record is dropped here too, and ONE summary line says how often the
-    browser moved the pair during play - the record keeps the hot path quiet, it
-    does not exist to lose the fact. No record is the drift-free case: no line.
+    The record is dropped here too, and ONE summary line says what the browser did
+    to the pair during play - the record keeps the hot path quiet, it does not
+    exist to lose the fact. Its two counts are the two different things: how often
+    the browser took the slot for a drag and was HONOURED, and how many times the
+    play pair was actually PUT BACK (writes, not observations). No record is the
+    untouched-slot case: no line.
     """
     if view_handle is None:
         return None
     key = id(view_handle)
     want = _PLAY_QUALITY.pop(key, None)
-    drift = _PLAY_QUALITY_DRIFT.pop(key, None)
-    if drift is not None:
-        count = int(drift.get("count", 0))
-        if count >= 1:
+    record = _PLAY_QUALITY_DRIFT.pop(key, None)
+    if record is not None:
+        # Two counts, because they are two facts: the slot was YIELDED on the
+        # first, and TAKEN BACK on the second. Collapsing them into one number
+        # would say the browser took the view quality once for every drag frame.
+        took = int(record.get("interactions", 0))
+        put_back = int(record.get("puts_back", 0))
+        if took >= 1 or put_back >= 1:
             print(
-                f"[poc_app] play: the browser moved the view quality "
-                f"{count} time(s) during play",
+                f"[poc_app] play: the browser took the view quality for "
+                f"{took} interaction(s) - honoured; the play pair was put back "
+                f"{put_back} time(s)",
                 file=sys.stderr,
             )
     return want
@@ -4811,6 +4846,19 @@ def _reassert_play_quality(view_handle, *, site="show"):
     rewrites the slot on mount and on every interactor EndAnimation, so the same
     pair would otherwise print on every tick). A read with no usable numbers in it
     is the same silence: a value that was never read is not a fact to report.
+
+    ONE OWNER AT A TIME, and the browser goes first. The client writes this same
+    slot and what it writes says WHY it moved: its own INTERACTIVE pair
+    (``_browser_interactive_pair``) means "there is a hand on the view, give me
+    cheap frames", and that request is HONOURED - nothing is written, so the drag's
+    frames stay the browser's cheap ones and the view follows the hand. Anything
+    else (the still pair on EndAnimation, trame's 100 seed on mount) is the slot
+    being put back to full size underneath a playing tick, and the play pair is
+    re-asserted exactly as before. When the play pair IS the interactive pair there
+    is nothing to yield to and this whole path is the old re-assert.
+
+    The return value is the pair PLAYBACK wants, not a claim about the slot: on the
+    honoured path the slot deliberately holds the browser's pair instead.
     """
     if view_handle is None:
         return None
@@ -4839,13 +4887,37 @@ def _reassert_play_quality(view_handle, *, site="show"):
         observed = None
     if observed is None:
         # Nothing was read, so there is nothing to report: put the wanted pair
-        # back and say NOTHING - a line here would claim a value nobody saw.
+        # back and say NOTHING - a line here would claim a value nobody saw. The
+        # write is COUNTED all the same: the summary says how often the pair was
+        # put back, and this is one of those times even if it cannot say why.
         try:
             helper.set_image_quality(render_window, want_quality, want_ratio)
         except Exception:  # noqa: BLE001 - the next tick puts it back
-            pass
+            return want
+        record = _play_quality_record(id(view_handle))
+        record["puts_back"] = int(record.get("puts_back", 0)) + 1
         return want
     if observed == (float(want_quality), float(want_ratio)):
+        return want
+    if observed == _browser_interactive_pair() and (
+        float(want_quality), float(want_ratio)
+    ) != _browser_interactive_pair():
+        # THE BROWSER IS DRAGGING: it asked for its own cheap pair, so this is a
+        # request for cheap frames, not a reset to undo. Write NOTHING - the push
+        # after this renders at the pair it finds, which is what makes the drag
+        # follow the operator's hand - and cost this tick one dict lookup.
+        record = _play_quality_record(id(view_handle))
+        if record.get("pair") != observed:
+            # ONE line per INTERACTION: a drag is many ticks and one event, and a
+            # line per tick would be 24/s of the same sentence.
+            record["pair"] = observed
+            record["interactions"] = int(record.get("interactions", 0)) + 1
+            print(
+                f"[poc_app] play: the browser took the view quality for an "
+                f"interaction ({_INTERACTIVE_QUALITY}/{_INTERACTIVE_RATIO:.2f} "
+                f"at {site}) - honoured, the play pair left unasserted",
+                file=sys.stderr,
+            )
         return want
     try:
         helper.set_image_quality(render_window, want_quality, want_ratio)
@@ -4853,11 +4925,12 @@ def _reassert_play_quality(view_handle, *, site="show"):
         return want
     foreign_quality = seen.get("quality")
     key = id(view_handle)
-    record = _PLAY_QUALITY_DRIFT.get(key)
-    if record is None or record.get("pair") != observed:
-        # A NEW foreign pair: say it once. The count is kept so a repeated pair
-        # can be recognised as the same event (and stay quiet).
-        _PLAY_QUALITY_DRIFT[key] = {"pair": observed, "count": 1}
+    record = _play_quality_record(key)
+    record["puts_back"] = int(record.get("puts_back", 0)) + 1
+    if record.get("pair") != observed:
+        # A NEW foreign pair: say it once. The pair is kept so a repeated one can
+        # be recognised as the same event (and stay quiet).
+        record["pair"] = observed
         # Parsed above, so both halves format: the ratio from the float that was
         # compared, the quality exactly as it was read.
         print(
@@ -4866,8 +4939,6 @@ def _reassert_play_quality(view_handle, *, site="show"):
             f"{want_quality}/{want_ratio:.2f}",
             file=sys.stderr,
         )
-    else:
-        record["count"] = int(record.get("count", 0)) + 1
     return want
 
 
@@ -4996,6 +5067,19 @@ def _image_view_kwargs(quality=None):
 _INTERACTIVE_RATIO = 0.5
 _INTERACTIVE_QUALITY = 30
 _STILL_RATIO = 1.0
+
+
+def _browser_interactive_pair():
+    """The pair the BROWSER's own client writes when a drag starts.
+
+    ONE source for it, and it is the pair the view was BUILT with: the same
+    ``_INTERACTIVE_*`` constants ``_interactive_view_kwargs`` sends as
+    ``interactive_quality``/``interactive_ratio`` are what trame-vtk's
+    ``startInteraction`` writes into the delivery slot, so recognizing this pair is
+    recognizing the client asking for cheap frames mid-drag (see
+    ``_reassert_play_quality``).
+    """
+    return (float(_INTERACTIVE_QUALITY), float(_INTERACTIVE_RATIO))
 
 # THE PLAY KNOBS: what a PLAYBACK TICK costs, as opposed to what a drag costs.
 # The measured tick is 26.5 ms against a 41.7 ms grid, so the headroom the drag

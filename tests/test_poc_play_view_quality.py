@@ -278,6 +278,24 @@ def _writes(helper):
     return [event for event in helper.events if event[0] == "write"]
 
 
+def _play_pair_view(helper=None):
+    """A view held at the CONFIGURED play pair, i.e. NOT at the drag pair.
+
+    ``_fresh_play_view`` holds ``_INTERACTIVE_*``, which is the "our pair IS the
+    browser's pair" case (a deliberate no-op). The cooperation contract only shows
+    itself when the two pairs DIFFER, and 70/1.00 against 30/0.50 is what a real run
+    has - the constants are held explicitly so a test that moved the runtime pair
+    cannot leak into this one.
+    """
+    app._PLAY_QUALITY.clear()
+    app._PLAY_QUALITY_DRIFT.clear()
+    view = _View(helper if helper is not None else _Helper())
+    app._hold_play_quality(
+        view, app.PLAY_VIEW_QUALITY_DEFAULT, app.PLAY_VIEW_RATIO_DEFAULT
+    )
+    return view
+
+
 def test_no_view_is_held_silently_and_re_asserts_nothing(capsys):
     """There is no client to cheapen: nothing to hold, nothing to write, no line."""
     app._PLAY_QUALITY.clear()
@@ -526,12 +544,14 @@ def test_a_pair_of_non_numbers_is_put_back_without_a_line(capsys):
     )
 
 
-def test_the_end_of_play_reports_how_often_the_browser_moved_the_pair(capsys):
-    """The count is kept every tick and shown ONCE, or it is kept for nobody.
+def test_the_end_of_play_says_what_the_browser_did_once_and_only_if_it_did(capsys):
+    """The record is kept every tick and shown ONCE, or it is kept for nobody.
 
     The hot path cannot afford the line (24 ticks a second, all the same event);
-    the release is the one place that can say it. A playback that never drifted
-    has no record at all and stays silent, so a clean run does not end in noise.
+    the release is the one place that can say it. Its two counts are separate
+    facts, and this case is why: the only event here was a FOREIGN reset, so the
+    browser took no interaction at all - one number for both would have said it
+    did. A playback the browser never touched has no record and stays silent.
     """
     helper = _Helper(current={"quality": 100, "ratio": 1.0})
     view = _fresh_play_view(helper)
@@ -540,12 +560,14 @@ def test_the_end_of_play_reports_how_often_the_browser_moved_the_pair(capsys):
     assert app._release_play_quality(view) == {"quality": 30, "ratio": 0.5}
     err = capsys.readouterr().err
     assert err.count("\n") == 1, f"{err!r} - expected ONE summary line"
-    assert "moved the view quality" in err and "1 time(s)" in err, err
+    assert "the browser took the view quality for 0 interaction(s)" in err, err
+    assert "put back 1 time(s)" in err, err
 
     clean = _fresh_play_view()
     app._release_play_quality(clean)
     assert capsys.readouterr().err == "", (
-        "a drift-free playback ended in a line about a drift it never saw"
+        "a playback the browser never touched ended in a line about a move it "
+        "never saw"
     )
 
 
@@ -697,3 +719,115 @@ def test_the_play_start_line_quotes_the_configured_pair():
     )
     assert text == "view quality -> 70/1.00 for play (was 100/1.00)", text
 
+
+# ---------------------------------------------------------------------------
+# g) COOPERATE, DO NOT FIGHT: the browser owns the slot mid-drag.
+# ---------------------------------------------------------------------------
+#
+# ``trame-vtk.js`` writes the SAME quality/ratio pair the play tick writes, and
+# what it writes says WHY: ``startInteraction`` sends the view's interactive pair
+# (30/0.50 here) because there is a hand on the view and cheap frames are what the
+# hand needs, while ``EndAnimation`` sends the full still pair. Re-asserting 70/1.00
+# over the drag made every drag frame a full-size server render - the measured
+# 31.2 ms push, and a drag that felt dead. So the interactive pair is HONOURED
+# (nothing written, the browser's pair renders the frame) and every other foreign
+# pair is still put back. When our pair IS the interactive pair there is nothing to
+# yield to, and the old re-assert stands unchanged.
+
+def test_the_browser_keeps_the_view_quality_while_it_is_dragging(capsys):
+    """A drag is many ticks of ONE event: nothing written, one line, not 24 a second."""
+    helper = _Helper(current={"quality": 30, "ratio": 0.5})
+    view = _play_pair_view(helper)
+    for _ in range(5):
+        app._reassert_play_quality(view, site="show")
+
+    assert _writes(helper) == [], (
+        "the drag was overridden: every drag frame is then a full-size server "
+        f"render, which is the 31.2 ms push the operator feels: {helper.events!r}"
+    )
+    assert helper.current == {"quality": 30, "ratio": 0.5}, (
+        f"the browser's pair was moved mid-drag: {helper.current!r}"
+    )
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1, (
+        f"{err!r} - five drag ticks are ONE interaction, so one line"
+    )
+    assert "the browser took the view quality for an interaction" in err, err
+    assert "30/0.50" in err, err
+    assert "70/1.00" not in err, (
+        f"the line quotes a pair no write made: {err!r}"
+    )
+
+
+def test_the_play_pair_comes_back_when_the_drag_ends(capsys):
+    """``EndAnimation`` sends the full still pair: that IS the slot being put back."""
+    helper = _Helper(current={"quality": 30, "ratio": 0.5})
+    view = _play_pair_view(helper)
+    app._reassert_play_quality(view)  # the drag: honoured, nothing written
+    capsys.readouterr()
+
+    helper.current = {"quality": 100, "ratio": 1.0}  # EndAnimation
+    helper.events.clear()
+    app._reassert_play_quality(view, site="show")
+
+    assert _writes(helper) == [("write", 70, 1.0)], (
+        f"the drag ended and the play pair was not put back: {helper.events!r}"
+    )
+    assert helper.current == {"quality": 70, "ratio": 1.0}, helper.current
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1, err
+    assert "100/1.00" in err and "70/1.00" in err, err
+
+
+def test_the_two_counts_at_stop_are_two_different_facts(capsys):
+    """2 drags among 5 drag TICKS: two interactions, and the put-backs are WRITES.
+
+    The number of observations is not either count: the drag was seen five times
+    and taken twice, and the play pair was written twice - once per EndAnimation.
+    """
+    helper = _Helper(current={"quality": 30, "ratio": 0.5})
+    view = _play_pair_view(helper)
+    for _ in range(3):  # interaction 1, three drag ticks
+        app._reassert_play_quality(view)
+    helper.current = {"quality": 100, "ratio": 1.0}
+    app._reassert_play_quality(view)  # EndAnimation 1 -> one write
+
+    helper.current = {"quality": 30, "ratio": 0.5}
+    for _ in range(2):  # interaction 2, two drag ticks
+        app._reassert_play_quality(view)
+    helper.current = {"quality": 100, "ratio": 1.0}
+    app._reassert_play_quality(view)  # EndAnimation 2 -> one write
+
+    writes = _writes(helper)
+    assert writes == [("write", 70, 1.0), ("write", 70, 1.0)], helper.events
+    capsys.readouterr()  # the per-event lines belong to the ticks
+
+    app._release_play_quality(view)
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1, f"{err!r} - expected ONE summary line"
+    assert err.strip() == (
+        "[poc_app] play: the browser took the view quality for 2 interaction(s) "
+        "- honoured; the play pair was put back 2 time(s)"
+    ), err
+
+
+def test_a_play_pair_that_is_the_drag_pair_yields_to_nothing(capsys):
+    """If our pair IS the browser's pair there is nothing to yield to: no-op.
+
+    This is the same setting reached from both sides, so the re-assert behaves
+    exactly as it did before the cooperation existed - no write, no line, and a
+    foreign still pair still put back.
+    """
+    helper = _Helper(current={"quality": 30, "ratio": 0.5})
+    view = _fresh_play_view(helper)  # holds 30/0.50: the play pair IS the drag pair
+    app._reassert_play_quality(view)
+    assert _writes(helper) == [], helper.events
+    assert capsys.readouterr().err == "", (
+        "an interaction was reported for a pair the code never yields to"
+    )
+
+    helper.current = {"quality": 100, "ratio": 1.0}
+    app._reassert_play_quality(view)
+    assert _writes(helper) == [("write", 30, 0.5)], (
+        f"a foreign pair was not put back when the pairs coincide: {helper.events!r}"
+    )
