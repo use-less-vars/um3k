@@ -328,3 +328,139 @@ Against the reference values:
 - quasi-static **HJ = 229.953246** is **excluded** at **-2.7 %**;
 - the previously best candidate **237.66** is now **0.53 % ABOVE** the centre,
   at or just above the upper edge of the band.
+
+## ERRATA 2026-12-14 (third entry - the interaction term)
+
+Append-only entry. It supersedes section **(f)** of the second ERRATA entry
+(its **236.4072 rad/m** central value and its **+/- 1.0** band) and the
+**0.11 rad/m** claim and the two B5 asymptote numbers of section **(e)**. It
+records defects found while re-reading the analysis code. It **withdraws** the
+**+/- 1.0** band outright instead of narrowing it. No earlier text has been
+edited or removed.
+
+Basis: `artifacts/mode_convergence_result_v2.json` (md5
+**7e1230ab30be2bdc789ca63f4055cceb**), assembled from **30** grid records,
+against `out/cases` which now holds **38** results.
+
+### (a) The central value is 236.50700512682 rad/m
+
+The reported central value is **236.50700512682 rad/m**. The **8** additional
+records are the H = 8.8 mm set (**4**), the dx = 0.16 mm pair (**2**) and the
+W12.8/H8.8 dx = 0.2 mm pair (**2**). Only route **B** moves, by **+0.171**
+(open) and **+0.903 rad/m** (pec_box); routes A and C are bit-identical.
+
+The median is the mean of the two middle routes, both of them open:
+`mean(open A` **236.501946912**`, open C` **236.512063342**`)` =
+**236.50700512682**. The old value **236.40716496350944** must not be quoted
+again.
+
+### (b) The band is withdrawn, not narrowed
+
+`236.4 +/- 1.0` is **withdrawn**, together with every verdict derived from it:
+dispersive **KJ = 235.582678** "inside the band", quasi-static
+**HJ = 229.953246** "excluded", and **237.66** "above the centre". KJ and HJ
+keep only their central-value and floor reference roles.
+
+### (c) Section (e)'s 0.11 rad/m does not reproduce
+
+The **0.11 rad/m** shift claimed in section **(e)** of the second entry does not
+reproduce. Measured on route A it is **-0.050** (open) and **+0.229**
+(pec_box); on the raw geometric tail it is **+0.215**. The conclusion of that
+section survives - the record is kept because it is sound - but the reason
+given was wrong: it was a geometric-decay mismatch, not a limit shift.
+
+### (d) Two B5 asymptote numbers are artefacts
+
+`B5.asymptote_from_all_points = 244.098` and
+`B5.asymptote_shift_from_excluding = -10.688` are artefacts of `tail_fit`
+mixing the 6.4 mm and 3.2 mm increments. They are not quotable.
+
+### (e) The open W-limit is a floor, not an extrapolation
+
+On the open W-series, route A (`b6_beta_infinity`, `route_a_per_axis`) gives
+`tail_ratio_W = NaN`, and `geom_tail` returns the largest measured box
+verbatim: **239.043369456**. There is no W extrapolation at all. The other
+internals: open H-limit **238.586173** (ratio **0.108060**); pec_box W-limit
+ratio **0.439207**; pec_box H-limit **233.306238** (ratio **0.094175**); route
+C exponent k = **2.099083** open and **0.619418** pec_box, with residual W tail
+**+0.010102** open and **+0.931981** pec_box.
+
+### (f) The interaction term - the correction, not a refinement
+
+The interaction term is the mixed difference
+`b(W2,H2) - b(W1,H2) - b(W2,H1) + b(W1,H1)` at dx = 0.4 mm:
+
+- open [6.4, 12.8]: **-1.353151**
+- open [12.8, 19.2]: **-1.179017**
+- open [6.4, 19.2]: **-2.532168** (the exact telescope of the two above)
+- pec_box [6.4, 12.8]: **+1.779431**
+- pec_box [12.8, 19.2]: **-1.360582**
+
+For open the term is consistently negative, i.e. accreting, so the W-limit is a
+floor and section **(c)** of the second entry survives **for open**; accretion
+past W = 19.2 is unmeasured. For pec_box the term changes sign. The term is
+dx-converged to **0.4 %** (open, dx 0.2) and **3.1 %** (pec_box). Single-box
+deficits must never be compared across the anchor. An additive-only estimate
+without the corner term gives **237.680965** (open) and **238.146450**
+(pec_box): the corner term is worth **1.18** and **1.36 rad/m**, which is the
+correction, not a refinement.
+
+### (g) Leave-one-out: 1.2 - 1.8 rad/m without a measured corner
+
+Route B leave-one-out. Open, n = **11**: RMS **4.284104**, max **13.809591** at
+(6.4, 8.8); the (19.2, 8.8) record is the witness at **+1.067547**, and with
+(6.4, 8.8) excluded every other error is <= **1.07**. pec_box, n = **13**: RMS
+**1.758354**, max **5.250092** at (6.4, 8.8); witness **+1.806839**, and with
+(6.4, 8.8) excluded every other error is <= **1.81**. Off-axis, route A: open
+(6.4, 8.8) **-2.519919** and open (19.2, 8.8) **+1.174191**; pec_box
+**+0.400579** and **+1.360283**. Route C has RMS <= **0.141906**, but it is
+anchored *at* (19.2, 8.8), so it is not independent evidence. Conclusion: any
+`beta_infinity` obtained without a measured two-axis corner is uncertain at the
+**1.2 - 1.8 rad/m** level.
+
+### (h) The cost model is wrong in both directions
+
+`Resources` gives **28.90 s * (n_dof/1603)^3** for wall time and
+**n_dof^2 * 16 * 6** for RAM. Over the **50** ok records the wall/predicted
+ratio spans **0.35 - 1.13** and rises with n_dof: **0.426** at 643, **0.665**
+at 5448/5687, **0.801/0.833** at 8570/8869, **1.130/1.123** at 11016/11319.
+Log-log, wall scales as **n_dof^3.17** against the model's **3.00**, so the
+ratio grows as **n_dof^0.17**. The empirical fit is
+wall = **1.022388e-09 * n_dof^3.179032** with **R^2 = 0.902461** (median ratio
+**0.556**, geometric mean **0.580**). RAM is over-predicted by **2.98x**: the
+largest `rss_mb_highwater` is **3928.3 MB = 3.836 GB** against **11.45 GB**
+predicted. Two `skipped_budget` cases were refused on model error - about
+**4 GB** was needed, not **14.5 GB** and **13.7 GB**. `rss_mb_highwater` is a
+monotone `RUSAGE_SELF` high-water mark and is never summed.
+
+### (i) Mesh order at H = 8.8 mm is first order for both closures
+
+The spacings **0.4/0.2/0.16** divide **6.4** and **8.8** exactly, so
+s = **1.0000000** and the `*_geocorr` variants are numerically identical to
+their uncorrected counterparts - they must not both be reported. The grid is
+**2.5 : 1.25 : 1**, so second order would need an observed ratio of
+**8.3333**; the **5.4** figure belongs to H = 4.0. The measured ratio is
+**5.0540437835** (open), giving p = **1.0217582541**, and **5.6681280717**
+(pec_box), giving p = **1.2517986007**. The pec_box order therefore moved from
+**0.9169** at H = 4.0 to **1.2518** at H = 8.8 while open did not, and pec_box
+dx 0.4 -> 0.2 at W12.8 is **0.493997**, five times its W6.4 value **0.099593**.
+
+### (j) Stale lines in this README
+
+- "**22 cases in total, ~58 min of predicted wall time**": the driver now
+  selects **58** cases (**52** settled, **6** to run).
+- The grid table's axis lists are incomplete: axis A reaches W = **25.6** at
+  H = 4.0, and there is an extra W-series on H = 8.8 at dx = 0.4 mm with
+  W = **6.4, 9.6, 12.8, 16.0, 19.2, 25.6**.
+- "**peaks at 2.35 GB**" refers to the original grid.
+
+### (k) What stands
+
+- The **12** calibration records reproduce `beta = k0*sqrt(eps)` to
+  <= **1e-3 %** at all three spacings and both closures, with
+  k0(6 GHz) = **125.750701317 rad/m** and eps ceiling **263.776896**.
+- The open strip is first order in dx.
+- The closure gap is **0.662 %** (**1.563 rad/m**) at W19.2/H8.8, down from
+  **16.10 %** at W6.4/H4.0.
+- No `beta_infinity` is published until the corner term of (f)/(g) is measured
+  at a larger box or admitted as the band.
