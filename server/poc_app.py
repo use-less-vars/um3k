@@ -4615,6 +4615,75 @@ def _push_still_now(view_handle, site) -> bool:
     return True
 
 
+def _play_view_quality(view_handle, quality, ratio, *, site):
+    """Point the view's image delivery at ``quality``/``ratio``; return what it replaced.
+
+    THE PLAY TICK IS AN INTERACTIVE VIEW, so during playback it gets the drag's own
+    knobs (``_INTERACTIVE_QUALITY``/``_INTERACTIVE_RATIO``): at 24 fps it is the
+    tick, not the hand, that pays for a full-size still, and a quarter of the pixels
+    at JPEG 30 is what makes the beat affordable. The route is
+    ``Helper.set_image_quality`` (trame_vtk/modules/vtk/__init__.py:126) reached
+    through the view's own helper and render window - the same RPC the operator's
+    drags already drive on this view (see ``_interactive_view_kwargs``).
+
+    The setting that is REPLACED is read back first (``get_current_image_quality``)
+    and returned, because at rest the client sits on the STILL settings (its
+    ``endInteraction`` sends stillQuality/stillRatio), not on trame's 100 seed:
+    restoring a hard-coded 100 would silently overrule ``--image-quality``. The
+    caller puts this dict back (see ``_play_loop``).
+
+    NEVER raises, and never pretends: an unreachable helper, or a delivery that did
+    not take the values (``set_view_quality`` answers ``{"error": ...}`` for a view
+    no client subscribed to, and the helper discards that reply, so the read-back is
+    the only honest answer) is ONE stderr line and a None - the run keeps the
+    delivery it already had rather than a claim nobody can keep. None is also the
+    answer for a ``None`` view: no client, nothing to cheapen, nothing to say.
+    """
+    if view_handle is None:
+        return None
+    try:
+        helper = getattr(view_handle, "_helper", None)
+        render_window = getattr(
+            getattr(view_handle, "plotter", None), "render_window", None
+        )
+        apply_to = getattr(helper, "set_image_quality", None)
+        read_from = getattr(helper, "get_current_image_quality", None)
+        if render_window is None or not callable(apply_to) or not callable(read_from):
+            raise AttributeError("no image delivery on this view")
+        before = read_from(render_window)
+        apply_to(render_window, int(quality), float(ratio))
+        after = read_from(render_window)
+    except Exception as exc:  # noqa: BLE001 - a lost knob is not a lost run
+        print(
+            "[poc_app] play view quality %d/%.2f at %s not applied: %r"
+            % (int(quality), float(ratio), site, exc),
+            file=sys.stderr,
+        )
+        return None
+    seen = after if isinstance(after, dict) else {}
+    try:
+        took = (
+            int(seen.get("quality")) == int(quality)
+            and float(seen.get("ratio")) == float(ratio)
+        )
+    except (TypeError, ValueError):
+        took = False
+    if not took:
+        print(
+            "[poc_app] play view quality %d/%.2f at %s not applied: the delivery "
+            "still reads %r" % (int(quality), float(ratio), site, after),
+            file=sys.stderr,
+        )
+        return None
+    kept = before if isinstance(before, dict) else {}
+    # 100 is trame's own seed for a freshly subscribed view
+    # (publish_image_delivery.py:37); _STILL_RATIO is what this app asks a still for.
+    return {
+        "quality": int(kept.get("quality", 100)),
+        "ratio": float(kept.get("ratio", _STILL_RATIO)),
+    }
+
+
 def _tick_render_and_push(plotter, view_handle, site="show") -> bool:
     """Draw this tick ONCE, publish it ONCE. True when the tick painted a frame.
 
@@ -19311,7 +19380,70 @@ def run_web_vis(
                 ),
             )
 
-    async def _play_loop(gen: int) -> None:
+    async def _play_loop(generation: int) -> None:
+        """THE PLAY BUTTON'S TASK: run the pump on a CHEAP image, and put the still
+        settings back on EVERY way out.
+
+        ``_play_loop_body`` is the pump itself and knows nothing about delivery
+        quality. At 24 fps it is the tick, not the operator's hand, that pays for a
+        full-size still, so for the duration of playback the view is pointed at the
+        drag's own knobs (``_INTERACTIVE_QUALITY``/``_INTERACTIVE_RATIO``). The
+        values the still had are READ BACK before the cheap set (see
+        ``_play_view_quality``) and restored in a ``finally``, so a pause, a
+        generation bump, a delivery that ends playback and an exception all leave the
+        view exactly as it was found - and a view that could not be cheapened is
+        restored by doing nothing at all.
+
+        ONE still is pushed after the restore, deliberately. Nothing repaints when
+        the operator presses pause (``_on_play_toggle``'s STOP branch only writes
+        state), so the picture left on screen is the last CHEAP tick: without this
+        push the operator would pause onto the play frame and stay there. The site
+        ``play_restore`` names it in the profile, so the extra image is attributed
+        and never mistaken for a tick.
+
+        The two trace lines say which way the knobs went, one per exit; the body's
+        own traces are untouched.
+        """
+        view = handles.get("view")
+        replaced = _play_view_quality(
+            view, _INTERACTIVE_QUALITY, _INTERACTIVE_RATIO, site="play_start"
+        )
+        if replaced is None:
+            _play_trace("view quality kept: the play tick was not cheapened")
+        else:
+            _play_trace(
+                "view quality -> %d/%.2f for play (was %d/%.2f)"
+                % (
+                    _INTERACTIVE_QUALITY,
+                    _INTERACTIVE_RATIO,
+                    replaced["quality"],
+                    replaced["ratio"],
+                )
+            )
+        try:
+            await _play_loop_body(generation)
+        finally:
+            if replaced is not None:
+                back = _play_view_quality(
+                    view,
+                    replaced["quality"],
+                    replaced["ratio"],
+                    site="play_end",
+                )
+                if back is None:
+                    _play_trace(
+                        "view quality restore NOT applied: the still setting may "
+                        "still be %d/%.2f"
+                        % (_INTERACTIVE_QUALITY, _INTERACTIVE_RATIO)
+                    )
+                else:
+                    _play_trace(
+                        "view quality -> %d/%.2f (the still setting is back)"
+                        % (replaced["quality"], replaced["ratio"])
+                    )
+                _push_still(view, "play_restore")
+
+    async def _play_loop_body(gen: int) -> None:
         """Pump ONE stride per PAINTED frame, until the trigger bumps the
         generation or state.playing is cleared.
 

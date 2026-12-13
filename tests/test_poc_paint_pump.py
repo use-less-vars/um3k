@@ -181,7 +181,11 @@ def test_a_tick_with_no_view_renders_itself_and_pushes_nothing(monkeypatch):
 
 
 def _named_funcs(tree, name):
-    # ``_play_loop`` is an ``async def``, i.e. an ``AsyncFunctionDef``.
+    # ``_play_loop_body`` is an ``async def``, i.e. an ``AsyncFunctionDef``.
+    # NOTE the name: the pump lives in ``_play_loop_body`` and NOT in
+    # ``_play_loop``, which is the thin task wrapper that cheapens the delivery
+    # and restores it on the way out (see _play_view_quality in the app). These
+    # tests are about the PUMP, so they read the body's node.
     kinds = (ast.FunctionDef, ast.AsyncFunctionDef)
     return [node for node in ast.walk(tree) if isinstance(node, kinds)
             and node.name == name]
@@ -189,7 +193,7 @@ def _named_funcs(tree, name):
 
 def test_the_play_loop_advances_by_the_pump_and_not_by_the_clock():
     tree = ast.parse(Path(app.__file__).read_text(encoding="utf-8"))
-    loops = _named_funcs(tree, "_play_loop")
+    loops = _named_funcs(tree, "_play_loop_body")
     assert len(loops) == 1, f"{len(loops)} _play_loop definitions"
     loop = loops[0]
 
@@ -211,7 +215,7 @@ def test_the_play_loop_advances_by_the_pump_and_not_by_the_clock():
 def test_the_paint_cap_gate_comes_before_the_advance():
     """A skipped tick must not reach the advance: that is the whole pump."""
     tree = ast.parse(Path(app.__file__).read_text(encoding="utf-8"))
-    loop = _named_funcs(tree, "_play_loop")[0]
+    loop = _named_funcs(tree, "_play_loop_body")[0]
 
     gate_continues = []
     for node in ast.walk(loop):
@@ -869,7 +873,7 @@ def test_the_scrub_gate_skips_the_beat_before_the_paint_cap_and_the_advance():
     scrub would be reported as a repaint problem again.
     """
     tree = ast.parse(Path(app.__file__).read_text(encoding="utf-8"))
-    loop = _named_funcs(tree, "_play_loop")[0]
+    loop = _named_funcs(tree, "_play_loop_body")[0]
 
     gates = []
     for node in ast.walk(loop):

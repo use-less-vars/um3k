@@ -993,7 +993,12 @@ def test_the_plan_cache_never_serves_a_plan_built_for_another_record():
 
 
 def _play_loop_node():
-    """The ``_play_loop`` coroutine as AST, found inside ``run_web_vis``.
+    """The pump coroutine as AST, found inside ``run_web_vis``.
+
+    It is ``_play_loop_body``, NOT ``_play_loop``: the latter is now the thin
+    task wrapper that points the image delivery at the play knobs and restores
+    the still settings on every exit (see ``_play_view_quality``). Everything
+    asserted below is about the PUMP, so this reads the body.
 
     It is a CLOSURE, not a module attribute, so ``app._play_loop`` does not
     exist and ``inspect.getsource`` cannot be pointed at it directly: the node
@@ -1004,7 +1009,7 @@ def _play_loop_node():
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef) and node.name == "run_web_vis":
             for child in ast.walk(node):
-                if isinstance(child, ast.AsyncFunctionDef) and child.name == "_play_loop":
+                if isinstance(child, ast.AsyncFunctionDef) and child.name == "_play_loop_body":
                     return child
     return None
 
