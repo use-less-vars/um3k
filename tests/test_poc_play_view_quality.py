@@ -941,3 +941,103 @@ def test_with_no_view_built_the_pair_falls_back_to_the_drag_constants():
         ), "the fallback is not the pair a view with nothing asked for would get"
     finally:
         app._BROWSER_INTERACTIVE_PAIR = saved
+
+
+# ---------------------------------------------------------------------------
+# h) THE PLAY-EVENT LOG: the negotiation outlives the run.
+# ---------------------------------------------------------------------------
+# These lines went to stderr only, so "why did the picture jump back to full size
+# mid-playback" could not be answered afterwards: poc_timing.log holds the ticks
+# and not one word the app said. The file is a SIBLING of that log and has to say
+# exactly what stderr said - a log that reworded the line would be a second,
+# quieter version of it.
+
+
+def test_a_play_event_reaches_the_file_with_the_text_stderr_got(
+    tmp_path, monkeypatch, capsys,
+):
+    log = tmp_path / "timing" / "poc_play_events.log"
+    monkeypatch.setattr(app, "_PLAY_EVENTS_PATH", log)
+    monkeypatch.setitem(app._TIMING, "started", True)
+
+    line = "[poc_app] play: the browser took the view quality for an interaction"
+    app._play_say(line)
+    written = log.read_text(encoding="utf-8").splitlines()
+    assert len(written) == 1, written
+    assert written[0].endswith(" | " + line), (
+        f"the log line does not end in the message stderr got: {written[0]!r}"
+    )
+
+    # A COMPANION of the timing log, not a probe of its own: with the probe not
+    # recording, nothing is written - which is also why a test run never appends
+    # to the operator's artifacts/timing/poc_play_events.log.
+    monkeypatch.setitem(app._TIMING, "started", False)
+    app._play_say(line)
+    assert log.read_text(encoding="utf-8").splitlines() == written, (
+        "a run that records no ticks wrote a play event"
+    )
+
+    # APPEND, never truncate: the second playback of the same run is the case
+    # the file exists for.
+    monkeypatch.setitem(app._TIMING, "started", True)
+    app._play_say(line)
+    assert log.read_text(encoding="utf-8").splitlines() == [written[0], written[0]]
+
+    assert capsys.readouterr().err == (line + "\n") * 3, (
+        "the file may be best-effort; stderr says the line every single time"
+    )
+
+
+def test_a_play_event_that_cannot_be_written_raises_nothing(
+    tmp_path, monkeypatch, capsys,
+):
+    """A DIRECTORY where the log belongs: open() fails, playback must not."""
+    monkeypatch.setattr(app, "_PLAY_EVENTS_PATH", tmp_path)
+    monkeypatch.setitem(app._TIMING, "started", True)
+
+    line = "[poc_app] play view quality 30/0.50 at play_start not applied"
+    app._play_say(line)  # must not raise
+    app._play_say(line + " again")  # and the caller carries on
+    assert capsys.readouterr().err == (line + "\n") + (line + " again\n"), (
+        "an unwritable log swallowed the LINE instead of only the write"
+    )
+    assert app._PLAY_EVENTS_PATH == tmp_path, "the failure moved the sink"
+
+
+def test_the_first_play_event_of_a_run_replaces_the_file(tmp_path, monkeypatch):
+    """ONE RUN OWNS THE FILE: what an earlier run (or a test run) left is gone.
+
+    The junk was real: a suite that drove real ticks appended 36 lines to the
+    operator's file, and a reader could not tell them from a live run's. The
+    first event of a process now opens the file for writing, exactly as the
+    timing log does, so the top of the file is always THIS run's.
+    """
+    log = tmp_path / "poc_play_events.log"
+    log.write_text(
+        "".join(f"tick={n} | left by an earlier run\n" for n in range(3)),
+        encoding="utf-8",
+    )
+    saved = app._PLAY_EVENTS_OPENED
+    try:
+        monkeypatch.setattr(app, "_PLAY_EVENTS_PATH", log)
+        monkeypatch.setitem(app._TIMING, "started", True)
+        app._PLAY_EVENTS_OPENED = False
+
+        app._play_say("a first event")
+
+        written = log.read_text(encoding="utf-8").splitlines()
+        assert len(written) == 1, (
+            "the first event of the run appended to what an earlier run left, so "
+            f"the top of the file belongs to nobody in this run: {written!r}"
+        )
+        assert written[0].endswith(" | a first event"), written
+
+        # AND ONLY THE FIRST: the rest of the run appends, or the file would
+        # hold nothing but the latest event.
+        app._play_say("a second event")
+        assert len(log.read_text(encoding="utf-8").splitlines()) == 2, (
+            "every event truncated the file, so a playback's history is gone "
+            "the moment the next one is said"
+        )
+    finally:
+        app._PLAY_EVENTS_OPENED = saved

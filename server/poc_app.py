@@ -4280,7 +4280,74 @@ _PLAY_TRACE_EVERY = 25
 _PLAY_PUSH_FAIL_CEILING = 60
 
 
-def _play_trace(message) -> None:
+# The play-event log is a SIBLING of the timing log, and derived from that path
+# rather than spelled out again: one rule decides where this app writes.
+_PLAY_EVENTS_PATH = _TIMING_ROOT / "poc_play_events.log"
+
+# ONE RUN OWNS THE FILE, exactly as the timing log does (see ``_timing_write``):
+# the first play event of a process TRUNCATES it, every later event appends. A
+# reader must never have to work out which run the top of the file came from.
+_PLAY_EVENTS_OPENED = False
+
+
+def _play_say(message) -> None:
+    """Write ONE play event to stderr AND to the run's play-event log. NEVER raises.
+
+    WHY THE FILE EXISTS: the view-quality negotiation below - what PLAY set, what
+    the browser took, what was put back - is the only record of why the picture
+    changed size mid-playback, and it went to stderr alone: gone once the operator
+    scrolls past it, and kept nowhere after a headless run.
+    ``artifacts/timing/poc_timing.log`` holds the ticks and not one word the app
+    said, so the symptom could be re-run but never read back. This writes each
+    such line to ``poc_play_events.log`` BESIDE that log (same directory, same
+    rule: ``_TIMING_ROOT``), one flushed line per event, prefixed with the tick it
+    happened on so it can be laid against the timing rows.
+
+    WHY ``_TIMING["started"]``: the file is a companion of the timing log and rides
+    the same switch, so a run that records no ticks (``POC_TIMING=0``) records no
+    play events either. A TEST run that drives real ticks is not told apart from an
+    operator run and DOES write real lines into the file: that is harmless, because
+    the next real run truncates the file at its own first event.
+
+    ONE RUN OWNS THE FILE, as the timing log does (its ``_timing_write`` picks
+    ``mode = "a" if _TIMING.get("started") else "w"``): the process's FIRST event
+    opens it for writing, so whatever an earlier run or a test run left there is
+    replaced, and every later event appends - a second playback in the same run is
+    kept, and a reader never has to work out which run the top of the file came
+    from.
+
+    A line that cannot be written (missing directory, read-only filesystem, a
+    failing flush) is swallowed the same way the stderr print is: telemetry must
+    never be able to raise into playback.
+
+    Called only where a line is already written once per EVENT - never per tick - so
+    the render path keeps its single read and formats nothing.
+    """
+    text = str(message)
+    try:
+        print(text, file=sys.stderr)
+    except Exception:  # noqa: BLE001 - a log line is never the picture
+        pass
+    try:
+        global _PLAY_EVENTS_OPENED
+        if not _TIMING.get("started"):
+            return
+        path = _PLAY_EVENTS_PATH
+        path.parent.mkdir(parents=True, exist_ok=True)
+        stamp = "tick=%d" % int(_TIMING.get("tick") or 0)
+        index = _TIMING.get("index")
+        if index is not None:
+            stamp += " frame=%s" % (index,)
+        mode = "a" if _PLAY_EVENTS_OPENED else "w"
+        with open(path, mode, encoding="utf-8") as handle:
+            handle.write(stamp + " | " + text + "\n")
+            handle.flush()
+        _PLAY_EVENTS_OPENED = True
+    except Exception:  # noqa: BLE001 - telemetry is not the app
+        return
+
+
+def _play_trace(message, *, record=False) -> None:
     """Write ONE stderr line about the play loop. NEVER raises.
 
     Diagnostics must not be able to break the thing they diagnose: this is
@@ -4288,9 +4355,17 @@ def _play_trace(message) -> None:
     and a closed stderr on a headless run would otherwise turn a trace into an
     exception. The prefix is the app's own, so a reader can grep the loop's
     history out of a full server log.
+
+    ``record`` ALSO sends the same line through ``_play_say``, for the few traces
+    that describe a view-quality EVENT. The per-beat progress lines leave it alone:
+    a line written every 25 painted frames is a beat, not an event.
     """
+    text = "[poc_app] play: " + str(message)
+    if record:
+        _play_say(text)
+        return
     try:
-        print("[poc_app] play: " + str(message), file=sys.stderr)
+        print(text, file=sys.stderr)
     except Exception:  # noqa: BLE001 - a trace is never the picture
         pass
 
@@ -4712,10 +4787,9 @@ def _play_view_quality(view_handle, quality, ratio, *, site):
         apply_to(render_window, int(quality), float(ratio))
         after = read_from(render_window)
     except Exception as exc:  # noqa: BLE001 - a lost knob is not a lost run
-        print(
+        _play_say(
             "[poc_app] play view quality %d/%.2f at %s not applied: %r"
-            % (int(quality), float(ratio), site, exc),
-            file=sys.stderr,
+            % (int(quality), float(ratio), site, exc)
         )
         return None
     seen = after if isinstance(after, dict) else {}
@@ -4727,10 +4801,9 @@ def _play_view_quality(view_handle, quality, ratio, *, site):
     except (TypeError, ValueError):
         took = False
     if not took:
-        print(
+        _play_say(
             "[poc_app] play view quality %d/%.2f at %s not applied: the delivery "
-            "still reads %r" % (int(quality), float(ratio), site, after),
-            file=sys.stderr,
+            "still reads %r" % (int(quality), float(ratio), site, after)
         )
         return None
     kept = before if isinstance(before, dict) else {}
@@ -4823,11 +4896,10 @@ def _release_play_quality(view_handle):
         took = int(record.get("interactions", 0))
         put_back = int(record.get("puts_back", 0))
         if took >= 1 or put_back >= 1:
-            print(
+            _play_say(
                 f"[poc_app] play: the browser took the view quality for "
                 f"{took} interaction(s) - honoured; the play pair was put back "
-                f"{put_back} time(s)",
-                file=sys.stderr,
+                f"{put_back} time(s)"
             )
     return want
 
@@ -4913,11 +4985,10 @@ def _reassert_play_quality(view_handle, *, site="show"):
             record["pair"] = observed
             record["interactions"] = int(record.get("interactions", 0)) + 1
             drag_quality, drag_ratio = _browser_interactive_pair()
-            print(
+            _play_say(
                 f"[poc_app] play: the browser took the view quality for an "
                 f"interaction ({drag_quality:g}/{drag_ratio:.2f} "
-                f"at {site}) - honoured, the play pair left unasserted",
-                file=sys.stderr,
+                f"at {site}) - honoured, the play pair left unasserted"
             )
         return want
     try:
@@ -4934,11 +5005,10 @@ def _reassert_play_quality(view_handle, *, site="show"):
         record["pair"] = observed
         # Parsed above, so both halves format: the ratio from the float that was
         # compared, the quality exactly as it was read.
-        print(
+        _play_say(
             f"[poc_app] play: the browser reset the view quality to "
             f"{foreign_quality}/{observed[1]:.2f} at {site} - re-asserted "
-            f"{want_quality}/{want_ratio:.2f}",
-            file=sys.stderr,
+            f"{want_quality}/{want_ratio:.2f}"
         )
     return want
 
@@ -19777,7 +19847,10 @@ def run_web_vis(
             view, play_quality, play_ratio, site="play_start"
         )
         if replaced is None:
-            _play_trace("view quality kept: the play tick was not cheapened")
+            _play_trace(
+                "view quality kept: the play tick was not cheapened",
+                record=True,
+            )
         else:
             _hold_play_quality(view, play_quality, play_ratio)
             _play_trace(
@@ -19787,7 +19860,8 @@ def run_web_vis(
                     play_ratio,
                     replaced["quality"],
                     replaced["ratio"],
-                )
+                ),
+                record=True,
             )
         try:
             await _play_loop_body(generation)
@@ -19805,12 +19879,14 @@ def run_web_vis(
                     _play_trace(
                         "view quality restore NOT applied: the still setting may "
                         "still be %d/%.2f"
-                        % (play_quality, play_ratio)
+                        % (play_quality, play_ratio),
+                        record=True,
                     )
                 else:
                     _play_trace(
                         "view quality -> %d/%.2f (the still setting is back)"
-                        % (replaced["quality"], replaced["ratio"])
+                        % (replaced["quality"], replaced["ratio"]),
+                        record=True,
                     )
                 _push_still(view, "play_restore")
 
