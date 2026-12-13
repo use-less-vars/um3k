@@ -1700,7 +1700,7 @@ def _timing_write_summary() -> None:
                 f"max={_timing_num(stats['max'])}"
             )
         lines.append("")
-        lines.append("mean of each phase over ALL ticks (ms):")
+        lines.append("mean of each phase over the ticks that recorded it (ms):")
         for key in (
             "sheet_ms",
             "build_ms",
@@ -1712,8 +1712,13 @@ def _timing_write_summary() -> None:
             "gap_ms",
             "screenshot_ms",
         ):
-            value = _timing_mean([r.get(key) for r in rows])
-            lines.append(f"  {key:<15}{_timing_num(value)}")
+            values = [r.get(key) for r in rows]
+            value = _timing_mean(values)
+            n = sum(1 for v in values if v is not None)
+            line = f"  {key:<15}{_timing_num(value)}"
+            if n != len(rows):
+                line += f"  (n={n} of {len(rows)})"
+            lines.append(line)
         # The rebuilding ticks are the expensive ones, so they keep their own
         # mean: spread over ALL ticks a rebuild is diluted by every repaint
         # beside it. ``drop_ms``/``scene_ms``/``markers_ms`` used to sit here and
