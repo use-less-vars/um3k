@@ -4308,41 +4308,97 @@ def _delivery_notice() -> str:
 # cannot be freed (and its id reused) while a render is owed for it.
 _STILL_GATE_LOCK = threading.Lock()
 _STILL_GATE = {}
+#: How many slots have been abandoned, process-wide. A viewer whose gate was
+#: stolen once can be told apart from one that never wedged at all, which is the
+#: difference between "slow" and "hung" in a bug report.
+_STILL_GATE_ABANDONED = 0
+
+#: How long the slot may stay IN FLIGHT before the gate calls its owner
+#: ABANDONED and hands the slot to the next caller.
+#:
+#: This is an ABANDONMENT TIMEOUT, deliberately NOT a debounce and not a
+#: throttle: it never delays a render that CAN run, and it never makes an idle
+#: caller return without rendering. It exists only for the one case the gate
+#: cannot otherwise survive - an owner that went in flight and never came back.
+#: ``view_handle.update()`` runs VTK's GL pipeline, and a wedged driver call, a
+#: client that stopped reading, or a ``_stall_hook_protocol`` that raised before
+#: the try block (see :func:`_push_still_now`) can leave the slot owned forever.
+#: Without this, every later request is swallowed as "owed" and the page never
+#: paints again: measured symptom was a viewer that looks hung after one bad
+#: render. Two seconds is ~2x the slowest still this page has ever measured
+#: (:func:`_timing_summary` push max on the reference dump), so a live render is
+#: never stolen.
+_STILL_GATE_ABANDON_S = 2.0
 
 
-def _still_gate_begin(view_handle, site) -> bool:
-    """True when this call may render now; False when one is already in flight.
+def _still_gate_begin(view_handle, site):
+    """The slot TOKEN when this call may render now, else None.
 
-    A False caller has recorded its ``site`` as the owed render and returns
+    A None caller has recorded its ``site`` as the owed render and returns
     without rendering: nothing is lost, because the tail render reads the state
     that caller just wrote.
+
+    A slot that has been in flight longer than :data:`_STILL_GATE_ABANDON_S` is
+    treated as ABANDONED: it is dropped and this caller takes the slot instead
+    of being swallowed, so a render that never returns can cost ONE frame, never
+    the rest of the session. The token is how the abandoned owner is kept from
+    closing (or taking owed work out of) a slot that is no longer its own.
+    """
+    global _STILL_GATE_ABANDONED
+    key = id(view_handle)
+    now = time.monotonic()
+    with _STILL_GATE_LOCK:
+        slot = _STILL_GATE.get(key)
+        if slot is not None:
+            in_flight = now - slot["started"]
+            if in_flight <= _STILL_GATE_ABANDON_S:
+                slot["owed"] = site
+                return None
+            _STILL_GATE_ABANDONED += 1
+            _play_trace(
+                "still gate abandoned slot after %.1f s (site=%s)"
+                % (in_flight, slot.get("site"))
+            )
+            _STILL_GATE.pop(key, None)
+        token = object()
+        _STILL_GATE[key] = {
+            "view": view_handle,
+            "owed": None,
+            "started": now,
+            "site": site,
+            "token": token,
+        }
+        return token
+
+
+def _still_gate_take(view_handle, token):
+    """The site of the ONE render still owed, or None when nothing is owed.
+
+    Answers None for a token that no longer owns the slot: the abandoned owner's
+    tail loop must not drain work the NEW owner is responsible for painting.
     """
     key = id(view_handle)
     with _STILL_GATE_LOCK:
         slot = _STILL_GATE.get(key)
-        if slot is not None:
-            slot["owed"] = site
-            return False
-        _STILL_GATE[key] = {"view": view_handle, "owed": None}
-        return True
-
-
-def _still_gate_take(view_handle):
-    """The site of the ONE render still owed, or None when nothing is owed."""
-    key = id(view_handle)
-    with _STILL_GATE_LOCK:
-        slot = _STILL_GATE.get(key)
-        if slot is None or slot["owed"] is None:
+        if slot is None or slot.get("token") is not token:
+            return None
+        if slot["owed"] is None:
             return None
         site = slot["owed"]
         slot["owed"] = None
         return site
 
 
-def _still_gate_end(view_handle) -> None:
-    """Close the gate: the next caller renders immediately again."""
+def _still_gate_end(view_handle, token) -> None:
+    """Close the gate: the next caller renders immediately again.
+
+    Only the CURRENT owner may close it - an owner whose slot was abandoned
+    popping it would free the slot from under the caller that owns it now.
+    """
     with _STILL_GATE_LOCK:
-        _STILL_GATE.pop(id(view_handle), None)
+        slot = _STILL_GATE.get(id(view_handle))
+        if slot is not None and slot.get("token") is token:
+            _STILL_GATE.pop(id(view_handle), None)
 
 
 def _push_still(view_handle, site) -> bool:
@@ -4355,19 +4411,20 @@ def _push_still(view_handle, site) -> bool:
     """
     if view_handle is None:
         return False
-    if not _still_gate_begin(view_handle, site):
+    token = _still_gate_begin(view_handle, site)
+    if token is None:
         # Owed, not dropped: the tail render below will draw the state this
         # caller just wrote. No image left on THIS call, so it reports False.
         return False
     try:
         pushed = _push_still_now(view_handle, site)
         while True:
-            owed = _still_gate_take(view_handle)
+            owed = _still_gate_take(view_handle, token)
             if owed is None:
                 return pushed
             pushed = _push_still_now(view_handle, owed)
     finally:
-        _still_gate_end(view_handle)
+        _still_gate_end(view_handle, token)
 
 
 def _push_still_now(view_handle, site) -> bool:
