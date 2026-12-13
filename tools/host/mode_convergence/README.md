@@ -560,3 +560,38 @@ cumulative at W = 25.6 mm (delta **+2.397209e-01**) and pec_box [12.8, 19.2]
 contradicts. They are recorded in full under `verification.anchor_disagreements`
 in `artifacts/interaction_term.json`.
 
+
+## ERRATA 2026-12-14 (fifth entry - which closure the dH_resid figures belong to)
+
+Append-only entry. It corrects one attribution in section **(c)** of the fourth
+ERRATA entry. It supersedes no measurement, withdraws no number and restates no
+result. No earlier text has been edited, renumbered or removed.
+
+Basis: `artifacts/interaction_term.json` - `route_d_task4.note.h_residual` for
+the per-closure pair, `h_series_crosscheck_task2` for the raw residual.
+
+### (a) The quoted mesh-corrected dH_resid is the open value
+
+Section **(c)** reads "`dH_resid` transferred from the pec_box closure -
+**+0.25357206** raw, **+0.25217671** mesh-corrected". The numbers are right; the
+attribution of the second one is loose.
+
+- The **raw** figure does belong to **pec_box**: the W = 12.8 mm H-sweep was
+  measured in pec_box only (`h_series_crosscheck_task2.closure` = `pec_box`).
+  Residual **0.2535720632277503** = H-limit central **234.13528399435594** less
+  `b_at_reference_h` **233.8817119311282**; model spread
+  **[0.2525273258808056, 0.2554316120104261]**.
+- The **mesh-corrected** figure is stored **per closure**, and **+0.25217671**
+  is the **open** one: open **0.2521767088811089**, pec_box
+  **0.2526765040174439**. The pec_box mesh-corrected residual is
+  **0.2526765040174439**, not **0.25217671**.
+
+Read the line as: raw residual measured on pec_box, carried to open as the
+explicit assumption already recorded there; mesh-corrected residual stored once
+per closure and applied to its own closure.
+
+### (b) No number and no result changes
+
+**No number and no analysis result changes.** No route D value, no median and no
+central value moves; the H-sweep measurement itself was pec_box only and stays
+so. What changes is bookkeeping only: which closure each stored key lives under.
