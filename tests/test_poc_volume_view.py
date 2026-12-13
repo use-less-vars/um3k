@@ -496,6 +496,15 @@ def test_a_dump_with_no_volume_draws_the_plane_stack_it_always_drew(monkeypatch)
 
     The helper must SAY why it drew nothing - an operator reading stderr has to
     be able to tell "this dump has no volume" from "the volume path broke".
+
+    WHY this bar's ``scalar_bar_args`` is asserted as title AND type: the
+    fallback bar is a bar like any other, so it takes its type from
+    ``poc_app.BAR_TEXT`` - the module's ONE typography definition.  A mapping
+    that named only the title would leave pyvista to fill in its 18 pt theme
+    font and VTK's ``'{:<#6.3g}'`` label format, and that format prints the
+    peak as ``159.`` beside a bottom label of ``0.159``.  The assertion names
+    the constant rather than repeating its numbers, so it still fails if the
+    bar stops taking the shared type, and passes if the type itself changes.
     """
     info = {"nx": 3, "ny": 4, "nz": 2, "cell_m": CELL_MM * 1e-3}
 
@@ -517,7 +526,13 @@ def test_a_dump_with_no_volume_draws_the_plane_stack_it_always_drew(monkeypatch)
     _, mesh, kwargs = volumes[0]
     assert kwargs["scalars"] == "ez_abs"
     assert kwargs["cmap"] == "turbo"
-    assert kwargs["scalar_bar_args"] == {"title": "|Ez| [V/m]"}
+    assert kwargs["scalar_bar_args"] == {
+        "title": "|Ez| [V/m]",
+        **poc_app.BAR_TEXT,
+    }, (
+        "the fallback bar must carry the module's shared typography, not "
+        f"pyvista's 18 pt default: {kwargs['scalar_bar_args']!r}"
+    )
     assert "log_scale" not in kwargs
     # The grid built for the outline is the one the plane stack was drawn on.
     assert mesh is not None

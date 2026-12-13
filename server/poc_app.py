@@ -9756,18 +9756,6 @@ CUT_BAR_TITLE = "|E| at the cuts [V/m]"
 CUT_BAR_POSITION = (0.86, 0.06)
 
 
-def cut_bar_args() -> dict:
-    """``add_scalar_bar`` arguments for the cut panels' bar, title and geometry."""
-    return {
-        "title": CUT_BAR_TITLE,
-        "position_x": CUT_BAR_POSITION[0],
-        "position_y": CUT_BAR_POSITION[1],
-        "width": BAR_WIDTH,
-        "height": BAR_HEIGHT,
-        "vertical": True,
-    }
-
-
 def _cut_panel_lattice(layout: dict) -> tuple:
     """The two cut panels' LATTICE from the layout alone: no data is read.
 
@@ -10670,14 +10658,30 @@ VOLUME_BAR_POSITION = (0.88, 0.28)
 BAR_WIDTH = 0.08
 BAR_HEIGHT = 0.45
 
+#: The ONE set of scalar-bar typography: font sizes for the title and the
+#: labels, and the label format.  Every bar on the page takes it from here.
+#: WHY the sizes are stated at all: pyvista fills an unset ``title_font_size``
+#: and ``label_font_size`` from its theme (18 pt) and then takes the
+#: ``SetUnconstrainedFontSize(True)`` branch, so the text ignores the
+#: 0.08 x 0.45 rectangle it is drawn in - the labels come out taller than the
+#: gap between two ticks, and a bar that short shows only a handful of them.
+#: WHY ``fmt``: VTK's own default label format is ``'{:<#6.3g}'``, and that
+#: ``#`` flag keeps a trailing decimal point on a number with no fraction, so
+#: 159 prints ``159.`` beside ``0.159`` - two labels that look alike at a
+#: glance.  ``%.3g`` is the same three significant digits without the flag.
+BAR_TEXT = {"title_font_size": 13, "label_font_size": 13, "fmt": "%.3g"}
+
 
 def plane_bar_args() -> dict:
-    """``add_scalar_bar`` arguments for the plane bar, title and geometry both.
+    """``add_scalar_bar`` arguments for the plane bar: title, place, type.
 
     Handed to ``add_mesh(scalar_bar_args=...)`` (pyvista forwards the mapping
     straight into ``add_scalar_bar``) and to ``add_scalar_bar`` itself, so the
     boot bar, both sheet rebuilds and the per-family swap are ONE definition -
     which is what keeps them from disagreeing about the title or the place.
+    The TYPE is not spelled out here: it comes from :data:`BAR_TEXT`, the one
+    place the typography is chosen, so a bar placed by this mapping cannot
+    disagree about it with one placed by :func:`_place_scalar_bar`.
     """
     return {
         "title": PLANE_BAR_TITLE,
@@ -10686,6 +10690,7 @@ def plane_bar_args() -> dict:
         "width": BAR_WIDTH,
         "height": BAR_HEIGHT,
         "vertical": True,
+        **BAR_TEXT,
     }
 
 
@@ -10700,6 +10705,29 @@ def _remove_scalar_bar(plotter, title: str) -> None:
             plotter.remove_scalar_bar(title=title, render=False)
     except Exception as exc:  # noqa: BLE001 - a bar is decoration
         print(f"[poc_app] stale colour bar kept: {exc}", file=sys.stderr)
+
+
+def _give_title_room(plotter, title: str) -> None:
+    """Push the bar's title clear of its top label, by 8 px.
+
+    WHY the gap at all: a vertical bar draws its title in the same box it
+    stacks its labels in, and VTK's default vertical title separation is 0 -
+    which is why the title lands on the line of a top label that straddles the
+    bar's top edge.  ONE definition, called by EVERY path that stands a bar:
+    a copied block is a block one call site forgets.
+
+    Guarded twice, and both guards protect the picture rather than the bar:
+    this runs once the bar is already standing, so a plotter whose
+    ``scalar_bars`` cannot be indexed loses the GAP and nothing else; and
+    ``hasattr`` rather than a version test, because the setter is newer than
+    some VTKs in the field - a crowded title beats a page that will not draw.
+    """
+    try:
+        actor = plotter.scalar_bars[title]
+    except Exception:  # noqa: BLE001 - the bar is already standing
+        actor = None
+    if actor is not None and hasattr(actor, "SetVerticalTitleSeparation"):
+        actor.SetVerticalTitleSeparation(8)
 
 
 def _place_scalar_bar(plotter, *, title: str, mapper, position) -> None:
@@ -10724,7 +10752,12 @@ def _place_scalar_bar(plotter, *, title: str, mapper, position) -> None:
             height=BAR_HEIGHT,
             vertical=True,
             render=False,
+            **BAR_TEXT,
         )
+        # The title's gap: the definition lives in ``_give_title_room``, which
+        # the plane bar's re-add calls too - so there is one set of those lines
+        # and not two that can drift.
+        _give_title_room(plotter, title)
     except Exception as exc:  # noqa: BLE001 - a bar is decoration
         print(
             f"[poc_app] colour bar {title!r} not drawn: {exc}", file=sys.stderr
@@ -10852,7 +10885,7 @@ def _draw_volume_field(
             grid,
             scalars="ez_abs",
             cmap="turbo",
-            scalar_bar_args={"title": "|Ez| [V/m]"},
+            scalar_bar_args={"title": "|Ez| [V/m]", **BAR_TEXT},
             # The fallback volume is the SAME layer and is seen through the same
             # way: one reader, so the two draws cannot disagree.
             opacity=_volume_opacity(),
@@ -10867,7 +10900,7 @@ def _draw_volume_field(
                 grid,
                 scalars="ez_abs",
                 cmap="turbo",
-                scalar_bar_args={"title": "|Ez| [V/m]"},
+                scalar_bar_args={"title": "|Ez| [V/m]", **BAR_TEXT},
                 opacity=_volume_opacity(),
                 **ez_style,
             )
@@ -11359,7 +11392,10 @@ def _draw_scene(
                 image,
                 scalars="ez_abs",
                 cmap="turbo",
-                scalar_bar_args={"title": f"|Ez| at x = {x_mm:.4f} mm [V/m]"},
+                scalar_bar_args={
+                    "title": f"|Ez| at x = {x_mm:.4f} mm [V/m]",
+                    **BAR_TEXT,
+                },
             )
             # THE EDGE, so the slice reads as a SHEET and not as a smear. A sheet
             # one sample thick has no flank for the light to fall on, so on its
@@ -16706,6 +16742,10 @@ def run_web_vis(
             plotter.add_scalar_bar(
                 mapper=entry["actor"].mapper, **plane_args
             )
+            # This bar is placed HERE and not by ``_place_scalar_bar``, so it
+            # takes the title gap from the same helper rather than from a
+            # second copy of those lines.
+            _give_title_room(plotter, scalar_bar_title)
             handles["bar_for"] = visible
             print(
                 f"[poc_app] plane legend describes {scalar_bar_title!r} "
