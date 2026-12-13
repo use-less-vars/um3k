@@ -4596,7 +4596,7 @@ def _cut_slider_fakes():
     return widgets, calls, div_recorder, divs
 
 
-def test_emit_cut_sliders_builds_two_sliders_between_their_labels():
+def test_emit_cut_sliders_builds_three_sliders_between_their_labels():
     """If this fails, the cut row is not bound to the page's cut axes.
 
     The row is ``x cut [mm]`` / the x slider / ``y cut`` / the y slider /
@@ -5962,3 +5962,95 @@ def test_the_local_view_notice_is_one_line_and_only_when_the_mode_is_on() -> Non
         f"process down: {notice!r}"
     )
 
+
+
+def test_a_burst_of_writes_during_a_held_render_ships_two_stills_and_the_last_one():
+    """If this fails, a cut-slider drag still queues one render per value.
+
+    ``_push_still`` is the one door every still goes through, and the field
+    page's cut sliders write their key on every value the operator drags
+    through.  Before coalescing, each write ran the whole chain
+    (``_show`` -> ``_tick_render_and_push`` -> ``_push_still`` ->
+    ``view.update()``) while the previous still was still being rendered, so a
+    drag from 1 to 200 handed the client two hundred pictures nobody ever read,
+    every one of them a full render plus an image encode.  That is the drag that
+    felt dead and then jumped.
+
+    WHAT IS REAL HERE: ``_push_still``, ``_still_gate_begin`` /
+    ``_still_gate_take`` / ``_still_gate_end`` and ``_push_still_now`` are the
+    shipped functions, called the way the app calls them.  Only the
+    OpenGL/client-push boundary is doubled, exactly as in the rest of this file:
+    this image has no EGL, so the fake view stands in for the trame
+    ``VtkRemoteView`` and its ``update()`` stands in for "render and encode one
+    still".  ``scene.pos`` is the state the plotter is holding, which is what a
+    still really draws.
+
+    The burst runs on its own thread so the writes genuinely land WHILE the
+    first still is in flight - and so that a gate which held its lock across the
+    render would fail the ``join`` assertion below instead of hanging the suite.
+    """
+    import threading
+
+    import poc_app as app
+
+    writes = 6
+    scene = SimpleNamespace(pos=0)
+    drawn = []
+    returned = []
+    alive = []
+
+    class FakeView:
+        """Stands in for the trame view: ``update()`` == one rendered still."""
+
+        def update(self):
+            drawn.append(scene.pos)
+            if len(drawn) > 1:
+                return
+            # The render is now held open.  Every further write arrives here,
+            # which is precisely where the old code buried them in a queue.
+
+            def burst():
+                for pos in range(2, writes + 1):
+                    scene.pos = pos
+                    returned.append(app._push_still(self, f"cut{pos}"))
+
+            worker = threading.Thread(target=burst, name="cut-writes")
+            worker.start()
+            worker.join(timeout=10.0)
+            alive.append(worker.is_alive())
+
+    view = FakeView()
+    scene.pos = 1
+    first = app._push_still(view, "cut1")
+
+    assert alive == [False], (
+        "a write issued while a still was rendering never returned: the gate is "
+        "holding its lock across the render, i.e. the app deadlocks on itself"
+    )
+    assert first is True, "the first write did not put a still on the wire"
+    assert returned == [False] * (writes - 1), (
+        "the writes that arrived mid-render did not coalesce onto the one owed "
+        f"still: {returned!r}"
+    )
+    assert len(drawn) == 2, (
+        f"{writes} writes while one render was held produced {len(drawn)} "
+        f"renders ({drawn!r}); only the first and the last should be drawn"
+    )
+    assert drawn[0] == 1, f"the first render drew position {drawn[0]!r}, not 1"
+    assert drawn[-1] == writes, (
+        f"the coalesced render drew position {drawn[-1]!r}, not the last one "
+        f"({writes}): the picture left on screen is not the one last asked for"
+    )
+    assert app._STILL_GATE == {}, (
+        f"the gate kept a slot after the burst: {app._STILL_GATE!r}"
+    )
+
+    # Idle again: the gate must be invisible to the next caller, which renders
+    # synchronously and reports that an image left.
+    scene.pos = writes + 1
+    assert app._push_still(view, "cut") is True, (
+        "the first write after a burst did not render: the gate stayed shut"
+    )
+    assert drawn == [1, writes, writes + 1], (
+        f"the write after the burst drew {drawn!r}"
+    )

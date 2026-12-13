@@ -4201,7 +4201,95 @@ def _delivery_notice() -> str:
     return " ".join(part for part in (boot, live) if part)
 
 
+# THE STILL GATE: latest-wins coalescing for the whole interactive path.
+#
+# WHY it exists: a cut-slider drag writes its key on every intermediate value,
+# and each write runs the full chain (state change -> _redraw -> _show ->
+# _tick_render_and_push -> _push_still -> view_handle.update()), i.e. a render
+# plus an image encode. Dragging from 1 to 212 therefore queued two hundred
+# renders behind each other, and the operator watched a page that was dead for
+# the whole drag and then jumped. Nothing about the intermediate pictures was
+# ever wanted: only the LAST one is read.
+#
+# WHY NOT a time-based throttle: a throttle makes a handler return WITHOUT
+# rendering, so a state change can arrive and paint nothing at all - and the
+# suites assert both on exact push counts and on a frame having been drawn after
+# a state change. This gate changes nothing at all when the server is idle: the
+# first caller renders synchronously, exactly as before. It only acts when a
+# render is ALREADY IN FLIGHT, and then it does exactly two things:
+#   * the callers that arrive meanwhile are recorded as ONE owed render, the
+#     newest site winning - never a queue, so N mid-flight writes cost ONE extra
+#     render, not N;
+#   * when the in-flight render finishes, that single owed render runs and draws
+#     the plotter as it stands - which by then holds the NEWEST state, because
+#     every caller redrew the scene before it asked for a still.
+# The key is ``id(view_handle)``; the slot holds the handle itself, so the object
+# cannot be freed (and its id reused) while a render is owed for it.
+_STILL_GATE_LOCK = threading.Lock()
+_STILL_GATE = {}
+
+
+def _still_gate_begin(view_handle, site) -> bool:
+    """True when this call may render now; False when one is already in flight.
+
+    A False caller has recorded its ``site`` as the owed render and returns
+    without rendering: nothing is lost, because the tail render reads the state
+    that caller just wrote.
+    """
+    key = id(view_handle)
+    with _STILL_GATE_LOCK:
+        slot = _STILL_GATE.get(key)
+        if slot is not None:
+            slot["owed"] = site
+            return False
+        _STILL_GATE[key] = {"view": view_handle, "owed": None}
+        return True
+
+
+def _still_gate_take(view_handle):
+    """The site of the ONE render still owed, or None when nothing is owed."""
+    key = id(view_handle)
+    with _STILL_GATE_LOCK:
+        slot = _STILL_GATE.get(key)
+        if slot is None or slot["owed"] is None:
+            return None
+        site = slot["owed"]
+        slot["owed"] = None
+        return site
+
+
+def _still_gate_end(view_handle) -> None:
+    """Close the gate: the next caller renders immediately again."""
+    with _STILL_GATE_LOCK:
+        _STILL_GATE.pop(id(view_handle), None)
+
+
 def _push_still(view_handle, site) -> bool:
+    """Ship ONE still, coalescing onto the newest state while one is in flight.
+
+    True when an image really left on this call. The gate is described above:
+    idle callers are unchanged and synchronous, and a burst of callers during one
+    render costs exactly ONE further render, attributed to the LAST site that
+    asked (so ``push_by_site:`` stays truthful about what the image was for).
+    """
+    if view_handle is None:
+        return False
+    if not _still_gate_begin(view_handle, site):
+        # Owed, not dropped: the tail render below will draw the state this
+        # caller just wrote. No image left on THIS call, so it reports False.
+        return False
+    try:
+        pushed = _push_still_now(view_handle, site)
+        while True:
+            owed = _still_gate_take(view_handle)
+            if owed is None:
+                return pushed
+            pushed = _push_still_now(view_handle, owed)
+    finally:
+        _still_gate_end(view_handle)
+
+
+def _push_still_now(view_handle, site) -> bool:
     """Ship ONE still through ``view_handle``. True when an image really left.
 
     EVERY still in the app goes through here, so the profile can say which control
@@ -4350,6 +4438,47 @@ def _image_view_kwargs(quality=None):
     return {"still_quality": int(quality), "interactive_quality": int(quality)}
 
 
+# THE INTERACTIVE KNOBS: what a DRAG costs while the operator is dragging.
+# The names are trame_vtk's own ``VtkRemoteView`` properties (``common.py:712-715``
+# in the trame source: ``interactive_quality``/``interactive_ratio`` are sent as
+# the Start/EndInteraction RPC, ``still_ratio`` is the ``ratio`` of the still
+# RPC), and they are the ones pyvista's ``plotter_ui`` forwards - see
+# probes/pyvista_trame_delivery.md section 4. Both ratios are MULTIPLIERS on the
+# render window: 0.5 shrinks a 924x835 view to about 462x418, and the readback
+# and the encode shrink with the pixel count, i.e. quadratically.
+#
+# WHY these values: while the hand is on the mouse a quarter of the pixels and a
+# JPEG quality of 30 are plenty to see which way the model is turning, and the
+# still that follows the gesture is untouched (ratio 1.0, the quality the run
+# asked for) - so the picture the operator STOPS on is exactly the one they got
+# before this. The interactive quality is CAPPED, never raised: a run that asked
+# for a lower quality than 30 keeps its own number.
+_INTERACTIVE_RATIO = 0.5
+_INTERACTIVE_QUALITY = 30
+_STILL_RATIO = 1.0
+
+
+def _interactive_view_kwargs(quality=None):
+    """The construction kwargs that make a camera DRAG cheap.
+
+    Passed on EVERY run, not only when a quality was asked for: the drag cost is
+    the reported complaint ("I can hardly move the view"), so the cheap
+    interactive frame is the DEFAULT and the operator opts into nothing.
+
+    Interpolated at CONSTRUCTION because a trame widget only forwards a property
+    it was built with (see ``_image_view_kwargs``); assigning one after the
+    layout HTML exists never reaches the page.
+    """
+    interactive_quality = _INTERACTIVE_QUALITY
+    if quality is not None:
+        interactive_quality = min(int(quality), _INTERACTIVE_QUALITY)
+    return {
+        "interactive_ratio": _INTERACTIVE_RATIO,
+        "interactive_quality": interactive_quality,
+        "still_ratio": _STILL_RATIO,
+    }
+
+
 def _view_takes_prop(view, name):
     """True when ``view`` really forwards a trame property called ``name``.
 
@@ -4371,14 +4500,19 @@ def _view_takes_prop(view, name):
 def _image_aware_plotter_ui(plotter_ui, quality=None):
     """Wrap ``plotter_ui`` so every view it builds carries the still quality.
 
-    Returns ``plotter_ui`` itself when there is no quality to pass, so a run
-    that asked for nothing is wired exactly as before. A caller's own keyword
-    still wins; a trame build that refuses the kwargs costs one honest line and
-    the view is built without them rather than taken down.
+    The INTERACTIVE knobs (``_interactive_view_kwargs``) go on every view: they
+    are what makes a drag cheap and they are not an opt-in. The STILL quality is
+    added only when a run asked for one, exactly as before, and it does not
+    overwrite the interactive cap - ``setdefault`` keeps the cheaper of the two
+    for the dragging frame. A caller's own keyword still wins; a trame build that
+    refuses the kwargs costs one honest line and the view is built without them
+    rather than taken down.
     """
-    kwargs = _image_view_kwargs(quality)
-    if not kwargs or plotter_ui is None:
+    if plotter_ui is None:
         return plotter_ui
+    kwargs = _interactive_view_kwargs(quality)
+    for name, value in _image_view_kwargs(quality).items():
+        kwargs.setdefault(name, value)
 
     def _ui(*args, **build_kwargs):
         merged = dict(build_kwargs)
