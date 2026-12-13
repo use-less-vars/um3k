@@ -1744,9 +1744,24 @@ def _timing_write_summary() -> None:
             )
             lines.append(
                 f"  period_ms={_timing_num(periods[-1] if periods else None)}  "
-                "interval_ms mean="
+                "interval_ms mean (delivered paints only)="
                 f"{_timing_num(_timing_mean([r.get('interval_ms') for r in rows]))}"
             )
+        lines.append("")
+        # Beats the play loop SKIPPED on purpose, and therefore beats the
+        # ``interval_ms`` above excludes: that figure is a cadence between
+        # DELIVERED paints, and every gate that skips a beat rebases the baseline
+        # rather than charging the skip to the next paint. These counts share the
+        # life of ``rows`` - nothing clears them per play run, ``_profile_reset``
+        # is the only thing that does and no play path calls it - so they answer
+        # for the same span this table aggregates instead of for the last run.
+        holds = _PROFILE.get("counts") or {}
+        lines.append("beats the play loop skipped, excluded from interval_ms:")
+        lines.append(
+            f"  held_scrub={_timing_num(holds.get('scrub_hold'), 0)}  "
+            f"held_cap={_timing_num(holds.get('paint_cap'), 0)}  "
+            f"held_hold={_timing_num(holds.get('delivery_hold'), 0)}"
+        )
         lines.append("")
         lines.append("worst 10 ticks (tick, index, total_ms, layer):")
         ranked = sorted(
@@ -19604,14 +19619,20 @@ def run_web_vis(
                 # the grid one period away from now, so playback resumes on the next
                 # beat, from the operator's position, at the rate it was asked for.
                 t0 = loop.time() - tick * period
-                # THE INTERVAL BASELINE IS RESET WITH IT, for the same reason: the
+                # THE INTERVAL BASELINE IS RESET HERE, AND ON EVERY GATE THAT
+                # SKIPS A BEAT, because the rule belongs to the MEASUREMENT: the
                 # ``interval_ms`` this loop parks below is ``(_now - _last_tick_at)
-                # * 1000``, and ``_last_tick_at`` is only written on a PAINTED
-                # beat. Left at the last paint, the first row after a hold would
-                # charge the whole stand-off to the resumed tick as one ~0.5 s
-                # interval - a deliberate wait logged as a stalled loop, and the
-                # row a reader uses to judge the loop against ``period_ms``.
-                # Measured from the beat that lifted the hold, that row reports the
+                # * 1000``, a cadence between DELIVERED paints, and ``_last_tick_at``
+                # is only written on one. Left at the last delivered paint, the
+                # first row after a hold would charge the whole stand-off to the
+                # resumed tick as one ~0.5 s interval - a deliberate wait logged
+                # as a stalled loop, and the row a reader uses to judge the loop
+                # against ``period_ms``. The paint cap and the delivery hold below
+                # skip a beat on purpose in the same way, so they rebase it too: a
+                # skipped beat left in the baseline is folded into the next
+                # interval silently, which is how a run of 41.7 ms beats came to
+                # report a mean interval of 50.6.
+                # Measured from the beat that lifted the gate, that row reports the
                 # period the loop actually resumed at. ``drawn`` and
                 # ``play_echo_frame`` are deliberately NOT touched: they describe
                 # the loop's own last paint, which is what resuming needs.
@@ -19631,6 +19652,10 @@ def run_web_vis(
                 # emits no tick row of its own - the count is attributed to the
                 # next row that IS written (see _profile_tick_end).
                 _profile_count("paint_cap")
+                # Rebased like the scrub hold above, for the rule stated there: the
+                # cap skips this beat on purpose, so the skip is not part of the
+                # interval the next delivered paint reports.
+                _last_tick_at = loop.time()
                 await asyncio.sleep(0)
                 continue
             # THE CLIENT IS MID-ANIMATION: trame's push_render discards stills while
@@ -19643,6 +19668,9 @@ def run_web_vis(
                 # Same attribution as the paint cap above: a held beat has no
                 # tick row, so the count rides on the next written row.
                 _profile_count("delivery_hold")
+                # And rebased beside it: the animation's length is a stand-off this
+                # loop chose to wait out, not a tick it took.
+                _last_tick_at = loop.time()
                 await asyncio.sleep(0)
                 continue
             # The deadline this tick was DUE at, and how late it actually
