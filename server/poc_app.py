@@ -10446,53 +10446,20 @@ def _place_scalar_bar(plotter, *, title: str, mapper, position) -> None:
         )
 
 
-def _draw_volume_scene(
+def _draw_volume_field(
     plotter,
     info: dict,
     *,
     grid,
-    cut_layout: dict,
     cell_mm: float,
     clim_override=None,
     clim_mode=None,
-):
-    """Draw the volume view's FIELD layer: the volume and the two cut sheets.
+) -> None:
+    """Draw the ONE volume actor and its colour bar.
 
-    WHY this is a function of its own with every input named: it is the part of
-    a scene that decides what the reader actually sees, and it used to be
-    reachable only through ``_draw_scene`` - which reads the plane dict, the
-    module keys and the camera flag on its way there. Nothing below reads any of
-    those. The caller hands in the grid it already built, the cut layout it
-    already resolved (so the sheets and the corner legend cannot disagree about
-    which y / z sample is on screen), the cell size the volume lattice is
-    indexed by, and - when it has one - the range to pin the volume to.
-
-    ``clim_override`` replaces the volume's own colour limits: the |E| volume's
-    measured ``(peak * 1e-3, peak)`` and the plane-stack fallback's, which has
-    no range of its own to replace. ``None`` (the default, and what
-    ``_draw_scene`` passes) leaves each volume on exactly the range it had
-    before this was extracted. It is NEVER applied to the cut sheets: each one
-    carries the range ``build_cut_sheets`` measured off the samples that sheet
-    actually holds, and one range over both would be the lie that block
-    refuses.
-
-    ``clim_mode`` names the WINDOW that range was measured over, and is here for
-    one reason: the |E| bar's title has to state it (``_volume_bar_title``). It
-    moves no range - ``clim_override`` already IS the range - so passing it
-    changes the reading on the bar and nothing else. ``None`` (what
-    ``_draw_scene`` passes) titles the bar for the default window, which is the
-    window ``abs_meta["clim"]`` is measured over.
-
-    Returns ``(cuts_drawn, cut_clims)``: whether pyvista accepted the sheets,
-    and per axis the range each volume sheet was drawn on. Both belong to the
-    caller, because the corner legend is built from them and it must not claim
-    a sheet that was refused or a clim nobody used.
+    A function of the dump, the frame and the range only - never of the
+    cut. The cut sheets are ``_draw_volume_sheets``.
     """
-    # Which cuts were actually drawn, and on what: the legend lives in the
-    # caller, these two are what it is allowed to say.
-    cuts_drawn = False
-    cut_clims: dict = {}
-
     # THE WHOLE VOLUME first, when the dump carries one: |E| over every grid
     # cell the solve produced, log-scaled (see _volume_abs_grid for the clim)
     # and MEMOISED inside that helper, because this branch runs on every cut
@@ -10621,6 +10588,20 @@ def _draw_volume_scene(
             )
         except Exception as exc:  # noqa: BLE001 - see comment above
             print(f"[poc_app] |Ez| volume not drawn: {exc}", file=sys.stderr)
+
+
+def _draw_volume_sheets(plotter, info: dict, cut_layout: dict):
+    """Draw the two cut sheets and their edges, one sample each.
+
+    Each sheet is painted on the range ``build_cut_sheets`` measured off
+    the samples that sheet actually holds. This is the only part of the
+    layer that depends on the cut position.
+    """
+    # Which cuts were actually drawn, and on what: the legend lives in the
+    # caller, these two are what it is allowed to say.
+    cuts_drawn = False
+    cut_clims: dict = {}
+
     # The two cut sheets: one sample each, drawn opaque enough to read the
     # field on, each on its OWN 60 dB colour range (see below) with no bar of
     # its own - the volume's bar stays the single one on screen, and the
@@ -10715,6 +10696,62 @@ def _draw_volume_scene(
     # needs both, and it must never claim a sheet that was refused or a clim
     # nobody used - so neither fact may be recomputed from the inputs here.
     return cuts_drawn, cut_clims
+
+
+def _draw_volume_scene(
+    plotter,
+    info: dict,
+    *,
+    grid,
+    cut_layout: dict,
+    cell_mm: float,
+    clim_override=None,
+    clim_mode=None,
+):
+    """Draw the volume view's FIELD layer: the volume and the two cut sheets.
+
+    WHY this is a function of its own with every input named: it is the part of
+    a scene that decides what the reader actually sees, and it used to be
+    reachable only through ``_draw_scene`` - which reads the plane dict, the
+    module keys and the camera flag on its way there. Nothing below reads any of
+    those. The caller hands in the grid it already built, the cut layout it
+    already resolved (so the sheets and the corner legend cannot disagree about
+    which y / z sample is on screen), the cell size the volume lattice is
+    indexed by, and - when it has one - the range to pin the volume to.
+
+    ``clim_override`` replaces the volume's own colour limits: the |E| volume's
+    measured ``(peak * 1e-3, peak)`` and the plane-stack fallback's, which has
+    no range of its own to replace. ``None`` (the default, and what
+    ``_draw_scene`` passes) leaves each volume on exactly the range it had
+    before this was extracted. It is NEVER applied to the cut sheets: each one
+    carries the range ``build_cut_sheets`` measured off the samples that sheet
+    actually holds, and one range over both would be the lie that block
+    refuses.
+
+    ``clim_mode`` names the WINDOW that range was measured over, and is here for
+    one reason: the |E| bar's title has to state it (``_volume_bar_title``). It
+    moves no range - ``clim_override`` already IS the range - so passing it
+    changes the reading on the bar and nothing else. ``None`` (what
+    ``_draw_scene`` passes) titles the bar for the default window, which is the
+    window ``abs_meta["clim"]`` is measured over.
+
+    Returns ``(cuts_drawn, cut_clims)``: whether pyvista accepted the sheets,
+    and per axis the range each volume sheet was drawn on. Both belong to the
+    caller, because the corner legend is built from them and it must not claim
+    a sheet that was refused or a clim nobody used.
+
+    It is now the composition of those two helpers; a caller that needs only
+    one of them - the |E| layer's cut-only pass - calls the helper directly.
+    """
+    _draw_volume_field(
+        plotter,
+        info,
+        grid=grid,
+        cell_mm=cell_mm,
+        clim_override=clim_override,
+        clim_mode=clim_mode,
+    )
+    return _draw_volume_sheets(plotter, info, cut_layout)
 
 
 # --- the two boxes the plane page frames -------------------------------------
@@ -17086,13 +17123,19 @@ def run_web_vis(
             # this layer, so a moved cut must rebuild it - a HIT would leave the
             # sheets where the previous draw put them and the slider would look
             # dead.
+            # Read ONCE here, so the key below and every ``_cut_layout`` call
+            # in this function cannot disagree about which cut is on screen.
+            cut_y = getattr(state, "cut_y", None)
+            cut_z = getattr(state, "cut_z", None)
+            volume_key = (page.get("path"), vol_frame, clim_mode)
+            cut_key = (page.get("path"), vol_frame, cut_y, cut_z)
             key = (
                 page.get("path"),
                 vol_frame,
                 show_load,
                 show_port,
-                getattr(state, "cut_y", None),
-                getattr(state, "cut_z", None),
+                cut_y,
+                cut_z,
                 clim_mode,
             )
             if same_source and entry.get("key") == key:
@@ -17109,6 +17152,70 @@ def run_web_vis(
                 entry["step"] = step
                 _timing_mark("layer_hit")
                 return
+            # WHY a cut-only PASS and not a rebuild: the cut sliders are the one
+            # control a reader DRAGS, and moving them cannot change the |E|
+            # volume - same dump, same frame, same range - only the two sheets.
+            # Rebuilding the volume anyway cost a measured 22 ms median / 91 ms
+            # max per slider step, which is what turned a drag into seconds of
+            # lag. So a move that only shifts the cut drops the SHEETS and
+            # leaves the volume actor, its bar and the port markers standing.
+            cut_only = (
+                same_source
+                and entry.get("clim_mode") == clim_mode
+                and entry.get("volume_key") == volume_key
+                and entry.get("cut_key") != cut_key
+                and bool(entry.get("cut_actors"))
+            )
+            if cut_only:
+                _timing_mark("cut_only_start")
+                for _name in entry.get("cut_actors") or ():
+                    _actor = plotter.actors.get(_name)
+                    if _actor is None:
+                        continue
+                    try:
+                        plotter.remove_actor(_actor, render=False)
+                    except Exception as exc:  # noqa: BLE001 - a stale sheet is not fatal
+                        print(
+                            f"[poc_app] stale cut sheet kept: {exc}", file=sys.stderr
+                        )
+                layout = _cut_layout(info, cut_y, cut_z)
+                _before_cuts = set(plotter.actors)
+                cuts_drawn, _cut_clims = _draw_volume_sheets(plotter, info, layout)
+                sheet_names = [n for n in plotter.actors if n not in _before_cuts]
+                if not cuts_drawn:
+                    # A redraw that drew nothing must not leave the entry
+                    # claiming sheets the screen no longer has: drop the whole
+                    # layer and let the next draw rebuild it.
+                    _volume_layer_drop()
+                    return
+                _kept = list(entry.get("volume_actors") or ()) + list(
+                    entry.get("marker_actors") or ()
+                )
+                handles["volume_layer"] = {
+                    "actors": [
+                        plotter.actors[name]
+                        for name in _kept + sheet_names
+                        if name in plotter.actors
+                    ],
+                    "source": volume,
+                    "clim": entry.get("clim"),
+                    "clim_mode": clim_mode,
+                    "key": key,
+                    "volume_key": volume_key,
+                    "cut_key": cut_key,
+                    "volume_actors": entry.get("volume_actors"),
+                    "cut_actors": sheet_names,
+                    "marker_actors": entry.get("marker_actors"),
+                    "frame": vol_frame,
+                    "step": step,
+                }
+                try:
+                    plotter.render()
+                except Exception as exc:  # noqa: BLE001 - a lost frame is not a lost server
+                    print(f"[poc_app] render skipped: {exc}", file=sys.stderr)
+                _timing_mark("cut_only_end", sheet_actors=len(sheet_names))
+                return
+
             _timing_mark("miss_start")
             _volume_layer_drop()
             _timing_mark("miss_drop")
@@ -17156,9 +17263,7 @@ def run_web_vis(
             # wired at :15830). ``None`` - a page that never set them - means the
             # middle, and ``_cut_layout`` clamps both itself (:8958-8967), so a
             # stale index cannot reach the subset.
-            layout = _cut_layout(
-                info, getattr(state, "cut_y", None), getattr(state, "cut_z", None)
-            )
+            layout = _cut_layout(info, cut_y, cut_z)
             before = set(plotter.actors)
             _timing_mark("miss_actors_before", actors_before=len(before))
             # WHY the two builders are MUTED here: each ends in its own
@@ -17174,20 +17279,25 @@ def run_web_vis(
             plotter.render = lambda *args, **kwargs: None
             try:
                 _timing_mark("miss_scene_start")
-                _draw_volume_scene(
+                _draw_volume_field(
                     plotter,
                     info,
                     grid=None,
-                    cut_layout=layout,
                     cell_mm=cell_mm,
                     clim_override=clim,
                     # The bar has to say which window this range was measured over,
                     # and the mode is the only place that knows.
                     clim_mode=clim_mode,
                 )
+                volume_names = [n for n in plotter.actors if n not in before]
                 _timing_mark("miss_scene_end")
+                _after_volume = set(plotter.actors)
+                cuts_drawn, _cut_clims = _draw_volume_sheets(plotter, info, layout)
+                sheet_names = [n for n in plotter.actors if n not in _after_volume]
+                _after_sheets = set(plotter.actors)
                 _timing_mark("miss_markers_start")
                 _draw_port_plane_markers(plotter, info, cell_mm, show_load, show_port)
+                marker_names = [n for n in plotter.actors if n not in _after_sheets]
                 _timing_mark("miss_markers_end", actors_after=len(plotter.actors))
             finally:
                 plotter.render = _real_render
@@ -17201,9 +17311,14 @@ def run_web_vis(
             handles["volume_layer"] = {
                 "actors": [
                     plotter.actors[name]
-                    for name in plotter.actors
-                    if name not in before
+                    for name in volume_names + sheet_names + marker_names
+                    if name in plotter.actors
                 ],
+                "volume_key": volume_key,
+                "cut_key": cut_key,
+                "volume_actors": volume_names,
+                "cut_actors": sheet_names,
+                "marker_actors": marker_names,
                 "source": volume,
                 "clim": clim,
                 "clim_mode": clim_mode,
