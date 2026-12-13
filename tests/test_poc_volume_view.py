@@ -814,13 +814,27 @@ def test_a_dump_with_no_volume_keeps_the_plane_stack_sheets():
 
 
 def test_the_cut_sliders_span_the_volumes_own_samples():
-    """``max`` is the volume's last cell; the passed plane counts are ignored.
+    """``max`` is the volume's last cell for y and z; the plane counts are ignored.
+
+    WHY this test now selects its sliders by ``v_model`` instead of by index: the
+    row stands THREE of them and LEADS with a millimetre control
+    (``solve_xcut_mm``, clamped to ``_xcut_span_mm``), because x names the plane
+    the NEXT solve will cut while y and z index the sheets already on screen. The
+    contract this test was written against was two sample-index sliders, so
+    ``sliders[0]`` and ``sliders[1]`` were being read as ``cut_y``/``cut_z`` when
+    they are in fact the mm slider and ``cut_y``. The promise below is unchanged -
+    the y slider reaches the volume's last j sample and the z slider its last k
+    sample - only the carrier moved, so the two claims are read off their own
+    ``v_model`` keys and the mm slider is asserted present and distinct.
 
     A slider that cannot reach the last volume cell would let the row report a
     cut that is not where the sheet is actually drawn - and, worse, the clamp in
     ``_on_cut_change`` would refuse a reachable sample.
     """
-    info = _volume_info(_index_volume(3, 4, 2))
+    nx, ny, nz = 3, 4, 2
+    volume = _index_volume(nx, ny, nz)
+    assert volume.shape == (nx, ny, nz, 3)
+    info = _volume_info(volume)
     calls = []
     widgets = {}
 
@@ -845,15 +859,28 @@ def test_the_cut_sliders_span_the_volumes_own_samples():
     )
 
     sliders = [kwargs for name, _args, kwargs in calls if name == "VSlider"]
-    assert len(sliders) == 2, f"the row built {[c[0] for c in calls]!r}"
-    assert (sliders[0]["min"], sliders[0]["max"], sliders[0]["step"]) == (0, 3, 1), (
-        f"the y slider does not span the volume's ny = 4 cells: {sliders[0]!r}"
+    assert len(sliders) == 3, f"the row built {[c[0] for c in calls]!r}"
+    keys = [kwargs["v_model"][0] for kwargs in sliders]
+    # The row reads x, y, z: the millimetre cut FIRST, then the two sample cuts.
+    assert keys == ["solve_xcut_mm", "cut_y", "cut_z"], f"the row built {keys!r}"
+    by_key = {kwargs["v_model"][0]: kwargs for kwargs in sliders}
+    y_slider = by_key["cut_y"]
+    z_slider = by_key["cut_z"]
+    assert (y_slider["min"], y_slider["max"], y_slider["step"]) == (0, ny - 1, 1), (
+        f"the y slider does not span the volume's ny = {ny} cells: {y_slider!r}"
     )
-    assert (sliders[1]["min"], sliders[1]["max"], sliders[1]["step"]) == (0, 1, 1), (
-        f"the z slider does not span the volume's nz = 2 cells: {sliders[1]!r}"
+    assert (z_slider["min"], z_slider["max"], z_slider["step"]) == (0, nz - 1, 1), (
+        f"the z slider does not span the volume's nz = {nz} cells: {z_slider!r}"
     )
-    assert sliders[0]["v_model"] == ("cut_y", 2)
-    assert sliders[1]["v_model"] == ("cut_z", 1)
+    assert y_slider["v_model"] == ("cut_y", 2)
+    assert z_slider["v_model"] == ("cut_z", 1)
+    # The third slider is really there and is NOT one of the two sample-index
+    # ones: the x cut is in millimetres (step 0.1), never in whole samples.
+    x_slider = by_key["solve_xcut_mm"]
+    assert x_slider not in (y_slider, z_slider)
+    assert x_slider["step"] == pytest.approx(0.1), (
+        f"the x cut is in millimetres, not samples: {x_slider!r}"
+    )
 
 
 class _SheetPlotter(_ScenePlotter):
