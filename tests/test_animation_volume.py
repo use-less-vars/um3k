@@ -438,7 +438,14 @@ def _panel_samples(live, axis: str) -> np.ndarray:
 
 
 def _volume_actor(live):
-    """The ONE actor the |E| image is drawn as, out of the layer's own list."""
+    """The layer's one ``pyvista.Volume`` actor, which it no longer draws.
+
+    The field layer draws two cut PANELS with ``add_mesh`` on ``ImageData``
+    grids (``_build_field_layer``) and adds no volume at all, so this selector
+    finds nothing to return.  Its only caller is ``_lattice_cell``, reached from
+    one xfail's failure message, and the assertion below is left exactly as it
+    was rather than rewritten here.
+    """
     import pyvista
 
     actors = _layer_entry(live)["actors"]
@@ -855,17 +862,17 @@ def test_the_layer_cannot_grow_with_the_number_of_frames_watched(volume_page):
 
 
 def _only_the_layers_volume(live) -> None:
-    """Forget the clim memo AND take every stray volume OFF the plotter.
+    """Forget the clim memo AND take the old picture OFF the plotter.
 
-    WHY the second half is not optional (measured on pyvista 0.49.2): a scene
-    shares ONE volume scalar range between every volume actor in it, so with two
-    volumes present ``mapper.scalar_range`` - and the transfer function the
-    renderer uploads - reads the UNION of their ranges.  A range measured next to
-    an earlier volume therefore comes back as the union of the two, which is
-    neither range and no picture this page ever draws.  ``_draw_volume_layer``
-    never has two volumes - ``_volume_layer_drop``
-    takes the old one off before the new one is added - so a test that pops
-    ``handles`` to force a rebuild has to take the orphan off itself.
+    WHY the second half is not optional: ``_draw_volume_layer`` never leaves the
+    previous picture beside the new one - ``_volume_layer_drop`` takes it off
+    first - so a test that pops ``handles`` to force a rebuild has to take the
+    orphan off itself, or it measures the old actors beside the new ones.  The
+    ``pyvista.Volume`` sweep below is a net rather than the point now: the field
+    layer draws two cut PANELS with ``add_mesh`` and adds no volume at all
+    (``_build_field_layer``), but a scene holding two volumes would share ONE
+    volume scalar range between them (measured on pyvista 0.49.2) and read back
+    the UNION of the two, which is no picture this page ever draws.
     """
     import pyvista
 
@@ -876,7 +883,7 @@ def _only_the_layers_volume(live) -> None:
     for actor in list(live.plotter.actors.values()):
         if isinstance(actor, pyvista.Volume):
             live.plotter.remove_actor(actor, render=False)
-    # The bar goes with the volume: a colour bar is a reading of a volume that is
+    # The bar goes with the picture: a colour bar is a reading of a layer that is
     # no longer on the plotter, and a stale bar's TITLE names the RAMP it was
     # drawn with, so it is not one the next draw replaces.  ``_volume_layer_drop``
     # does sweep every spelling, but only once the handle above is still there,
@@ -1672,12 +1679,18 @@ def test_the_left_panel_header_counts_the_frames_the_player_steps(tmp_path):
 
 
 def _lattice_cell(live) -> float:
-    """The |E| lattice's cell, in mm, read off the volume actor's OWN grid.
+    """The |E| lattice's cell, in mm, read off the drawn image's OWN bounds.
 
     Taken from the drawn image rather than restated as a constant: a test that
     hard-coded the spacing would keep passing if the dump or the colocation
     changed it.  ``bounds`` spans ``(n - 1)`` cells on x, so the spacing is that
     span over the point count minus one.
+
+    STALE BODY: the grid is taken through ``_volume_actor``, and the field layer
+    draws no ``pyvista.Volume`` any more, so the call below finds nothing.  Only
+    ``test_the_drawn_sheet_is_half_a_cell_from_the_labelled_coordinate``'s
+    failure message reaches it, and that test is the xfail whose own assert
+    carries the diagnosis.
     """
     dataset = _volume_actor(live).mapper.dataset
     bounds = tuple(float(value) for value in dataset.bounds)
@@ -1692,9 +1705,9 @@ def _lattice_cell(live) -> float:
 def _cut_sheet_plane(live, axis: str) -> float:
     """The ``y`` (axis "y") or ``z`` (axis "z") cut sheet's constant, in mm.
 
-    The layer's two sheets are ``extract_subset`` of the |E| image, one sample
-    thick (poc_app.py:9196-9199, measured there): the y sheet is a cut at one
-    ``j`` and the z sheet at one ``k``.  WHICH axis a sheet is flat on is read
+    The layer's two panels are ``ImageData`` grids from ``_cut_panel_lattice``,
+    one sample thick on the axis each cuts: the y panel is a cut at one ``j``
+    and the z panel at one ``k``.  WHICH axis a sheet is flat on is read
     off the dataset's own ``bounds`` and not off ``dimensions``: ``add_mesh``
     hands the actor a PolyData, so ``dimensions`` is not there any more, while
     a one-sample-thick sheet still reports a DEGENERATE extent (``min == max``)

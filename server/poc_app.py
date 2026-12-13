@@ -9522,12 +9522,14 @@ def _volume_grid_dims(info: dict, grid_hint=None):
     The ANIMATION page's ``e_abs_volume`` is the THIRD route in: a real volume,
     one the loader checked against these very ``nx``/``ny``/``nz``
     (poc_app.py:5452-5475). It is read here, and not only through the memo, for
-    a timing reason: that page writes the memo when it first DRAWS
-    (``_volume_frame_grid``, :14690), while its cut sliders are wired before any
-    draw (:15846), so the memo alone would leave them no grid at boot - and no
-    grid means the ``plane_ez`` fallback below, which is a KeyError on a dump
-    that has no plane stack. The answer is the same either way, which is the
-    point: before and after the first draw the cuts index ONE lattice.
+    a timing reason: nothing on that page writes the memo at draw time - its cut
+    panels are sliced out of the stored capture by ``_build_field_layer``
+    (:9855) and merely repainted in place by ``_paint_field_layer`` - while its
+    cut sliders are wired before any draw, so the memo alone would leave them no
+    grid at boot - and no grid means the ``plane_ez`` fallback below, which is a
+    KeyError on a dump that has no plane stack. The answer is the same either
+    way, which is the point: before and after the first draw the cuts index ONE
+    lattice.
 
     Cheap on purpose - dict reads, no colocation, no pyvista import - because it
     runs on every slider construction and every redraw.
@@ -14680,9 +14682,11 @@ def _volume_abs_global_clim(volume):
     ``_volume_abs_grid`` takes over its own image, and taken over EVERY frame on
     purpose. A range per frame would renormalise each frame to its own peak and
     paint the recorded decay away, which is the one thing an animation must not
-    do. The ceiling is the VOLUME's alone: each cut sheet is drawn on the range
-    measured off its own samples (``_cut_sheet_clim``), so colours are not
-    comparable between the volume and the cuts.
+    do. Nothing on the layer gets a range of its own: both cut panels AND the
+    layer's single colour bar are drawn on this ONE range, the whole
+    recording's (``cut_clims = {axis: clim}`` with this very ``clim``), so no
+    sheet is renormalised to its own samples - a range that moved with the
+    picture would make the decay look flat.
 
     None when there is nothing to measure - no volume, an empty one, the wrong
     rank, or a peak that is not finite and positive - and the caller then draws
@@ -15016,76 +15020,6 @@ def _run_config_argv(config) -> list[str]:
     if config.load_ohm is not None:
         flags += ["--load-ohm", f"{float(config.load_ohm):g}"]
     return flags
-
-
-def _volume_frame_grid(info: dict, frame, cell_mm: float, clim):
-    """ONE stored |E| frame as an ``ImageData`` on this page's own node grid.
-
-    WHY this exists beside ``_volume_abs_grid``: that reader COLOCATED the
-    archive's staggered vector onto cell centres, so its image starts half a
-    cell in. ``e_abs_volume`` needs none of that - it is already a magnitude on
-    the NODE grid, "the same node grid as ez_ycut" in the writer's own words
-    (evidence/termination/run_build_A.py) - so the frame is placed at
-    ``origin = (0, 0, 0)`` with ``spacing = cell``, which puts its first sample
-    at x = 0 exactly where ``_vis_grid`` puts the animated sheet's first sample.
-    The difference between the two anchors is one half cell: on the shipped dump
-    (cell 0.4 mm) a volume frame drawn at the colocated anchor would stand
-    0.2 mm off every sheet beside it.
-
-    WHY it writes :data:`VOLUME_ABS_KEY`: the cut sheets (``_volume_cut_sheets``),
-    ``_cut_layout`` and ``_add_markers`` all resolve their lattice through that
-    memo, and a vis dump carries no ``e`` / ``volume`` for any of them to fall
-    back on - without this the cuts have no grid and the markers have no
-    extents. The entry is REWRITTEN on each frame change, which is the one place
-    in this module that does so and the reason is that on this page the memo IS
-    the current frame; it is spelled out here because ``_volume_abs_grid``
-    promises the opposite ("set once, never rewritten") for the page that
-    function was written for, and these two readers are the only ones that ever
-    look at it.
-
-    ``clim`` is handed in by the caller, which resolves it once per dump instead
-    of once per frame. Returns the image, or None when there is nothing to place
-    (no volume, no range, a frame out of range, a non-finite cell size).
-    """
-    try:
-        volume = info.get("e_abs_volume")
-        if volume is None or clim is None:
-            return None
-        vol = np.asarray(volume)
-        if vol.ndim != 4 or vol.shape[0] < 1:
-            return None
-        which = max(0, min(int(vol.shape[0]) - 1, int(frame)))
-        e_abs = np.asarray(vol[which], dtype=float)
-        if e_abs.ndim != 3 or e_abs.size < 1:
-            return None
-        cell = float(cell_mm)
-        if not np.isfinite(cell) or cell <= 0.0:
-            return None
-        nx, ny, nz = (int(v) for v in e_abs.shape)
-        import pyvista as pv  # deferred, as everywhere else in this module
-
-        image = pv.ImageData()
-        image.dimensions = (nx, ny, nz)
-        image.spacing = (cell, cell, cell)
-        # NODE anchor, not the half-cell one: see the docstring above.
-        image.origin = (0.0, 0.0, 0.0)
-        # ``order="F"``: the sample's inner axis is its LAST one and ImageData
-        # fills its points with x varying fastest, as in build_grid.
-        image.point_data["e_abs"] = np.ascontiguousarray(
-            e_abs.ravel(order="F"), dtype=float
-        )
-        info[VOLUME_ABS_KEY] = {
-            "image": image,
-            "clim": clim,
-            "n": int(e_abs.size),
-        }
-        return image
-    except Exception as exc:  # noqa: BLE001 - a picture is never worth a traceback
-        print(
-            f"[poc_app] |E| volume frame {frame} not built: {exc}",
-            file=sys.stderr,
-        )
-        return None
 
 
 def _volume_quiver_mesh(info, *, stride=VOLUME_QUIVER_STRIDE):
