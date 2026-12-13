@@ -69,6 +69,7 @@ import socket
 import subprocess
 import sys
 import threading
+import traceback
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
@@ -4185,6 +4186,86 @@ def _delivery_record(site, delivered) -> None:
         _DELIVERY_STATE["notice"] = notice
 
 
+# ---------------------------------------------------------------------------
+# PLAYBACK TRACE: what the play loop is doing, said out loud.
+#
+# The report this exists for: "pause does not stop playback - I have to press it
+# twice, and the picture keeps advancing while the button reads Play". A dead or
+# runaway play loop used to be INVISIBLE: the loop task is never awaited, so the
+# only trace of its death was a "Task exception was never retrieved" line at GC
+# time, by which point the state had been lying for a whole session. Every exit
+# below therefore writes ONE line saying why it left, and the press handler
+# writes the state it decided from.
+# ---------------------------------------------------------------------------
+
+# One progress line per this many painted frames: enough to see the loop alive
+# in a log without burying the tick rows _show already emits.
+_PLAY_TRACE_EVERY = 25
+# A run of consecutive delivery failures this long means the picture is not
+# arriving, so the loop stops pretending it is playing. Below it, a lost frame
+# is a lost frame: the clock is kept and the next beat tries again.
+_PLAY_PUSH_FAIL_CEILING = 60
+
+
+def _play_trace(message) -> None:
+    """Write ONE stderr line about the play loop. NEVER raises.
+
+    Diagnostics must not be able to break the thing they diagnose: this is
+    called from inside the play loop's ``except`` and from a trigger handler,
+    and a closed stderr on a headless run would otherwise turn a trace into an
+    exception. The prefix is the app's own, so a reader can grep the loop's
+    history out of a full server log.
+    """
+    try:
+        print("[poc_app] play: " + str(message), file=sys.stderr)
+    except Exception:  # noqa: BLE001 - a trace is never the picture
+        pass
+
+
+def _play_state(state, handles) -> dict:
+    """THE ONE description of playback: what the button says and what runs.
+
+    The button is drawn from ``state.play_label``; the loop is stopped by
+    ``state.playing`` and by the generation counter. Those three can disagree -
+    that disagreement IS the "pause does nothing" report - so both the press
+    handler and the loop's exits log this dict rather than one flag of it.
+    Reads only; NEVER raises, because it runs inside a trigger handler.
+    """
+    try:
+        return {
+            "label": str(state.play_label or ""),
+            "playing": bool(state.playing),
+            "frame": int(state.frame or 0),
+            "gen": int(handles.get("generation", 0)),
+            "fails": int(_DELIVERY_STATE.get("failed", 0) or 0),
+        }
+    except Exception:  # noqa: BLE001 - a description is never the press
+        return {}
+
+
+def _play_press_is_stop(state, handles) -> bool:
+    """Does THIS press stop playback? Decided from what the operator SEES.
+
+    ``state.playing`` alone was the bug. The button is drawn from
+    ``state.play_label``, so when the two disagree the operator is pressing a
+    button that reads "pause" - and the old handler took the FLAG's word,
+    started a SECOND loop over the running one, and left the button reading
+    pause: the press did nothing visible, and only the next press stopped it
+    ("I have to press it twice"). The label is the authority here; the flag is
+    OR-ed in because either one saying "running" means a press must stop, and
+    a press that stops is always the safe reading of a pause button.
+    """
+    try:
+        label = str(state.play_label or "").strip().lower()
+    except Exception:  # noqa: BLE001 - a press is never failed by a label
+        label = ""
+    try:
+        playing = bool(state.playing)
+    except Exception:  # noqa: BLE001
+        playing = False
+    return playing or label == "pause"
+
+
 def _delivery_notice() -> str:
     """What the page should say about delivery, or "" when there is nothing.
 
@@ -4317,6 +4398,10 @@ def _push_still_now(view_handle, site) -> bool:
     except Exception as exc:  # noqa: BLE001 - a lost frame is not the loop
         _stall_flush_cancel(stall)
         print(f"[poc_app] view update skipped: {exc}", file=sys.stderr)
+        _play_trace(
+            "push failed site=%s consecutive=%d"
+            % (site, int(_DELIVERY_STATE.get("failed", 0) or 0) + 1)
+        )
         # The frame is lost; say so on the page too (see _delivery_record). The
         # message above and the False below are the contract tests pin - this
         # line only decides whether the page gets told.
@@ -19150,6 +19235,10 @@ def run_web_vis(
         anchor_frame = int(state.frame)
         drawn = anchor_frame
         tick = 0
+        # Painted frames since this loop started, for the progress trace: a
+        # playback that is alive but delivering nothing is exactly the state
+        # that used to be silent.
+        painted = 0
         # Wall clock of the PREVIOUS tick's deadline, so the log can show the
         # interval this loop actually achieved beside the one it asked for.
         _last_tick_at = None
@@ -19161,7 +19250,27 @@ def run_web_vis(
         # cap of 10 is one paint every 3 ticks = 8.3/s, not every 2 = 12.5/s).
         # Computed once: fps and the cap are both fixed for the life of this task.
         paint_every = max(1, int(math.ceil(max(1, int(fps)) / max(1, int(paint_fps)))))
-        while int(handles.get("generation", 0)) == gen and state.playing:
+        while True:
+            # THE STOP IS A BEAT, NOT A SIDE EFFECT. This loop used to test
+            # ``state.playing`` in its ``while`` condition and NOWHERE else, so a
+            # press landing after this beat's gates but before its draw was only
+            # honoured a whole period later - and a flag left stale by any other
+            # exit let the loop run on with the button reading "pause". Both
+            # exits say WHY they happen: "the picture stopped and the log says
+            # nothing" is the report this trace exists to kill.
+            _gen_now = int(handles.get("generation", 0))
+            if _gen_now != gen:
+                _play_trace(
+                    "loop exit: generation %d -> %d at tick %d"
+                    % (gen, _gen_now, tick)
+                )
+                return
+            if not state.playing:
+                _play_trace(
+                    "loop exit: playing flag cleared at tick %d (%d painted)"
+                    % (tick, painted)
+                )
+                return
             tick += 1
             # Deadline, not period: the draw time comes out of the NEXT sleep
             # instead of being added to it (see the docstring).
@@ -19170,7 +19279,18 @@ def run_web_vis(
                 await asyncio.sleep(delay)
             # Re-checked after the sleep: a pause, a step or a mode swap during
             # the wait may have ended this loop.
-            if int(handles.get("generation", 0)) != gen or not state.playing:
+            _gen_now = int(handles.get("generation", 0))
+            if _gen_now != gen:
+                _play_trace(
+                    "loop exit after sleep: generation %d -> %d at tick %d"
+                    % (gen, _gen_now, tick)
+                )
+                return
+            if not state.playing:
+                _play_trace(
+                    "loop exit after sleep: playing flag cleared at tick %d "
+                    "(%d painted)" % (tick, painted)
+                )
                 return
             # THE OPERATOR HAS THE TIMELINE IN HAND, so this beat publishes NOTHING.
             # A seek draws itself - the frame listener did it - and a loop that drew
@@ -19254,6 +19374,27 @@ def run_web_vis(
             # state.playing would stay True, the button would still read
             # "pause" and nothing would ever advance - the same dead viewer as
             # a starved event loop, with no trace to explain it.
+            # A STOP THAT ARRIVED DURING THE GATES ABOVE IS HONOURED HERE,
+            # before the draw is paid for: the sleep, the scrub hold, the paint
+            # cap and the delivery hold all suspend this coroutine, and a press
+            # during any of them used to have to wait for the next beat.
+            _gen_now = int(handles.get("generation", 0))
+            if _gen_now != gen:
+                _play_trace(
+                    "loop exit before draw: generation %d -> %d at tick %d"
+                    % (gen, _gen_now, tick)
+                )
+                return
+            if not state.playing:
+                _play_trace(
+                    "loop exit before draw: playing flag cleared at tick %d "
+                    "(%d painted)" % (tick, painted)
+                )
+                return
+            # The delivery-failure run as it stood BEFORE this tick drew: the
+            # ``except`` below compares against it to tell a lost frame (keep
+            # playing) from a broken draw (stop and say so).
+            fails_before = int(_DELIVERY_STATE.get("failed", 0) or 0)
             try:
                 rate = _play_rate_near(
                     getattr(state, "play_rate", DEFAULT_PLAY_RATE)
@@ -19314,6 +19455,16 @@ def run_web_vis(
                     # by _play_reanchor above is respected for exactly one paint, which
                     # is why this re-anchor happens AFTER the draw and overrides it.
                     anchor_time, anchor_frame = now, wrote
+                    painted += 1
+                    if painted % _PLAY_TRACE_EVERY == 0:
+                        _play_trace(
+                            "painted=%d frame=%d fails=%d"
+                            % (
+                                painted,
+                                wrote,
+                                int(_DELIVERY_STATE.get("failed", 0) or 0),
+                            )
+                        )
                     # Dropped BEFORE the suspension point for the same reason: a
                     # change that arrives while this coroutine is suspended is
                     # the operator's and must never be mistaken for this echo.
@@ -19333,10 +19484,36 @@ def run_web_vis(
                 finally:
                     handles["play_echo_frame"] = None
             except Exception as exc:  # noqa: BLE001
+                # A LOST FRAME IS NOT A LOST PLAYBACK. If the delivery counter
+                # went up during this tick, what raised is the PICTURE going
+                # away, not the clock: the position is still advancing and the
+                # operator still has a timeline in hand, so the beat is kept and
+                # the next one tries again - unless the run has grown long enough
+                # that the page is frozen anyway (_PLAY_PUSH_FAIL_CEILING),
+                # which is the only case where delivery ends playback.
+                fails_now = int(_DELIVERY_STATE.get("failed", 0) or 0)
+                if fails_now > fails_before and fails_now < _PLAY_PUSH_FAIL_CEILING:
+                    _play_trace(
+                        "tick %d survived a delivery failure (%d in a row): %r"
+                        % (tick, fails_now, exc)
+                    )
+                    # Not optional: the draw that raised took no sleep, so a
+                    # bare continue would spin this coroutine hot.
+                    await asyncio.sleep(0.012)
+                    continue
                 print(
                     f"[poc_app] playback stopped: {exc!r}",
                     file=sys.stderr,
                 )
+                _play_trace(
+                    "loop exit: tick %d raised %r after %d painted frame(s) "
+                    "(fails_before=%d fails_now=%d)"
+                    % (tick, exc, painted, fails_before, fails_now)
+                )
+                # The one-line message above is the contract the tests pin; this
+                # is for the human reading the log, because a play loop that dies
+                # without a stack is what made this bug unfindable.
+                traceback.print_exc()
                 state.playing = False
                 state.play_label = "play"
                 try:
@@ -19366,9 +19543,20 @@ def run_web_vis(
         """
         generation = int(handles.get("generation", 0)) + 1
         handles["generation"] = generation
-        if state.playing:
+        # WHAT THE OPERATOR PRESSED, read off what the button SHOWS. The old
+        # test here was ``if state.playing:``, and the label is what the button
+        # is drawn from - so a stale False let a press that plainly asked to
+        # stop START a second loop over the running one. See
+        # _play_press_is_stop for why the label is the authority.
+        was = _play_state(state, handles)
+        stop = _play_press_is_stop(state, handles)
+        _play_trace(
+            "press -> %s from %r" % ("STOP" if stop else "START", was)
+        )
+        if stop:
             state.playing = False
             state.play_label = "play"
+            _play_trace("stopped -> %r" % (_play_state(state, handles),))
             if _PROFILE["enabled"]:
                 _profile_client_record("pause")
             state.flush()

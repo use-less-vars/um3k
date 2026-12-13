@@ -6054,3 +6054,158 @@ def test_a_burst_of_writes_during_a_held_render_ships_two_stills_and_the_last_on
     assert drawn == [1, writes, writes + 1], (
         f"the write after the burst drew {drawn!r}"
     )
+
+
+# --- WHY A PAUSE PRESS DID NOTHING -------------------------------------------
+#
+# The report these pin: "the pause button does not stop playback - I have to
+# press it twice". The button is drawn from ``state.play_label``; the handler
+# used to decide from ``state.playing`` alone, so a press landing while the two
+# disagreed took the FLAG's word: the button read "pause", the press STARTED a
+# second loop over the running one (no visible change), and the next press was
+# the one that stopped it.
+
+
+def test_a_press_on_a_button_that_reads_pause_stops_a_stale_flag(playback):
+    """A press STOPS when the label reads "pause", even with playing False.
+
+    This is the exact disagreement the report is made of, and the assertion that
+    separates the old handler from the new one: the old one looked only at
+    ``state.playing``, saw False here and started playback.
+    """
+    async def scenario() -> None:
+        handles, state, trigger = playback.handles, playback.state, playback.trigger
+        assert state.playing is False, "boot already left the page playing"
+        gen_before = int(handles.get("generation", 0))
+        # What the operator is looking at: a button that says Pause.
+        state.play_label = "pause"
+        state.playing = False
+        tasks_before = _other_tasks()
+        created = set()
+        try:
+            await asyncio.wait_for(trigger(), timeout=RETURN_TIMEOUT_S)
+            created = _other_tasks() - tasks_before
+            assert state.playing is False, (
+                "a press on a button reading 'pause' STARTED playback: the "
+                "handler decided from state.playing instead of the label, so the "
+                "press did nothing visible and the operator has to press twice"
+            )
+            assert state.play_label == "play", (
+                f"the label says {state.play_label!r} after a press that read "
+                "'pause': the operator cannot see that playback stopped"
+            )
+            assert int(handles["generation"]) == gen_before + 1, (
+                "the stop did not bump the generation counter, so a running loop "
+                "would never notice the press"
+            )
+            assert not created, (
+                f"the stop press scheduled {len(created)} play loop task(s)"
+            )
+        finally:
+            for task in created:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+            state.play_label = "play"
+
+    asyncio.run(scenario())
+
+
+def test_a_failed_draw_says_why_the_loop_left(playback, monkeypatch, capsys):
+    """A dead play loop leaves a trace naming the tick and the exception.
+
+    The loop runs as a task nobody awaits, so before this the only sign of its
+    death was "Task exception was never retrieved" at GC time. The one-line
+    "playback stopped" message is the contract the older test pins; this pins the
+    trace beside it, and that the state is left IDLE rather than lying.
+    """
+    def _boom(*_args, **_kwargs):
+        raise RuntimeError("draw failed")
+
+    monkeypatch.setattr(playback.app, "_volume_player_plan", _boom)
+
+    async def scenario() -> None:
+        handles, state, trigger = playback.handles, playback.state, playback.trigger
+        tasks_before = _other_tasks()
+        await asyncio.wait_for(trigger(), timeout=RETURN_TIMEOUT_S)
+        created = _other_tasks() - tasks_before
+        assert len(created) == 1, (
+            f"the play press scheduled {len(created)} tasks, expected exactly 1"
+        )
+        task = created.pop()
+        try:
+            deadline = asyncio.get_running_loop().time() + LOOP_EXIT_TIMEOUT_S
+            while not task.done() and asyncio.get_running_loop().time() < deadline:
+                await asyncio.sleep(0.01)
+            assert task.done(), (
+                "the play loop survived a draw that raises: a broken draw must "
+                "end playback, not spin on the same failure"
+            )
+        finally:
+            if not task.done():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+
+    asyncio.run(scenario())
+    err = capsys.readouterr().err
+    assert "[poc_app] playback stopped:" in err, (
+        "the loop died without the one-line message the log reader needs: "
+        + repr(err[-2000:])
+    )
+    assert "[poc_app] play: loop exit: tick" in err, (
+        "the loop died without saying WHICH tick and WHY it left: "
+        + repr(err[-2000:])
+    )
+
+
+def test_a_lost_frame_does_not_end_playback(playback, monkeypatch):
+    """A delivery failure keeps the clock; it does not stop the loop.
+
+    The tick step is patched to record ONE failed delivery and then raise - the
+    shape of a beat whose push never reached the page. The loop must still be
+    running with the button reading "pause" a few ticks later: a frozen picture
+    is not a reason to take the timeline out of the operator's hands. (The
+    delivery run is what tells this apart from a broken DRAW, which must stop:
+    see test_a_failed_draw_ends_playback_instead_of_hanging.)
+    """
+    app = playback.app
+
+    def _flaky_plan(*_args, **_kwargs):
+        app._delivery_record("play", False)
+        raise RuntimeError("push failed")
+
+    monkeypatch.setattr(app, "_volume_player_plan", _flaky_plan)
+    monkeypatch.setitem(app._DELIVERY_STATE, "failed", 0)
+
+    async def scenario() -> None:
+        handles, state, trigger = playback.handles, playback.state, playback.trigger
+        tasks_before = _other_tasks()
+        await asyncio.wait_for(trigger(), timeout=RETURN_TIMEOUT_S)
+        created = _other_tasks() - tasks_before
+        assert len(created) == 1, (
+            f"the play press scheduled {len(created)} tasks, expected exactly 1"
+        )
+        task = created.pop()
+        try:
+            await asyncio.sleep(0.15)
+            assert not task.done(), (
+                "a failed delivery ended playback: the picture is frozen but the "
+                "timeline is still the operator's, so the loop must keep its clock "
+                "and try again"
+            )
+            assert state.playing is True, (
+                "a failed delivery cleared state.playing"
+            )
+            assert state.play_label == "pause", (
+                f"a failed delivery left the label at {state.play_label!r}"
+            )
+        finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+            state.playing = False
+            state.play_label = "play"
+
+    asyncio.run(scenario())
+
