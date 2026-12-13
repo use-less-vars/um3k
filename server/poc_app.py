@@ -9718,6 +9718,274 @@ def _cut_clim_text(cut_clims: dict) -> str:
     return "cut colour ranges: " + ", ".join(parts)
 
 
+# ---------------------------------------------------------------------------
+# THE FIELD LAYER: actors live, data flows
+# ---------------------------------------------------------------------------
+#
+# WHY these exist: the cut panels, their edges and the port markers are a
+# function of the CUT POSITION and the dump, never of the instant. Rebuilding
+# them per frame threw away and re-created pyvista actors on every capture
+# change - a measured 155 ms median per such frame, against a 41.7 ms beat -
+# purely to obtain two numpy slices, 1.4k and 4.7k floats, that the volume in
+# memory already holds. So: build once per cut position, then repaint the
+# scalars of the SAME arrays.
+
+CUT_PANEL_SCALARS = "e_abs"
+#: One bar for the cut panels, and its own title: a bar title is pyvista's KEY,
+#: so sharing the plane bar's title would UNION two different ranges into one
+#: standing bar instead of replacing it.
+CUT_BAR_TITLE = "|E| at the cuts [V/m]"
+CUT_BAR_POSITION = (0.86, 0.06)
+
+
+def cut_bar_args() -> dict:
+    """``add_scalar_bar`` arguments for the cut panels' bar, title and geometry."""
+    return {
+        "title": CUT_BAR_TITLE,
+        "position_x": CUT_BAR_POSITION[0],
+        "position_y": CUT_BAR_POSITION[1],
+        "width": BAR_WIDTH,
+        "height": BAR_HEIGHT,
+        "vertical": True,
+    }
+
+
+def _cut_panel_lattice(layout: dict) -> tuple:
+    """The two cut panels' LATTICE from the layout alone: no data is read.
+
+    Reproduces exactly the images ``extract_subset`` used to return (see
+    :func:`_cut_layout`'s measured origins): the volume's samples are CELL
+    CENTRES, so a panel starts half a cell in on every axis it spans, and the
+    cut itself sits at ``y_mm`` / ``z_mm`` - which is already half a cell in
+    when the source is the volume.
+    """
+    cell = float(layout["cell_mm"])
+    dx = float(layout["dx_mm"])
+    x_lo = float(layout["x_lo_mm"])
+    n_x = int(layout["n_st"])
+    n_j = int(layout["n_j"])
+    n_k = int(layout["n_k"])
+    off = 0.5 * cell if layout.get("source") == "volume" else 0.0
+    return (
+        {
+            "axis": "y",
+            "dimensions": (n_x, 1, n_k),
+            "spacing": (dx, cell, cell),
+            "origin": (x_lo, float(layout["y_mm"]), off),
+            "j": int(layout["j"]),
+            "k": int(layout["k"]),
+            "n": n_x * n_k,
+        },
+        {
+            "axis": "z",
+            "dimensions": (n_x, n_j, 1),
+            "spacing": (dx, cell, cell),
+            "origin": (x_lo, off, float(layout["z_mm"])),
+            "j": int(layout["j"]),
+            "k": int(layout["k"]),
+            "n": n_x * n_j,
+        },
+    )
+
+
+def _cut_panel_steps(info: dict):
+    """The stored volume's OWN step axis, or None when it is not usable."""
+    try:
+        steps = np.asarray(info.get("e_abs_volume_step_index"), dtype=float).ravel()
+    except Exception:  # noqa: BLE001 - an unusable axis costs the blend, not the page
+        return None
+    if steps.size < 1 or not np.all(np.isfinite(steps)):
+        return None
+    volume = info.get("e_abs_volume")
+    if volume is not None and int(np.asarray(volume).shape[0]) != int(steps.size):
+        return None
+    return steps
+
+
+def _cut_panel_position(steps, position):
+    """``(lo, hi, t)``: the two captures bracketing ``position``, and how far.
+
+    ``t == 0.0`` means the instant IS the stored capture ``lo`` and the picture
+    is stored data; otherwise it is a blend of two stored captures and the page
+    says so. Sample-and-hold is what this replaces: it held the older capture
+    for the whole 100-step bucket, which is the "sticks, then jumps" the reader
+    reports.
+    """
+    n = int(steps.size)
+    if n < 1:
+        return 0, 0, 0.0
+    if n < 2:
+        return 0, 0, 0.0
+    lo = int(np.searchsorted(steps, float(position), side="right")) - 1
+    if lo < 0:
+        return 0, 1, 0.0
+    if lo >= n - 1:
+        return n - 1, n - 1, 0.0
+    span = float(steps[lo + 1] - steps[lo])
+    if not np.isfinite(span) or span <= 0.0:
+        return lo, lo, 0.0
+    t = (float(position) - float(steps[lo])) / span
+    return lo, lo + 1, max(0.0, min(1.0, t))
+
+
+def _cut_panel_slice(volume, which, axis, j, k):
+    """One cut through stored capture ``which``, as a 2-D ``|E|`` array."""
+    a = np.asarray(volume[int(which)], dtype=float)
+    if axis == "y":
+        return np.abs(a[:, int(j), :])
+    return np.abs(a[:, :, int(k)])
+
+
+def _build_field_layer(
+    plotter,
+    info: dict,
+    layout: dict,
+    clim,
+    cell_mm: float,
+    show_load: bool,
+    show_port: bool,
+    draw_markers,
+):
+    """Build the field layer ONCE: two cut panels, their edges, the port markers.
+
+    Returns an entry with the SAME keys the layer has always had, so
+    ``_volume_layer_drop`` keeps working untouched, or None when nothing could
+    be built and the picture must keep what it has.
+
+    ``draw_markers`` is the page's own port-plane drawer, handed in because it is
+    a closure of this page and this function is not.
+    """
+    import pyvista as pv  # deferred, as everywhere else in this module
+
+    try:
+        lattice = _cut_panel_lattice(layout)
+    except Exception as exc:  # noqa: BLE001 - a broken layout is not a lost server
+        print(f"[poc_app] cut panels not built: {exc}", file=sys.stderr)
+        return None
+    panels: list = []
+    actors: list = []
+    sheet_names: list = []
+    for spec in lattice:
+        try:
+            grid = pv.ImageData()
+            grid.dimensions = spec["dimensions"]
+            grid.spacing = spec["spacing"]
+            grid.origin = spec["origin"]
+            grid.point_data[CUT_PANEL_SCALARS] = np.zeros(int(spec["n"]), dtype=float)
+            grid.point_data.active_scalars_name = CUT_PANEL_SCALARS
+            before = set(plotter.actors)
+            actor = plotter.add_mesh(
+                grid,
+                scalars=CUT_PANEL_SCALARS,
+                cmap="turbo",
+                clim=clim,
+                show_scalar_bar=False,
+                smooth_shading=False,
+                # A FLAT field of values: a normal must not shade the very colour
+                # the reader is being asked to read off the bar.
+                lighting=False,
+                opacity=1.0,
+            )
+            plotter.add_mesh(
+                grid.outline(), color="black", line_width=2, render=False
+            )
+            names = [n for n in plotter.actors if n not in before]
+            sheet_names.extend(names)
+            actors.extend(plotter.actors[n] for n in names if n in plotter.actors)
+        except Exception as exc:  # noqa: BLE001 - one panel is not the picture
+            print(f"[poc_app] cut panel {spec['axis']} not drawn: {exc}", file=sys.stderr)
+            continue
+        spec["grid"] = grid
+        spec["actor"] = actor
+        panels.append(spec)
+    if not panels:
+        return None
+    # The port planes are STATIC (no frame argument): build them with the layer.
+    before_markers = set(plotter.actors)
+    try:
+        draw_markers(plotter, info, cell_mm, show_load, show_port)
+    except Exception as exc:  # noqa: BLE001 - markers are an overlay
+        print(f"[poc_app] port plane markers skipped: {exc}", file=sys.stderr)
+    marker_names = [n for n in plotter.actors if n not in before_markers]
+    actors.extend(plotter.actors[n] for n in marker_names if n in plotter.actors)
+    # ONE bar, reading the first panel's mapper, placed once and left standing.
+    _place_scalar_bar(
+        plotter,
+        title=CUT_BAR_TITLE,
+        mapper=panels[0]["actor"].mapper,
+        position=CUT_BAR_POSITION,
+    )
+    return {
+        "actors": actors,
+        "panels": panels,
+        "volume_actors": [],
+        "cut_actors": sheet_names,
+        "marker_actors": marker_names,
+        "clim": clim,
+        "clim_mode": VOLUME_CLIM_DEFAULT,
+        "cut_clims": {p["axis"]: clim for p in panels},
+    }
+
+
+def _paint_field_layer(entry: dict, volume, steps, position, fallback=None) -> bool:
+    """Repaint the panels for ONE instant: scalars only, no actor touched.
+
+    The blend happens on the SLICES, not on the volume: a linear blend at a
+    fixed cut is the same picture either way, and this touches 1.4k/4.7k floats
+    instead of 289k.
+
+    ``fallback`` is the stored capture to show when the position cannot be
+    resolved: a missing instant is stored data, never a blank panel.
+    """
+    # A dump may carry no usable step axis, or the page no timeline: then the
+    # stored capture IS the instant, and the panels show stored data rather than
+    # keeping the zeros they were built with.
+    if steps is None or position is None or fallback is None:
+        lo = hi = int(fallback if fallback is not None else 0)
+        t = 0.0
+    else:
+        lo, hi, t = _cut_panel_position(steps, position)
+    # Clamp to the captures that exist: a wrong axis must cost the blend, not
+    # the panel (an out-of-range index raises and leaves the old picture, which
+    # is worse than the last capture).
+    try:
+        n_cap = int(np.asarray(volume).shape[0])
+        lo = max(0, min(int(lo), n_cap - 1))
+        hi = max(0, min(int(hi), n_cap - 1))
+    except Exception:  # noqa: BLE001 - an unreadable shape is caught per panel
+        pass
+    for panel in entry.get("panels") or ():
+        grid = panel.get("grid")
+        if grid is None:
+            continue
+        try:
+            data = _cut_panel_slice(volume, lo, panel["axis"], panel["j"], panel["k"])
+            if t > 0.0 and hi != lo:
+                other = _cut_panel_slice(
+                    volume, hi, panel["axis"], panel["j"], panel["k"]
+                )
+                data = data + (other - data) * t
+            flat = np.ascontiguousarray(data.ravel(order="F"), dtype=float)
+            # WRITE THE EXISTING BUFFER when it is there: rebinding the array is
+            # a different, dearer thing (see _profile_sheet_begin), and the
+            # buffer is already the size this panel's lattice needs.
+            buf = grid.point_data[CUT_PANEL_SCALARS]
+            if buf is not None and int(buf.size) == int(flat.size):
+                buf[:] = flat
+            else:
+                grid.point_data[CUT_PANEL_SCALARS] = flat
+            grid.point_data.active_scalars_name = CUT_PANEL_SCALARS
+            grid.Modified()
+            panel["shown"] = (int(lo), int(hi), float(t))
+        except Exception as exc:  # noqa: BLE001 - keep the previous instant
+            print(
+                f"[poc_app] cut panel {panel['axis']} not painted: {exc}",
+                file=sys.stderr,
+            )
+            return False
+    return True
+
+
 def build_cut_sheets(info: dict, layout: dict) -> list:
     """Build the two cut sheets as one-sample-thick pyvista images.
 
@@ -17026,68 +17294,43 @@ def run_web_vis(
         # both modes and both ramps are swept - a bar left over from the other
         # mode would otherwise survive a mode change under a title nobody looks
         # for. ``_remove_scalar_bar`` is a no-op for a title that is not there.
-        for stale_title in _volume_bar_titles():
+        for stale_title in _volume_bar_titles() + (CUT_BAR_TITLE,):
             _remove_scalar_bar(plotter, stale_title)
 
     def _draw_volume_layer(index, mode, volume_frame=None) -> None:
-        """Draw the |E| volume layer for the CURRENT frame, or drop it.
+        """Paint the field picture for the CURRENT instant. Actors live, data flows.
 
-        WHY this is not part of ``_show``'s in-place rule: the animated sheets swap
-        one scalar array because their lattice never changes, but a frame of the
-        volume IS a different image - every nx*ny*nz sample on it changes - so the
-        volume is REBUILT. The rebuild is cached on
-        ``(page, frame, load, port, clim mode)``,
-        so a redraw that lands on the same frame (the frame slider moving inside
-        one saved volume step, or the app repainting for its own reasons) removes
-        and rebuilds nothing, and the actor count of this page cannot grow with the
-        number of frames watched.
+        WHAT IS BUILT and WHAT IS PAINTED: the two cut panels, their edges, the
+        port plane markers and the single colour bar are a function of the CUT
+        POSITION and the dump, so they are built once and kept in
+        ``handles["volume_layer"]``. The instant decides only the samples, so a
+        new frame writes into the panels' existing arrays and issues no actor
+        call at all: no ``add_mesh``, no ``add_volume``, no ``remove_actor``, no
+        ``add_scalar_bar``. A cut move rebuilds the geometry, because that is the
+        one event that changes it, and it is a control the reader drags.
 
-        WHICH colour range: ``state.volume_clim_mode``, normalised through
-        ``_volume_clim_mode`` so an absent or unknown value is the DEFAULT,
-        "global". The mode is part of that cache key ON PURPOSE - the entry
-        remembers the range it was painted on, so a mode change the key cannot
-        see would be a cache HIT and the layer would keep the old mode's clim
-        until the slider moved to another stored frame.
+        WHY the volume is no longer drawn as an actor: a translucent volume is
+        the dearest thing on the plotter and it cannot be repainted in place -
+        which is what forced the old rebuild-per-frame. The cuts ARE the |E|
+        picture now, on the recording's one colour range.
 
         WHEN the picture appears: this is called from ``_show`` just before its
-        single ``plotter.render()``, so a frame is on screen at the same moment the
-        sheets' frame is: one draw per tick, not two.
+        single ``plotter.render()``. Nothing here renders: the old body paid up
+        to six draws to put one frame on screen.
 
-        WHICH volume frame: the slider indexes the PLANE family's own frames -
-        the player's clock - while ``e_abs_volume`` is the decimated layer, one
-        capture every N-th plane frame. The two are joined by the steps actually
-        written into each array (``frame_index``/``frame_index_xcut`` against
-        ``e_abs_volume_step_index``), never by dividing a step by a stride: a
-        restart or a dropped sample leaves a non-uniform cadence behind, and
-        ``step // stride`` would then point at the wrong frame.
-
-        WHEN the caller already knows the volume frame - the player does, through
-        ``_volume_player_plan``, on every position it can map - it hands it in as
-        ``volume_frame`` and THAT frame is drawn: the NEAREST capture to the
-        plane frame on screen. It is not re-derived here on purpose: the fallback
-        below answers "the last capture at or before this step", which on its own
-        is a stale layer for every plane frame sitting between two captures, and
-        always painting that stale volume is the very desynchronisation the plan
-        exists to remove.
+        WHICH instant: ``volume_frame``/the timeline resolve the stored capture,
+        and the blend between the two captures bracketing it is taken on the
+        SLICES, not on the volume. ``entry["shown"]`` records ``(lo, hi, t)`` so
+        the page can say whether what is on screen is stored data or a blend.
         """
         try:
             info = page["info"]
             volume = info.get("e_abs_volume")
             if volume is None:
                 # A dump with no volume carries no layer: dropping a stale one is
-                # the whole job here, and a no-volume page is left as it was.
+                # the whole job, and a no-volume page is left as it was.
                 _volume_layer_drop()
                 return
-            entry = handles.get("volume_layer")
-            same_source = isinstance(entry, dict) and entry.get("source") is volume
-            # The reference the range is measured against, read ONCE per draw.
-            clim_mode = _volume_clim_mode(
-                getattr(state, "volume_clim_mode", VOLUME_CLIM_DEFAULT)
-            )
-            # The |E| frame for this position comes from the player when a
-            # caller hands one in, and otherwise from the timeline's ONE
-            # sample-and-hold - the same lookup the label uses, so the picture
-            # and the caption can never disagree about which capture this is.
             timeline = _timeline_for(info)
             if volume_frame is not None:
                 vol_frame = volume_frame
@@ -17106,142 +17349,16 @@ def run_web_vis(
                 )
                 return
             # The dump's OWN step at this position, read off the timeline's axis
-            # (``frame_index``), never ``position + 1``: the slider indexes
-            # recorded frames, and a restart or a dropped dump leaves the two
-            # disagreeing. This is what the layer's readout reports, so it is
-            # refreshed on a cache HIT as well as on a rebuild.
+            # (``frame_index``), never ``position + 1``.
             step = None if timeline is None else int(timeline.steps[timeline.clamp(index)])
             show_load = bool(getattr(state, "show_load_plane", True))
             show_port = bool(getattr(state, "show_port_plane", True))
-            # The cache key carries the TWO SWITCHES: the markers are part of this
-            # layer, so toggling one must rebuild it - and nothing else.
-            # WHY the MODE is part of this key: the entry remembers the range it
-            # was painted on, so a mode change the key cannot see is a cache HIT
-            # - the layer keeps the old mode's clim until the slider reaches
-            # another stored frame, and the control looks dead.
-            # WHY the CUT is part of this key too: the two sheets are actors of
-            # this layer, so a moved cut must rebuild it - a HIT would leave the
-            # sheets where the previous draw put them and the slider would look
-            # dead.
-            # Read ONCE here, so the key below and every ``_cut_layout`` call
-            # in this function cannot disagree about which cut is on screen.
             cut_y = getattr(state, "cut_y", None)
             cut_z = getattr(state, "cut_z", None)
-            volume_key = (page.get("path"), vol_frame, clim_mode)
-            cut_key = (page.get("path"), vol_frame, cut_y, cut_z)
-            key = (
-                page.get("path"),
-                vol_frame,
-                show_load,
-                show_port,
-                cut_y,
-                cut_z,
-                clim_mode,
-            )
-            if same_source and entry.get("key") == key:
-                # WHY the step is rewritten on a HIT: ``step`` is the sim time this
-                # layer is showing, and MANY frame-slider positions map onto ONE
-                # stored volume frame - a bucket of ``dump_stride *
-                # volume_stride`` steps. Returning here without refreshing it left
-                # the entry naming the step of the FIRST draw in the bucket, so a
-                # readout fed from it froze for the whole bucket: a silent lie
-                # about simulation time. Nothing is rebuilt - only the one field
-                # the hit made stale is refreshed, with the SAME value the rebuild
-                # below would have stored (a lookup through ``frame_index``, never
-                # ``index + 1``).
-                entry["step"] = step
-                _timing_mark("layer_hit")
-                return
-            # WHY a cut-only PASS and not a rebuild: the cut sliders are the one
-            # control a reader DRAGS, and moving them cannot change the |E|
-            # volume - same dump, same frame, same range - only the two sheets.
-            # Rebuilding the volume anyway cost a measured 22 ms median / 91 ms
-            # max per slider step, which is what turned a drag into seconds of
-            # lag. So a move that only shifts the cut drops the SHEETS and
-            # leaves the volume actor, its bar and the port markers standing.
-            cut_only = (
-                same_source
-                and entry.get("clim_mode") == clim_mode
-                and entry.get("volume_key") == volume_key
-                and entry.get("cut_key") != cut_key
-                and bool(entry.get("cut_actors"))
-            )
-            if cut_only:
-                _timing_mark("cut_only_start")
-                for _name in entry.get("cut_actors") or ():
-                    _actor = plotter.actors.get(_name)
-                    if _actor is None:
-                        continue
-                    try:
-                        plotter.remove_actor(_actor, render=False)
-                    except Exception as exc:  # noqa: BLE001 - a stale sheet is not fatal
-                        print(
-                            f"[poc_app] stale cut sheet kept: {exc}", file=sys.stderr
-                        )
-                layout = _cut_layout(info, cut_y, cut_z)
-                _before_cuts = set(plotter.actors)
-                cuts_drawn, _cut_clims = _draw_volume_sheets(plotter, info, layout)
-                sheet_names = [n for n in plotter.actors if n not in _before_cuts]
-                if not cuts_drawn:
-                    # A redraw that drew nothing must not leave the entry
-                    # claiming sheets the screen no longer has: drop the whole
-                    # layer and let the next draw rebuild it.
-                    _volume_layer_drop()
-                    return
-                _kept = list(entry.get("volume_actors") or ()) + list(
-                    entry.get("marker_actors") or ()
-                )
-                handles["volume_layer"] = {
-                    "actors": [
-                        plotter.actors[name]
-                        for name in _kept + sheet_names
-                        if name in plotter.actors
-                    ],
-                    "source": volume,
-                    "clim": entry.get("clim"),
-                    "clim_mode": clim_mode,
-                    "key": key,
-                    "volume_key": volume_key,
-                    "cut_key": cut_key,
-                    "volume_actors": entry.get("volume_actors"),
-                    "cut_actors": sheet_names,
-                    "marker_actors": entry.get("marker_actors"),
-                    "frame": vol_frame,
-                    "step": step,
-                }
-                try:
-                    plotter.render()
-                except Exception as exc:  # noqa: BLE001 - a lost frame is not a lost server
-                    print(f"[poc_app] render skipped: {exc}", file=sys.stderr)
-                _timing_mark("cut_only_end", sheet_actors=len(sheet_names))
-                return
-
-            _timing_mark("miss_start")
-            _volume_layer_drop()
-            _timing_mark("miss_drop")
-            # The remembered range, reused ONLY on the reference it was measured
-            # against: the whole-recording range is one number for every frame of
-            # the recording (which is why it is remembered at all), a per-frame
-            # range belongs to the frame it came from, and a range measured under
-            # the OTHER mode is a different reference entirely. Everything else
-            # is re-resolved here, so a mode change never inherits the old mode's
-            # floor through the memo.
-            reusable = (
-                same_source
-                and entry.get("clim_mode") == clim_mode
-                and (
-                    clim_mode != VOLUME_CLIM_PER_FRAME
-                    or entry.get("frame") == vol_frame
-                )
-            )
-            # WHY the WHOLE volume in the DEFAULT mode and not the frame: the
-            # frames are one recording, and a range measured per frame would
-            # paint the recorded decay away - the exact lie the sheets refuse.
-            # "per_frame" is the SELECTABLE exception: same 60 dB span, and its
-            # reference is the frame's own peak.
-            clim = entry.get("clim") if reusable else None
-            if clim is None:
-                clim = _volume_clim_for(volume, vol_frame, clim_mode)
+            # ONE range for the whole recording, resolved the same way every
+            # time: a per-frame range would renormalise each frame to its own
+            # peak and paint the recorded decay away.
+            clim = _volume_abs_global_clim(volume)
             if clim is None:
                 print(
                     "[poc_app] |E| volume layer skipped: "
@@ -17249,83 +17366,51 @@ def run_web_vis(
                     file=sys.stderr,
                 )
                 return
-            # The |E| image FIRST: ``_cut_layout`` and ``_volume_cut_sheets`` both
-            # resolve their dims through the memo this seeds, so the cuts land on
-            # exactly the lattice the volume was just built on.
-            if _volume_frame_grid(info, vol_frame, cell_mm, clim) is None:
-                print(
-                    "[poc_app] |E| volume layer skipped: "
-                    "the frame grid could not be built",
-                    file=sys.stderr,
-                )
-                return
-            # The cut follows the page's sliders (``state.cut_y`` / ``cut_z``,
-            # wired at :15830). ``None`` - a page that never set them - means the
-            # middle, and ``_cut_layout`` clamps both itself (:8958-8967), so a
-            # stale index cannot reach the subset.
+            cell_mm = _cell_mm(info)
             layout = _cut_layout(info, cut_y, cut_z)
-            before = set(plotter.actors)
-            _timing_mark("miss_actors_before", actors_before=len(before))
-            # WHY the two builders are MUTED here: each ends in its own
-            # ``plotter.render()`` - ``_draw_volume_scene`` issues three and
-            # ``_draw_port_plane_markers`` two - and ``_show`` draws ONCE more as
-            # soon as this returns. Unmuted, one miss paid six full frames to put
-            # one picture on screen, five of them of a half-built layer nobody
-            # ever saw. ``render`` is silenced for the duration of these two calls
-            # ONLY, restored in ``finally`` so no later path inherits the mute, and
-            # the single draw they were asking for is issued below, once the layer
-            # is whole.
-            _real_render = plotter.render
-            plotter.render = lambda *args, **kwargs: None
-            try:
-                _timing_mark("miss_scene_start")
-                _draw_volume_field(
+            # The ONLY things that change the geometry. The instant is not one.
+            build_key = (
+                page.get("path"),
+                layout.get("source"),
+                int(layout["j"]),
+                int(layout["k"]),
+                show_load,
+                show_port,
+                clim,
+            )
+            entry = handles.get("volume_layer")
+            if (
+                not isinstance(entry, dict)
+                or entry.get("source") is not volume
+                or entry.get("build_key") != build_key
+                or not entry.get("panels")
+            ):
+                _timing_mark("build_start")
+                _volume_layer_drop()
+                entry = _build_field_layer(
                     plotter,
                     info,
-                    grid=None,
-                    cell_mm=cell_mm,
-                    clim_override=clim,
-                    # The bar has to say which window this range was measured over,
-                    # and the mode is the only place that knows.
-                    clim_mode=clim_mode,
+                    layout,
+                    clim,
+                    cell_mm,
+                    show_load,
+                    show_port,
+                    _draw_port_plane_markers,
                 )
-                volume_names = [n for n in plotter.actors if n not in before]
-                _timing_mark("miss_scene_end")
-                _after_volume = set(plotter.actors)
-                cuts_drawn, _cut_clims = _draw_volume_sheets(plotter, info, layout)
-                sheet_names = [n for n in plotter.actors if n not in _after_volume]
-                _after_sheets = set(plotter.actors)
-                _timing_mark("miss_markers_start")
-                _draw_port_plane_markers(plotter, info, cell_mm, show_load, show_port)
-                marker_names = [n for n in plotter.actors if n not in _after_sheets]
-                _timing_mark("miss_markers_end", actors_after=len(plotter.actors))
-            finally:
-                plotter.render = _real_render
-            # THE one draw the muted builders were asking for. Guarded like the
-            # rest of the layer: a failed render is one lost frame, not a lost
-            # server.
-            try:
-                plotter.render()
-            except Exception as exc:  # noqa: BLE001 - the layer is an EXTRA
-                print(f"[poc_app] render skipped: {exc}", file=sys.stderr)
-            handles["volume_layer"] = {
-                "actors": [
-                    plotter.actors[name]
-                    for name in volume_names + sheet_names + marker_names
-                    if name in plotter.actors
-                ],
-                "volume_key": volume_key,
-                "cut_key": cut_key,
-                "volume_actors": volume_names,
-                "cut_actors": sheet_names,
-                "marker_actors": marker_names,
-                "source": volume,
-                "clim": clim,
-                "clim_mode": clim_mode,
-                "key": key,
-                "frame": vol_frame,
-                "step": step,
-            }
+                if entry is None:
+                    return
+                entry["source"] = volume
+                entry["build_key"] = build_key
+                entry["key"] = build_key
+                entry["volume_key"] = build_key
+                entry["cut_key"] = (page.get("path"), cut_y, cut_z)
+                handles["volume_layer"] = entry
+                _timing_mark("build_end", panels=len(entry.get("panels") or ()))
+            entry["frame"] = vol_frame
+            entry["step"] = step
+            _timing_mark("paint_start")
+            _paint_field_layer(entry, volume, _cut_panel_steps(info), step, vol_frame)
+            _timing_mark("paint_end")
         except Exception as exc:  # noqa: BLE001 - the layer is an EXTRA
             print(f"[poc_app] |E| volume layer skipped: {exc}", file=sys.stderr)
 
