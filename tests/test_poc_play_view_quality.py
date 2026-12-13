@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import ast
 import inspect
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -831,3 +832,112 @@ def test_a_play_pair_that_is_the_drag_pair_yields_to_nothing(capsys):
     assert _writes(helper) == [("write", 30, 0.5)], (
         f"a foreign pair was not put back when the pairs coincide: {helper.events!r}"
     )
+
+
+# ---------------------------------------------------------------------------
+# h) THE RECOGNIZED PAIR IS THE PAIR WE HANDED THE CLIENT.
+# ---------------------------------------------------------------------------
+#
+# ``_interactive_view_kwargs`` CAPS the interactive quality at
+# ``_INTERACTIVE_QUALITY``, so a run with ``--image-quality 20`` tells the page
+# 20/0.50 - and 20/0.50 is what ``startInteraction`` then writes into the delivery
+# slot. Recognizing a drag by equality with the CONSTANTS therefore went dead
+# exactly where the run had asked for the cheapest frames: the yield stopped
+# happening and playback fought the hand again, silently. The pair is now computed
+# once (``_drag_pair``), handed over, and RECORDED, so what play recognizes is by
+# construction what we sent - not a second guess at it.
+
+@contextmanager
+def _built_with(quality=None):
+    """Build a view's drag kwargs and put the recorded pair back afterwards.
+
+    ``_interactive_view_kwargs`` RECORDS the pair it hands over, so a test that
+    builds one must not leave that record behind for the next test to trip over.
+    """
+    saved = app._BROWSER_INTERACTIVE_PAIR
+    try:
+        yield app._interactive_view_kwargs(quality)
+    finally:
+        app._BROWSER_INTERACTIVE_PAIR = saved
+
+
+def test_a_default_run_recognizes_the_pair_it_handed_the_view(capsys):
+    """No --image-quality: the drag pair is the constants, and it is honoured."""
+    with _built_with(None) as kwargs:
+        assert app._browser_interactive_pair() == (30.0, 0.5), (
+            "a default run handed the view 30/0.50 and play recognizes "
+            f"{app._browser_interactive_pair()}"
+        )
+        assert (kwargs["interactive_quality"], kwargs["interactive_ratio"]) == (
+            30, 0.5,
+        ), kwargs
+
+        helper = _Helper(current={"quality": 30, "ratio": 0.5})
+        view = _play_pair_view(helper)
+        app._reassert_play_quality(view)
+        assert _writes(helper) == [], (
+            f"the default drag pair was fought: {helper.events!r}"
+        )
+    assert helper.current == {"quality": 30, "ratio": 0.5}, helper.current
+    assert "for an interaction" in capsys.readouterr().err
+
+
+def test_a_run_below_the_default_quality_still_recognizes_its_own_drag(capsys):
+    """--image-quality 20 sends 20/0.50: THAT is the drag; 30/0.50 is a stranger."""
+    with _built_with(20):
+        assert app._browser_interactive_pair() == (20.0, 0.5), (
+            "the recognized pair did not follow the capped quality "
+            f"({app._browser_interactive_pair()}), so this run's own drag is "
+            "fought tick by tick - and nothing says so"
+        )
+        helper = _Helper(current={"quality": 20, "ratio": 0.5})
+        view = _play_pair_view(helper)
+        for _ in range(3):
+            app._reassert_play_quality(view)
+
+        assert _writes(helper) == [], (
+            f"the 20/0.50 drag was overridden with the play pair: {helper.events!r}"
+        )
+        assert helper.current == {"quality": 20, "ratio": 0.5}, helper.current
+        err = capsys.readouterr().err
+        assert "20/0.50" in err, (
+            f"the honoured line quotes a pair this run never sent: {err!r}"
+        )
+
+        # The constants are NOT this run's drag pair: an old 30/0.50 write is just
+        # another foreign pair, and the play pair goes back over it.
+        helper.current = {"quality": 30, "ratio": 0.5}
+        helper.events.clear()
+        app._reassert_play_quality(view)
+        assert _writes(helper) == [("write", 70, 1.0)], (
+            "a pair this run never wrote was honoured as a drag, so the yield now "
+            f"fires on the wrong number: {helper.events!r}"
+        )
+
+
+@pytest.mark.parametrize("quality", [None, 20, 30, 90])
+def test_what_play_recognizes_is_exactly_what_the_view_was_built_with(quality):
+    """Read off the kwargs themselves, so the two sides cannot drift apart again."""
+    with _built_with(quality) as kwargs:
+        handed = (
+            float(kwargs["interactive_quality"]),
+            float(kwargs["interactive_ratio"]),
+        )
+        assert app._browser_interactive_pair() == handed, (
+            f"we handed the view {handed} and play recognizes "
+            f"{app._browser_interactive_pair()}: the min() rule is spelled twice, "
+            "and the copy that drifts is the one that stops yielding"
+        )
+
+
+def test_with_no_view_built_the_pair_falls_back_to_the_drag_constants():
+    """A caller before any view exists gets a pair, not None and not a raise."""
+    saved = app._BROWSER_INTERACTIVE_PAIR
+    app._BROWSER_INTERACTIVE_PAIR = None
+    try:
+        assert app._browser_interactive_pair() == (
+            float(app._INTERACTIVE_QUALITY),
+            float(app._INTERACTIVE_RATIO),
+        ), "the fallback is not the pair a view with nothing asked for would get"
+    finally:
+        app._BROWSER_INTERACTIVE_PAIR = saved

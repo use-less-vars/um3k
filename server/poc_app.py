@@ -4912,9 +4912,10 @@ def _reassert_play_quality(view_handle, *, site="show"):
             # line per tick would be 24/s of the same sentence.
             record["pair"] = observed
             record["interactions"] = int(record.get("interactions", 0)) + 1
+            drag_quality, drag_ratio = _browser_interactive_pair()
             print(
                 f"[poc_app] play: the browser took the view quality for an "
-                f"interaction ({_INTERACTIVE_QUALITY}/{_INTERACTIVE_RATIO:.2f} "
+                f"interaction ({drag_quality:g}/{drag_ratio:.2f} "
                 f"at {site}) - honoured, the play pair left unasserted",
                 file=sys.stderr,
             )
@@ -5069,17 +5070,51 @@ _INTERACTIVE_QUALITY = 30
 _STILL_RATIO = 1.0
 
 
+# WHAT WE ACTUALLY TOLD THE CLIENT: the interactive pair ``_interactive_view_kwargs``
+# handed the view that is running, recorded where that pair is computed (None until a
+# view has been built). Reading it back is the only honest way to recognize the pair
+# the browser writes on ``startInteraction``: the rule CAPS the quality at
+# ``_INTERACTIVE_QUALITY``, so a run that asked for a lower ``--image-quality`` tells
+# the client its OWN number (20, not 30) - and a constant would never recognize that.
+_BROWSER_INTERACTIVE_PAIR = None
+
+
+def _drag_pair(quality=None):
+    """The ONE rule for the pair the client is told to DRAG with.
+
+    The interactive quality is the configured still quality CAPPED at
+    ``_INTERACTIVE_QUALITY`` - capped, never raised, so a run that asked for a lower
+    quality keeps its own number - and the ratio is the drag ratio unchanged.
+
+    Both halves of the drag bargain come from here and nowhere else: the kwargs the
+    view is BUILT with, and the pair play recognizes as "there is a hand on the
+    view". Two places spelling this rule out is how they drift apart, and a drag
+    that is no longer recognized is fought tick by tick again - silently.
+    """
+    interactive_quality = _INTERACTIVE_QUALITY
+    if quality is not None:
+        interactive_quality = min(int(quality), _INTERACTIVE_QUALITY)
+    return (float(interactive_quality), float(_INTERACTIVE_RATIO))
+
+
 def _browser_interactive_pair():
     """The pair the BROWSER's own client writes when a drag starts.
 
-    ONE source for it, and it is the pair the view was BUILT with: the same
-    ``_INTERACTIVE_*`` constants ``_interactive_view_kwargs`` sends as
-    ``interactive_quality``/``interactive_ratio`` are what trame-vtk's
-    ``startInteraction`` writes into the delivery slot, so recognizing this pair is
-    recognizing the client asking for cheap frames mid-drag (see
-    ``_reassert_play_quality``).
+    ONE source for it, and it is the pair the view was BUILT with:
+    ``_interactive_view_kwargs`` computes it with ``_drag_pair`` and RECORDS it in
+    ``_BROWSER_INTERACTIVE_PAIR``, and those exact numbers are what it hands over as
+    ``interactive_quality``/``interactive_ratio`` - i.e. what trame-vtk's
+    ``startInteraction`` writes into the delivery slot. Recognizing this pair is
+    therefore recognizing the client asking for cheap frames mid-drag (see
+    ``_reassert_play_quality``), whatever ``--image-quality`` this run chose.
+
+    No view built yet (a unit test, an early caller) is not a failure: such a view
+    would be built with ``_drag_pair()`` and nothing asked for, so that is the pair
+    to report.
     """
-    return (float(_INTERACTIVE_QUALITY), float(_INTERACTIVE_RATIO))
+    if _BROWSER_INTERACTIVE_PAIR is not None:
+        return _BROWSER_INTERACTIVE_PAIR
+    return _drag_pair()
 
 # THE PLAY KNOBS: what a PLAYBACK TICK costs, as opposed to what a drag costs.
 # The measured tick is 26.5 ms against a 41.7 ms grid, so the headroom the drag
@@ -5143,13 +5178,18 @@ def _interactive_view_kwargs(quality=None):
     Interpolated at CONSTRUCTION because a trame widget only forwards a property
     it was built with (see ``_image_view_kwargs``); assigning one after the
     layout HTML exists never reaches the page.
+
+    The pair handed over here is computed ONCE, by ``_drag_pair``, and RECORDED in
+    ``_BROWSER_INTERACTIVE_PAIR``: these are the numbers the page will write back on
+    ``startInteraction``, so a run whose quality this rule capped below the default
+    is still recognizable as a DRAG instead of looking like a foreign pair to fight.
     """
-    interactive_quality = _INTERACTIVE_QUALITY
-    if quality is not None:
-        interactive_quality = min(int(quality), _INTERACTIVE_QUALITY)
+    global _BROWSER_INTERACTIVE_PAIR
+    _BROWSER_INTERACTIVE_PAIR = _drag_pair(quality)
+    interactive_quality, interactive_ratio = _BROWSER_INTERACTIVE_PAIR
     return {
-        "interactive_ratio": _INTERACTIVE_RATIO,
-        "interactive_quality": interactive_quality,
+        "interactive_ratio": interactive_ratio,
+        "interactive_quality": int(interactive_quality),
         "still_ratio": _STILL_RATIO,
     }
 
