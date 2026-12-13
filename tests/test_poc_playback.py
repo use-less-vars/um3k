@@ -4556,7 +4556,7 @@ def test_booted_field_page_emits_the_cut_row_once(field_page):
 
 
 # =============================================================================
-# The cut row's EMITTER: the two sliders, and the label-only fallbacks
+# The cut row's EMITTER: the three sliders, and the label-only fallbacks
 # =============================================================================
 # ``_emit_cut_sliders`` is the function the centre column calls for a
 # plane-stack page (server/um3k_panels.py, build_center_panel).  It is a plain
@@ -4597,14 +4597,19 @@ def _cut_slider_fakes():
 
 
 def test_emit_cut_sliders_builds_two_sliders_between_their_labels():
-    """If this fails, the two cut sliders are not bound to the page's cut axes.
+    """If this fails, the cut row is not bound to the page's cut axes.
 
-    The row is ``y cut`` / the y slider / ``z cut`` / the z slider / the caption,
-    and each slider carries the sample range the page opened on: ``n_j - 1`` and
-    ``n_k - 1`` bounded at 0, one sample per step, bound to ``cut_y`` / ``cut_z``
-    at the state the page is holding.  A transposed ``(n_j, n_k)`` shows up as the
-    two ``max`` values swapping; a slider that lost its ``v_model`` would move
-    nothing when dragged.
+    The row is ``x cut [mm]`` / the x slider / ``y cut`` / the y slider /
+    ``z cut`` / the z slider / the caption.  The y and z sliders carry the
+    sample range the page opened on: ``n_j - 1`` and ``n_k - 1`` bounded at 0,
+    one sample per step, bound to ``cut_y`` / ``cut_z`` at the state the page is
+    holding.  A transposed ``(n_j, n_k)`` shows up as the two ``max`` values
+    swapping; a slider that lost its ``v_model`` would move nothing when dragged.
+
+    The x slider is the third axis and is NOT a sample count: it writes the same
+    ``solve_xcut_mm`` key the setup column's "Cut plane x [mm]" field writes (one
+    value, two widgets), so it spans millimetres - here the solve default, since
+    this fake page carries no dump to read an axis off.
     """
     import poc_app as app
 
@@ -4620,14 +4625,32 @@ def test_emit_cut_sliders_builds_two_sliders_between_their_labels():
         "VLabel",
         "VSlider",
         "VLabel",
+        "VSlider",
+        "VLabel",
     ], f"the cut row built {[name for name, _a, _k in calls]!r}"
-    assert calls[0][1] == ("y cut",), f"the y label says {calls[0][1]!r}"
-    assert calls[2][1] == ("z cut",), f"the z label says {calls[2][1]!r}"
+    assert calls[0][1] == ("x cut [mm]",), f"the x label says {calls[0][1]!r}"
+    assert calls[2][1] == ("y cut",), f"the y label says {calls[2][1]!r}"
+    assert calls[4][1] == ("z cut",), f"the z label says {calls[4][1]!r}"
     assert calls[-1][1] == ("{{ cut_label }}",), (
         f"the row does not end on the caption: {calls[-1][1]!r}"
     )
 
-    y_kwargs = calls[1][2]
+    x_kwargs = calls[1][2]
+    assert x_kwargs["v_model"][0] == "solve_xcut_mm", (
+        "the x slider is bound to "
+        f"{x_kwargs['v_model']!r}, not to the solve's own cut key"
+    )
+    assert (x_kwargs["min"], x_kwargs["max"], x_kwargs["step"]) == (
+        0.0,
+        20.4,
+        0.1,
+    ), (
+        "the x slider does not span millimetres from 0 to the solve default: "
+        f"min={x_kwargs['min']!r} max={x_kwargs['max']!r} "
+        f"step={x_kwargs['step']!r}"
+    )
+
+    y_kwargs = calls[3][2]
     assert y_kwargs["v_model"] == ("cut_y", 6), (
         f"the y slider is bound to {y_kwargs['v_model']!r}, not the live cut"
     )
@@ -4637,7 +4660,7 @@ def test_emit_cut_sliders_builds_two_sliders_between_their_labels():
         f"step={y_kwargs['step']!r}"
     )
 
-    z_kwargs = calls[3][2]
+    z_kwargs = calls[5][2]
     assert z_kwargs["v_model"] == ("cut_z", 2), (
         f"the z slider is bound to {z_kwargs['v_model']!r}, not the live cut"
     )

@@ -11122,6 +11122,50 @@ def _on_cut_change(
     _push_still(handles.get("view"), "cut")
 
 
+def _xcut_span_mm(info):
+    """``(0.0, hi)`` - the mm span of the header's x-cut slider.
+
+    WHY millimetres and not samples: unlike the y/z cuts, which index the sheets
+    already on screen, the x cut is the NEXT solve's near cut plane, and the solve
+    form asks for that plane in mm (``SOLVE_DEFAULT_XCUT_MM``, :14776). ``hi`` is
+    the far face of the grid the dump carries: the last station of
+    ``info["x_mm"]`` when the dump lists them, else the volume's own ``nx``
+    cells at ``_cell_mm`` each, else that same solve default - so a page whose
+    dump says nothing about x still gets a slider spanning the plane it would
+    solve on. Never raises: this only sets a slider's bounds.
+    """
+    hi = None
+    try:
+        stations = info["x_mm"] if info is not None else None
+    except (AttributeError, TypeError, KeyError, IndexError):
+        stations = None
+    if stations is not None:
+        try:
+            finite = [
+                float(value)
+                for value in list(stations)
+                if math.isfinite(float(value))
+            ]
+        except (AttributeError, TypeError, ValueError, KeyError):
+            finite = []
+        if finite:
+            hi = max(finite)
+    if hi is None:
+        try:
+            dims = _volume_grid_dims(info)
+            if dims is not None and int(dims[0]) > 0:
+                hi = int(dims[0]) * _cell_mm(info)
+        except (AttributeError, TypeError, ValueError, KeyError, ZeroDivisionError):
+            hi = None
+    try:
+        hi = float(hi)
+    except (TypeError, ValueError):
+        hi = float(SOLVE_DEFAULT_XCUT_MM)
+    if not math.isfinite(hi) or hi <= 0.0:
+        hi = float(SOLVE_DEFAULT_XCUT_MM)
+    return 0.0, hi
+
+
 def _emit_cut_sliders(
     missing_widgets,
     placeholder,
@@ -11150,6 +11194,30 @@ def _emit_cut_sliders(
             html_div("{{ cut_label }}")
         return
     try:
+        # THE X CUT: the row's third axis, in MILLIMETRES - the same key, meaning
+        # and units as the setup column's "Cut plane x [mm]" field (:18551),
+        # because it IS that value: two widgets, one state key
+        # (``solve_xcut_mm``), no handler in between. Emitted FIRST so the row
+        # reads x, y, z. y and z stay SAMPLES because they move the sheets
+        # already on screen, while x names the plane the NEXT solve will cut.
+        x_lo, x_hi = _xcut_span_mm(info)
+        try:
+            x_default = float(getattr(state, "solve_xcut_mm", SOLVE_DEFAULT_XCUT_MM))
+        except (TypeError, ValueError):
+            x_default = float(SOLVE_DEFAULT_XCUT_MM)
+        if not math.isfinite(x_default):
+            x_default = float(SOLVE_DEFAULT_XCUT_MM)
+        x_default = min(max(x_default, x_lo), x_hi)
+        widgets["VLabel"]("x cut [mm]")
+        widgets["VSlider"](
+            v_model=("solve_xcut_mm", x_default),
+            min=x_lo,
+            max=x_hi,
+            step=0.1,
+            thumb_label=True,
+            hide_details=True,
+            style="max-width: 200px; margin: 0 10px;",
+        )
         widgets["VLabel"]("y cut")
         widgets["VSlider"](
             v_model=("cut_y", int(state.cut_y)),
@@ -19894,59 +19962,7 @@ def run_web_vis(
             print(
                 f"[poc_app] cell edge toggle unavailable: {exc}", file=sys.stderr
             )
-        # The |E| volume layer's box: the first control on this panel that changes
-        # what a MODULE-level draw function paints, rather than what one closure
-        # paints. Same (state_name, default) binding as the three above, but the
-        # default is asked of the ONE reader (:1128) at EMIT time rather than
-        # taken from the module constant: the box must start telling the truth
-        # about the picture it is beside, and that picture is whatever the page
-        # policy and the environment decided.
-        #
-        # Emitted ONLY where the dump carries a volume: ``_draw_volume_layer``
-        # (:16728) drops whatever layer is on screen and paints nothing when
-        # ``e_abs_volume`` is absent, so a page without one must not be handed a
-        # switch for a picture it cannot draw. ``info`` is ``run_web_vis``'s own
-        # dump parameter (:15310), rebound to the live page at :15484, so at
-        # emit time it IS the page's dump.
-        if info.get("e_abs_volume") is not None:
-            try:
-                checkbox_cls(
-                    v_model=("show_volume_layer", _volume_layer_enabled()),
-                    label="|E| volume (3-D)",
-                    hide_details=True,
-                    style="padding: 2px 0;",
-                )
-            except Exception as exc:  # noqa: BLE001 - a toggle is never the page
-                print(
-                    f"[poc_app] volume layer toggle unavailable: {exc}",
-                    file=sys.stderr,
-                )
-            # ... and HOW FAR IT IS SEEN THROUGH, beside the box that asks for it.
-            # A SLIDER for the same reason the substrate's is one: the volume
-            # annotates the field it encloses, so how far it is read THROUGH is a
-            # matter of degree, and the operator is the one reading it. Emitted
-            # under the SAME volume gate as the box above - a page with no volume
-            # has nothing to make transparent - and probed and wrapped like every
-            # sibling here: a build without VSlider loses the slider, not the
-            # panel.
-            try:
-                opacity_slider_cls = getattr(widgets_module, "VSlider", None)
-                if opacity_slider_cls is None:
-                    raise RuntimeError("this build has no VSlider")
-                opacity_slider_cls(
-                    v_model=("volume_opacity", _volume_opacity()),
-                    min=0.0,
-                    max=1.0,
-                    step=0.02,
-                    label="|E| volume opacity",
-                    hide_details=True,
-                    style="padding: 2px 0;",
-                )
-            except Exception as exc:  # noqa: BLE001 - a slider is never the page
-                print(
-                    f"[poc_app] volume opacity slider unavailable: {exc}",
-                    file=sys.stderr,
-                )
+
         # The substrate's opacity. A SLIDER and not a box: the slab is drawn over
         # the field it annotates, so how far it is seen THROUGH is a matter of
         # degree, and the operator is the one reading it. Probed and wrapped like
@@ -20013,6 +20029,83 @@ def run_web_vis(
             )
         except Exception as exc:  # noqa: BLE001 - a note is never the page
             print(f"[poc_app] plane note unavailable: {exc}", file=sys.stderr)
+
+    def _emit_volume_layer_controls() -> None:
+        """The |E| volume's two controls: the box that turns it on, its opacity.
+
+        SPLIT OUT of :func:`_emit_vector_toggle` rather than left beside it, and
+        that split IS the fix: the right column's tabs hide four of the five
+        panels, and the vector toggle is emitted INSIDE the Modes tab, so a
+        reader who never selects that tab never saw the box that turns the 3-D
+        volume on - the operator's "no opacity slider" report. Emitted once by
+        ``build_right_panel`` (server/um3k_panels.py) ABOVE the tab container, so
+        both layouts - tabbed and no-VTabs - get exactly one copy.
+
+        Emitted ONLY where the dump carries a volume: ``_draw_volume_layer``
+        (:16728) drops whatever layer is on screen and paints nothing when
+        ``e_abs_volume`` is absent, so a page without one must not be handed a
+        switch for a picture it cannot draw. ``info`` is ``run_web_vis``'s own
+        dump parameter (:15310), rebound to the live page at :15484, so at
+        emit time it IS the page's dump.
+
+        Probed HERE, for the picker's own reason: a build without VCheckbox is
+        supposed to lose the BOX, not the column, so it says so loudly; a build
+        without VSlider loses the slider and the panel keeps the box.
+        """
+        if info.get("e_abs_volume") is None:
+            return
+        # The box: the first control on the page that changes what a
+        # MODULE-level draw function paints, rather than what one closure
+        # paints. Same (state_name, default) binding as the toggles above, but
+        # the default is asked of the ONE reader (:1128) at EMIT time rather
+        # than taken from the module constant: the box must start telling the
+        # truth about the picture it is beside, and that picture is whatever the
+        # page policy and the environment decided.
+        checkbox_cls = getattr(widgets_module, "VCheckbox", None)
+        if checkbox_cls is None:
+            print(
+                "[poc_app] volume layer toggle unavailable: this build has no "
+                "VCheckbox",
+                file=sys.stderr,
+            )
+        else:
+            try:
+                checkbox_cls(
+                    v_model=("show_volume_layer", _volume_layer_enabled()),
+                    label="|E| volume (3-D)",
+                    hide_details=True,
+                    style="padding: 2px 0;",
+                )
+            except Exception as exc:  # noqa: BLE001 - a toggle is never the page
+                print(
+                    f"[poc_app] volume layer toggle unavailable: {exc}",
+                    file=sys.stderr,
+                )
+        # ... and HOW FAR IT IS SEEN THROUGH, beside the box that asks for it.
+        # A SLIDER for the same reason the substrate's is one: the volume
+        # annotates the field it encloses, so how far it is read THROUGH is a
+        # matter of degree, and the operator is the one reading it. Emitted
+        # under the SAME volume gate as the box above - a page with no volume
+        # has nothing to make transparent - and probed and wrapped like every
+        # sibling here: a build without VSlider loses the slider, not the panel.
+        try:
+            opacity_slider_cls = getattr(widgets_module, "VSlider", None)
+            if opacity_slider_cls is None:
+                raise RuntimeError("this build has no VSlider")
+            opacity_slider_cls(
+                v_model=("volume_opacity", _volume_opacity()),
+                min=0.0,
+                max=1.0,
+                step=0.02,
+                label="|E| volume opacity",
+                hide_details=True,
+                style="padding: 2px 0;",
+            )
+        except Exception as exc:  # noqa: BLE001 - a slider is never the page
+            print(
+                f"[poc_app] volume opacity slider unavailable: {exc}",
+                file=sys.stderr,
+            )
 
     def _emit_station_readout() -> None:
         """The station sentence as SHELL TEXT, inside the cut row.
@@ -20230,6 +20323,15 @@ def run_web_vis(
                         ctx.register("_emit_mode_caption", _emit_mode_caption)
                         ctx.register("_emit_mode_picker", _emit_mode_picker)
                         ctx.register("_emit_vector_toggle", _emit_vector_toggle)
+                        # The |E| volume's own two controls, registered BESIDE the
+                        # vector toggle and emitted by the DATA column above its
+                        # tabs (server/um3k_panels.py): they used to ride inside
+                        # the toggle, i.e. inside the Modes tab, where a reader
+                        # who never opened that tab never saw them.
+                        ctx.register(
+                            "_emit_volume_layer_controls",
+                            _emit_volume_layer_controls,
+                        )
                         ctx.register("_emit_circuit_netlist", _emit_circuit_netlist)
                         ctx.register("_emit_load_series_panel", _emit_load_series_panel)
                         # THE PAGE'S ONLY FAULT LINE, built HERE rather than inside

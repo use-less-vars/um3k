@@ -136,6 +136,10 @@ def build_center_panel(ctx) -> object:
                 ctx.handle("state"),
                 n_j,
                 n_k,
+                # The dump, for the x slider's mm span. Asked through
+                # `handles.get` on purpose: the emitter defaults it to None
+                # and a page that registers no `info` still builds its row.
+                ctx.handles.get("info"),
             )
             if emit_station_readout is not None:
                 emit_station_readout()
@@ -469,6 +473,18 @@ def build_right_panel(ctx) -> None:
         _load_confidence_panel,
     ):
         _load_panel()
+    # THE |E| VOLUME'S CONTROLS: ONCE, ABOVE THE TABS.
+    # The box that turns the 3-D volume on and its opacity slider used to be
+    # emitted INSIDE the Modes tab - they rode in `_emit_vector_toggle` - so a
+    # reader who never selected that tab never saw them, which is exactly the
+    # operator's "no opacity slider" report. They are PAGE controls, not one
+    # panel's, so they are emitted here, where the tabbed and the no-VTabs
+    # layout each see exactly one copy and this column's html_div count (the
+    # readout strip) does not move. Resolved LENIENTLY, like `_emit_station_readout`
+    # in the centre column: a context that does not register the emitter must
+    # still build the column.
+    if "_emit_volume_layer_controls" in ctx.callbacks:
+        ctx.callbacks["_emit_volume_layer_controls"]()
     # DATA: one tab per panel, so the column holds the
     # readout plus ONE open panel instead of three
     # stacked ones. The TAB owns visibility here: no
