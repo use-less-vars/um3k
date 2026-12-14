@@ -136,16 +136,24 @@ def _add_mesh_segments(source: str) -> list:
 
 
 def _scalar_sheets(source: str) -> list:
-    """The FIELD pictures: a turbo, FLAT-SHADED ``add_mesh`` call.
+    """The FIELD pictures: a turbo, FLAT-SHADED ``add_mesh`` call of a field array.
 
-    The filter is the claim, not a line range. The |E| volume layer's cut
-    sheets are ``add_mesh`` calls too, but they carry ``opacity=0.75`` and no
-    ``smooth_shading`` at all, so they are not field pictures of |Ez|.
+    The filter is the claim, not a line range. "turbo and ``smooth_shading=False``"
+    is not enough on its own: the |E| volume layer's log cut panel
+    (``_build_field_layer``) is drawn exactly that way - unlit, because it is a
+    flat field on a log ramp and light would dim the very colour the bar is
+    read against. What tells the pictures apart is the ARRAY each one colours:
+    the two |Ez| sheets pass ``scalars="ez_abs"`` and the mode picture
+    ``scalars="mode_e_abs"``, naming their own field, where the cut panel
+    colours ``CUT_PANEL_SCALARS``, the volume layer's slice.
     """
     return [
         (line, segment)
         for line, segment in _add_mesh_segments(source)
-        if 'cmap="turbo"' in segment and "smooth_shading=False" in segment
+        if 'cmap="turbo"' in segment
+        and "smooth_shading=False" in segment
+        # The field array it colours: |Ez| of the dump, or |E| of the mode.
+        and ('scalars="ez_abs"' in segment or 'scalars="mode_e_abs"' in segment)
     ]
 
 

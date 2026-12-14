@@ -263,19 +263,25 @@ def _add_mesh_segments(source: str) -> list:
 
 
 def _scalar_sheets(source: str) -> list:
-    """The FIELD sheets: a turbo, FLAT-SHADED ``add_mesh`` call.
+    """The FIELD sheets: a turbo, FLAT-SHADED ``add_mesh`` call of a field array.
 
-    The filter is the claim, not a line range. The |E| volume layer's cut
-    sheets are ``add_mesh`` calls too, but they carry ``opacity=0.75`` and no
-    ``smooth_shading`` at all - they are a translucent VOLUME slice, tuned by
-    that opacity, and they are not what P2b is about. ``smooth_shading=False``
-    is the same statement as "this is a field of values on a grid", so it is
-    what tells the two pictures apart.
+    The filter is the claim, not a line range. ``smooth_shading=False`` says
+    "this is a field of values on a grid", but it no longer says it alone: the
+    |E| volume layer's log cut panel (``_build_field_layer``) passes it too,
+    with ``cmap="turbo"``, because it is a flat field on a log ramp and light
+    would dim the colour the bar is read against. What still tells the two
+    pictures apart is the ARRAY each one colours: the two |Ez| sheets pass
+    ``scalars="ez_abs"`` and the mode picture ``scalars="mode_e_abs"``, naming
+    their own field, where the cut panel colours ``CUT_PANEL_SCALARS``, the
+    volume layer's slice.
     """
     return [
         (line, segment)
         for line, segment in _add_mesh_segments(source)
-        if 'cmap="turbo"' in segment and "smooth_shading=False" in segment
+        if 'cmap="turbo"' in segment
+        and "smooth_shading=False" in segment
+        # The field array it colours: |Ez| of the dump, or |E| of the mode.
+        and ('scalars="ez_abs"' in segment or 'scalars="mode_e_abs"' in segment)
     ]
 
 
