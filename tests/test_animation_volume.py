@@ -1276,12 +1276,12 @@ def test_the_page_stands_exactly_two_bars_named_for_the_two_fields(tmp_path):
             "planes and one for |E|"
         )
         assert set(live.plotter.scalar_bars.keys()) == {
-            "Ez (Linear)",
+            "Ez (Log)",
             "|E| at the cuts [V/m] (Log)",
         }, (
             "the bars are titled "
             f"{sorted(live.plotter.scalar_bars.keys())}, not "
-            '{"Ez (Linear)", "|E| at the cuts [V/m] (Log)"}: a title is the '
+            '{"Ez (Log)", "|E| at the cuts [V/m] (Log)"}: a title is the '
             "key pyvista stores a bar under, and it is what the reader is told "
             "the colours mean"
         )

@@ -245,12 +245,21 @@ DEFAULT_PLAY_STRIDE = 4
 # its first move to its last, and short enough that a single press of << PREV / NEXT
 # resumes visibly at once. A VIEWING choice, like the two constants above.
 SCRUB_HOLD_S = 0.5
-# ONE colour ceiling for the whole animation, taken as the MEDIAN of the
-# per-frame percentiles of |Ez| across every plane. Frame-local scaling would
-# renormalise on each step and make a decaying pulse look like it never decays;
-# a single percentile POOLED over the whole clip lets one hot frame dim all the
-# others, which is what made a bounced pulse read as black.
-COLOR_PERCENTILE = 99.5
+# ONE colour WINDOW for the whole animation: |Ez| is drawn over a 60 dB LOG
+# window, (peak / 10 ** PLANE_LOG_DECADES .. peak), where ``peak`` is the
+# largest |Ez| anywhere in the clip - all three plane arrays, all frames.
+# Deliberately the SAME convention the |E| volume already uses (see
+# ``_volume_abs_global_clim``: (peak * 1e-3, peak) through a log lookup table),
+# so the two bars of a field page mean the same thing.
+# WHY not the old rule: the ceiling used to be the MEDIAN of each frame's p99.5
+# |Ez|, drawn on a LINEAR ramp from 0 - a ceiling set by the TYPICAL frame, and
+# a ramp that spends almost every colour on the cells within a small factor of
+# it, which is exactly what made a plane whose pulse peaks higher than that
+# read as FLAT RED. A fixed 60 dB log window under the record's own peak gives
+# every decade of the field a share of the map instead.
+# Still ONE window for EVERY frame - never per-frame, which would renormalise
+# on each step and make a decaying pulse look like it never decays.
+PLANE_LOG_DECADES = 3.0
 # Cell edges ON for the animated field sheets. A smooth-shaded sheet hides the
 # grid the field is sampled on, so a coarse dump reads as a continuous picture
 # and the eye cannot tell one cell from the interpolation between two of them.
@@ -470,75 +479,66 @@ def _npz_int_or_none(data, key: str):
     return int(number)
 
 
-def _vis_colour_limit(arrays, percentile: float = COLOR_PERCENTILE):
-    """One |Ez| ceiling for EVERY frame, plus a flag for an all-zero cube.
+def _vis_colour_limit(arrays):
+    """One |Ez| colour WINDOW for EVERY frame: 60 dB, peak / 1000 .. peak.
 
-    WHY one ceiling: a frame's own maximum travels with the pulse, so a clim
-    taken per frame would paint the leading edge equally bright at every step and
-    the decay the dump records would be invisible. The percentile (not the
-    maximum) is used so one hot cell cannot flatten the rest of the picture; the
-    cost is that the brightest 0.5 % of cells clip, and the page's scale label
-    says so in words.
+    WHY one window: a frame's own maximum travels with the pulse, so a clim
+    taken per frame would paint the leading edge equally bright at every step
+    and the decay the dump records would be invisible.
 
-    WHY the MEDIAN OF THE PER-FRAME ceilings: a percentile pooled over the whole
-    clip is one number for every frame, so the few hot frames set the scale for
-    all the rest. On ``vis_dump_1500.npz`` 538 of the 1500 frames carry a p99.5
-    above 10 V/m (the record's largest cell is a 149.9 V/m spike at frame 329),
-    so the pooled p99.5 came out at 24.81 V/m while the median per-frame ceiling
-    was 3.20 and the median per-frame maximum was 4.15 - 97 % of the cells of a
-    typical frame then sat in the darkest tenth of the map and the picture read
-    as black. The median of the per-frame p99.5 values is still ONE constant for
-    the whole animation (nothing rescales while the clip plays, so the decay
-    stays visible), but it is decided by the TYPICAL frame instead of by the
-    worst one: 3.20 V/m on that dump.
+    THE RULE: ``peak`` is the LARGEST |Ez| anywhere in the clip - every array
+    handed in, every frame, ignoring non-finite samples - and the floor is
+    ``peak / 10 ** PLANE_LOG_DECADES``, i.e. 1000x (60 dB) under the peak.
+    That is deliberately the SAME convention the |E| volume already draws
+    through a log lookup table (``_volume_abs_global_clim`` gives
+    ``(peak * 1e-3, peak)`` too), and the planes are drawn through a log lookup
+    table as well: a linear ramp spends almost the whole of ``turbo`` on the
+    cells within a small factor of the peak, while a log ramp gives each
+    decade of the 60 dB window its own slice of the map.
 
-    FRAME BY FRAME, never a stacked copy of the dump: one frame's arrays are
-    concatenated at a time, so the cost is O(samples) time and O(one frame)
-    memory, and only the per-frame ceilings are kept. A frame that is empty or
-    entirely non-finite is skipped - it has no ceiling of its own, and letting it
-    contribute one would be a claim about a picture that was never drawn.
+    WHAT THIS REPLACES, and why: the window used to be ``(0, the MEDIAN of each
+    frame's p99.5 |Ez|)`` on a LINEAR ramp, and THAT is what made the planes
+    read as flat red - the ceiling was the TYPICAL frame's percentile, so a
+    frame whose pulse peaks well above it clipped to the top of the map while
+    its structure was squeezed into the first few percent of the ramp. The
+    figures behind the old rule, kept only as that rule's history: on
+    ``vis_dump_1500.npz`` 538 of the 1500 frames carried a p99.5 above 10 V/m
+    (the record's largest cell is a 149.9 V/m spike at frame 329), so the
+    median per-frame p99.5 was 3.20 V/m against a median per-frame maximum of
+    4.15. The window is still ONE constant for the whole animation - nothing
+    rescales while the clip plays, so the decay stays visible - but it is now
+    decided by the whole clip's peak instead of by a typical frame.
 
-    Returns ``(0.0, ceiling, empty)``. |Ez| is a magnitude, so the floor is 0: a
-    symmetric -vmax..+vmax clim would spend half the colour map on values this
-    array cannot hold.
+    NO frame axis is walked: the arithmetic is one pass over every array, in
+    O(one array) of memory. A sample that is not finite is ignored rather than
+    allowed to set the window, and an array that is entirely non-finite cannot
+    contribute a peak.
+
+    Returns ``(peak / 1000.0, peak, empty)``. |Ez| is a magnitude, so the floor
+    stays POSITIVE: a log ramp has nowhere to put 0.0, and a symmetric
+    -vmax..+vmax clim would spend half the colour map on values this array
+    cannot hold. An empty or all-zero dump returns ``(1.0e-3, 1.0, True)`` - a
+    placeholder that is itself a 60 dB decade, with the flag saying why the
+    page shows an empty picture.
     """
-    frames = []
+    peak = 0.0
     for array in arrays:
         block = np.abs(np.asarray(array, dtype=np.float64))
         if block.size == 0:
             continue
-        if block.ndim == 0:
-            block = block.reshape(1, 1)  # a bare scalar: one frame, one sample
-        elif block.ndim == 1:
-            block = block.reshape(1, -1)  # no frame axis to walk
-        else:
-            block = block.reshape(block.shape[0], -1)  # (frame, sample)
-        frames.append(block)
-    if not frames:
-        return 0.0, 1.0, True
-    ceilings = []
-    for index in range(max(block.shape[0] for block in frames)):
-        # The planes need not share a frame count (the x-cuts are recorded on a
-        # coarser schedule), so a frame is every plane that HAS one.
-        parts = [block[index] for block in frames if index < block.shape[0]]
-        parts = [part for part in parts if part.size]
-        if not parts:
-            continue
-        chunk = np.concatenate(parts)
-        if not np.any(np.isfinite(chunk)):
-            continue  # an all-NaN frame has no ceiling; it must not be one
-        value = float(np.nanpercentile(chunk, percentile))
-        if np.isfinite(value):
-            ceilings.append(value)
-    if not ceilings:
-        return 0.0, 1.0, True
-    ceiling = float(np.median(ceilings))
-    if not np.isfinite(ceiling) or ceiling <= 0.0:
-        # An all-zero (or non-finite) cube has no scale of its own. 1.0 keeps a
-        # degenerate range away from VTK, and the flag says why the page shows
-        # an empty picture rather than an average-looking one.
-        return 0.0, 1.0, True
-    return 0.0, ceiling, False
+        finite = block[np.isfinite(block)]
+        if finite.size == 0:
+            continue  # an all-NaN array has no peak; it must not set one
+        high = float(finite.max())
+        if high > peak:
+            peak = high
+    if not np.isfinite(peak) or peak <= 0.0:
+        # An empty, all-zero or entirely non-finite dump has no scale of its
+        # own. The floor stays POSITIVE - a log ramp has no room for 0.0 - so
+        # the placeholder is a 60 dB decade below 1.0, and the flag says why
+        # the page shows an empty picture rather than an average-looking one.
+        return 1.0e-3, 1.0, True
+    return peak / (10.0 ** PLANE_LOG_DECADES), peak, False
 
 
 # The page's ONE colour window, memoised per recorded data set. Keyed on the
@@ -554,28 +554,32 @@ GLOBAL_CLIM_CACHE_LIMIT = 4
 GLOBAL_CLIM_CALLS = 0
 
 
-def global_clim(planes, percentile: float = COLOR_PERCENTILE):
+def global_clim(planes):
     """The whole-animation |Ez| window for ``planes``, computed ONCE.
 
     :func:`_vis_colour_limit` is the arithmetic; this is the ONE door the page
     asks it through, and it answers from a memo after the first call. A redraw,
     a mode swap or a second reader on the same dump therefore costs O(1) and
-    cannot come back with a different ceiling than the first reader got: the
+    cannot come back with a different window than the first reader got: the
     colour scale is decided at load and never moves while the animation plays.
 
-    Returns the same ``(0.0, ceiling, empty)`` triple as
+    THE WINDOW IS ``peak / 1000 .. peak`` - the record's largest |Ez| anywhere
+    in the clip and one thousandth of it (60 dB, ``PLANE_LOG_DECADES``), the
+    same convention the |E| volume uses and drawn through a log lookup table.
+
+    Returns the same ``(vmin, vmax, empty)`` triple as
     :func:`_vis_colour_limit`. A MISS (a new data set) is O(total samples), the
     price of one window for the whole animation, paid exactly once per set.
     """
     global GLOBAL_CLIM_CALLS
     planes = tuple(planes)
-    key = (tuple(id(plane) for plane in planes), float(percentile))
+    key = tuple(id(plane) for plane in planes)
     hit = GLOBAL_CLIM_CACHE.get(key)
     if hit is not None and all(
         kept is asked for kept, asked in zip(hit[0], planes)
     ):
         return hit[1]
-    window = _vis_colour_limit(planes, percentile)
+    window = _vis_colour_limit(planes)
     GLOBAL_CLIM_CALLS += 1
     if len(GLOBAL_CLIM_CACHE) >= GLOBAL_CLIM_CACHE_LIMIT:
         GLOBAL_CLIM_CACHE.clear()
@@ -6992,15 +6996,17 @@ def _scale_label(info: dict) -> str:
         return "scale: not recorded - this page carries no colour range"
     if info.get("color_range_empty"):
         return (
-            "scale: [EMPTY DUMP] every stored |Ez| is zero - 0 .. 1 is a "
+            "scale: [EMPTY DUMP] every stored |Ez| is zero - 1e-3 .. 1 is a "
             "placeholder and no frame has a scale of its own"
         )
     vmin, vmax = color_range
     return (
-        f"scale: |Ez| {vmin:.4e} .. {vmax:.4e} V/m, ONE limit for EVERY "
-        f"frame, the median of each frame's p{COLOR_PERCENTILE:g} |Ez| so a "
-        f"single hot spot cannot dim the whole clip (the brightest "
-        f"{100.0 - COLOR_PERCENTILE:g} % of cells in a frame clip)"
+        f"scale: |Ez| {vmin:.4e} .. {vmax:.4e} V/m, a "
+        f"{PLANE_LOG_DECADES * 20.0:g} dB LOG window: ONE window for EVERY "
+        f"frame, floor = the record's largest |Ez| over "
+        f"{10.0 ** PLANE_LOG_DECADES:g}, the same log convention the |E| "
+        f"volume uses, so one decade of the field gets an equal share of the "
+        f"colour map"
     )
 
 
@@ -9525,13 +9531,15 @@ def _animation_block(info: dict, fps: int = DEFAULT_FPS) -> dict:
         "colour": {
             "vmin": _finite(vmin),
             "vmax": _finite(vmax),
-            "percentile": COLOR_PERCENTILE,
+            "log_decades": PLANE_LOG_DECADES,
             "empty": bool(info["color_range_empty"]),
             "basis": (
-                "one limit for every frame of every plane: the MEDIAN of each "
-                f"frame's {COLOR_PERCENTILE:g}th percentile of |Ez|, so a single "
-                "hot spot cannot dim the whole clip; a per-frame limit would "
-                "renormalise each step and hide the decay"
+                "one window for every frame of every plane, drawn through a "
+                f"log lookup table: {PLANE_LOG_DECADES * 20.0:g} dB below the "
+                "record's largest |Ez| anywhere in the clip (vmin = vmax / "
+                f"{10.0 ** PLANE_LOG_DECADES:g}), the same convention as the "
+                "|E| volume; a per-frame window would renormalise each step "
+                "and hide the decay"
             ),
         },
         "planes": [
@@ -11062,15 +11070,17 @@ def _print_vis_keys(info: dict) -> None:
 
     vmin, vmax = info["color_range"]
     print(
-        f"colour      : ONE limit for every frame and plane: |Ez| {vmin:.6e} .. "
-        f"{vmax:.6e} (median of each frame's p{COLOR_PERCENTILE} of |Ez|, so a "
-        f"single hot spot cannot dim the whole clip); a per-frame limit would "
-        f"renormalise a decaying pulse"
+        f"colour      : ONE LOG window for every frame and plane: |Ez| "
+        f"{vmin:.6e} .. {vmax:.6e} "
+        f"({PLANE_LOG_DECADES * 20.0:g} dB below the record's largest |Ez|, "
+        f"vmax / {10.0 ** PLANE_LOG_DECADES:g}, drawn through a log lookup "
+        f"table - the same convention as the |E| volume); a per-frame window "
+        f"would renormalise a decaying pulse"
     )
     if info.get("color_range_empty"):
         print(
             "[EMPTY DUMP] every stored plane is zero (or non-finite): the "
-            "colour limit fell back to 0 .. 1 and there is nothing to animate"
+            "colour window fell back to 1e-3 .. 1 and there is nothing to animate"
         )
 
     if info.get("v_measured_reliable"):
@@ -11411,9 +11421,11 @@ def _add_markers(plotter, info: dict, planes: dict) -> None:
 
 # --- the two colour bars of a field page -------------------------------------
 #
-# TWO fields, TWO bars: the captured |Ez| planes carry a LINEAR scale, the |E|
-# volume a LOG one, and the FFT normalisation makes the colocated volume ~2053x
-# smaller in V/m - so one bar over both would be read at the wrong scale.
+# TWO fields, TWO bars: BOTH are drawn through a log lookup table now (each on
+# its own 60 dB window, one window per field), but they are still two different
+# fields on two different windows - the FFT normalisation makes the colocated
+# volume ~2053x smaller in V/m - so one bar over both would be read at the wrong
+# scale.
 #
 # WHY the titles are module constants: a bar's TITLE is also the KEY pyvista
 # stores it under, and re-using a key is NOT a second bar.  ``add_scalar_bar``
@@ -11428,7 +11440,7 @@ def _add_markers(plotter, info: dict, planes: dict) -> None:
 # is a bar whose position walks.  Two hand-placed rectangles cannot overlap
 # (the plane bar's right edge is left of the volume bar's left edge), and no
 # slot is ever consumed.
-PLANE_BAR_TITLE = "Ez (Linear)"
+PLANE_BAR_TITLE = "Ez (Log)"
 VOLUME_BAR_TITLE = "|E| (Log)"
 
 #: The bar the fallback |E| volume gets on a pyvista that refuses ``log_scale``:
@@ -16682,6 +16694,15 @@ def run_web_vis(
                 scalars="ez_abs",
                 cmap="turbo",
                 clim=(vmin, vmax),
+                # LOG, for the same reason the |E| volume and the cut panel
+                # are: ``clim`` above is the record's 60 dB window (peak / 1000
+                # .. peak), a factor of 1000, and a LINEAR ramp spends almost the
+                # whole of ``turbo`` on the cells within a small factor of the
+                # peak - which is what made the planes read as flat red. The log
+                # lives on the LOOKUP TABLE and not in the samples: the data, the
+                # mapper's range and ``fmt="%.3g"`` all still speak V/m, and
+                # ``(Log)`` in PLANE_BAR_TITLE says which transform is drawn.
+                log_scale=True,
                 smooth_shading=False,
                 # Page A never lit its sheets: this is a FLAT field of values, so
                 # a surface normal must not shade it - light would dim the very
@@ -18504,6 +18525,14 @@ def run_web_vis(
                     scalars="ez_abs",
                     cmap="turbo",
                     clim=(vmin, vmax),
+                    # LOG, on the same 60 dB window as the boot sheets above:
+                    # the window is peak / 1000 .. peak and a linear ramp would
+                    # spend almost all of ``turbo`` on the cells within a small
+                    # factor of the peak. The log lives on the LOOKUP TABLE, not
+                    # in the samples - the data, the mapper range and
+                    # ``fmt="%.3g"`` all still speak V/m, and ``(Log)`` in
+                    # PLANE_BAR_TITLE is what names the transform.
+                    log_scale=True,
                     smooth_shading=False,
                     # Same flat field as the boot sheets above, so the same
                     # statement: a rebuilt dump must not arrive lit.

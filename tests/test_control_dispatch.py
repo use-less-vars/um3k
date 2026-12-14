@@ -150,7 +150,7 @@ Y_3_VIEW_LABEL = (
 #: What the boot's first flush pushes, as a SET: the flush runs the listener
 #: set, whose iteration order is not fixed.  MEASURED, not guessed - one push
 #: per pending write the layout left behind, and none of them named "station".
-BOOT_PUSHES = ["boot", "clim", "clim_resend", "cut", "cut", "family", "seek"]
+BOOT_PUSHES = ["boot", "cut", "cut", "cut", "family", "seek"]
 
 
 class _Stop(Exception):
@@ -324,23 +324,47 @@ class TestBootFlush:
     """What the boot's first flush runs, on the page ``main`` serves."""
 
     def test_the_boot_flush_pushes_one_still_per_pending_listener(self, page):
-        """The boot fire, pinned: seven pushes, named, and no station.
+        """The boot fire, pinned: six pushes, named, and no station.
 
         A pending write survives to the first flush (trame_server/state.py
         225-236), and that flush is trame's own ``ready()`` at port bind
         (trame_server/protocol.py:105), by which time every listener IS
         registered; a layout default registers its key for the listeners
         whatever that write's context was (state.py:298-306), so each of those
-        listeners runs exactly once and pushes once.  One push per name, from
-        the shipped call sites: "boot" is the page's own first draw (:17647),
-        "seek" the frame listener (:17713), "family" the other-family box
-        (:18319), "clim" and "clim_resend" the clim-mode listener's own pair
-        (:18182, :18191), and one "cut" for each bound cut axis
-        (:16190, :16211).  There is NO "station": this page has no station
-        control at all - it states its station once, in
-        ``state.station_readout`` (:16134) - so the legacy page's third push
-        has no counterpart here.  A SET, not an order: the flush runs the
-        listener set, whose iteration order is not fixed.
+        listeners runs exactly once and pushes once.  One push per pending
+        listener, no duplicates and no omissions, from the shipped call sites:
+        "boot" is the page's own first draw (:18597), "seek" the frame
+        listener (``_show(value, state.mode, "seek")`` :18663, inside
+        ``@state.change("frame")`` :18616), "family" the other-family box
+        (``_show(state.frame, state.mode, "family")`` :19224, inside
+        ``@state.change("show_other_family")`` :19213), and one "cut" for each
+        bound cut axis (``@state.change("cut_y")`` :17176 and
+        ``@state.change("cut_z")`` :17197, both funnelling into
+        ``_push_still(handles.get("view"), "cut")`` :12543).  The THIRD "cut"
+        is not a cut slider: ``state.volume_opacity`` is seeded UNCONDITIONALLY
+        at boot (:16891, no ``e_abs_volume`` gate), and its listener
+        ``@state.change("volume_opacity")`` (:19316) re-draws through
+        ``_show(state.frame, state.mode, "cut")`` (:19340), whose own comment
+        says it reuses the ``cut`` site on purpose - this page repaints through
+        the same repaint its cut sliders use.  The sibling
+        ``show_volume_layer`` listener is NOT pending, and that is why there
+        are three "cut" pushes and not four: the only writer of that key is
+        the box's ``v_model`` (:21388) inside ``_emit_volume_layer_controls``,
+        which returns early while ``info.get("e_abs_volume") is None``
+        (:21369), and this fixture's dump carries only ``plane_ez``
+        (``_write_dump``, :160-170).
+
+        The clim-mode pair is GONE, and the pin had to be re-measured for it:
+        it was MEASURED 2026-11-20 on commit 57489a64, and commit 57e47d5b
+        "ui(field): remove the Clim Mode control and the per-frame range path"
+        (2026-12-13) deleted the ``clim`` / ``clim_resend`` push sites together
+        with the listener that raised them - no ``@state.change`` names a clim
+        key anywhere in ``server/poc_app.py`` now, and ``clim`` survives only
+        as a colour-limit dict key.  There is NO "station" either: this page
+        has no station control at all - no ``@state.change("station")`` is
+        registered anywhere - it states its station once, in
+        ``state.station_readout`` (:17120).  A SET, not an order: the flush
+        runs the listener set, whose iteration order is not fixed.
         """
         assert sorted(page.boot_pushes) == BOOT_PUSHES, (
             f"the boot flush pushed {sorted(page.boot_pushes)!r}, not the "
