@@ -81,22 +81,17 @@ def test_playing_line_refuses_a_rate_that_is_not_one():
 
 
 def test_hold_line_names_each_gate_in_the_operators_words():
-    """The two gates the play loop can hold at each get a phrase a reader can act
-    on, and they are the documented ones - not the internal counter names.
-
-    ``delivery_hold`` is deliberately NOT one any more. The pump still counts it,
-    but it no longer holds the beat: trame drops that still for free (before any
-    render, publish_image_delivery.py:33-50) and its own ``animate()`` loop paints
-    the view meanwhile, so a line saying the loop was waiting on it would describe
-    a wait that is not happening. It falls through to the raw-reason quoting, which
-    is what pins the removal here.
-    """
+    """The three gates the play loop can hold at each get a phrase a reader can act
+    on, and they are the documented ones - not the internal counter names."""
     assert (
         app._play_status_holding("scrub_hold")
         == "holding - you are dragging the playhead"
     )
     assert app._play_status_holding("paint_cap") == "holding - paint cap"
-    assert app._play_status_holding("delivery_hold") == "holding - 'delivery_hold'"
+    assert (
+        app._play_status_holding("delivery_hold")
+        == "holding - you are moving the view"
+    )
 
 
 def test_hold_line_quotes_an_unknown_reason_instead_of_dropping_it():
@@ -151,11 +146,11 @@ def test_a_paint_after_a_hold_resets_the_streak_and_states_the_rate():
     a row": the first delivered paint after a hold replaces the line with the
     rate this run has achieved."""
     status = app._PlayStatus()
-    status.on_gate("paint_cap")
-    assert status.on_gate("paint_cap") == "holding - paint cap"
+    status.on_gate("delivery_hold")
+    assert status.on_gate("delivery_hold") == "holding - you are moving the view"
     assert status.on_paint(20, 2.0) == "playing - 10 fps"
     # and the streak really was reset: one gate after it is not a hold again
-    assert status.on_gate("paint_cap") is None
+    assert status.on_gate("delivery_hold") is None
 
 
 def test_the_same_line_twice_is_written_once():
@@ -233,18 +228,13 @@ def test_play_status_state_exists_before_the_layout_is_built():
 
 
 def test_every_gate_site_and_the_one_paint_site_publish():
-    """THE COUNTED WIRING. Two gate sites and exactly one delivered-paint site
+    """THE COUNTED WIRING. Three gate sites and exactly one delivered-paint site
     call the publisher; an edit that drops one of them goes silent on the page,
-    so it fails HERE.
-
-    There were THREE until the delivery hold was withdrawn: a beat the view's own
-    animation answers for now advances and paints instead of holding, so there is
-    no hold to announce and the count of gate sites must shrink with it.
-    """
+    so it fails HERE."""
     source = _source()
-    assert source.count("status.on_gate(") == 2
+    assert source.count("status.on_gate(") == 3
     assert source.count("status.on_paint(") == 1
-    for reason in ("scrub_hold", "paint_cap"):
+    for reason in ("scrub_hold", "paint_cap", "delivery_hold"):
         assert source.count('status.on_gate("' + reason + '")') == 1
     # a per-RUN instance, made beside the paint counter it reports on
     assert "status = _PlayStatus()" in source

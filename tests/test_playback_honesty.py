@@ -1103,11 +1103,10 @@ def test_the_play_loop_advances_by_the_pump_and_never_by_a_wall_clock_target():
         "_play_stride",
         "_play_reanchor",
         "_play_rate_near",
-        # The delivery check: a position advanced while trame is animating its own
-        # views IS painted - by trame's animate() loop, while the still we would
-        # ask for is dropped for free before any render - so the loop advances and
-        # counts the beat instead of holding it. It still has to ASK, because the
-        # count says how much of the run the view's own animation answered for.
+        # The delivery gate: a position advanced while trame is animating its own
+        # views is a still trame discards, so the loop must ASK. The answer is a
+        # HOLD - a hand on the view means "let me look at this", so playback keeps
+        # its position until the hand leaves and then resumes from it.
         "_delivery_animating",
     ):
         assert helper in called, (

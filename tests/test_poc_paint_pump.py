@@ -701,7 +701,7 @@ def test_a_held_beat_is_counted_as_a_scrub_hold_and_not_as_a_paint_cap(
 ):
     """A held beat is attributed to the hold, so the profile names the right bug.
 
-    Both gates below the deadline sit on the same shape - count, yield,
+    All three gates below the deadline sit on the same shape - count, yield,
     ``continue`` - and ``_PROFILE_GATE_COUNTS`` folds them onto the next written
     tick row.  A beat held by the operator's hand counted as ``paint_cap`` would
     send a reader tuning ``--paint-fps`` for a stand-off no cap setting causes.
@@ -737,11 +737,11 @@ def test_a_held_beat_is_counted_as_a_scrub_hold_and_not_as_a_paint_cap(
             # paint_every is 1 and the cap below the hold cannot fire at all.
             # That is exactly why a held beat must not be attributed to it.
             assert _paint_every(harness.FPS, harness.FPS) == 1
-            # Both other counts are therefore impossible at this duty - the cap's
-            # `(tick - 1) % 1` is always 0, and delivery_hold needs a trame view
-            # animation nothing here starts (it is counted, not held, since the
-            # gate was withdrawn) - so neither can be non-zero, and neither says
-            # anything about this page. Only scrub_hold is asserted:
+            # Both other gates are therefore UNREACHABLE at this duty - the cap's
+            # `(tick - 1) % 1` is always 0, and delivery_hold needs a client
+            # animation trame is not running here (a hand on the view holds the
+            # beat) - so neither can be counted, and neither says anything about
+            # this page. Only scrub_hold is asserted:
             # a count that CANNOT be non-zero would be a test of the harness, not
             # of the attribution this name promises.
             #
