@@ -190,15 +190,26 @@ STATE_SCHEMA_VIS = "emfit.poc-state/3"
 # Frames per second for the animation. The dump stores no wall-clock rate: t_ns
 # is SIMULATION time, so this number is a viewing choice, and the page prints
 # both times rather than implying the animation runs at the solver's rate.
-DEFAULT_FPS = 24
+# The default is 12, not 24, and that is a measurement rather than a taste: at 24
+# fps the server clock was even, but the frames the page actually saw arrived far
+# worse than the 41.7 ms period, because a 41.67 ms period does not fit the
+# server's per-tick work plus the browser's decode of the image. The browser-side
+# frame probe (server/web_assets/frame_probe.js, read in the console with
+# __emfitFrames.summary()) in the operator's run at 12 fps measured frames=1393
+# gaps=1392 mean=85.1 median=82.0 p95=122.0 max=2223.0 over200ms=14 over 118.5 s
+# against an 83.333 ms period - the page kept up. --fps still overrides it.
+DEFAULT_FPS = 12
 # Positions a PLAYING player advances per tick: the values the player bar's speed
 # control offers, and the one it starts on. The timeline is the SOLVER STEP clock
 # of the selected family (2400 y-cut positions, 240 x-cut ones), and one position
 # is dt*c = 7.626299478123987e-13 s * 2.998e8 m/s ~ 0.229 mm, i.e. about ONE half
 # of the 0.4 mm cell - so at rate 1 the wave moves one half-cell per tick and a
-# 2400-position family takes 100 s at 24 fps, a strobe. The default 4 positions a
-# tick is 4 * 0.229 mm = 0.92 mm ~ 2 cells per tick and 4 * 24 = 96 positions/s,
-# i.e. ~25 s per family: legible. A VIEWING choice like DEFAULT_FPS, and - unlike
+# 2400-position family takes 2400 / DEFAULT_FPS = 200 s at the 12 fps default
+# (100 s at 24 fps), a strobe. The default 4 positions a tick is
+# 4 * 0.229 mm = 0.92 mm ~ 2 cells per tick and 4 * DEFAULT_FPS = 48 positions/s
+# at the 12 fps default, i.e. 2400 / 48 = 50 s per family: legible. (The same
+# rate 4 at 24 fps, the old default, was 96 positions/s and ~25 s per family.)
+# A VIEWING choice like DEFAULT_FPS, and - unlike
 # DEFAULT_FPS - one the operator can change while watching: somebody following one
 # cell fill in wants rate 1, somebody scanning a whole family wants rate 8, and
 # neither should have to restart the app at a different constant to get it.
@@ -212,14 +223,17 @@ DEFAULT_PLAY_RATE = 4
 # nothing, so one unit of the stride is "one repaint's worth of motion". It exists
 # because the two clocks that used to be conflated are not the same clock - the
 # solver's step clock (what a position IS) and the display's refresh (what the
-# viewer can SEE). At 24 fps and a 96 positions/s viewing rate the loop asked for a
-# repaint every 10.4 ms, i.e. faster than trame's image delivery can round-trip a
-# still render (a still render plus encode is tens of ms), so most of those asks
+# viewer can SEE). At 24 fps, the default at the time, and a 96 positions/s viewing
+# rate (= 4 * 24) the loop asked for a repaint every 10.4 ms, i.e. faster than
+# trame's image delivery can round-trip a still render (a still render plus encode
+# is tens of ms), so most of those asks
 # were discarded: the sequence ON SCREEN was neither the speed the caption promised
 # nor the width the stride said. Naming the unit "positions per painted frame" puts
 # the number where it can be held: the stride times the paint cap IS the viewing
 # rate, and --stride at stride 4 reproduces the historical default exactly (4
-# positions/tick at 24 fps = 96 positions/s = the old DEFAULT_PLAY_RATE * DEFAULT_FPS).
+# positions/tick at 24 fps = 96 positions/s = the old DEFAULT_PLAY_RATE * the fps
+# default of the day, 24; at today's 12 fps default the same stride is 4 * 12 = 48
+# positions/s).
 # A VIEWING choice like DEFAULT_FPS, not a property of the dump.
 DEFAULT_PLAY_STRIDE = 4
 # How long a PLAYING loop keeps its hands off the timeline after the operator moved
@@ -4758,8 +4772,8 @@ def _play_view_quality(view_handle, quality, ratio, *, site):
     During playback the view is pointed at the PLAY pair (``_play_view_pair``, i.e.
     ``PLAY_VIEW_QUALITY_DEFAULT``/``PLAY_VIEW_RATIO_DEFAULT`` unless
     ``--play-quality``/``--play-ratio`` said otherwise), NOT at the drag's
-    ``_INTERACTIVE_*`` knobs: at 24 fps it is the tick, not the hand, that pays for
-    a full-size still. The route is
+    ``_INTERACTIVE_*`` knobs: at the 12 fps DEFAULT_FPS it is the tick, not the
+    hand, that pays for a full-size still. The route is
     ``Helper.set_image_quality`` (trame_vtk/modules/vtk/__init__.py:126) reached
     through the view's own helper and render window - the same RPC the operator's
     drags already drive on this view (see ``_interactive_view_kwargs``).
@@ -19932,8 +19946,8 @@ def run_web_vis(
         settings back on EVERY way out.
 
         ``_play_loop_body`` is the pump itself and knows nothing about delivery
-        quality. At 24 fps it is the tick, not the operator's hand, that pays for a
-        full-size still, so for the duration of playback the view is pointed at the
+        quality. At the 12 fps DEFAULT_FPS it is the tick, not the operator's hand,
+        that pays for a full-size still - so playback points the view at the
         pair ``_play_view_pair`` reports (``--play-quality``/``--play-ratio``, else
         the module defaults). The
         values the still had are READ BACK before the cheap set (see
@@ -20012,7 +20026,8 @@ def run_web_vis(
         display MIGHT paint", and only a tick that really paints advances the
         position - by ``_play_stride`` positions, wrapped by :func:`_play_advance`.
         That is what makes the caption true: it quotes positions per PAINTED frame,
-        so "4 steps/tick at 24 fps" describes the sequence the viewer SEES. Advance
+        so "4 steps/tick at 12 fps - 50.0 s per sweep" (4 * DEFAULT_FPS = 48
+        positions/s at the default) describes the sequence the viewer SEES. Advance
         on a tick whose still trame discarded and the position is spent on a frame
         nobody saw, which is exactly the mismatch between the promised sweep time
         and the picture that this loop is here to remove.
@@ -20043,8 +20058,9 @@ def run_web_vis(
           one is the operator's. The cost is stated rather than hidden, because it
           IS the point: every held beat is a position and a paint NOT delivered, so
           10 s with a hand on the view is 10 s of playback held (229 held beats in a
-          10 s run) - the intended trade, not a leak, and not something to be
-          "optimised" back out.
+          10 s run at the old 24 fps default: 240 beats offered, 229 held) - the
+          intended trade, not a leak, and not something to be "optimised" back
+          out.
 
         THE REJECTED ALTERNATIVES, both of which this loop used to be: advance
         ``rate`` positions per TICK regardless of delivery (the speed then belongs to
@@ -20272,9 +20288,10 @@ def run_web_vis(
             # and carries on from it.
             # THE COST IS THE POINT, and it is not hidden: every held beat is a
             # position and a paint NOT delivered, so 10 s with a hand on the view is
-            # 10 s of playback held (229 held beats in a 10 s run). That is the
-            # intended trade, not a leak - who owns the view is a choice about the
-            # picture the operator is looking at, not an efficiency question.
+            # 10 s of playback held (229 held beats in a 10 s run at the old 24 fps
+            # default: 240 beats offered, 229 held). That is the intended trade, not
+            # a leak - who owns the view is a choice about the picture the operator is
+            # looking at, not an efficiency question.
             # None ("nobody told us") is NOT animating, because refusing to paint on
             # a guess would freeze a playback that is visibly stuck.
             if _delivery_animating():

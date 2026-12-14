@@ -58,7 +58,7 @@ All nine, with the meaning taken from the `argparse` block in `main()` in
 | `--host` | bind address (default: `127.0.0.1`) |
 | `--port` | port to bind (default: `8080`) |
 | `--station` | initial station index (default: 4) |
-| `--fps` | frames per second for the wave animation (default: 24); applies to an `emfit.vis/2` dump only, because a legacy station dump has no time axis and ignores it |
+| `--fps` | frames per second for the wave animation (default: 12); applies to an `emfit.vis/2` dump only, because a legacy station dump has no time axis and ignores it. The default is 12 and not 24 because that is what the browser-side frame probe measured: at 24 fps the frame gaps the page actually saw were far worse than the 41.7 ms period, while at 12 fps the operator's run reported mean=85.1 ms median=82.0 ms p95=122.0 ms against an 83.333 ms period |
 | `--list-keys` | print the dump metadata and exit; numpy only, no pyvista |
 | `--dump-state` | write a JSON snapshot of everything the viewer knows to the given path and exit; numpy only, no pyvista, no trame |
 

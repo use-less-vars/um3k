@@ -10,7 +10,7 @@ As of branch `ui/revive`, HEAD `a2af29f`. Written by EE 2 (UI strand). EE 1 owns
 
 ## 2. The play pipeline (measured on the operator's box)
 
-- One beat per period (24 fps default = 41.667 ms): `_show` -> `_tick_render_and_push` -> `_push_still` -> `_push_still_now` -> `view_handle.update()`. That last call is the ONLY trame call; there is no local `plotter.render()` (render_ms 0.000).
+- One beat per period (12 fps default = 83.333 ms; 24 fps = 41.667 ms was the old default, measured as over-subscribed - the Run 2 numbers below are at 24 fps): `_show` -> `_tick_render_and_push` -> `_push_still` -> `_push_still_now` -> `view_handle.update()`. That last call is the ONLY trame call; there is no local `plotter.render()` (render_ms 0.000).
 - Run 2, 2700 ticks: total 23.05 ms per beat, push 18.84 ms, interval 41.732 ms vs period 41.667, mean slip 1.24 ms, p95 2.03 ms. push_ms histogram is unimodal, 81 % of beats in 15-25 ms.
 - View quality pair (JPEG quality, render-window ratio): default 100 / 1.00. The cheap pair 30 / 0.50 measured push 13.90 vs 23.35 ms, i.e. ~10 ms, all of it in the push. The RATIO is the lever; quality 70 vs 100 is free.
 - trame-vtk facts read from the installed source (`trame_vtk/.../publish_image_delivery.py`): `push_render` returns before `still_render` while a view is animating (:33-50), so a discarded still is FREE; `animate()` pushes the animated view at adaptive 30 fps with a floor of 12; `set_view_quality` renders nothing; the stale path retries every 0.5 s ten times and then gives up. No debounce or coalescing anywhere.

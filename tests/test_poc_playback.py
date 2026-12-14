@@ -6209,3 +6209,54 @@ def test_a_lost_frame_does_not_end_playback(playback, monkeypatch):
 
     asyncio.run(scenario())
 
+
+# =============================================================================
+# THE DEFAULT PLAY RATE IS 12 FPS, AND --fps STILL OVERRIDES IT
+# =============================================================================
+# The default is a measurement, not a taste, and DEFAULT_FPS is its ONE owner:
+# the flag is written as ``default=DEFAULT_FPS`` (asserted on the parser source
+# below, so a literal in the parser cannot drift from the shell's own default).
+# The browser-side frame probe (server/web_assets/frame_probe.js, console
+# __emfitFrames.summary()) measured the page keeping up at 12 fps -
+# mean=85.1 ms median=82.0 ms p95=122.0 ms against an 83.333 ms period - while at
+# 24 fps the gaps it saw were far worse than the 41.7 ms period.
+# Cheap on purpose: the number is read from the module and the parser source, and
+# ``main`` runs with its seams recorded, so no trame server boots and no npz is
+# opened.
+def test_the_default_play_rate_is_12_fps_and_the_flag_still_overrides_it(
+    monkeypatch, tmp_path
+) -> None:
+    import poc_app as app
+
+    assert app.DEFAULT_FPS == 12, (
+        f"DEFAULT_FPS is {app.DEFAULT_FPS}: the browser-side frame probe "
+        "measured the page keeping up at 12 fps and losing frames at 24"
+    )
+    source = (REPO_ROOT / "server" / "poc_app.py").read_text(encoding="utf-8")
+    flag = source[source.index('"--fps"') :]
+    assert flag[:400].count("default=DEFAULT_FPS") == 1, (
+        "the --fps argparse default is not the DEFAULT_FPS constant any more, so "
+        "the parser and the shell's default can disagree"
+    )
+
+    entry = {"id": "s1"}
+    page = {
+        "info": {"format": app.VIS_FORMAT, "nt": 4, "nt_x": 2},
+        "path": str(tmp_path / "d.npz"),
+    }
+    calls: list = []
+    monkeypatch.setattr(app, "load_structures", lambda: [entry])
+    monkeypatch.setattr(app, "_structure_is_record_only", lambda structure: False)
+    monkeypatch.setattr(app, "reload_page", lambda npz_path, structure_id=None: page)
+    monkeypatch.setattr(
+        app, "run_web_vis", lambda *a, **k: calls.append((a, k)) or 0
+    )
+
+    rc = app.main(["--structure", "s1", "--input", "fake.npz", "--fps", "30"])
+
+    assert rc == 0, f"main returned {rc}"
+    assert len(calls) == 1, f"the shell was called {len(calls)} times"
+    assert calls[0][0][3] == 30, (
+        f"--fps 30 did not reach the shell: fps={calls[0][0][3]!r}"
+    )
+
