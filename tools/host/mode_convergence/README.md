@@ -1103,6 +1103,7 @@ from **-0.0038561918364905523** to **+0.0029083824279325654** rad/m: a SIGN FLIP
 magnitude below `ROUTE_SEPARATION` (**0.250827919** rad/m), so the route
 agreement is unchanged in any practical sense - but the sign is not stable and
 must not be quoted.
+(Corrected 2026-12-14: the factors are about 65 and 86, i.e. about two orders of magnitude, and for `open` no sign is assigned - see the ninth entry below.)
 
 The mesh-correction percentages moved at every consumed width, not only at
 W = 25.6 mm: under the p = 1 scaling, `open` at W = 12.8 mm went
@@ -1189,3 +1190,56 @@ this generation added no record at either of those heights to those widths.
 withdrawn by this entry.**  The durable record for everything above is
 `docs/design/analysis_mode_convergence_second_width_2026_12_13.md`; the analysis
 logs under `out/` are gitignored and are not the record.
+
+## ERRATA 2026-12-14 (ninth entry - TE round-6 ruling: corrected route-comparison wording, superseded `pec_box` anchor value, record-count convention, and the open `T_id` item)
+
+Issued under the TE ruling of 2026-12-14
+(`docs/design/te_ruling_2026_12_14_mode_convergence_round6.md`, answering Q1-Q7 of
+`docs/design/te_query_round6_second_width_mesh_form_2026_12_14.md`).  The ruling is
+binding: where this README and the ruling differ, the ruling governs.  Nothing is
+published; no solver-physics change is authorised; no further acquisition is
+authorised or required by the ruling.
+
+### (a) Route A minus route C: factors of about 65 and 86, not three orders of magnitude
+
+The "about three orders of magnitude" statement is corrected.  The two `open`
+route A - route C differences (0.0038561918364905523 and 0.0029083824279325654
+rad/m in magnitude) lie below `ROUTE_SEPARATION` (0.250827919 rad/m) by factors of
+about 65 and 86 - about two orders of magnitude, not three.  Required wording:
+"Route A minus route C is unresolved within the route-separation scale for
+`open`; no sign is assigned."  For `pec_box` both finite-record differences are
+positive, at about 2.29-2.30 times that scale, and the positive sign may be
+reported as a finite-record route-comparison result only.
+
+### (b) One quoted `pec_box` cumulative interaction anchor value is superseded
+
+The `pec_box` cumulative interaction anchor value at W = 25.6 mm is superseded.
+The quoted −0.48864534210471 rad/m must not be quoted.  The corrected value is
+−0.2489244077027024 rad/m (difference +0.2397209344020076 rad/m).  See
+`docs/design/erratum_2026_12_14_pec_cumulative_interaction_anchor.md` (v1,
+2026-12-14).  No consumer depends on the superseded value, so nothing is
+recomputed and no verdict changes.
+
+### (c) The width form and route C
+
+`a + b/W` is rejected as a predictive or extrapolation
+model and is kept only as a historical post-hoc diagnostic; do not refit it.  The
+measured ladder is accepted without a functional form: `open` may be described as
+"appearing close to a plateau" but not as having reached an asymptote, and
+`pec_box` must not be described as saturated.  Route C keeps its slot:
+"definitional finite-grid anchor (W = 19.2 mm, H = 8.8 mm) plus a width tail that
+is not demonstrated to have converged"; the route-C infinite-width value is not
+published, for either closure.
+
+### (d) Record-count convention
+
+72 records on disk, 70 used, 2 skipped_budget - never "a 72-record evaluated set".
+
+### (e) The identity floor `T_id`
+
+No floor is frozen and no number may be invented.  It is to be defined and frozen
+from documented evidence of (i) numerical repeatability, (ii) numerical
+convergence and (iii) calibration-control resolution; input (i) is not measured
+(the recorded case set contains no repeat solve).  Rule: |delta-β_closure| <=
+T_id means no closure difference is resolved above T_id.  Always report the raw
+absolute gap with units; never call the closures identical.
