@@ -20,6 +20,14 @@ correction is measured at a width where the b/W fit only extrapolates.  Without
 the flag the grid is exactly what the axis list above describes, and a bare run
 is unchanged.
 
+Optional, also OFF by default and independent of the flag above:
+``--stage3-widest-refinement`` adds TWO records -- W = 25.6 mm, H = 4.0 mm,
+dx = 0.2 mm, one per closure.  The dx 0.4 -> 0.2 mm correction is measured today
+at W = 6.4 / 9.6 / 12.8 / 19.2 mm and is width dependent; W = 16.0 and 25.6 mm
+carry dx = 0.4 mm only, so at the widest box that correction is extrapolated.
+These two cases measure it there, which is the largest remaining systematic in
+the mesh analysis.
+
 The PHYSICAL cross-section is held fixed while the computational box grows:
 substrate height 1.6 mm, strip width 3.2 mm, eps_r = 4.4, f = 6.0 GHz
 (``emfit/studies.py:1178-1184``: MS_H, MS_W, MS_EPS_R, MS_F_TARGET).  The box is
@@ -228,11 +236,13 @@ def spec_hash(spec):
     return hashlib.sha256(blob).hexdigest()[:16]
 
 
-def build_case_specs(include_stage2=False):
+def build_case_specs(include_stage2=False, include_stage3=False):
     """The proposed grid, deduplicated, deterministic order.
 
     ``include_stage2`` (--stage2-second-width, OFF by default) appends the four
-    STAGE 2 records described at the end of this function; nothing else changes.
+    STAGE 2 records described at the end of this function; ``include_stage3``
+    (--stage3-widest-refinement, OFF by default, independent of stage 2) appends
+    the two STAGE 3 records described there.  Nothing else changes.
     """
     specs = []
 
@@ -362,6 +372,23 @@ def build_case_specs(include_stage2=False):
             for h in (4.0, 8.8):
                 add(closure, 19.2, h, DX_FINE_MM)
 
+    # ---- STAGE 3 (opt-in: --stage3-widest-refinement): the mesh correction at
+    # the WIDEST width.  The dx 0.4 -> 0.2 mm correction is MEASURED today at
+    # W = 6.4 / 9.6 / 12.8 / 19.2 mm only, and it is width dependent: -0.9409 /
+    # -0.7627 / -0.6567 / -0.6121 rad/m for the open closure and -0.0661 /
+    # -0.2818 / -0.4054 / -0.5068 rad/m for pec_box.  W = 16.0 and 25.6 mm carry
+    # dx = 0.4 mm only, so at the widest box that correction is EXTRAPOLATED,
+    # and it is the largest remaining systematic in the mesh analysis: its
+    # spread across the four measurable widths (0.3287 rad/m open, 0.4407 rad/m
+    # pec_box) exceeds the 0.250827919 rad/m route separation the study is trying
+    # to resolve.  One refined case per closure at W = 25.6 / H = 4.0 mm removes
+    # that extrapolation, and it is the cheapest width that removes it: the
+    # coarse dx = 0.4 mm endpoint already exists, so only the two 0.2 mm halves
+    # are new.  Independent of --stage2-second-width; a bare run is unchanged.
+    if include_stage3:
+        for closure in CLOSURES:
+            add(closure, 25.6, 4.0, DX_FINE_MM)
+
     seen, out = set(), []
     for spec in specs:
         key = case_key(spec)
@@ -373,7 +400,9 @@ def build_case_specs(include_stage2=False):
 
 
 def select_specs(args):
-    specs = build_case_specs(include_stage2=getattr(args, "stage2_second_width", False))
+    specs = build_case_specs(
+        include_stage2=getattr(args, "stage2_second_width", False),
+        include_stage3=getattr(args, "stage3_widest_refinement", False))
     if args.only:
         specs = [s for s in specs if any(pat in case_key(s) for pat in args.only)]
     if args.max_cases is not None:
@@ -1017,6 +1046,12 @@ def parse_args(argv):
                     help="also emit the STAGE 2 pair -- W = 19.2 mm at H = 4.0 and "
                          "8.8 mm, dx = 0.2 mm, both closures (4 extra cases).  OFF by "
                          "default: without it the grid and its cost are unchanged")
+    ap.add_argument("--stage3-widest-refinement", action="store_true",
+                    help="also emit the STAGE 3 pair -- W = 25.6 mm, H = 4.0 mm, "
+                         "dx = 0.2 mm, both closures (2 extra cases): the dx "
+                         "0.4 -> 0.2 mm correction measured at the widest width, "
+                         "where it is otherwise extrapolated.  OFF by default and "
+                         "independent of --stage2-second-width")
     return ap.parse_args(argv)
 
 

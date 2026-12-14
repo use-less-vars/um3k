@@ -4,7 +4,7 @@
 | --- | --- |
 | Title | Run plan -- mode-convergence campaign, stage 2 (2026-12-13) |
 | Date | 2026-12-13 |
-| Status | PLANNED -- awaiting review, NOT FROZEN (2a authorised and launched, 2b registered only) |
+| Status | PLANNED -- awaiting review, NOT FROZEN (2a authorised and launched, 2b registered only, 3 authorised and pending launch) |
 | Campaign | `tools/host/mode_convergence` (box convergence of `emfit.mode2d.solve_modes_mixed`) |
 | Authorises | STAGE 1 (already in the grid since commit `8b3801c`) and STAGE 2a (2 records, opt-in flag); stage 2b is registered, not released |
 | Records covered | 14 (10 from stage 1, 2 from stage 2a launched, 2 registered in stage 2b) |
@@ -114,6 +114,38 @@ mesh correction **above H = 4.0 mm is width-dependent**. If the correction is
 width-independent at H = 4.0 mm, the stage 1 H axis already fixes its H
 behaviour and 2b stays unspent.
 
+## Stage 3 -- AUTHORISED, PENDING LAUNCH: the mesh correction measured at the widest width
+
+Two records: W = **25.6** mm, H = **4.0** mm, dx = **0.2** mm, one per closure,
+from a separate opt-in flag `--stage3-widest-refinement`. The dx correction
+measured so far moves across the widths already on record by more than the
+separation between the two closures' material routes -- spread **0.3287** rad/m
+for `open` and **0.4407** rad/m for `pec_box`, against a route separation of
+**0.250827919** -- so the existing records do not yet resolve the mesh
+systematic. W = 25.6 mm is the widest box in the grid and the width at which the
+measured correction has travelled furthest (`open` -0.9409 -> -0.6121 rad/m,
+`pec_box` -0.0661 -> -0.5068 rad/m over the widths on record), which makes this
+the largest remaining systematic the campaign can close with two cases. The pair
+is independent of stage 2: it refines dx at a width already measured at
+dx = 0.4 mm, so it does not wait on the 2b trigger and is unaffected by whether
+that trigger ever fires.
+
+| key | cells | n_dof | RAM pred [GB] | wall pred [s] | verdict at --max-gb 12 |
+| --- | --- | --- | --- | --- | --- |
+| `open__W25.6mm_H4.0mm_dx0.2mm` | 2560 | 10247 | 9.39 | 7549.0 | ok |
+| `pec_box__W25.6mm_H4.0mm_dx0.2mm` | 2560 | 9912 | 8.78 | 6832.5 | ok |
+
+Sum of the two wall predictions: **14381.5 s = 239.7 min = 4.0 h**; largest
+single case **7549.0 s**. Both cases are above 9000 modelled dof, where the wall
+model was once thought to under-predict by 1.45x, but the last launch came in at
+**7.53 h against 10.13 h predicted (factor 0.744)** -- the model ran pessimistic
+on exactly that kind of grid -- so the 1.45x correction must **not** be stacked on
+top of it. Quote the uncorrected **4.0 h** as the planning number; the
+0.744-scaled figure is **10699.8 s = 3.0 h** and is the expected, not the planned,
+duration. Peak RAM is **9.39 GB** under the n_dof^2 * 16 * 6 bytes model, so the
+default **12 GB** gate admits both records and no `--max-gb` above the default is
+required.
+
 ## Launch
 
 Stage 1 plus stage 2a -- 17 cases, everything released by this document -- in one
@@ -151,6 +183,24 @@ and loses at most the in-flight case. The `~6.2 h` that stage 1 used to claim wa
 too optimistic because it was never a computed figure at all: it matches no
 subset of the driver's predictions (stage 1's ten records total 33907.8 s, and
 30433.6 s of that is still un-settled).
+
+### Launch (stage 3)
+
+Stage 3 alone -- the 2 records released by the Stage 3 section, and nothing else:
+
+```
+cd /workspace && python3 -u tools/host/mode_convergence/run_mode_convergence.py \
+    --stage3-widest-refinement \
+    --only W25.6mm_H4.0mm_dx0.2mm \
+    --max-gb 12
+```
+
+The `--only` filter is a substring match on the case key and takes exactly those
+two keys: `--plan` reports **selected 2 case(s), 0 already settled, 2 to run**.
+`--max-gb 12` is the runner's default written out explicitly; the largest
+predicted peak RAM in this pair is 9.39 GB, so the flag neither refuses nor
+loosens anything, and the two banked dx = 0.1333 mm records that do need a raised
+gate match neither the flag nor the filter and stay parked.
 
 ## Registration and retention
 
@@ -227,11 +277,16 @@ the correction to be width-dependent.
 
 ## Out of scope
 
+Everything listed here stays unreleased. The stage 3 pair is deliberately NOT on
+this list: W = 25.6 mm / H = 4.0 mm dx = 0.2 mm is released by the Stage 3
+section above, and only under its own opt-in flag.
+
 * the W = **25.6** mm / H = **8.8** mm dx = 0.2 mm pair: it stays commented out
   in `build_case_specs` and is neither registered above nor authorised here --
-  unlike stage 2b, which is registered but not released. The comment at that
-  place records 2 cases at **~20-28 h EACH** and a requirement of `--max-gb 48`
-  (45.6 GB modelled against 15.3 GB measured-equivalent).
+  unlike stage 2b, which is registered but not released. This is not the stage 3
+  pair: same width, but H = 8.8 mm, and it remains unreleased. The comment at
+  that place records 2 cases at **~20-28 h EACH** and a requirement of
+  `--max-gb 48` (45.6 GB modelled against 15.3 GB measured-equivalent).
 * the two stage **2b** records: they exist in the grid under the flag and are
   registered above, but they are **not released** -- no run of them is authorised
   until the 2b trigger fires.
