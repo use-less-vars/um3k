@@ -3,8 +3,8 @@
   "task": "mixed-difference (interaction) term of the finite-box deficit",
   "sources": {
     "cases_dir": "tools/host/mode_convergence/out/cases",
-    "n_case_files": 58,
-    "n_ok": 56,
+    "n_case_files": 72,
+    "n_ok": 70,
     "skipped": {
       "open__W6.4mm_H8.8mm_dx0.1333mm.json": "skipped_budget",
       "pec_box__W6.4mm_H8.8mm_dx0.1333mm.json": "skipped_budget"

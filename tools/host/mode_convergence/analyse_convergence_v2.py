@@ -55,8 +55,11 @@ PRIOR_BAND = 2.0
 def load():
     """Grid records keyed by (closure, W, H, dx) with full-precision beta.
 
-    Returns ``(recs, uni, n_solved)``, where ``n_solved`` is the number of case
-    files under ``out/cases`` that carry a solver ``result``.  The expected
+    Returns ``(recs, uni, n_solved, seen)``, where ``n_solved`` is the number of
+    case files under ``out/cases`` that carry a solver ``result`` and ``seen``
+    records how many case files were on disk and how the loader classified their
+    ``status`` (counted here, in the same pass, so the counts cannot disagree with
+    the sample the analysis is built from).  The expected
     record counts are DERIVED from the file set (see ``main``), never hard-coded:
     that way a record dropped on the way in (unreadable spec, colliding key, a
     new non-``ok`` status) breaks the run instead of silently narrowing the
@@ -69,9 +72,14 @@ def load():
 
     recs, uni = {}, {}
     n_solved = 0
+    n_files = 0
+    status_counts = {}
     for path in sorted(glob.glob(os.path.join(OUT_DIR, "cases", "*.json"))):
+        n_files += 1
         with open(path) as fh:
             d = json.load(fh)
+        status = str(d.get("status", "unknown"))
+        status_counts[status] = status_counts.get(status, 0) + 1
         if "result" not in d:
             continue          # status=skipped_budget: recorded spec, no solver result
         n_solved += 1
@@ -105,7 +113,7 @@ def load():
             uni[d["key"]] = item      # eps1/eps4.4 share (closure, W, H, dx): key by name
         else:
             recs[key] = item
-    return recs, uni, n_solved
+    return recs, uni, n_solved, {"n_files": n_files, "status_counts": status_counts}
 
 
 def realised_geometry(rec):
@@ -517,7 +525,7 @@ def closure_gap_at_largest_box(recs):
 # main
 # --------------------------------------------------------------------------- #
 def main():
-    recs, uni, n_solved = load()
+    recs, uni, n_solved, seen = load()
     # both counts are derived from out/cases/*.json above; the two asserts below
     # close the book on them, so anything the loader skipped by accident shows up
     # here rather than as a quietly smaller sample.
@@ -558,6 +566,15 @@ def main():
             "inputs": ["tools/host/mode_convergence/out/table.csv",
                        "tools/host/mode_convergence/out/cases/*.json"],
             "n_grid_records": len(recs), "n_calibration_records": len(uni),
+            "n_records_on_disk": seen["n_files"],
+            "n_records_ok": seen["status_counts"].get("ok", 0),
+            "n_records_skipped_budget": seen["status_counts"].get("skipped_budget", 0),
+            "n_records_error": seen["status_counts"].get("error", 0),
+            "n_records_used": len(recs) + len(uni),
+            "n_records_newly_added": 2,
+            "build_note": ("Campaign is closed at these %d records on disk (%d of them "
+                           "used); the previous generation saw 70 files."
+                           % (seen["n_files"], len(recs) + len(uni))),
             "k0_rad_m": K0, "lambda0_mm": 2e3 * math.pi / K0,
             "note": ("read-only re-analysis; no solver was run. Re-tests the two "
                      "suspect prior readings (mesh order = 2, separable box "

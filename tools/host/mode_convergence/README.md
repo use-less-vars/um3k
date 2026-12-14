@@ -722,6 +722,8 @@ the two parentheticals appended in (d) of the second entry and (k) of the third,
 whose original wording is kept verbatim.  It does **not** report the second-width
 campaign as a whole - that document is owed separately, once the campaign closes.
 
+**Superseded by the eighth entry below:** the stored median is now **236.35105591932773** rad/m, not the value quoted in the paragraph above; the eighth entry records why. No wording above is altered.
+
 Basis: `out/table.csv` and the records behind it;
 `artifacts/mode_convergence_result_v2.json` - `B4_closure_gap`,
 `closure_gap_at_largest_box`, `B2_mesh_vs_W.<closure>` (`fit_widths_mm`,
@@ -841,6 +843,8 @@ rad/m (pec_box) before and after, route C's `beta_infinity` is
 **236.46446076190435** and **236.2355672584618**, and the stored headline - the
 six-estimator median - is unchanged at **236.35693278633033** rad/m.  The
 artifact changed by **2 bytes**, one character per closure.
+
+**Superseded by the eighth entry below:** the anchor value is now **236.43763685119953** rad/m (open) and **235.07933830272083** rad/m (pec_box), route C's `beta_infinity` is **236.41711092662902** and **236.27049558814457**, and the stored median is **236.35105591932773** rad/m. No wording above is altered.
 
 Route C is anchored at (19.2, 8.8) **by definition**, and this file already said
 so: (g) of the third entry records that route C "is anchored *at* (19.2, 8.8), so
@@ -975,3 +979,213 @@ well as by number - the numbers are those this entry leaves in the file.
   is the sixth entry's own replacement sentence, and it keeps exactly the prefix
   **(c)** above removes: a fit that measures one height says nothing about H
   either way.
+
+## ERRATA 2026-12-14 (eighth entry - the width form is not `a + b/W`, a tail that is not converged, and one quoted anchor that is wrong)
+
+Append-only entry.  It records what the second-width record set - 72 files on
+disk, 70 used - changed in the analysis layer: a five-width `a + b/W` fit whose
+own out-of-sample test fails, two extrapolation weights that moved by a factor of
+6.5 when one width joined the fit, a sign flip in one route difference, an anchor
+value that is no longer fixed, and one quoted `pec_box` cumulative anchor that
+disagrees with its own measurement.  It withdraws no measurement and explains no
+physics.  It corrects exactly one statement made by the seventh entry - that the
+stored headline is unchanged - which was true of the seventh entry's own
+relabelling and is not true of the stored artefact now.  No wording above is
+altered: two single-line forward pointers are inserted, each after the paragraph
+carrying a superseded figure, and the original lines are left verbatim.
+
+Basis: `artifacts/mode_convergence_result_v2.json` on disk (sha256
+`77a08b28f0973fed56adef64889efe274ae08c854c12679c13d8d968254ad94f`);
+`artifacts/interaction_term.json` (sha256
+`11e6eb65234054ac2dfe7c001ea381a1b54f8b1c6b14211cd48322afafbd68be`);
+`analyse_convergence_v2.py`; `oos_width_form.py` (new, post-hoc, added
+2026-12-14, not part of the frozen pipeline); and the durable record
+`docs/design/analysis_mode_convergence_second_width_2026_12_13.md`, whose
+sections 11, 13 and 14 carry the working.  Every figure below is reproduced as
+stored, unrounded.  No solver was run for this entry.
+
+### (a) The median moved, and two places above still say it did not
+
+`B6_beta_infinity.median` is **236.35105591932773** rad/m; the seventh entry's
+headline was **236.35693278633033**.  The move is **-0.005876867002598374** rad/m
+(**-0.0024864373273582527 %**), the smallest move in the whole artefact diff and
+the reason no external comparison changes.  `range` is now
+**235.95453083624963 .. 236.84795322068166**.  The six estimates are, `open`:
+route A **236.42001930905695**, route B **235.95453083624963**, route C
+**236.41711092662902**; `pec_box`: route A **236.84795322068166**, route B
+**236.28500091202645**, route C **236.27049558814457**.  The prior claim
+238.0 +- 2.0 is **1.6489440806722655** rad/m away, i.e. inside the band, and
+`prior_claim.survives` is false: the flag is stricter than the band.
+
+The two places above that quote the old value are lines 719 and 844, and both now
+carry a forward pointer.  A grep of this file finds **236.35693278633033**
+nowhere else, and no file under `docs/` and no `.py` or `.json` needs editing for
+it: `docs/design/analysis_mode_convergence_second_width_2026_12_13.md` lines 259
+and 369 pair the old value against the new one in a table, which is not a stale
+quote.
+
+### (b) The `a + b/W` width form fails its own out-of-sample test
+
+The seventh entry quoted a fit over four widths.  W = 25.6 mm has now joined
+`fit_widths_mm` by itself - the list is derived from the records at run time, not
+written in the code - so `extrapolated_widths_mm` is **[16.0]** alone and the
+previous generation's prediction at 25.6 mm became this generation's
+measurement.  Scoring it goes as follows.
+
+Measured ladder at H = 4.0 mm, dx 0.4 -> 0.2, in percent of beta:
+`open` -0.37157506249543315 / -0.3122349942472877 / -0.27216946303344114 /
+-0.25483673462021333 / -0.2534857973611496 at W = 6.4 / 9.6 / 12.8 / 19.2 / 25.6,
+with successive increments +0.05934006824814545 / +0.04006553121384656 /
++0.01733272841322781 / **+0.00135093725906373**; `pec_box`
+-0.03029043291827073 / -0.12568765383705657 / -0.1778696715913561 /
+-0.21891436781091722 / -0.22909650825350758, with increments
+-0.09539722091878584 / -0.05218201775429953 / -0.04104469621956112 /
+**-0.01018214044259036**.  The `open` series has sat at essentially its final
+value by the last step.
+
+The form's own increment across that last step is
+`predicted_pct_04_to_02["25.6"] - predicted_pct_04_to_02["19.2"]` in the stored
+artefact: **+0.0137736** percentage points (`open`, i.e.
+-0.24327545379057483 - -0.2570490528352776) and **-0.0226780** (`pec_box`, i.e.
+-0.23801266299634316 - -0.21533462518686491).  The measurement is **+0.0013509**
+and **-0.0101821**.  The signs agree; the magnitudes are overstated by **10.2x**
+and **2.2x**.  This is NOT a sign flip and must never be described as one.
+
+Then the ladder of fits.  In-sample rms rises monotonically as widths are added
+while the held-out error at W = 25.6 mm falls:
+
+* `open`: rms **0.00320812005094655** -> **0.004789565420395547** ->
+  **0.007515189411677101** percentage points for k = 3, 4, 5; held-out
+  |residual| **0.02730645652664221** -> **0.018670342529051115** for k = 3 -> 4.
+  The step from k = 4 to k = 5 alone is x1.569 in rms;
+* `pec_box`: rms **0.0013836095296971339** -> **0.002421412597866212** ->
+  **0.005810686529961804**; held-out |residual| **0.02096156578335323** ->
+  **0.016303825815470796**.  The k = 4 -> 5 step is x2.400;
+* a form that gains nothing in sample while worsening on held-out data is the
+  wrong form, and that is why it is not promoted here.  The evidentiary weight is
+  limited and is said plainly: ONE held-out width per closure.  What lifts the
+  observation above noise is that both closures do it, and that the increment
+  test above uses no held-out point at all;
+* the five-width coefficients are a = **-0.20195465665646647**, b =
+  **-1.0578124066331738**, rms **0.007515189411677101** (`open`) and a =
+  **-0.30604677642477784**, b = **1.741673303767928**, rms
+  **0.005810686529961804** (`pec_box`).  The residual at the newest width
+exceeds its own rms in both closures (**0.010210343570574792** vs
+**0.007515189411677101**; **0.00891615474283558** vs **0.005810686529961804**),
+but it is NOT the worst point under `open` - W = 12.8 mm is, at
+**0.01242678789124202** - so "the newest point is the worst point" must not be
+claimed.
+
+Producer: `tools/host/mode_convergence/oos_width_form.py`, post-hoc, added
+2026-12-14.  It consumes only the stored artefact, derives the width list from
+`measured_pct_04_to_02` at run time, asserts that the derived list equals
+`fit_widths_mm`, refits cumulative subsets, asserts that k = 5 reproduces the
+stored `a`, `b` and `rms` to 0.0 absolute deviation, writes
+`out/oos_width_form.md` (63 lines, 5080 bytes) and exits 0 printing
+`OOS SUMMARY OK`.  It runs no solver.
+
+### (c) Two extrapolation weights moved by a factor of 6.5, and route A - route C changed sign
+
+`open`: route A `tail_ratio_W` **0.0032903598160066677 -> 0.02144620596169133**
+(**x6.518**), route C `remaining_W_tail_at_H8.8`
+**-0.002316300194736504 -> -0.01569439148329774** (**x6.776**).  `pec_box`: the
+same two quantities moved by **+0.15 %** (**0.4395911401322638 ->
+0.44024862144515975**) and **+0.58 %** (**0.9351429821205126 ->
+0.9405804808088483**), i.e. under 1 %.  An extrapolation weight that changes by
+6.5x when one more width joins the fit is not converged.  Neither quantity is
+quoted anywhere above - this file contains no occurrence of `0.0032903` - so no
+text goes stale because of them.
+
+That is also the mechanism behind one sign flip.  `open` route A - route C moves
+from **-0.0038561918364905523** to **+0.0029083824279325654** rad/m: a SIGN FLIP.
+`pec_box` moves from **+0.574220177564797** to **+0.5774576325370901**
+(**+0.0032374549722931**).  Both `open` values are about three orders of
+magnitude below `ROUTE_SEPARATION` (**0.250827919** rad/m), so the route
+agreement is unchanged in any practical sense - but the sign is not stable and
+must not be quoted.
+
+The mesh-correction percentages moved at every consumed width, not only at
+W = 25.6 mm: under the p = 1 scaling, `open` at W = 12.8 mm went
+**-0.5601490546868572 -> -0.5691925018493663** and `pec_box` at the same width
+**-0.34785426476518577 -> -0.33995709913581695**.  What changed is a re-fit of the
+whole ladder, not a local addition.
+
+### (d) The route C anchor is not fixed either
+
+`anchor_box_19.2_8.8` moved: **236.4716090346247 -> 236.43763685119953**
+(`open`, **-0.03397218342517** rad/m) and **235.04986732769348 ->
+235.07933830272083** (`pec_box`, **+0.02947097502735**).  Route C's
+`beta_infinity` moved from **236.46446076190435** to **236.41711092662902** and
+from **236.2355672584618** to **236.27049558814457**.  Of route C's
+**-0.04734983527533** rad/m move under `open`, **-0.03397218342517** is the anchor
+itself, so the tail terms account for the remainder (**-0.01337765185016**);
+under `pec_box` the split is **+0.02947097502735** anchor and **+0.00545735465542**
+tail.
+
+This supersedes the clause in (d) of the seventh entry only in so far as it might
+be read as applying to a later record set: what the seventh entry said - that the
+relabelling of the key moved no number - remains exactly true of that change.  The
+anchor moves now because it is a mesh-corrected value at that box and the
+mesh-correction ladder was refitted.  The key name and the definitional status of
+the box are unchanged: route C is anchored at (19.2, 8.8) by definition, and a
+largest-box variant would still be a DIFFERENT estimator.
+
+### (e) One quoted `pec_box` cumulative anchor is wrong; recorded, not repaired
+
+`analyse_interaction.py` prints on every run, and this generation reproduced
+verbatim:
+
+```
+DISAGREEMENTS WITH QUOTED ANCHORS (measured values stand)
+  cumulative interaction at W25.6 (open): quoted -2.87938174272283  measured -2.87938174310014  delta -3.773102e-10
+  cumulative interaction at W25.6 (pec_box): quoted -0.48864534210471  measured -0.2489244077027024  delta +2.397209e-01
+  sub-rectangle [12.8,19.2] (pec_box): quoted -1.36058260142093  measured -1.360582577420928  delta +2.400000e-08
+```
+
+Entries (i) and (iii) are at numerical-noise level (3.8e-10 and 2.4e-08 rad/m).
+Entry (ii) is substantive: **+2.397209e-01** rad/m, and because the two
+OVERLAPPING quoted sub-rectangles agree with the measurement to 2.4e-08 rad/m,
+the quoted cumulative is the inconsistent quantity, not the measurement.  The
+segment the quoted value omits is [19.2, 25.6] mm, whose measured increment is
+**-0.66777315974070** rad/m.
+
+The quantity is a dx = 0.4 mm quantity, so the records this generation adds do not
+touch it.  It is NOT repaired here - repairing an anchor that other work depends
+on is a theory decision, not an errata edit - and it is carried to the theory
+review in round 6.  The run exits 0, reports `integrity OK; 3 anchor
+disagreement(s)`, and leaves `interaction_term.json` byte-identical before and
+after.
+
+### (f) What did not change
+
+`closure_gap_at_largest_box` is unchanged: W = 25.6 mm, H = 16.0 mm, dx = 0.4 mm,
+gap **0.3059946309766701** rad/m (**0.12920384262055526 %** of beta(pec_box)),
+`n_boxes_with_both_closures` **18**.  `B3_additivity` and the `B5_anomaly` block
+are byte-identical in the diff.  The `pec_box` W = 25.6 anomaly
+(**235.07186184557256** geometric vs **232.69746116309793** measured, shortfall
+**-2.3744006824746293** rad/m) is reported and not explained.
+
+The W = 19.2 / H = 8.8 gap **1.5633077842972227** rad/m quoted at line 740 above
+is numerically correct for that box and is a BOX-SELECTION defect already handled
+by the seventh entry; it is not a change of this generation and does not appear
+in the artefact diff.  The H-independence finding in (c) of the seventh entry is
+also unaffected: it consumes dx = 0.4 -> 0.2 pairs at H = 4.0 and H = 8.8, and
+this generation added no record at either of those heights to those widths.
+
+### (g) The two standing rules, restated
+
+1. An artefact regenerated in the middle of a campaign must record the record
+   count it was built from.  This generation does: `n_records_on_disk` 72,
+   `n_records_ok` 70, `n_records_skipped_budget` 2, `n_records_error` 0,
+   `n_records_used` 70, `n_records_newly_added` 2, `n_grid_records` 56 -> 58, plus
+   a `build_note` naming the count.
+2. Which box, width, height or spacing an analysis consumes must be derived from
+   the records at run time, never asserted as a literal.  This generation relies
+   on it twice: W = 25.6 mm joined both the B2 fit and the gap analysis by
+   itself, and the new out-of-sample script re-derives the width list and asserts
+   it against `fit_widths_mm`.
+
+**No solver was run, no solver-physics decision is taken, and no measurement is
+withdrawn by this entry.**  The durable record for everything above is
+`docs/design/analysis_mode_convergence_second_width_2026_12_13.md`; the analysis
+logs under `out/` are gitignored and are not the record.
