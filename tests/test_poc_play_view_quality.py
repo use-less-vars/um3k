@@ -279,22 +279,44 @@ def _writes(helper):
     return [event for event in helper.events if event[0] == "write"]
 
 
-def _play_pair_view(helper=None):
-    """A view held at the CONFIGURED play pair, i.e. NOT at the drag pair.
+def _play_pair_view(helper=None, ratio=0.75):
+    """A view held at the CONFIGURED play quality and a CHEAPER play ratio.
 
     ``_fresh_play_view`` holds ``_INTERACTIVE_*``, which is the "our pair IS the
     browser's pair" case (a deliberate no-op). The cooperation contract only shows
-    itself when the two pairs DIFFER, and 70/1.00 against 30/0.50 is what a real run
-    has - the constants are held explicitly so a test that moved the runtime pair
-    cannot leak into this one.
+    itself when the two pairs DIFFER, and 100/1.00 against 30/0.50 is what a real
+    run has - the constants are held explicitly so a test that moved the runtime
+    pair cannot leak into this one.
+
+    The RATIO is the variable half on purpose: the play quality default is now the
+    full 100, i.e. the same quality as the browser's own still pair, so at ratio
+    1.00 a foreign ``EndAnimation`` write and the play pair would be the SAME pair
+    and there would be nothing to put back. ``ratio=0.75`` is the operator's A/B
+    (``--play-ratio``) and keeps the two pairs distinct, so the pair under test is
+    100/0.75.
     """
     app._PLAY_QUALITY.clear()
     app._PLAY_QUALITY_DRIFT.clear()
     view = _View(helper if helper is not None else _Helper())
-    app._hold_play_quality(
-        view, app.PLAY_VIEW_QUALITY_DEFAULT, app.PLAY_VIEW_RATIO_DEFAULT
-    )
+    app._hold_play_quality(view, app.PLAY_VIEW_QUALITY_DEFAULT, ratio)
     return view
+
+
+@contextmanager
+def _clock_from(start=1000.0):
+    """A monotonic clock the test moves BY HAND, so the grace is a real window.
+
+    The grace is measured off ``time.monotonic`` (through ``_play_clock``), and a
+    test that slept through it would be slow and flaky: the clock is replaced and
+    advanced in seconds instead. Nothing here counts ticks - that is the point.
+    """
+    now = [float(start)]
+    saved = app._play_clock
+    app._play_clock = lambda: now[0]
+    try:
+        yield now
+    finally:
+        app._play_clock = saved
 
 
 def test_no_view_is_held_silently_and_re_asserts_nothing(capsys):
@@ -606,10 +628,14 @@ def test_a_steady_tick_after_a_reset_does_not_make_it_two_events(capsys):
 
 def test_the_play_pair_defaults_are_the_configured_ones():
     """The defaults are a DECISION, so they are pinned as numbers, not as names."""
-    assert app.PLAY_VIEW_QUALITY_DEFAULT == 70
+    assert app.PLAY_VIEW_QUALITY_DEFAULT == 100
     assert app.PLAY_VIEW_RATIO_DEFAULT == 1.0
-    assert app._play_view_pair() == (70, 1.0), app._play_view_pair()
-    assert app._play_view_pair(None) == (70, 1.0), (
+    assert app.PLAY_DRAG_GRACE_MS_DEFAULT == 400, (
+        "the grace has to outlast the GAP between two notches of one zoom, not "
+        f"one tick: {app.PLAY_DRAG_GRACE_MS_DEFAULT} ms"
+    )
+    assert app._play_view_pair() == (100, 1.0), app._play_view_pair()
+    assert app._play_view_pair(None) == (100, 1.0), (
         "a view that is not held has no pair to report, so the no-handle answer "
         "must be the CONFIGURED pair"
     )
@@ -718,7 +744,7 @@ def test_the_play_start_line_quotes_the_configured_pair():
     text = fmt_value % (
         app.PLAY_VIEW_QUALITY_DEFAULT, app.PLAY_VIEW_RATIO_DEFAULT, 100, 1.0,
     )
-    assert text == "view quality -> 70/1.00 for play (was 100/1.00)", text
+    assert text == "view quality -> 100/1.00 for play (was 100/1.00)", text
 
 
 # ---------------------------------------------------------------------------
@@ -728,8 +754,9 @@ def test_the_play_start_line_quotes_the_configured_pair():
 # ``trame-vtk.js`` writes the SAME quality/ratio pair the play tick writes, and
 # what it writes says WHY: ``startInteraction`` sends the view's interactive pair
 # (30/0.50 here) because there is a hand on the view and cheap frames are what the
-# hand needs, while ``EndAnimation`` sends the full still pair. Re-asserting 70/1.00
-# over the drag made every drag frame a full-size server render - the measured
+# hand needs, while ``EndAnimation`` sends the full still pair. Re-asserting the
+# play pair (100/0.75 here: the full quality at the A/B ratio) over the drag made
+# every drag frame a full-size server render - the measured
 # 31.2 ms push, and a drag that felt dead. So the interactive pair is HONOURED
 # (nothing written, the browser's pair renders the frame) and every other foreign
 # pair is still put back. When our pair IS the interactive pair there is nothing to
@@ -755,29 +782,35 @@ def test_the_browser_keeps_the_view_quality_while_it_is_dragging(capsys):
     )
     assert "the browser took the view quality for an interaction" in err, err
     assert "30/0.50" in err, err
-    assert "70/1.00" not in err, (
+    assert "100/0.75" not in err, (
         f"the line quotes a pair no write made: {err!r}"
     )
 
 
 def test_the_play_pair_comes_back_when_the_drag_ends(capsys):
-    """``EndAnimation`` sends the full still pair: that IS the slot being put back."""
+    """``EndAnimation`` sends the full still pair: that IS the slot being put back.
+
+    Once the grace has run out, which is the point of it being a WINDOW: the same
+    write that is held inside the window is answered after it.
+    """
     helper = _Helper(current={"quality": 30, "ratio": 0.5})
     view = _play_pair_view(helper)
-    app._reassert_play_quality(view)  # the drag: honoured, nothing written
-    capsys.readouterr()
+    with _clock_from() as clock:
+        app._reassert_play_quality(view)  # the drag: honoured, nothing written
+        capsys.readouterr()
+        clock[0] += 0.45  # past the 400 ms grace: the hand has left the view
 
-    helper.current = {"quality": 100, "ratio": 1.0}  # EndAnimation
-    helper.events.clear()
-    app._reassert_play_quality(view, site="show")
+        helper.current = {"quality": 100, "ratio": 1.0}  # EndAnimation
+        helper.events.clear()
+        app._reassert_play_quality(view, site="show")
 
-    assert _writes(helper) == [("write", 70, 1.0)], (
+    assert _writes(helper) == [("write", 100, 0.75)], (
         f"the drag ended and the play pair was not put back: {helper.events!r}"
     )
-    assert helper.current == {"quality": 70, "ratio": 1.0}, helper.current
+    assert helper.current == {"quality": 100, "ratio": 0.75}, helper.current
     err = capsys.readouterr().err
     assert err.count("\n") == 1, err
-    assert "100/1.00" in err and "70/1.00" in err, err
+    assert "100/1.00" in err and "100/0.75" in err, err
 
 
 def test_the_two_counts_at_stop_are_two_different_facts(capsys):
@@ -788,19 +821,22 @@ def test_the_two_counts_at_stop_are_two_different_facts(capsys):
     """
     helper = _Helper(current={"quality": 30, "ratio": 0.5})
     view = _play_pair_view(helper)
-    for _ in range(3):  # interaction 1, three drag ticks
-        app._reassert_play_quality(view)
-    helper.current = {"quality": 100, "ratio": 1.0}
-    app._reassert_play_quality(view)  # EndAnimation 1 -> one write
+    with _clock_from() as clock:
+        for _ in range(3):  # interaction 1, three drag ticks
+            app._reassert_play_quality(view)
+        clock[0] += 0.45  # the grace runs out: the hand has left the view
+        helper.current = {"quality": 100, "ratio": 1.0}
+        app._reassert_play_quality(view)  # EndAnimation 1 -> one write
 
-    helper.current = {"quality": 30, "ratio": 0.5}
-    for _ in range(2):  # interaction 2, two drag ticks
-        app._reassert_play_quality(view)
-    helper.current = {"quality": 100, "ratio": 1.0}
-    app._reassert_play_quality(view)  # EndAnimation 2 -> one write
+        helper.current = {"quality": 30, "ratio": 0.5}
+        for _ in range(2):  # interaction 2, two drag ticks
+            app._reassert_play_quality(view)
+        clock[0] += 0.45
+        helper.current = {"quality": 100, "ratio": 1.0}
+        app._reassert_play_quality(view)  # EndAnimation 2 -> one write
 
     writes = _writes(helper)
-    assert writes == [("write", 70, 1.0), ("write", 70, 1.0)], helper.events
+    assert writes == [("write", 100, 0.75), ("write", 100, 0.75)], helper.events
     capsys.readouterr()  # the per-event lines belong to the ticks
 
     app._release_play_quality(view)
@@ -808,7 +844,8 @@ def test_the_two_counts_at_stop_are_two_different_facts(capsys):
     assert err.count("\n") == 1, f"{err!r} - expected ONE summary line"
     assert err.strip() == (
         "[poc_app] play: the browser took the view quality for 2 interaction(s) "
-        "- honoured; the play pair was put back 2 time(s)"
+        "- honoured; the play pair was put back 2 time(s); the drag grace held "
+        "0 reset(s) back"
     ), err
 
 
@@ -831,6 +868,112 @@ def test_a_play_pair_that_is_the_drag_pair_yields_to_nothing(capsys):
     app._reassert_play_quality(view)
     assert _writes(helper) == [("write", 30, 0.5)], (
         f"a foreign pair was not put back when the pairs coincide: {helper.events!r}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# g2) THE GRACE: the hand is honoured for a WINDOW, not for one tick.
+# ---------------------------------------------------------------------------
+#
+# A zoom gesture is a rapid series of short interactions and EVERY notch of it
+# ends with the browser writing its own still pair back. Answering that write
+# renders a full-size frame between two notches of the same gesture - the
+# multi-second lag the operator reports. So an honoured interaction opens a
+# window (``--play-drag-grace-ms``, 400 ms by default) in which a foreign pair is
+# left alone as well: nothing written, one line. The clock below is the test's
+# own, so the window is a real stretch of TIME and not a number of ticks - the
+# tick rate is exactly what varies.
+
+
+def test_a_still_pair_inside_the_grace_is_held_and_written_over_never(capsys):
+    """The gap between two notches is not a reset: nothing is written there."""
+    helper = _Helper(current={"quality": 30, "ratio": 0.5})
+    view = _play_pair_view(helper)
+    with _clock_from() as clock:
+        app._reassert_play_quality(view)  # the drag: honoured, nothing written
+        capsys.readouterr()
+        helper.current = {"quality": 100, "ratio": 1.0}  # the notch's still pair
+        helper.events.clear()
+        clock[0] += 0.10  # well inside the 400 ms window
+        app._reassert_play_quality(view, site="show")
+
+        assert _writes(helper) == [], (
+            "a full-size frame was rendered between two notches of ONE gesture, "
+            f"which is the lag the grace exists to remove: {helper.events!r}"
+        )
+        assert helper.current == {"quality": 100, "ratio": 1.0}, (
+            f"the browser's own write was overruled inside the grace: {helper.current!r}"
+        )
+    err = capsys.readouterr().err
+    assert err.count("\n") == 1, f"{err!r} - one hold is one line, not one per tick"
+    assert "held the play pair back for the rest of the drag grace" in err, err
+    assert "0.30 s left" in err, (
+        f"the line does not quote what is LEFT of the window: {err!r}"
+    )
+
+    app._release_play_quality(view)
+    summary = capsys.readouterr().err
+    assert "the drag grace held 1 reset(s) back" in summary, summary
+
+
+def test_the_grace_expires_and_then_the_put_back_is_answered(capsys):
+    """The window is a WINDOW: the same write is answered once it has passed."""
+    helper = _Helper(current={"quality": 30, "ratio": 0.5})
+    view = _play_pair_view(helper)
+    with _clock_from() as clock:
+        app._reassert_play_quality(view)
+        capsys.readouterr()
+        helper.current = {"quality": 100, "ratio": 1.0}
+        clock[0] += 0.41
+        helper.events.clear()
+        app._reassert_play_quality(view)
+        assert _writes(helper) == [("write", 100, 0.75)], (
+            f"the grace outlived the 400 ms it is defined as: {helper.events!r}"
+        )
+        app._release_play_quality(view)
+    summary = capsys.readouterr().err
+    assert "put back 1 time(s)" in summary, summary
+    assert "held 0 reset(s) back" in summary, summary
+
+
+def test_a_grace_hold_is_counted_as_held_and_never_as_put_back(capsys):
+    """A hold is a write that did NOT happen: the two counts may not be merged."""
+    helper = _Helper(current={"quality": 30, "ratio": 0.5})
+    view = _play_pair_view(helper)
+    with _clock_from():  # a clock that never moves: only the window can hold
+        app._reassert_play_quality(view)
+        helper.current = {"quality": 100, "ratio": 1.0}
+        app._reassert_play_quality(view)
+        assert _writes(helper) == [], helper.events
+        app._release_play_quality(view)
+    summary = capsys.readouterr().err
+    assert "put back 0 time(s)" in summary, (
+        f"a held write was counted as a write: {summary!r}"
+    )
+    assert "held 1 reset(s) back" in summary, summary
+
+
+def test_a_drag_grace_of_zero_puts_the_pair_back_immediately(capsys):
+    """``--play-drag-grace-ms 0`` is the old behaviour, and it really is off."""
+    saved = app._PLAY_DRAG_GRACE_MS
+    try:
+        app._set_play_drag_grace_ms(0)
+        assert app._play_drag_grace_seconds() == 0.0
+        helper = _Helper(current={"quality": 30, "ratio": 0.5})
+        view = _play_pair_view(helper)
+        with _clock_from():  # a clock that never moves: only a disabled grace
+            app._reassert_play_quality(view)
+            helper.current = {"quality": 100, "ratio": 1.0}
+            helper.events.clear()
+            app._reassert_play_quality(view)
+            assert _writes(helper) == [("write", 100, 0.75)], (
+                f"a disabled grace still held the put-back back: {helper.events!r}"
+            )
+    finally:
+        app._set_play_drag_grace_ms(saved)
+    err = capsys.readouterr().err
+    assert "held the play pair back" not in err, (
+        f"the grace was disabled and still held a reset: {err!r}"
     )
 
 
@@ -884,7 +1027,7 @@ def test_a_default_run_recognizes_the_pair_it_handed_the_view(capsys):
 
 def test_a_run_below_the_default_quality_still_recognizes_its_own_drag(capsys):
     """--image-quality 20 sends 20/0.50: THAT is the drag; 30/0.50 is a stranger."""
-    with _built_with(20):
+    with _built_with(20), _clock_from() as clock:
         assert app._browser_interactive_pair() == (20.0, 0.5), (
             "the recognized pair did not follow the capped quality "
             f"({app._browser_interactive_pair()}), so this run's own drag is "
@@ -905,11 +1048,13 @@ def test_a_run_below_the_default_quality_still_recognizes_its_own_drag(capsys):
         )
 
         # The constants are NOT this run's drag pair: an old 30/0.50 write is just
-        # another foreign pair, and the play pair goes back over it.
+        # another foreign pair, and the play pair goes back over it - once the grace
+        # the three drag ticks opened has run out.
+        clock[0] += 0.45
         helper.current = {"quality": 30, "ratio": 0.5}
         helper.events.clear()
         app._reassert_play_quality(view)
-        assert _writes(helper) == [("write", 70, 1.0)], (
+        assert _writes(helper) == [("write", 100, 0.75)], (
             "a pair this run never wrote was honoured as a drag, so the yield now "
             f"fires on the wrong number: {helper.events!r}"
         )
@@ -969,8 +1114,10 @@ def test_a_play_event_reaches_the_file_with_the_text_stderr_got(
     )
 
     # A COMPANION of the timing log, not a probe of its own: with the probe not
-    # recording, nothing is written - which is also why a test run never appends
-    # to the operator's artifacts/timing/poc_play_events.log.
+    # recording, nothing is written at all. The file is NOT append-only across
+    # runs though - the first event of a run opens it for writing (see
+    # test_the_first_play_event_of_a_run_replaces_the_file), so a test run that
+    # does record ticks REWRITES artifacts/timing/poc_play_events.log.
     monkeypatch.setitem(app._TIMING, "started", False)
     app._play_say(line)
     assert log.read_text(encoding="utf-8").splitlines() == written, (

@@ -4846,10 +4846,20 @@ def _play_quality_record(key):
     took the slot for a drag and we honoured it, versus how many times the play pair
     was actually written back. No record at all is a playback the browser never
     touched: nothing to say, so no summary line.
+
+    ``grace_holds`` is the third fact: how many times the drag grace HELD a put-back
+    back - no write at all - because an interaction had just been honoured. That is
+    why it is not added to ``puts_back``: ``puts_back`` counts writes, and a grace
+    hold is the write that did not happen.
+
+    The grace's own state (``grace_until``/``grace_reported``) lives here too, so
+    the per-view state has one home and dies with the record.
     """
     record = _PLAY_QUALITY_DRIFT.get(key)
     if record is None:
-        record = {"pair": None, "interactions": 0, "puts_back": 0}
+        record = {
+            "pair": None, "interactions": 0, "puts_back": 0, "grace_holds": 0,
+        }
         _PLAY_QUALITY_DRIFT[key] = record
     return record
 
@@ -4871,6 +4881,12 @@ def _hold_play_quality(view_handle, quality=None, ratio=None):
         quality, ratio = _play_view_pair()
     want = {"quality": int(quality), "ratio": float(ratio)}
     _PLAY_QUALITY[id(view_handle)] = want
+    # The grace belongs to ONE playback, exactly as the held pair does: a start (or
+    # a restart) begins with no interaction seen, so no window is open.
+    record = _PLAY_QUALITY_DRIFT.get(id(view_handle))
+    if record is not None:
+        record.pop("grace_until", None)
+        record.pop("grace_reported", None)
     return want
 
 
@@ -4879,9 +4895,10 @@ def _release_play_quality(view_handle):
 
     The record is dropped here too, and ONE summary line says what the browser did
     to the pair during play - the record keeps the hot path quiet, it does not
-    exist to lose the fact. Its two counts are the two different things: how often
-    the browser took the slot for a drag and was HONOURED, and how many times the
-    play pair was actually PUT BACK (writes, not observations). No record is the
+    exist to lose the fact. Its counts are the different things: how often the
+    browser took the slot for a drag and was HONOURED, how many times the play pair
+    was actually PUT BACK (writes, not observations), and how many of those
+    put-backs the drag grace HELD back (no write at all). No record is the
     untouched-slot case: no line.
     """
     if view_handle is None:
@@ -4895,11 +4912,12 @@ def _release_play_quality(view_handle):
         # would say the browser took the view quality once for every drag frame.
         took = int(record.get("interactions", 0))
         put_back = int(record.get("puts_back", 0))
-        if took >= 1 or put_back >= 1:
+        held = int(record.get("grace_holds", 0))
+        if took >= 1 or put_back >= 1 or held >= 1:
             _play_say(
                 f"[poc_app] play: the browser took the view quality for "
                 f"{took} interaction(s) - honoured; the play pair was put back "
-                f"{put_back} time(s)"
+                f"{put_back} time(s); the drag grace held {held} reset(s) back"
             )
     return want
 
@@ -4928,6 +4946,19 @@ def _reassert_play_quality(view_handle, *, site="show"):
     being put back to full size underneath a playing tick, and the play pair is
     re-asserted exactly as before. When the play pair IS the interactive pair there
     is nothing to yield to and this whole path is the old re-assert.
+
+    AND THE HAND IS HONOURED FOR A WHILE, not for one tick. A zoom gesture is a
+    rapid series of short interactions, each ending with the browser writing its
+    own still pair back, so a re-assert per gap renders a full-size frame between
+    two notches of the same gesture - the multi-second lag the operator feels. For
+    ``PLAY_DRAG_GRACE_MS_DEFAULT`` ms after an honoured interaction
+    (``--play-drag-grace-ms``; 0 disables it and reproduces the immediate
+    put-back) ANY pair that is not the interactive one is left alone as well:
+    nothing is written, because the browser has just said a hand is still near the
+    view. The window is refreshed by every honoured tick and measured off
+    ``time.monotonic`` - a real stretch of TIME, never a number of ticks, because
+    the tick rate is exactly what varies. Once it has passed, the normal rule is
+    back: a foreign pair gets the play pair put back.
 
     The return value is the pair PLAYBACK wants, not a claim about the slot: on the
     honoured path the slot deliberately holds the browser's pair instead.
@@ -4971,9 +5002,12 @@ def _reassert_play_quality(view_handle, *, site="show"):
         return want
     if observed == (float(want_quality), float(want_ratio)):
         return want
-    if observed == _browser_interactive_pair() and (
+    interactive = _browser_interactive_pair()
+    grace = _play_drag_grace_seconds()
+    now = _play_clock()
+    if observed == interactive and (
         float(want_quality), float(want_ratio)
-    ) != _browser_interactive_pair():
+    ) != interactive:
         # THE BROWSER IS DRAGGING: it asked for its own cheap pair, so this is a
         # request for cheap frames, not a reset to undo. Write NOTHING - the push
         # after this renders at the pair it finds, which is what makes the drag
@@ -4984,13 +5018,40 @@ def _reassert_play_quality(view_handle, *, site="show"):
             # line per tick would be 24/s of the same sentence.
             record["pair"] = observed
             record["interactions"] = int(record.get("interactions", 0)) + 1
-            drag_quality, drag_ratio = _browser_interactive_pair()
+            drag_quality, drag_ratio = interactive
             _play_say(
                 f"[poc_app] play: the browser took the view quality for an "
                 f"interaction ({drag_quality:g}/{drag_ratio:.2f} "
                 f"at {site}) - honoured, the play pair left unasserted"
             )
+        # A HAND IS ON THE VIEW, so the gate opens NOW: for ``grace`` seconds from
+        # this instant the browser's own still pair - the write that ends every
+        # notch of a zoom - is the SAME gesture still going on, and answering it
+        # renders a full-size frame in the middle of the gesture. Refreshed on
+        # every honoured tick, because that is the browser saying "still
+        # dragging"; the window therefore closes ``grace`` after the LAST one.
+        record["grace_until"] = now + grace
+        record["grace_reported"] = False
         return want
+    if grace > 0.0:
+        state = _PLAY_QUALITY_DRIFT.get(id(view_handle))
+        until = None if state is None else state.get("grace_until")
+        if until is not None and now < until:
+            # INSIDE THE GRACE: hold the play pair back and write NOTHING. The
+            # remaining time comes from the monotonic clock, so this is a window
+            # in TIME end to end. ONE line per interaction, not per tick: the
+            # browser repeats the same still write while the hand settles.
+            if not state.get("grace_reported"):
+                record = _play_quality_record(id(view_handle))
+                record["grace_reported"] = True
+                record["grace_holds"] = int(record.get("grace_holds", 0)) + 1
+                _play_say(
+                    f"[poc_app] play: held the play pair back for the rest of "
+                    f"the drag grace ({until - now:.2f} s left) - nothing was "
+                    f"written over the browser's {seen.get('quality')}/"
+                    f"{observed[1]:.2f}"
+                )
+            return want
     try:
         helper.set_image_quality(render_window, want_quality, want_ratio)
     except Exception:  # noqa: BLE001 - the next tick puts it back; nothing was moved
@@ -5188,12 +5249,32 @@ def _browser_interactive_pair():
 
 # THE PLAY KNOBS: what a PLAYBACK TICK costs, as opposed to what a drag costs.
 # The measured tick is 26.5 ms against a 41.7 ms grid, so the headroom the drag
-# knobs spend on blur is spent on the picture instead: full ratio, and a quality
-# the operator can A/B (``--play-quality``/``--play-ratio``) without waiting for a
-# new commit each time. SEPARATE from the ``_INTERACTIVE_*`` pair above on
-# purpose - a drag stays cheap, and only the play tick is configurable.
-PLAY_VIEW_QUALITY_DEFAULT = 70
+# knobs spend on blur is spent on the picture instead: full ratio and full
+# quality. QUALITY IS NOT A LEVER HERE: playing at quality 70 and at quality 100
+# were measured to cost the same, because it is the RATIO that shrinks the window
+# and with it the readback and the encode - so 70 bought nothing and the run was
+# quietly paying half the quality for a saving nobody had seen. The pair stays
+# A/B-able on the SAME checkout (``--play-quality``/``--play-ratio``) without
+# waiting for a new commit each time. SEPARATE from the ``_INTERACTIVE_*`` pair
+# above on purpose - a drag stays cheap, and only the play tick is configurable.
+PLAY_VIEW_QUALITY_DEFAULT = 100
 PLAY_VIEW_RATIO_DEFAULT = 1.0
+
+# HOW LONG the play tick keeps quiet after an interaction, in ms. A zoom gesture is
+# a rapid series of short interactions, and the browser writes its own still pair
+# back between two notches: putting the play pair back in that gap renders a
+# full-size frame in the middle of the gesture, which is the multi-second lag the
+# operator feels. For this long after an interaction was honoured NOTHING is
+# written (see ``_reassert_play_quality``); 0 turns the grace OFF and restores the
+# immediate put-back. A WINDOW IN TIME (``time.monotonic``), never a tick count:
+# the pump's tick rate is exactly what varies, so a tick count would be a
+# different window on every run.
+PLAY_DRAG_GRACE_MS_DEFAULT = 400
+
+# What is IN FORCE for the grace, seeded from the default and written from the
+# flag (see ``_set_play_drag_grace_ms``); READ AT CALL TIME for the same reason the
+# pair is - a test can move it between ticks without a re-import.
+_PLAY_DRAG_GRACE_MS = PLAY_DRAG_GRACE_MS_DEFAULT
 
 # What is IN FORCE. Seeded from the defaults, then written from the flags (see
 # ``_set_play_view_pair``); READ AT CALL TIME, so a test can change the pair
@@ -5236,6 +5317,33 @@ def _set_play_view_pair(quality=None, ratio=None):
     if ratio is not None:
         _PLAY_VIEW_RATIO = float(ratio)
     return _play_view_pair()
+
+
+def _play_clock() -> float:
+    """The clock the drag grace is measured on. ONE indirection, so it can move.
+
+    ``time.monotonic`` because the grace is a WINDOW IN TIME, not a count of ticks:
+    the pump's tick rate is exactly what varies between runs, so a tick count would
+    be a different window on every one. A test that had to SLEEP for the window
+    would be slow and flaky, so it replaces this instead.
+    """
+    return time.monotonic()
+
+
+def _play_drag_grace_seconds() -> float:
+    """The drag grace IN FORCE, in seconds. ``0.0`` is the grace turned OFF."""
+    return max(0, int(_PLAY_DRAG_GRACE_MS)) / 1000.0
+
+
+def _set_play_drag_grace_ms(milliseconds):
+    """Point the drag grace at a window; 0 disables it. Returns what is in force.
+
+    The validated flag value lands here (see ``--play-drag-grace-ms``), so the play
+    path has one place to read it and nothing else spells the window out.
+    """
+    global _PLAY_DRAG_GRACE_MS
+    _PLAY_DRAG_GRACE_MS = int(milliseconds)
+    return _PLAY_DRAG_GRACE_MS
 
 
 def _interactive_view_kwargs(quality=None):
@@ -21784,6 +21892,19 @@ def main(argv=None) -> int:
         ),
     )
     parser.add_argument(
+        "--play-drag-grace-ms",
+        dest="play_drag_grace_ms",
+        type=int,
+        default=PLAY_DRAG_GRACE_MS_DEFAULT,
+        help=(
+            "milliseconds the PLAY tick keeps quiet after a drag interaction "
+            f"(default: {PLAY_DRAG_GRACE_MS_DEFAULT}); a zoom gesture is a rapid "
+            "series of short interactions, and answering the browser's still "
+            "pair between two of them renders a full-size frame mid-gesture - "
+            "0 disables the grace"
+        ),
+    )
+    parser.add_argument(
         "--profile",
         action="store_true",
         dest="profile",
@@ -21834,6 +21955,11 @@ def main(argv=None) -> int:
     # BEFORE a run starts, so a bad pair never gets as far as a play button.
     play_knobs = _play_view_knobs_or_exit(parser, args)
     _set_play_view_pair(play_knobs["play_quality"], play_knobs["play_ratio"])
+    # The drag grace rides the same rule: a window the play path would read as
+    # "disabled" is a usage error, never a negative that silently behaves like 0.
+    if getattr(args, "play_drag_grace_ms", 0) < 0:
+        parser.error("--play-drag-grace-ms must be 0 (off) or more")
+    _set_play_drag_grace_ms(getattr(args, "play_drag_grace_ms", 0))
     # Recorded whatever the profile suite is doing: the knobs are a fact about
     # the run, and a summary written later must not have to guess them.
     _profile_knobs(
