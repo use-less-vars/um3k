@@ -302,6 +302,10 @@ All single-axis extrapolations are therefore **biased high**.
 At **equal box**, not extrapolated: **16.10 %** (W6.4/H4.0), **8.93 %**,
 **5.86 %**, **4.46 %**, **3.76 %**, **3.19 %** (W25.6/H4.0), and **0.662 %**
 (**1.563 rad/m**) at W19.2/H8.8. It is still shrinking with box size.
+*Errata 7 (a): those figures are still correct for that box; what is stale is
+the framing that presents it as the campaign's best - W25.6/H8.8 gives
+**0.6093417949891489** rad/m (**0.2575 %**) and W25.6/H16.0 gives
+**0.3059946309766701** rad/m (**0.12920384262055526 %**).*
 
 ### (e) The pec_box W25.6/H4.0 record is sound
 
@@ -463,6 +467,9 @@ dx 0.4 -> 0.2 at W12.8 is **0.493997**, five times its W6.4 value **0.099593**.
 - The open strip is first order in dx.
 - The closure gap is **0.662 %** (**1.563 rad/m**) at W19.2/H8.8, down from
   **16.10 %** at W6.4/H4.0.
+  *Errata 7 (a): correct for that box, but no longer the campaign's best -
+  W25.6/H8.8 gives **0.6093417949891489** rad/m (**0.2575 %**) and W25.6/H16.0
+  gives **0.3059946309766701** rad/m (**0.12920384262055526 %**).*
 - No `beta_infinity` is published until the corner term of (f)/(g) is measured
   at a larger box or admitted as the band.
 
@@ -700,3 +707,271 @@ No number in any artifact changes and the seven-point width series stands as
 reported.  Nothing derives from the clause - it was narrative only - and section
 **(b)** of this entry corrects the open-closure wording at the same place in the
 packet.
+
+## ERRATA 2026-12-14 (seventh entry - the box that was never selected, the B2 fit and two labels)
+
+Append-only entry.  It records four defects in the analysis layer - a
+largest-box selection that was hardcoded rather than made, a B2 note that is
+factually wrong on top of a fit that consumed only part of the campaign, an
+H-independence clause that is false for one closure, and a route C label that
+claimed a box the route never uses - together with the new second-width script,
+the artefacts it emits, and two rules that now bind later work.  It withdraws no
+measurement: the stored headline (the six-estimator median, **236.35693278633033**
+rad/m) is unchanged, and the only earlier text touched anywhere in this file is
+the two parentheticals appended in (d) of the second entry and (k) of the third,
+whose original wording is kept verbatim.  It does **not** report the second-width
+campaign as a whole - that document is owed separately, once the campaign closes.
+
+Basis: `out/table.csv` and the records behind it;
+`artifacts/mode_convergence_result_v2.json` - `B4_closure_gap`,
+`closure_gap_at_largest_box`, `B2_mesh_vs_W.<closure>` (`fit_widths_mm`,
+`fit_a_plus_b_over_W`, `residual_pct_points`, `extrapolated_widths_mm`, `note`),
+`B6_beta_infinity.per_closure.<closure>.route_c_fitfree`; `analyse_convergence_v2.py`
+(693 lines); `analyse_second_width.py` (945 lines) and the three artefacts it
+writes under `out/`.  Every figure below is reproduced as stored, unrounded.
+
+### (a) `closure_gap_at_largest_box` never selected the largest box
+
+The function carrying that name returned the gap at a box hardcoded to
+W = 19.2 mm, H = 8.8 mm, dx = 0.4 mm.  That is not the largest box in the
+campaign: W = 25.6 mm, H = 16.0 mm exists at dx = 0.4 mm for **both** closures.
+The old value was **1.5633077842972227** rad/m, i.e. **0.6621488343552734 %** of
+the pec_box beta at that box - the figure quoted in (d) of the second entry and
+in (k) of the third.
+
+The selection is now made from the records at run time, in this order:
+
+1. over the (W, H, dx) triples where **both** closures have a usable record at
+   the **same** dx spacing, take the **maximum box width** W - a gap is one beta
+   per closure on one mesh, so a pair that exists only on different spacings
+   cannot enter;
+2. ties on W are broken by the **maximum box height** H;
+3. if several spacings then qualify at that (W, H), the **finest** (smallest dx)
+   is taken.
+
+Result: W = **25.6** mm, H = **16.0** mm, dx = **0.4** mm, gap
+**0.3059946309766701** rad/m (**0.12920384262055526 %**).  The old headline was
+therefore **5.1089386088490345x** too pessimistic.
+
+Preferring the finest dx at the chosen box is a **choice**, not a consequence of
+the definition: "the gap at the largest box" is unique only once a spacing is
+fixed, and every spacing present at that box measures it.  The spacings that
+qualified at the selected box are returned in `dx_alternatives_mm`, so the choice
+is visible in the output rather than buried in the code.  At the box now selected
+only dx = 0.4 mm exists, so there `dx_alternatives_mm` is `[0.4]` and the choice
+is not exercised; it binds at any box carrying more than one spacing.
+
+### (b) The B2 note was wrong, and the fit consumed half the campaign
+
+`B2_mesh_vs_W.<closure>.note` said the refinement existed at W = 6.4/9.6/12.8 mm
+and that "19.2 and 25.6 are extrapolations".  The second half of that is false
+for W = 19.2 mm: **both** closures have a measured dx = 0.2 mm record there, at
+H = 4.0.  It is true for W = 25.6 mm, which has dx = 0.4 mm only.  The fit itself
+ran over W = 6.4/9.6/12.8 mm only, so three widths were fitted and a fourth,
+measured, width was described as an extrapolation.
+
+The fit now consumes every width at which the refinement actually exists, taken
+from the records at run time rather than from a literal: currently
+W = 6.4/9.6/12.8/**19.2** mm.  Still extrapolated, and named as such:
+W = **16.0** mm - which has no dx = 0.2 mm record at H = 4.0 either - and
+W = **25.6** mm, which has dx = 0.4 mm only.
+
+Functional form unchanged: **drel = a + b/W**, drel in percentage points.
+
+| closure | a, before -> after | b, before -> after | rms, before -> after (pp) |
+|---|---|---|
+| open | **-0.17721907660992386** -> **-0.18955638232076844** | **-1.253382764149339** -> **-1.1586322562900502** | **0.00320812005094655** -> **0.004789565420395547** |
+| pec_box | **-0.32352744999519584** -> **-0.31687353575536387** | **+1.8808160245333772** -> **+1.8297139631714687** | **0.0013836095296971339** -> **0.002421412597866212** |
+
+Per-width residuals (measured minus fit), after:
+
+| closure | W6.4 | W9.6 | W12.8 | W19.2 |
+|---|---|---|---|---|
+| open | **-0.0009823901293444237** | **-0.0019877518963056784** | **+0.007905064309987442** | **-0.004934922284338117** |
+| pec_box | **+0.0006902960915511763** | **+0.0005906774212793009** | **-0.003942539208763224** | **+0.0026615656959326495** |
+
+**The fourth width made the fit worse in both closures.**  Adding W = 19.2 mm
+raised the open rms from **0.00320812005094655** to **0.004789565420395547** pp
+and the pec_box rms from **0.0013836095296971339** to **0.002421412597866212**
+pp.  The **a + b/W** form is therefore **not exact over four points**, and that
+is evidence bearing on how much weight any width-parametrised correction can
+carry: it is a smooth interpolation over the widths it was fitted to, not a law,
+and its residuals - not its extrapolations - are the error it has earned.
+
+### (c) The H-independence clause is false for pec_box and has been removed
+
+The same note carried an H-independence clause.  It is gone; what replaces it
+says only what the fit measures - the correction is measured at **one reference
+height**, H = 4.0 mm, and the B2 fit says **nothing either way** about H.
+
+The test uses like-for-like pairs only: same closure, same width, same dx step,
+two heights, so that height is the only thing that changes.  The dx 0.4 -> 0.2
+step is the only one that exists at two heights (H = 4.0 and 8.8), which gives
+exactly four pairs:
+
+| closure | width | dx 0.4 -> 0.2 at H4.0 | dx 0.4 -> 0.2 at H8.8 | difference | in % |
+|---|---|---|---|---|---|
+| open | W6.4 | **-0.9408694341531145** | **-0.9395582662117477** | **0.0013111679413668** | **0.14 %** |
+| open | W12.8 | **-0.6566803285818708** | **-0.6612664350950865** | **0.0045861065132157** | **0.70 %** |
+| pec_box | W6.4 | **-0.06606506667310441** | **-0.09959309093645174** | **0.03352802426334733** | **50.75 %** |
+| pec_box | W12.8 | **-0.4054038586483273** | **-0.4939965015135783** | **0.088592642865251** | **21.85 %** |
+
+Verdict: H-independence **holds for open** at both widths, at **0.14 %** and
+**0.70 %** - under 1 %.  It **fails for pec_box** at both widths, by **1.2x** and
+**1.5x** the 1 % that was being claimed.  It is a **closure-dependent
+assumption**, not a property of the discretisation, and it may not be carried
+over to a closure that has not been tested in that direction.
+
+The 0.4 -> 0.1333 versus 0.2 -> 0.1333 comparison used earlier in this campaign
+is **not like-for-like**: it changes the dx step as well as the height, so the
+two effects are confounded, and it must not be cited as evidence either way.
+
+A second dependence points the same way.  At one and the same box (W = 6.4 mm,
+H = 8.8 mm) the correction is not a single number in dx either: the 0.4 -> 0.2
+step gives **-0.09959309093645174** (pec_box) and **-0.9395582662117477** (open),
+while the 0.2 -> 0.16 step at that same box gives **-0.0175707199409203** and
+**-0.1859022807201427** - **5.67x** and **5.05x** smaller on the fine pair.
+
+### (d) Route C's key said `largest_box`; the box is an anchor and no number moved
+
+The JSON key `largest_box_19.2_8.8` is now `anchor_box_19.2_8.8`, and the comment
+above it in `analyse_convergence_v2.py` says why.  **No number moved**: the
+anchor value is **236.4716090346247** rad/m (open) and **235.04986732769348**
+rad/m (pec_box) before and after, route C's `beta_infinity` is
+**236.46446076190435** and **236.2355672584618**, and the stored headline - the
+six-estimator median - is unchanged at **236.35693278633033** rad/m.  The
+artifact changed by **2 bytes**, one character per closure.
+
+Route C is anchored at (19.2, 8.8) **by definition**, and this file already said
+so: (g) of the third entry records that route C "is anchored *at* (19.2, 8.8), so
+it is not independent evidence".  The box is a definitional choice, the number
+computed at it is correct, and the only thing false was the label, which claimed
+a maximum the estimator never computes.
+
+The anchor cannot simply be moved to W = 25.6/H = 16.0, because the estimator
+needs two inputs that only the (12.8, 8.8) column and the H = 4.0/8.8 pair can
+supply: a **measured reference-height value at W = 12.8 mm** - the only width
+carrying an H-series - and the **W-tail increment measured at two heights**, which
+only H = 4.0 and H = 8.8 carry as a W pair.  A largest-box variant would be a
+**different estimator**, not this route re-anchored, and none is claimed here.
+
+### (e) The second-width script and its three artefacts
+
+`analyse_second_width.py` (**945** lines) is deterministic and derives all of its
+geometry from the records: nothing about which box, width, height or spacing it
+consumes is a literal.  It imports `analyse_interaction` (the record loader, the
+tail models and the node sets) and deliberately does **not** import
+`analyse_convergence_v2.py`, which is numpy/scipy heavy and would drag a second
+dependency stack into a script whose point is to be independent of it.
+
+Built on **2026-12-13** from **70** records: **68** ok, **2** `skipped_budget`,
+**0** error.  Control assertion: the W = 12.8 mm, pec_box 6-node residue must
+reproduce **0.2535720632277503** exactly.  It does, bit-identical - PASS.
+
+What each artefact reports, one line each:
+
+- `out/mesh_vs_width.md` - the per-closure, per-height spread of the mesh
+  correction across widths, measured against two named reference scales,
+  `ROUTE_SEPARATION` = **0.250827919** rad/m and `DIRECT_HALF_WIDTH` =
+  **0.2983134464709418** rad/m; a spread computed on only two widths is
+  explicitly marked **non-decisive**.
+- `out/dh_vs_width.md` - the height residue with its bracket, plus the explicit
+  statement that `analyse_convergence_v2.py` declares **no convergence
+  criterion** for it (the 1e-12 in that script is an anchor-equality tolerance
+  and the 1e-9 a mesh-refit tolerance; neither is a criterion on this residue).
+  The bracket is the quantity reported and no pass/fail is invented for it.
+- `out/closure_gap.md` - the gap per box, plus a "mesh sensitivity of the gap"
+  table.
+
+Verdicts as the artefacts produce them, not adjusted:
+
+- The mesh correction's spread is **not supported as width-independent** at
+  H = 4.0, for **either** closure: open **0.32874257282927033** rad/m
+  (**1.31063x** the route separation, **1.102x** the direct half-width), pec_box
+  **0.4407148197067272** rad/m (**1.75704x** / **1.47735x**).
+- At H = 8.8 for open it is **marginal**, **0.2782918311166611** rad/m
+  (**1.10949x** / **0.932884x**), on **two widths only**, hence **not decisive
+  either way**.
+
+Two-tone result, which is the point of the exercise: at H = 2.4 mm the records are
+the uniform-fill calibration rows (`uniform_eps` **4.4**), and there beta equals
+k0\*sqrt(4.4) = **263.7768964** at **every** width and for **both** closures to
+about **1e-10** - the mesh correction there is identically zero.  The
+discretisation is therefore not generically lossy: essentially all of the mesh
+error comes from the air/substrate interface and the strip discontinuity, and a
+correction calibrated anywhere else would be measuring nothing.
+
+The gap only **partially** cancels the mesh error.  gap(dx 0.2) - gap(dx 0.4)
+equals the difference of the two closures' mesh corrections (asserted to 1e-9 at
+every box), and is **-0.8748043674800101** at W = 6.4/H = 4.0 (**-2.492 %**),
+**-0.4808150048627624** at W = 9.6 (**-2.402 %**), **-0.25127646993354347** at
+W = 12.8 (**-1.882 %**) and **-0.10534697494401257** at W = 19.2 (**-1.21 %**),
+all at H = 4.0.  At the largest box (W = 25.6, H = 16.0) only dx = 0.4 mm exists,
+so the gap's mesh sensitivity there is **unmeasured**; it must not be inferred by
+scaling the H = 4.0 numbers, because that spread is neither width-independent
+above nor H-independent for pec_box in (c).
+
+### (f) Two standing rules
+
+1. An artefact regenerated in the middle of a campaign must record the record
+   count it was actually built from, in the artefact itself.  It may not be
+   silently re-dated or re-labelled afterwards.  This campaign has already had to
+   reconstruct provenance from file mtimes.
+2. Any figure describing which box, which width, which height or which spacing an
+   analysis consumes must be derived from the records at run time, never asserted
+   as a literal.  (a) and (b) above are the same failure twice over - one
+   selecting a box it did not compute, one refusing to consume rows that existed.
+
+The audit of `tools/host/mode_convergence/` accompanying this entry classifies
+every remaining hardcoded geometry literal in the analysis layer.  The count of
+class-(ii) leftover selection bugs is now **zero**; what remains is either a fixed
+physics constant (k0, the 3.2 mm strip width, the grid step, the calibration eps)
+or a **named** definitional choice (the 4.0 mm reference height, the 19.2/8.8
+anchor box, the 12.8 mm H-series width), each stated in the code and in this
+entry.
+
+### (g) A finding for the theory reviewer, carried forward
+
+Not a correction, and nothing is decided.  For **open**, route A and route C share
+the same anchor and three of their terms are identical, so the two differ by only
+**-0.0038561918364905523** rad/m.  The docstring's "three independent routes" is
+therefore, for open, effectively **two**.  For pec_box the same difference is
+**+0.574220177564797** rad/m, because the H-scaling factor on the W tail there is
+**0.619**.  Route C's own `beta_infinity` sits only **0.00715** rad/m below its
+anchor value, i.e. it is very nearly "the mesh-corrected value at one box".
+
+No stored number changes and nothing was re-run for this paragraph.  It is
+recorded so the theory reviewer can adjudicate whether the route set may still be
+described as independent; it is not adjudicated here.
+
+### (h) The two pointer edits made by this entry
+
+The gap **0.662 %** (**1.563 rad/m**) at W = 19.2/H = 8.8 is still numerically
+correct for that box and those figures have not been altered.  What went stale is
+the framing that presented that box as the campaign's best: W = 25.6/H = 8.8
+gives **0.6093417949891489** rad/m (**0.2575 %**) and W = 25.6/H = 16.0 gives
+**0.3059946309766701** rad/m (**0.12920384262055526 %**), which is the box (a)
+now reports.  Both places in this file that quote the W = 19.2/H = 8.8 figure -
+(d) of the second entry and (k) of the third - have therefore had a parenthetical
+appended after the original sentence, which is left verbatim.
+
+Three further lines in the sixth entry are superseded by this one and are left
+**unedited on purpose**.  This file is append-only: the sixth entry is the record
+of what was believed on 2026-12-13, and rewriting it now would destroy the audit
+trail of the error it documents.  All three sit in **(d)** of that entry, `The B2
+note denies dx refinement that B4 stores`, and each is named below by content as
+well as by number - the numbers are those this entry leaves in the file.
+
+- line **672**: `assumed H-independent -- there is NO dx refinement at any
+  H>4.0` - the tail of the note quoted there.  Its `assumed H-independent`
+  prefix is what **(c)** above supersedes: for pec_box that assumption fails by
+  **21.85 %** and **50.75 %** at the two widths tested.  The dx sentence beside
+  it was already corrected inside that same sub-section.
+- line **681**: `spacing are W = 6.4/9.6/12.8 mm, and 19.2 and 25.6 are
+  extrapolations.` is the sentence that entry then says still stands.  It does
+  not stand for W = 19.2 mm, which carries a measured dx = 0.2 mm record at
+  H = 4.0, and **(b)** above supersedes it.
+- line **687**: `assumed H-independent -- this fit measures it at H = 4.0 only`
+  is the sixth entry's own replacement sentence, and it keeps exactly the prefix
+  **(c)** above removes: a fit that measures one height says nothing about H
+  either way.

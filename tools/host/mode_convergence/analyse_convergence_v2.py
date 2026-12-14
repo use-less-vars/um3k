@@ -175,36 +175,67 @@ def b1_mesh_order(recs):
 # --------------------------------------------------------------------------- #
 # B2  W-dependence of the dx 0.4 -> 0.2 change
 # --------------------------------------------------------------------------- #
+H_REF = 4.0     # height at which B2 measures the dx 0.4 -> 0.2 correction
+
+
+def refined_widths(recs, cl, H=H_REF):
+    """Widths at which BOTH dx=0.4 and dx=0.2 exist at height ``H``, from the records.
+
+    Derived at run time so the fit set can never drift from the data: a width joins
+    the fit the moment its dx=0.2 record lands, and a width whose dx=0.2 record is
+    missing simply is not in the set.  Sorted, so the fit stays deterministic and a
+    change in the consumed set is visible as a change in this list.
+    """
+    return sorted({W for (c, W, h, dx) in recs
+                   if c == cl and h == H
+                   and (c, W, H, 0.4) in recs and (c, W, H, 0.2) in recs})
+
+
 def b2_mesh_vs_W(recs):
     out = {}
     for cl in CLOSURES:
         pts = []
-        for W in (6.4, 9.6, 12.8):
-            a, b_ = recs[(cl, W, 4.0, 0.4)]["beta"], recs[(cl, W, 4.0, 0.2)]["beta"]
+        for W in refined_widths(recs, cl):
+            a, b_ = recs[(cl, W, H_REF, 0.4)]["beta"], recs[(cl, W, H_REF, 0.2)]["beta"]
             pts.append((W, (b_ - a) / a * 100.0))
         x = np.array([1.0 / p[0] for p in pts]); y = np.array([p[1] for p in pts])
         A = np.vstack([np.ones_like(x), x]).T
         coef, *_ = np.linalg.lstsq(A, y, rcond=None)
         rms = float(np.sqrt(np.mean((A @ coef - y) ** 2)))
+        widths = [p[0] for p in pts]
+        residuals = {str(p[0]): float(p[1] - (coef[0] + coef[1] / p[0])) for p in pts}
 
         def drel(W):
             return coef[0] + coef[1] / W
 
         extrap = {str(W): drel(W) for W in (16.0, 19.2, 25.6)}
+        still_extrapolated = [W for W in (16.0, 19.2, 25.6) if W not in widths]
         full = {}
         for mul_label, mul in (("p=1 (x2.0)", 2.0), ("p=0.9 (x2.12)", 2.12),
                                ("p=1.2 (x1.80)", 1.80), ("p=2 (x1.333)", 4.0 / 3.0)):
             full[mul_label] = {str(W): mul * drel(W) for W in (12.8, 19.2, 25.6)}
         out[cl] = {"measured_pct_04_to_02": {str(p[0]): p[1] for p in pts},
+                   "fit_widths_mm": widths,
+                   "residual_pct_points": residuals,
+                   "extrapolated_widths_mm": still_extrapolated,
                    "fit_a_plus_b_over_W": {"a": float(coef[0]), "b": float(coef[1]),
                                            "rms_pct_points": rms},
                    "predicted_pct_04_to_02": extrap,
                    "full_mesh_correction_pct_at_dx04": full,
-                   "note": ("fit uses only W=6.4/9.6/12.8 (the only boxes with a second "
-                            "spacing at H=4.0); 19.2 and 25.6 are extrapolations. The "
-                            "correction is assumed H-independent -- this fit measures it "
-                            "at H=4.0 only, though B4_closure_gap does carry dx=0.4/0.2 "
-                            "pairs at H=8.8 (W=6.4 and 12.8).")}
+                   "note": ("fit consumes every width with a measured dx 0.4 -> 0.2 pair "
+                            "at H=%.1f, derived from the records at run time (W = %s); the "
+                            "list is not in the code, so a new dx=0.2 record joins the fit "
+                            "by itself. W = %s have no dx=0.2 record at H=%.1f, so the "
+                            "values quoted for them are EXTRAPOLATED, not measured; at "
+                            "every consumed width the quoted value is an interpolation and "
+                            "residual_pct_points gives its residual. This fit measures the "
+                            "correction at H=%.1f only and therefore says nothing either "
+                            "way about H-independence: that clause has to be tested on "
+                            "like-for-like pairs (same closure, same W, same dx step, two "
+                            "heights), which this fit does not consume."
+                            % (H_REF, ", ".join("%g" % w for w in widths),
+                               ", ".join("%g" % w for w in still_extrapolated) or "none",
+                               H_REF, H_REF))}
     return out
 
 
@@ -378,7 +409,11 @@ def b6_beta_infinity(recs, b2):
         P = sorted([(W, H, v) for (W, H), v in C.items()])
         b_fit = joint_fit(P, 2.0)
 
-        # (c) fit-free: largest box + remaining corrections implied by the trends
+        # (c) fit-free: the fixed anchor box W19.2/H8.8 plus the remaining
+        # corrections implied by the trends.  This is NOT the largest box in the
+        # grid (W25.6/H16.0 is larger): the H tail needs the W12.8 H-series and
+        # the H-scaling of the W tail needs a W pair at two heights, which only
+        # H = 4.0/8.8 carry.  The anchor is (19.2, 8.8) by definition.
         big = C[(19.2, 8.8)]
         # H-scaling of the W tail: how the W correction changes with H
         dw_h4 = recs[(cl, 19.2, 4.0, 0.4)]["beta"] - recs[(cl, 12.8, 4.0, 0.4)]["beta"]
@@ -400,7 +435,7 @@ def b6_beta_infinity(recs, b2):
             },
             "route_b_joint_model": b_fit,
             "route_c_fitfree": {
-                "largest_box_19.2_8.8": big,
+                "anchor_box_19.2_8.8": big,
                 "H_scaling_of_W_tail": h_scale,
                 "remaining_W_tail_at_H8.8": rem_w,
                 "remaining_H_tail": rem_h,
@@ -429,6 +464,56 @@ def b7_calibration(uni):
 
 
 # --------------------------------------------------------------------------- #
+# closure gap at the largest box
+# --------------------------------------------------------------------------- #
+def closure_gap_at_largest_box(recs):
+    """Closure gap at the LARGEST box available, selected from the records at run time.
+
+    "Largest" is defined here, in this order, as
+
+      1. the maximum box width W over the (W, H) pairs where BOTH closures have a
+         usable record at the SAME dx spacing -- a gap is one beta per closure on
+         one mesh, so a pair that only exists on different spacings cannot enter;
+      2. ties on W broken by the maximum box height H;
+      3. if several dx spacings then qualify at that (W, H), the FINEST (smallest
+         dx) is taken.
+
+    The dx preference is a stated CHOICE, not a consequence of the definition.  The
+    gap is a difference of two betas measured on the same mesh, and every spacing
+    present at that box measures it, so "the gap at the largest box" is only unique
+    once a spacing is fixed.  The finest spacing is preferred because it is the
+    least mesh-contaminated beta at that box (the coarse record still carries the
+    dx -> 0 error the convergence work quantifies); the alternative spacings that
+    qualified at the selected box are returned in ``dx_alternatives_mm`` so the
+    choice is visible in the output rather than buried here.
+
+    Sign convention, unchanged and shared with B4: gap = beta(open) - beta(pec_box).
+
+    The selected ``(W_mm, H_mm, dx_mm)`` triple is returned next to the gap itself,
+    so a caller cannot end up holding the number without the box it belongs to.
+    Deterministic: max/min over the fixed record set, no iteration-order dependence.
+    """
+    have = {}
+    for (cl, W, H, dx) in recs:
+        have.setdefault((W, H, dx), set()).add(cl)
+    both = sorted((W, H, dx) for (W, H, dx), cls in have.items()
+                  if all(c in cls for c in CLOSURES))
+    assert both, "closure_gap_at_largest_box: no (W, H, dx) carries both closures"
+    W_sel = max(W for (W, H, dx) in both)
+    H_sel = max(H for (W, H, dx) in both if W == W_sel)
+    dxs = sorted(dx for (W, H, dx) in both if W == W_sel and H == H_sel)
+    dx_sel = dxs[0]                                  # finest spacing: see docstring
+    o = recs[("open", W_sel, H_sel, dx_sel)]["beta"]
+    p = recs[("pec_box", W_sel, H_sel, dx_sel)]["beta"]
+    return {"W_mm": W_sel, "H_mm": H_sel, "dx_mm": dx_sel,
+            "open": o, "pec_box": p,
+            "gap_rad_m": o - p, "gap_pct": 100.0 * (o - p) / p,
+            "sign_convention": "beta(open) - beta(pec_box)",
+            "dx_alternatives_mm": dxs,
+            "n_boxes_with_both_closures": len({(W, H) for (W, H, dx) in both})}
+
+
+# --------------------------------------------------------------------------- #
 # main
 # --------------------------------------------------------------------------- #
 def main():
@@ -452,7 +537,7 @@ def main():
     est = [v for cl in CLOSURES for v in b6[cl]["estimates"]]
     beta_inf = float(np.median(est))
     lo, hi = float(min(est)), float(max(est))
-    gap_largest = [r for r in b4 if r["W_mm"] == 19.2 and r["H_mm"] == 8.8][0]
+    gap_largest = closure_gap_at_largest_box(recs)
 
     comparisons = {f"{c:.2f}": {"value": c, "delta": c - beta_inf,
                                 "delta_pct": 100.0 * (c - beta_inf) / beta_inf,
@@ -538,6 +623,13 @@ def main():
         R.append(f"  {cl:8s} measured {mp}")
         R.append(f"           fit a+b/W  a={d['fit_a_plus_b_over_W']['a']:+.4f} "
                  f"b={d['fit_a_plus_b_over_W']['b']:+.4f} rms={d['fit_a_plus_b_over_W']['rms_pct_points']:.4f} pp")
+        R.append("           fit widths, derived from the records: "
+                 + ", ".join("%g" % W for W in d["fit_widths_mm"])
+                 + "   (still extrapolated: "
+                 + (", ".join("W%g" % W for W in d["extrapolated_widths_mm"]) or "none")
+                 + ")")
+        R.append("           residual at each width (measured - fit): "
+                 + " ".join(f"W{W}:{v:+.4f}pp" for W, v in d["residual_pct_points"].items()))
         R.append("           full mesh corr at dx0.4 (p=1, = 2x): " +
                  " ".join(f"W{W}:{v:+.3f}%" for W, v in
                           d["full_mesh_correction_pct_at_dx04"]["p=1 (x2.0)"].items()))
@@ -557,6 +649,12 @@ def main():
         R.append(f"  W{row['W_mm']:5.1f} H{row['H_mm']:5.1f} dx{row['dx_mm']:6.4f}"
                  f"   {row['open']:10.6f} - {row['pec_box']:10.6f}"
                  f"  = {row['gap_rad_m']:+8.5f}  ({row['gap_pct']:+6.3f} %)")
+    R.append(f"  largest box, both closures on the same mesh: W{gap_largest['W_mm']:g}"
+             f"/H{gap_largest['H_mm']:g}/dx{gap_largest['dx_mm']:g}"
+             f"  -> gap {gap_largest['gap_rad_m']:+.10f} rad/m ({gap_largest['gap_pct']:+.6f} %)"
+             f"   [spacings available there: "
+             f"{', '.join('%g' % v for v in gap_largest['dx_alternatives_mm'])}]"
+             f"   [{gap_largest['n_boxes_with_both_closures']} boxes carry both closures]")
 
     d = b5
     R.append("\n[B5] ANOMALY  pec_box W25.6/H4.0")
