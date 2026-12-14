@@ -16790,7 +16790,7 @@ def run_web_vis(
                 "serve": {
                     "__trame_kbd": str(Path(__file__).resolve().parent / "web_assets")
                 },
-                "scripts": ["__trame_kbd/keyboard.js"],
+                "scripts": ["__trame_kbd/keyboard.js", "__trame_kbd/frame_probe.js"],
             }
         )
     except Exception as exc:  # noqa: BLE001
