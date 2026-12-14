@@ -150,7 +150,8 @@ def test_the_rate_is_measured_over_the_painted_span():
         {"t": index * 0.1, "wall_ms": 10.0, "counts": {"render": 1}}
         for index in range(10)
     ]
-    # Held back by the paint cap or the delivery hold: rows, but no picture.
+    # Held back by the paint cap: rows, but no picture. (The delivery hold is gone:
+    # a beat the view's animation answers for now paints, so it is a picture.)
     rows += [
         {"t": 1.0 + index, "wall_ms": 10.0, "counts": {"render": 0, "push": 0}}
         for index in range(4)

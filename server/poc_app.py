@@ -3083,10 +3083,11 @@ def _profile_tick_begin(frame=None, mode=None):
         _profile_flush_pending()
         now = _profile_now()
         _PROFILE["ticks"] = int(_PROFILE["ticks"]) + 1
-        # Per-tick counts start at zero - except the ones a play-loop gate took
-        # BETWEEN ticks: those beats are skipped before _show, so they never open
-        # a tick of their own and their counts are carried to the row this tick
-        # is about to write instead of being wiped here.
+        # Per-tick counts start at zero - except the gate counts a play-loop gate
+        # takes BETWEEN ticks: a skipped beat never reaches _show, and the delivery
+        # count is taken just before the paint it now rides on, so either way the
+        # count is carried to the row this tick is about to write instead of being
+        # wiped here.
         _PROFILE["tick_counts"] = {
             name: _PROFILE["tick_counts"][name]
             for name in _PROFILE_GATE_COUNTS
@@ -3688,10 +3689,13 @@ def _profile_delivery_delta():
 # ask it a question that is not about profiling: is the client mid-animation?
 # ``PublishImageDelivery`` keeps the views it is animating in a plain list
 # (publish_image_delivery.py:21 ``self.views_in_animations = []``), and while that
-# list is non-empty its ``push_render`` returns early (:26-35), i.e. a still the
-# server asks for now would be DISCARDED - the position it carries would be lost
-# from the sequence on screen while the pump counted it as painted. The pump reads
-# this instead of guessing, so "painted" keeps meaning "on screen".
+# list is non-empty its ``push_render`` returns early (:33-34), i.e. a still the
+# server asks for now is DROPPED. That drop is free (it happens before the render
+# at :50) and trame's own ``animate()`` loop (:98-104) is painting that view
+# meanwhile, so the pump no longer HOLDS on this answer: it advances and paints
+# through, and counts the beats the view's own animation answered for. Read from
+# the delivery object rather than guessed, because the count is a fact about the
+# playback that really happened.
 _DELIVERY_INSTANCE = None
 
 
@@ -3816,8 +3820,9 @@ def _profile_hook_delivery():
     Called once, from ``main``, ALWAYS - with the suite on or off. The wrappers
     used to be installed only under ``--profile``, which quietly made the pump's
     knowledge of delivery a side effect of a telemetry flag: with the suite off the
-    loop could not tell that the client was mid-animation and went on advancing
-    positions into stills trame discarded. What the wrappers are FOR is split in
+    loop could not see the client's animation at all, so the ``delivery_hold`` count
+    it reports would have described a different playback from the one measured. What
+    the wrappers are FOR is split in
     two now - the "remember the delivery object" step runs either way, the counting
     behind it stays gated on ``_PROFILE["enabled"]`` - so the pump sees the same
     delivery in both modes while an unmeasured run pays only a global assignment
@@ -4439,7 +4444,6 @@ def _play_press_is_stop(state, handles) -> bool:
 # entry here is QUOTED rather than silently dropped: an unknown gate is still a
 # hold, and a line that vanished would leave the operator with no notice at all.
 _PLAY_STATUS_REASONS = {
-    "delivery_hold": "view is moving",
     "scrub_hold": "you are dragging the playhead",
     "paint_cap": "paint cap",
 }
@@ -5800,9 +5804,9 @@ def _profile_knobs_line(knobs=None) -> str:
 def _profile_row_painted(row):
     """True when this tick row's picture actually reached the browser.
 
-    A tick the paint cap or the delivery hold held back counted a row but drew
-    nothing, so it is not part of the painted span. A row with no counters is
-    taken at face value (there is nothing to contradict it).
+    A tick the paint cap held back counted a row but drew nothing, so it is not
+    part of the painted span. A row with no counters is taken at face value
+    (there is nothing to contradict it).
     """
     counts = row.get("counts")
     if not counts:
@@ -20012,7 +20016,9 @@ def run_web_vis(
         nobody saw, which is exactly the mismatch between the promised sweep time
         and the picture that this loop is here to remove.
 
-        Three gates decide whether a tick paints, and a gated tick advances NOTHING:
+        Two gates decide whether a tick paints, and a gated tick advances NOTHING.
+        A third check below them, ``_delivery_animating()``, used to gate a beat
+        and no longer does - it only COUNTS (see its bullet):
 
         * ``handles["scrub_until"]``: the operator moved the timeline and the frame
           listener drew it, so the loop keeps its hands off until the hold expires -
@@ -20024,11 +20030,20 @@ def run_web_vis(
           it can round-trip one (render + encode is tens of ms) does not produce a
           faster picture, it produces dropped stills, so the pump spends one repaint
           every N beats instead of flooding delivery with asks it will refuse.
-        * ``_delivery_animating()``: while trame is animating a view client-side its
-          ``push_render`` returns early (publish_image_delivery.py:26-35), so a still
-          asked for now would be thrown away. Holding the position is the only
-          honest option - advancing would move the sequence past a frame no client
-          received.
+        * ``_delivery_animating()`` USED TO BE the third gate, and must not be one.
+          trame's ``push_render`` does discard our still while its view is animating
+          (publish_image_delivery.py:33-34), but that check is three dict lookups and
+          a ``return`` placed BEFORE ``still_render`` (:50): no render, no encode, so
+          the still costs nothing and nothing paid for is lost. The picture is not
+          lost either - trame's own ``animate()`` loop (:98-104) is pushing that same
+          view with ``ignore_animation=True`` at up to 30 fps for as long as the
+          animation runs, and an operator resting the mouse on the view IS that
+          animation, so what this loop advances is painted by trame's clock. Holding
+          on that answer bought no honesty and cost the whole playback: a held beat
+          throws away its position, its deadline and its paint, and 229 of them in
+          10 s is the freeze the operator sees. The answer is still read and still
+          counted (``_profile_count("delivery_hold")``), because how much of a run
+          the view's own animation answered for is worth knowing.
 
         THE REJECTED ALTERNATIVES, both of which this loop used to be: advance
         ``rate`` positions per TICK regardless of delivery (the speed then belongs to
@@ -20203,8 +20218,8 @@ def run_web_vis(
                 # first row after a hold would charge the whole stand-off to the
                 # resumed tick as one ~0.5 s interval - a deliberate wait logged
                 # as a stalled loop, and the row a reader uses to judge the loop
-                # against ``period_ms``. The paint cap and the delivery hold below
-                # skip a beat on purpose in the same way, so they rebase it too: a
+                # against ``period_ms``. The paint cap below skips a beat on purpose
+                # in the same way, so it rebases it too: a
                 # skipped beat left in the baseline is folded into the next
                 # interval silently, which is how a run of 41.7 ms beats came to
                 # report a mean interval of 50.6.
@@ -20240,25 +20255,26 @@ def run_web_vis(
                 _last_tick_at = loop.time()
                 await asyncio.sleep(0)
                 continue
-            # THE CLIENT IS MID-ANIMATION: trame's push_render discards stills while
-            # its views_in_animations list is non-empty (publish_image_delivery.py:
-            # 26-35), so a still asked for now would be dropped after the work was
-            # paid for. Hold the position and let the animation finish; None ("nobody
-            # told us") is not animating, because refusing to paint on a guess would
-            # freeze a playback that is visibly stuck.
+            # THE VIEW IS MOVING - AND THIS BEAT IS STILL PAINTED, BY TRAME.
+            # trame's push_render really does discard our still while its
+            # ``views_in_animations`` list is non-empty (publish_image_delivery.py:
+            # 33-34) - but it does that with three dict lookups and a ``return``,
+            # BEFORE ``still_render`` (:50), so the still is dropped for free and
+            # nothing is paid for. Nor is the picture lost: trame's own ``animate()``
+            # loop (:98-104) pushes that view with ``ignore_animation=True`` at up to
+            # 30 fps for as long as the animation lasts, and an operator holding the
+            # mouse on the view IS that animation - so the beat paints, on trame's
+            # clock instead of ours, and the position advances through the normal
+            # path below. Holding it was the freeze: 229 held beats in 10 s, each
+            # one a position, a deadline and a paint thrown away to avoid a still
+            # that never cost anything. None ("nobody told us") counts as not
+            # animating, and now the fall-through is harmless either way.
             if _delivery_animating():
-                # Same attribution as the paint cap above: a held beat has no
-                # tick row, so the count rides on the next written row.
+                # Counted, and now on the beat that paints: the count says how much
+                # of the run the view's own animation answered for. Taken here,
+                # before _show opens the tick row, so it rides into that row (see
+                # the gate-count carry in _profile_tick_begin).
                 _profile_count("delivery_hold")
-                # Published like the two gates above: a held beat has no tick row
-                # and no _show call, so this is the only moment the page can be
-                # told the view is still moving.
-                _publish_play_status(status.on_gate("delivery_hold"))
-                # And rebased beside it: the animation's length is a stand-off this
-                # loop chose to wait out, not a tick it took.
-                _last_tick_at = loop.time()
-                await asyncio.sleep(0)
-                continue
             # The deadline this tick was DUE at, and how late it actually
             # began. Parked, not written: the tick line _show is about to
             # emit is the line these three numbers belong on.
@@ -20276,8 +20292,8 @@ def run_web_vis(
             # "pause" and nothing would ever advance - the same dead viewer as
             # a starved event loop, with no trace to explain it.
             # A STOP THAT ARRIVED DURING THE GATES ABOVE IS HONOURED HERE,
-            # before the draw is paid for: the sleep, the scrub hold, the paint
-            # cap and the delivery hold all suspend this coroutine, and a press
+            # before the draw is paid for: the sleep, the scrub hold and the paint
+            # cap all suspend this coroutine, and a press
             # during any of them used to have to wait for the next beat.
             _gen_now = int(handles.get("generation", 0))
             if _gen_now != gen:

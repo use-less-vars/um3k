@@ -238,11 +238,11 @@ def test_disabled_profile_is_a_hard_noop(tmp_path):
     assert poc_app._profile_write_summary() == ""
     assert poc_app._profile_write("ticks", "{}") is False
     assert poc_app._profile_flush_pending() is False
-    # The delivery hook is INSTALLED even with the suite off: the pump has to know
-    # whether trame is mid-animation to avoid advancing a position into a still
-    # trame discards, and that is a correctness fact, not telemetry. What stays
-    # gated is the COUNTING behind the wrappers, so an unmeasured run still
-    # records nothing at all.
+    # The delivery hook is INSTALLED even with the suite off: the pump asks the
+    # delivery object whether the client is animating its view on every beat, and
+    # an answer that existed only under --profile would make the counted playback a
+    # different one from the measured. What stays gated is the COUNTING behind the
+    # wrappers, so an unmeasured run still records nothing at all.
     hooked = poc_app._profile_hook_delivery()
     assert isinstance(hooked, bool), hooked
     assert poc_app._PROFILE["push"]["attempts"] == 0
