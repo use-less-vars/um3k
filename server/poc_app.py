@@ -21941,6 +21941,191 @@ def run_web_vis(
         )
         _start_watch()
 
+    def _study_submission(name: str) -> dict:
+        """The study's form as ONE ``key -> value`` dict, read at PRESS time.
+
+        The keys are the study's own PARAMETER names (the ``key`` of each
+        ``study_console.form_spec`` entry, which is what ``emfit.studies.coerce``
+        reads), and each value is whatever the flat ``study_<study>_<param>``
+        state key holds right now - so a box the reader typed into reaches the
+        run, and one they never touched sends the default it was seeded with.
+
+        NOTHING IS PARSED HERE. ``run_study`` -> ``coerce`` is the one place
+        strings become ints, floats, choices and bounds, and the one place that
+        can refuse a value with a sentence naming the box; parsing here would
+        either duplicate that rule or take the page down with a traceback instead
+        of a message. A value that is not a string (a VCheckbox writes a real
+        bool) is passed on as it is - coerce takes those too.
+
+        A field whose state key is missing - a stale browser, or a form seeded
+        before this study's own keys existed - falls back to the STRING
+        ``default_form`` gives, which is the form's own currency; the entry's own
+        ``default`` is the Param object, not the text a form sends back.
+        """
+        try:
+            spec = study_console.form_spec(name)
+            defaults = study_console.default_form(name)
+        except Exception as exc:  # noqa: BLE001 - one form, not the page
+            print(
+                f"[poc_app] study form unavailable ({name}): {exc}",
+                file=sys.stderr,
+            )
+            return {}
+        submitted = {}
+        for entry in spec:
+            key = entry["key"]
+            value = getattr(state, f"study_{name}_{key}", None)
+            submitted[key] = defaults.get(key, "") if value is None else value
+        return submitted
+
+    def _publish_study_result(result: dict) -> None:
+        """Show ONE finished study: the sentence, the log and the three panels.
+
+        The status is a FACT, not a claim: the wall time the run measured on a
+        run that worked, and the run's OWN ``status`` sentence, verbatim, on one
+        that failed. That sentence already names the cause - the parameter and
+        its bound, or the exception - and rewording it here would be a second
+        copy of it that could drift from what ``run_study`` said.
+
+        The log is published WHOLE: ``run_study`` already hands over a bounded
+        tail (``study_console.LOG_CAP``), and this is the run's own prints rather
+        than the last dozen lines of them - the panel scrolls. Its style is the
+        solve card's own pair of constants, hidden again when the run printed
+        nothing, for the reason ``_SOLVE_LOG_HIDDEN`` exists there at all.
+
+        The three HTML strings are the module's own renderers
+        (``study_console.metrics_html`` / ``figures_html`` / ``record_html``): the
+        page decides WHEN a panel is redrawn and never what it says. The record is
+        the job's whole HISTORY and not just this run, because the table is an
+        activity record and this run is only its newest row - and ``JOB.poll()``,
+        which is what handed the result over, is what appended that row.
+
+        ``study_run_disabled`` ends False: the result has been drained, so the job
+        is idle again and the button is honest to press.
+        """
+        if result.get("ok"):
+            elapsed = float(result.get("wall_s") or 0.0)
+            state.study_status = f"done in {elapsed:.2f} s"
+        else:
+            state.study_status = str(
+                result.get("status") or "the study failed with no message"
+            )
+        log_text = str(result.get("log") or "")
+        state.study_log = log_text
+        state.study_log_style = (
+            _SOLVE_LOG_STYLE if log_text else _SOLVE_LOG_HIDDEN
+        )
+        state.study_metrics_html = study_console.metrics_html(result)
+        state.study_figures_html = study_console.figures_html(result)
+        state.study_record_html = study_console.record_html(
+            study_console.JOB.history
+        )
+        state.study_run_disabled = False
+
+    def _poll_study_once() -> bool:
+        """ONE look at the study job: ``True`` when the press is finished with.
+
+        ``study_console.JOB.poll()`` is what hands a finished result over - and
+        the ONLY thing that writes a row into the activity record - so it is
+        called once per tick and nowhere else.
+
+        ``None`` while the job is busy is "not yet", and nothing is written: a
+        run that is still going has no result to show, and the previous run's
+        panels are left exactly where the reader can still read them. ``None``
+        with the job IDLE is the honest dead end - the result was drained by
+        something else, or the thread never produced one - and it says so rather
+        than leaving "running ..." on screen for good, and re-enables the button
+        that the press disabled.
+        """
+        result = study_console.JOB.poll()
+        if result is None:
+            if study_console.JOB.busy():
+                return False
+            state.study_run_disabled = False
+            state.study_status = (
+                "the study reported no result - reopen the page to try again"
+            )
+            return True
+        _publish_study_result(result)
+        return True
+
+    async def _watch_study() -> None:
+        """THE study poll driver, and the only one that can exist.
+
+        It rides the server's own event loop, the same mechanism ``_watch_solve``
+        uses and for the same reason: this trame exposes no timer widget, so the
+        event loop is the only thing that can drive a poll at all. A study runs
+        on a daemon thread (``study_console.StudyJob``), so sleeping here blocks
+        nothing - and the loop must not be blocked, or the page would freeze for
+        the length of the run.
+
+        It sleeps BEFORE its first look: the press has only just started the
+        thread, and a run that has not entered ``run()`` yet is not a finished
+        one (``poll`` returns None until the thread ends, so the sleep is a
+        courtesy to the page, not the correctness of the loop).
+        """
+        while True:
+            await asyncio.sleep(0.4)
+            if _poll_study_once():
+                return
+
+    def _start_study_watch() -> None:
+        """Start the ONE study poll driver on the loop the press is running on.
+
+        A press that arrives with no running loop - a trigger driven from a
+        thread that is not the server's - has nothing that could ever poll the
+        job, and the reader is told so on the status line instead of being left
+        with "running ..." that will never change.
+        """
+        try:
+            asyncio.get_running_loop().create_task(_watch_study())
+        except RuntimeError as exc:  # noqa: BLE001 - no loop, nothing to drive it
+            print(
+                f"[poc_app] study result not picked up ({exc})",
+                file=sys.stderr,
+            )
+            state.study_status = (
+                "the study finished - reopen the page to see the result"
+            )
+
+    @ctrl.set("study_run")
+    def _on_study_run(**_kwargs) -> None:
+        """Start ONE study and return IMMEDIATELY. The watcher brings it back.
+
+        ``study_console.JOB.start`` runs the study on a daemon thread and refuses
+        (returns False) while one is in flight, which is the module's own
+        one-at-a-time rule: two studies at once would mix each other's figures
+        (matplotlib's pyplot state is process-global) and each other's log
+        (``run_study`` redirects stdout, also process-global). The refusal is
+        reported in one sentence and NOTHING else is touched - not the job, not
+        the panels, not the button.
+
+        WHAT THE PRESS MUST NOT DO is clear the panels. The metrics, the figures
+        and the log on screen are the PREVIOUS run's, and blanking them would
+        take a result away from a reader who is still reading it and would make
+        "the run is going" indistinguishable from "the page lost its result".
+        They are replaced only when THIS run publishes its own, in the one place
+        a result is ever written (``_publish_study_result``).
+
+        An empty picker name - a page whose catalogue could not be read
+        (``_study_catalogue`` answers []) - has no study to run, so it refuses in
+        one sentence rather than starting "".
+        """
+        name = str(getattr(state, "study_name", "") or "")
+        if not name:
+            state.study_status = "pick a study first"
+            return
+        if not study_console.JOB.start(name, _study_submission(name)):
+            state.study_status = "another study is already running - wait for it"
+            return
+        title = name
+        for row in _study_catalogue():
+            if row["name"] == name:
+                title = row["title"]
+        state.study_status = f"running {title}..."
+        state.study_run_disabled = True
+        _start_study_watch()
+
     def _emit_mode_caption() -> None:
         """The Mode panel's ONE caption line - the hint, the numbers or a refusal.
 
