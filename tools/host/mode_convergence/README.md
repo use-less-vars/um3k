@@ -1243,3 +1243,215 @@ convergence and (iii) calibration-control resolution; input (i) is not measured
 (the recorded case set contains no repeat solve).  Rule: |delta-β_closure| <=
 T_id means no closure difference is resolved above T_id.  Always report the raw
 absolute gap with units; never call the closures identical.
+
+## ERRATA 2026-12-15 (tenth entry - TE round-7 ruling: the inter-session repeatability observation, the thread arm as footnote, no `T_id` frozen, and the baseline records kept)
+
+Issued under the TE ruling of 2026-12-15
+(`docs/design/te_ruling_2026_12_15_repeatability_round7.md`, answering Q1-Q6
+of `docs/design/te_query_round7_repeatability_measured_2026_12_14.md`).  The
+ruling is BINDING: where this README and the ruling differ, the ruling
+governs, and the ruling's eight numbered final restrictions apply as written
+in the filed text.  Nothing is published - publication remains BLOCKED; no
+solver-physics change is authorised; no further acquisition is authorised or
+required; no solver run is authorised or required.  This entry is
+APPEND-ONLY: it supersedes no measurement and withdraws no number, and the
+single wording it corrects is the ninth entry's statement in (e) that input
+(i) is not measured - that text is left unedited above, and the correction
+is recorded in (a) below.
+
+### (a) The repeatability observation is the inter-session offset, not the zero repeat-to-repeat spread
+
+Two observations must be reported and they are not interchangeable.  The
+repeat-to-repeat spread is zero: r1, r2 and r3 are bit-identical across the
+30-case selection, and the ruling requires that to be reported "as a
+determinism observation, not as zero numerical uncertainty".  Zero spread
+licenses only the statement that the repeated executions were bit-identical
+for the selected cases and the recorded environment; it is **not** a zero
+contribution to a floor for distinct meshes or boxes.
+
+The non-zero observation is the inter-session offset.  Five of the 30 selected
+baseline records differ from the 14 December repeat-generation records, the
+largest observed absolute beta difference is **4.717719548352761e-10** rad/m
+(**1.935317e-12** relative to beta) at `open__W9.6mm_H8.8mm_dx0.4mm`, all
+three repeat phases reproduce the same five-case difference from the baseline,
+and the difference is correlated with the producing session.  The mechanism is
+not attributed and no cause may be assigned.
+
+The permitted term is "Largest observed same-spec, inter-session beta
+difference in the selected 30-case repeatability study."  It is not a bound,
+not a solver accuracy bound and not a standard deviation: "Do not call this a
+guaranteed upper bound on all future runs, a solver accuracy bound, or a
+statistical standard deviation. It is an empirical maximum over the sampled
+records."  The observed maximum must not be generalised into a universal
+repeatability guarantee.  The durable record of the study is
+`docs/design/repeatability_result_2026_12_14.md`.
+
+This SUPERSEDES one clause of (e) of the ninth entry: input (i) is no longer
+unmeasured.  The words `input (i) is not measured (the recorded case set
+contains no repeat solve)` there described the state before the 14 December
+repeatability study; the measurement now exists and is the two-part statement
+above.  The rest of (e) of the ninth entry is not disturbed - no floor is
+frozen, no number may be invented, the raw absolute gap with units is always
+reported, and the closures are never called identical.
+
+### (b) The five differing baseline records stand, and no forced re-solve is required
+
+The baseline records remain the historical finite-grid evidence.  The repeat
+study used unchanged solver code and the 30 cases carry identical `spec_hash`
+and `n_dof`, and the five differences are disclosed as a session-correlated,
+unexplained reproducibility observation.  No forced re-solve is required: a
+same-session re-solve would create another generation of results and would
+neither attribute the historical offset nor invalidate the original records.
+The historical baseline records and the repeat records are both preserved, and
+a baseline value is never overwritten with a repeat value.
+
+The ruling requires this accompanying wording, reproduced here exactly as
+filed (line breaks only):
+
+> Five of the 30 selected baseline records differ from the 14 December
+> repeat-generation records. The largest observed absolute beta difference is
+> \(4.717720\times10^{-10}\ \mathrm{rad/m}\). The three repeat phases are
+> bit-identical to one another, and reproduce the same five-case difference
+> from the baseline. The difference is correlated with the producing session;
+> its cause has not been attributed. This is an observed inter-session
+> reproducibility difference, not an accuracy bound.
+
+Any derived conclusion whose margin is comparable to the affected records'
+session differences needs a sensitivity check before it is treated as robust;
+a result that is demonstrably insensitive to those small changes is not
+reopened.
+
+### (c) The thread-count arm is a three-case footnote, not a floor input
+
+The 1-thread versus 4-thread comparison covers three cases on one host and
+found no difference between the two settings in those cases; it is ACCEPTED as
+a limited diagnostic footnote and REJECTED as a general floor input.  The
+**3.821015e-10** rad/m value in it (**3.821014615823515e-10** rad/m as stored)
+is the already-observed session offset appearing in the arm, not a measured
+thread-induced error bound.  The three main repeat phases ran with the thread
+variables unset and were bit-identical to one another, which does not settle
+the effect of thread count across the full selection.  No further thread
+experiment is authorised or required; a future claim that needs thread-count
+invariance needs a broader, predeclared paired test.
+
+### (d) No numerical `T_id` is frozen: the three summaries are not a floor
+
+The disposition is NOT YET ASSESSABLE.  The three inputs measure different
+things - an empirical inter-session difference in beta at selected fixed
+specifications, measured beta changes between mesh spacings at the
+uniform-fill control, and a relative calibration-control deviation whose
+absolute equivalent depends on the beta of its own calibration row - and the
+packet does not establish that they are independent random uncertainties, hard
+error bounds, or even measurements of the same target quantity.  Quadrature is
+rejected, because there is no supported variance or independence assumption.
+The maximum of the summaries is not accepted as a bound, because a maximum of
+sampled diagnostics does not bound an unsampled configuration or the
+difference of two closure results.  A linear sum of the observed maxima is not
+accepted as a frozen value yet, because it would combine unlike configurations
+and could double-count.
+
+What the ruling adds is the target.  "For a future defensible construction,
+define the target first: the resolution of the paired difference" `Delta
+beta_closure = beta_pec_box - beta_open`, and then obtain
+configuration-matched contributions for that paired quantity: where the
+contributions are established absolute upper bounds, the conservative worst
+case is a linear sum of their absolute magnitudes; a contribution measured
+directly on the paired difference is not counted twice by separately adding
+its two constituent beta errors; and quadrature would require a separately
+evidenced stochastic model together with covariance.  The comparison rule
+`|Delta beta_closure| <= T_id` is not withdrawn, but it applies only once
+`T_id` has been defined and evidenced as a resolution threshold for that
+paired quantity, and `T_id` must not be populated with an arbitrary
+combination of the three summary numbers.
+
+### (e) No universal floor, and the six closure gaps must not raise one
+
+One absolute `T_id` for all boxes and all beta does not follow from the
+current evidence: the numerical convergence and calibration measurements are
+from the uniform-fill control box, and the 30-case repeatability selection
+contains no W = 25.6 mm and no dx = 0.1333 mm record.  The future object is a
+configuration-specific or comparison-specific `T_id`, unless a campaign-wide
+worst-case envelope is separately established.  A floor must cover the
+measured numerical error at the box where it is applied if it is presented as
+that comparison's resolution threshold, but the measured mesh steps are
+**not** certified error bounds.
+
+The floor must not be inflated with the six closure gaps.  Deriving the
+threshold from the outcomes it is supposed to classify is refused: a control
+discrepancy above an independently established threshold is a control result
+to investigate, not a reason to raise the threshold retrospectively.  For the
+same reason the control-box closure gap is REJECTED as input (iii) - the
+calibration rows compare against a calibration reference, while a closure gap
+compares two closure outputs - and the six closure gaps are retained as a
+separate internal-consistency record.  The calibration-control relative
+deviation **4.1484050521469134e-11** is not to be replaced by the largest
+closure gap.
+
+One number for the control box is NOT YET ASSESSABLE: the gap varies by a
+factor of **518.7253363228699** across the six rows, so the observed closure
+discrepancy is configuration-dependent, and a single control-box envelope
+would need a predeclared aggregation rule over matched per-row evidence that
+the packet does not supply.  The relative calibration measure is the primary
+stored quantity; its absolute equivalent **5.216648446548788e-09** rad/m is a
+conversion at the stated worst row
+`open__W6.4mm_H2.4mm_dx0.1333mm__eps1_uniform` and not a universal absolute
+calibration floor.  A relative calibration measure is translated to an
+absolute quantity with the beta of the same calibration row, keeping the row
+association.
+
+### (f) No resolved/unresolved classification is authorised, and the largest closure gap stays visible
+
+The ruling's disposition: **no resolved/unresolved classification against
+`T_id` is presently authorised.**  Every raw absolute gap is retained with its
+units and its sign convention, the closures are never labelled identical, and
+no gap may be called unresolved above `T_id` until the floor has been
+independently established.  In particular, the
+\(6.575405109288113\times10^{-9}\ \mathrm{rad/m}\) gap must remain visible. It
+is not to be absorbed into the floor by definition.  That gap is the largest
+of the six control-box closure gaps, at eps_r 1.0, dx = 0.1333 mm, on the gap
+= beta(pec_box) - beta(open) convention of
+`docs/design/te_query_round7_repeatability_measured_2026_12_14.md`, which is
+the negation of the sign the JSON's `closure_gap_at_largest_box` stores,
+beta(open) - beta(pec_box).
+
+### (g) The three repeat generations are not a 3x sample; a read-only sensitivity study is authorised
+
+"Do not treat the three bit-identical repeat generations as a 3x statistical
+sample."  r1, r2 and r3 are bit-identical across the selected cases, so any
+deterministic derived quantity computed independently from them is identical
+and its repeat-to-repeat spread is zero; three equal outputs are not three
+independent observations, and a statistical uncertainty must not be
+manufactured from them.  A read-only baseline-versus-repeat derived-quantity
+sensitivity study is ACCEPTED: compute the derived quantity from the committed
+baseline records, compute it once from a canonical repeat generation such as
+r1, report the change as a baseline-to-repeat-generation sensitivity, and
+record that r2 and r3 carry the same inputs.
+
+The conditions are that the input hashes are preserved and the exact
+calculation version is named, with the baseline, the prior verdicts and the
+frozen acceptance criteria unmodified.  The scope limits are hard: the
+selection has no W = 25.6 mm and no dx = 0.1333 mm record, so no complete W =
+25.6 mm quantity and no dx = 0.1333 mm quantity may be recomputed from it; the
+study must not claim to revalidate the 72-record width-independence verdicts
+or the route C tail; and a partial width-ladder sensitivity result may be
+reported only as partial, limited to the widths and meshes actually covered.
+
+### (h) What is unchanged
+
+Nothing is published and publication remains BLOCKED.  No solver-physics
+change is authorised, and no further acquisition is authorised or required by
+the ruling.  The record-count convention stands: 72 records on disk, 70 used,
+2 skipped_budget - never "a 72-record evaluated set".  No route is selected
+and the two routes are not averaged.  The open item is unchanged in status and
+narrower in form: the target quantity is now defined as the paired closure
+difference, and what is still missing is the configuration-matched evidence,
+not the definition.  Until that evidence is supplied no floor exists, and no
+gap in this README is classified against one.
+
+**No solver was run, no solver-physics decision is taken, and no measurement
+is withdrawn by this entry.**  The durable record for everything above is
+`docs/design/analysis_mode_convergence_second_width_2026_12_13.md` section 17;
+the repeatability study is `docs/design/repeatability_result_2026_12_14.md`,
+and the control-box mesh record is
+`docs/design/control_box_mesh_refinement_2026_12_14.md`.  The analysis logs
+under `out/` are gitignored and are not the record.
