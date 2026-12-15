@@ -1657,6 +1657,10 @@ def test_solve_button_reloads_the_page(tmp_path: Path, monkeypatch) -> None:
         encoding="utf-8",
     )
     live_dump = tmp_path / "live" / "live_run.npz"
+    # The dump ONE arm's solve writes is named after the arm, so a solve of B
+    # must land on live_B.npz and must NOT touch the fixed live_run.npz the
+    # single-dump version used (that path is what destroyed A's field data).
+    arm_dump = tmp_path / "live" / "live_B.npz"
     # Both are module globals read at CALL time, so patching them redirects the
     # shipped code paths instead of re-implementing them.
     monkeypatch.setattr(app, "SOLVER_SCRIPT", fake_solver)
@@ -1683,6 +1687,10 @@ def test_solve_button_reloads_the_page(tmp_path: Path, monkeypatch) -> None:
             _closure_cells(cells["_start_watch"])["_watch_solve"]
         )["_poll_solve"]
         poll_cells = _closure_cells(poll)
+        # The watcher no longer repaints the page itself: it hands the reloaded
+        # page to ``_adopt_page``, the ONE door the Structure picker also uses.
+        # The live page holder and handles dict now live in ITS closure.
+        adopt_cells = _closure_cells(poll_cells["_adopt_page"])
         assert state.structure_readout == "structure: A (50 \u03a9)", (
             f"the page did not boot on arm A: {state.structure_readout!r}"
         )
@@ -1690,13 +1698,13 @@ def test_solve_button_reloads_the_page(tmp_path: Path, monkeypatch) -> None:
         boot_scale = state.scale_label
         boot_velocity = state.velocity_label
 
-        handles = poll_cells["handles"]
+        handles = adopt_cells["handles"]
         view = handles.get("view")
         if view is not None and hasattr(view, "update"):
             view.update = lambda *args, **kwargs: None
         # The LIVE page holder, reached through the shipped watcher's own
         # closure: no stand-in dict is substituted anywhere.
-        page = poll_cells["page"]
+        page = adopt_cells["page"]
         assert Path(page["path"]) == Path(info["path"]), (
             f"the live page starts on {page['path']!r}, not the boot dump"
         )
@@ -1728,18 +1736,25 @@ def test_solve_button_reloads_the_page(tmp_path: Path, monkeypatch) -> None:
     finally:
         pyvista.Plotter.render = real_render
 
-    # ASSERTION 1 - the child really ran, and wrote where the UI asked it to.
-    assert live_dump.is_file(), (
-        f"the solve never produced {live_dump}: the child was not spawned, or "
+    # ASSERTION 1 - the child really ran, and wrote the file ONE arm owns.
+    assert app._live_dump_path("B") == arm_dump, (
+        f"arm B's dump is {app._live_dump_path('B')}, not the per-arm {arm_dump}"
+    )
+    assert arm_dump.is_file(), (
+        f"the solve never produced {arm_dump}: the child was not spawned, or "
         f"it wrote somewhere else ({fake_solver})"
+    )
+    assert not live_dump.exists(), (
+        f"the solve wrote the shared {live_dump}: a second arm's solve "
+        "overwrites the field data the first arm is still showing"
     )
     # ASSERTION 2 - the LIVE page holder now carries the solved dump.
     assert page["structure_id"] == "B", (
         f"the page still holds {page['structure_id']!r} after a successful "
         "solve: the swap did not happen"
     )
-    assert Path(page["path"]) == live_dump, (
-        f"the page holds {page['path']!r}, not the solved dump {live_dump}"
+    assert Path(page["path"]) == arm_dump, (
+        f"the page holds {page['path']!r}, not the solved dump {arm_dump}"
     )
     # ASSERTION 3 - the readout names the arm now on screen, not the boot arm.
     assert state.structure_readout == "structure: B (100 \u03a9)", (
@@ -5414,6 +5429,10 @@ def test_a_static_page_refuses_a_solve_and_spawns_nothing(
     assert not live_dump.exists(), (
         f"the refused press wrote {live_dump}: a solve that cannot land must not "
         "leave a dump behind, and must not touch the live one"
+    )
+    assert not list(live_dump.parent.glob("live_*.npz")), (
+        "the refused press wrote a per-arm dump: "
+        f"{sorted(live_dump.parent.glob('live_*.npz'))}"
     )
     assert "[poc_app] solve refused" in printed, (
         "the refusal is silent: nothing reached stderr, so an operator reading "

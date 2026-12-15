@@ -196,10 +196,14 @@ def viewer(tmp_path_factory):
                 _closure_cells(cells["_start_watch"])["_watch_solve"]
             )["_poll_solve"]
             poll_cells = _closure_cells(poll)
+            # The watcher hands the reloaded page to ``_adopt_page``, the ONE
+            # door the Structure picker also uses; the live page holder and the
+            # handles dict live in ITS closure now, not in the watcher's.
+            adopt_cells = _closure_cells(poll_cells["_adopt_page"])
             assert state.structure_readout == "structure: A (50 \u03a9)", (
                 f"the page did not boot on arm A: {state.structure_readout!r}"
             )
-            view = poll_cells["handles"].get("view")
+            view = adopt_cells["handles"].get("view")
             updates: list = []
             if view is not None and hasattr(view, "update"):
                 # Counted, not pushed at a browser that is not there: the COUNT is
@@ -216,7 +220,7 @@ def viewer(tmp_path_factory):
                     # The page the redraw has to reach, and the ONE flag the
                     # Run Config card's v_if reads: both live on the objects
                     # this boot made, never on a stand-in.
-                    handles=poll_cells["handles"],
+                    handles=adopt_cells["handles"],
                     view=view,
                     boot_run_config_visible=state.run_config_visible,
                     # The two device doubles' counters: a delta across one press
@@ -493,9 +497,21 @@ def test_the_finished_solve_is_loaded_into_the_viewer(viewer) -> None:
         f"(status {viewer.state.solve_status!r})"
     )
     page = viewer.applied[-1]
-    assert Path(page["path"]) == viewer.live_dump, (
-        f"the page holds {page['path']!r}, not the solved dump "
-        f"{viewer.live_dump}: the swap did not happen"
+    # ONE FILE PER ARM: the page must hold the dump named after the arm THIS
+    # job was launched for (recorded on the job, not read back off the picker),
+    # and the shared live_run.npz must not have been written at all.
+    arm = str(viewer.solve["arm"])
+    assert Path(page["path"]) == app._live_dump_path(arm), (
+        f"the page holds {page['path']!r}, not arm {arm}'s own dump "
+        f"({app._live_dump_path(arm)}): the swap did not happen"
+    )
+    assert Path(page["path"]).name == f"live_{arm}.npz", (
+        f"the solved dump is {Path(page['path']).name!r}: a solve must write "
+        f"its own arm's file (live_{arm}.npz), not a shared one"
+    )
+    assert not viewer.live_dump.exists(), (
+        f"the solve wrote the shared {viewer.live_dump}: a second arm's solve "
+        "overwrites the field data the first arm is still showing"
     )
     assert page["structure_id"] == "B", (
         f"the page still holds {page['structure_id']!r} after a "

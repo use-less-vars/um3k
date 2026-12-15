@@ -533,8 +533,26 @@ def _poll():
         solve_log="",
         solve_log_style=_constant("_SOLVE_LOG_HIDDEN"),
         frame="0",
+        solve_structure="B",
     )
     page = {"info": {}}
+
+    def apply_page(loaded, dump):
+        return {"new_path": "runs/live_run.npz"}
+
+    # The watcher no longer repaints the page itself: it hands the reloaded
+    # page to ``_adopt_page`` (the ONE door the Structure picker also uses) and
+    # passes it a ``status_text`` callable. This stand-in is that door reduced
+    # to the one thing these tests read back off ``state`` - the sentence it
+    # composes - so the success wording still has to come out of the shipped
+    # lambda, not out of this file.
+    def _adopt_page(loaded, *, arm=None, status_text=None):
+        applied = apply_page(loaded, arm)
+        note = ""
+        state.solve_status = (
+            status_text(applied, note) if callable(status_text) else str(status_text)
+        )
+        return applied
     namespace = {
         "sys": sys,
         "Path": Path,
@@ -543,7 +561,10 @@ def _poll():
         "page": page,
         "LIVE_DUMP": "probes/live_run.npz",
         "reload_page": lambda path: page,
-        "apply_page": lambda loaded, dump: {"new_path": "runs/live_run.npz"},
+        "apply_page": apply_page,
+        "_live_dump_path": lambda arm: Path("probes") / f"live_{arm}.npz",
+        "_adopt_page": _adopt_page,
+        "default_arm": "A",
         "ctx": _Holder(available=True, recompute_available=lambda: None),
         "handles": {},
         "_load_s_params_panel": lambda: None,

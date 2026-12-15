@@ -312,6 +312,31 @@ EVIDENCE_DIR = REPO_ROOT / "evidence"
 LIVE_DUMP = REPO_ROOT / "artifacts" / "live_run.npz"
 
 
+def _live_dump_path(arm) -> Path:
+    """The file ONE arm's solve writes: ``artifacts/live_<arm>.npz``.
+
+    ONE FILE PER ARM, because the single fixed path this replaces meant that
+    solving arm B DESTROYED arm A's field data - the picture, the panel payloads
+    and the dump line all moved to B and there was no longer anything on disk to
+    switch back to. Naming the file after the arm is what makes a solve of one
+    arm non-destructive to the other.
+
+    The name is sanitised rather than trusted: the arm comes out of a browser
+    value (``state.solve_structure``), so anything that is not a plain filename
+    character becomes an underscore and an empty or punctuation-only value lands
+    on ``live_arm.npz`` - a picker can never name a path here.
+
+    The DIRECTORY is ``LIVE_DUMP.parent``, read at call time: that keeps the one
+    artefacts convention this module already has, and it is what lets a test
+    point ``LIVE_DUMP`` at a temporary directory and have every arm follow it.
+    """
+    import re as _re
+
+    arm_text = _structure_key(arm)
+    safe = _re.sub(r"[^A-Za-z0-9._-]+", "_", str(arm_text or "")).strip("._-")
+    return LIVE_DUMP.parent / f"live_{safe or 'arm'}.npz"
+
+
 def _resolve(path_str: str) -> Path:
     """Absolute paths pass through, relative ones are taken from the repo root."""
     path = Path(path_str)
@@ -21612,6 +21637,47 @@ def run_web_vis(
         """
         arm = state.solve_structure if solve_structure is None else solve_structure
         state.solve_structure_blurb = structure_arm_blurb(arm)
+        # WHAT ELSE FOLLOWS THE PICKER: a solve already run for this arm in THIS
+        # session, and nothing else. The pages of the arms solved so far sit in
+        # ``live_pages``, so picking one back ADOPTS it - the same routine the
+        # solve itself lands through, so the picture, the S-params/confidence/
+        # far-field panels, the readout and the loaded-dump line all move with
+        # it, and no second solve is run (`apply_page` reads a page it already
+        # holds; nothing on disk changes).
+        key = _structure_key(arm)
+        saved = live_pages.get(key) if key else None
+        if saved is not None:
+            shown = Path(str(saved.get("path") or "")).name or "its dump"
+            try:
+                _adopt_page(
+                    saved,
+                    arm=key,
+                    status_text=(
+                        f"showing structure {key} - the dump solved for it in "
+                        f"this session ({shown}); no new solve was run"
+                    ),
+                )
+            except BaseException as exc:  # noqa: BLE001 - a caption is not the page
+                state.solve_status = (
+                    f"structure {key} has a solve from this session ({shown}), "
+                    f"but it did not load: {exc}"
+                )
+                print(
+                    f"[poc_app] saved page for arm {key} not adopted: {exc}",
+                    file=sys.stderr,
+                )
+            return
+        # NO PAGE for this arm: change NOTHING else, and say so. Blanking the
+        # picture, or leaving a sentence that reads as if the selection had
+        # redrawn it, would both be a lie about the one thing on screen.
+        name_arm = key or str(arm)
+        still = Path(str(state.loaded_dump or "")).name or "the page"
+        what = str(getattr(state, "structure_readout", "") or "").strip()
+        state.solve_status = (
+            f"no solve has been run for structure {name_arm} in this session, "
+            f"so there is nothing to switch to: the picture on screen is still "
+            f"{what or 'the page this session opened'} from {still}"
+        )
 
     @state.change("loaded_dump")
     def _on_loaded_dump(loaded_dump=None, **_kwargs) -> None:
@@ -21634,6 +21700,13 @@ def run_web_vis(
         )
 
     solve: dict = {}
+
+    # The page each arm's last solve produced, keyed by the ARM THAT WAS SOLVED
+    # (``solve["arm"]``, stored at press time). ONE trame Server serves the page
+    # for the whole process, so this lives beside the ``solve`` slot: it is the
+    # table the Structure picker reads to switch between already-solved arms
+    # without solving again.
+    live_pages: dict = {}
 
     def _tick_solve_status(job) -> None:
         """Say what the running solve is doing: the clock, the last line, the log.
@@ -21776,25 +21849,60 @@ def run_web_vis(
                 + (f"\nhint: {hint}" if hint else "")
             )
             return
+        # WHICH ARM THIS SOLVE WAS FOR, off the JOB and not off the picker: the
+        # reader may have moved the Structure select while the child ran, and the
+        # dump is stored under the arm the child was actually launched with.
+        solved_arm = str(solve.get("arm") or state.solve_structure or default_arm)
         try:
-            applied = apply_page(page, reload_page(LIVE_DUMP))
-            # WHICH DUMP IS ON SCREEN, published for the banner's listener: the
-            # page holder apply_page just replaced IS the authority, so the state
-            # key is a copy of its path and never a second answer to the same
-            # question. Written HERE because this is the only place a page
-            # becomes live after boot (boot writes the key from the dump it
-            # opened, and nothing else swaps the page), so a solve to another
-            # dump moves the banner with it instead of leaving a sentence about
-            # the previous file on screen.
-            try:
-                live_path = applied.get("new_path") or page["info"]["path"]
-            except Exception:  # noqa: BLE001 - a path we cannot name is not fatal
-                live_path = ""
-            state.loaded_dump = str(live_path or "")
+            loaded = reload_page(_live_dump_path(solved_arm))
+            # ONE door: the same routine the Structure picker adopts a saved
+            # page through, so a solved page and a re-selected page cannot
+            # drift apart in what they publish.
+            _adopt_page(
+                loaded,
+                arm=solved_arm,
+                status_text=lambda applied, note: (
+                    f"solved -> {Path(applied['new_path']).name} in {elapsed} s; "
+                    f"result loaded{note}"
+                ),
+            )
         except BaseException as exc:  # noqa: BLE001 - SystemExit is a refusal
             state.solve_status = f"solve ok, but the new dump did not load: {exc}"
             print(f"[poc_app] solved dump not loaded: {exc}", file=sys.stderr)
             return
+
+    def _adopt_page(loaded, *, arm, status_text) -> dict:
+        """Make ONE loaded page the LIVE page - the single door, both callers.
+
+        Called from the solve landing (``_poll_solve``) and from the Structure
+        picker (``_on_solve_structure``) when it switches back to an arm solved
+        earlier in this session.  Everything a page becoming live consists of is
+        HERE and nowhere else: the swap itself (``apply_page``), the loaded-dump
+        key the retuned-tone banner reads, the page context the refusal gate
+        reads, the three panel payload caches, the repaint, and the Solve
+        button's own consequences.  A second copy for the picker would be a
+        second rule about what "this page is on screen" means.
+
+        ``arm`` is the arm the page BELONGS to - stored in the table and never
+        read off the picker.  ``status_text`` is the sentence to leave on the
+        card: a string, or a callable ``(applied, refresh_note) -> str`` for the
+        one caller that can only compose it after the swap has happened.  It
+        never raises: a status line is worth nothing next to a page.
+        """
+        nonlocal nt, nt_x
+        applied = apply_page(page, loaded)
+        # THE TABLE: this arm now has a page, and the picker can adopt it back.
+        key = _structure_key(arm)
+        if key:
+            live_pages[key] = loaded
+        # WHICH DUMP IS ON SCREEN, published for the banner's listener: the page
+        # holder apply_page just replaced IS the authority, so the state key is a
+        # copy of its path and never a second answer to the same question.
+        try:
+            live_path = applied.get("new_path") or page["info"]["path"]
+        except Exception:  # noqa: BLE001 - a path we cannot name is not fatal
+            live_path = ""
+        state.loaded_dump = str(live_path or "")
         # ``ctx`` was built from the page the reader OPENED, and ``available`` is
         # frozen at construction (um3k_context.py:179-189): every flag below -
         # _solve_refused_page, the Run Config form - would otherwise keep
@@ -21809,15 +21917,14 @@ def run_web_vis(
             print(
                 f"[poc_app] page context not recomputed: {exc}", file=sys.stderr
             )
-        # Both panels read the OLD page's arm: drop the caches so the refill
-        # below re-reads the sweep and the record that belong to the dump now on
-        # screen.
+        # Both panels read the PREVIOUS page's arm: drop the caches so the
+        # refill below re-reads the sweep and the record that belong to the dump
+        # now on screen.
         handles.pop("s_params", None)
         handles.pop("confidence", None)
         # The far field does not read this page, but it is dropped and refilled
         # with the two above all the same: one rule for the tab payloads is what
-        # keeps a reader from having to know which cache is page-scoped, and a
-        # refill costs one cached report per solve, not one per frame.
+        # keeps a reader from having to know which cache is page-scoped.
         handles.pop("far_field", None)
         # Refill them HERE, not "on the next open": the tabs own visibility now,
         # so no button triggers a rebuild any more - without this the tabs would
@@ -21826,14 +21933,14 @@ def run_web_vis(
         _load_s_params_panel()
         _load_far_field_panel()
         _load_confidence_panel()
-        # ---- the PICTURE, on the dump that just landed ----------------------
+        # ---- the PICTURE, on the dump that just became live ----------------
         # The sheets were built at boot from the page the reader opened, so the
-        # new arrays have to be drawn HERE: there is no second visit, and a
+        # arrays have to be drawn HERE: there is no second visit, and a
         # "solved" sentence over the OLD picture read as "this view is now the
         # new run" when it was not. The axis is re-read from the new page first,
         # then one ordinary repaint - the same two steps every other handler uses
-        # (``_on_mode_choice``) - and every step can only cost the
-        # redraw, never the solve that has already been applied.
+        # (``_on_mode_choice``) - and every step can only cost the redraw, never
+        # the page that has already been applied.
         refresh_note = ""
         try:
             live_info = page.get("info") or {}
@@ -21849,16 +21956,15 @@ def run_web_vis(
             except (TypeError, ValueError):
                 frame = 0
             _show(frame, getattr(state, "mode", None), "solve")
-            # A SECOND still for a frame _show has just pushed: a duplicate send. It
-            # goes through _push_still like every other still, so the summary NAMES
-            # it (push_by_site: solve_resend) instead of hiding it - before this it
-            # was a push that reached the client and no counter.
+            # A SECOND still for a frame _show has just pushed: a duplicate send.
+            # It goes through _push_still like every other still, so the summary
+            # NAMES it (push_by_site: solve_resend) instead of hiding it.
             resend_view = handles.get("view")
             if resend_view is not None and not _push_still(
                 resend_view, "solve_resend"
             ):
                 refresh_note = " (the repeat frame was not sent)"
-        except Exception as exc:  # noqa: BLE001 - the picture is not the solve
+        except Exception as exc:  # noqa: BLE001 - the picture is not the page
             refresh_note = f" (the picture was not refreshed: {exc})"
             print(f"[poc_app] solved page not redrawn: {exc}", file=sys.stderr)
         # The page's OWN consequences, after the data: there is now a run behind
@@ -21870,8 +21976,8 @@ def run_web_vis(
             refused_page = _solve_refused_page(nt, ctx.available)
             state.solve_disabled = refused_page
             # The label is the boot one, recomputed the boot way (:12671-12673):
-            # the page on screen is now THIS run's result, so the sentence over
-            # the button has to come from this page's flags, not the old page's.
+            # the page on screen is now a run's result, so the sentence over the
+            # button has to come from this page's flags, not the old page's.
             state.solve_label = (
                 "Solve (static field snapshot)" if refused_page else "Solve"
             )
@@ -21882,11 +21988,17 @@ def run_web_vis(
         # WHAT a reader gets is part of the sentence: the swap reaches the page's
         # own arrays, labels and picture, so the note only says what it cannot
         # reach - the dump line and the sheet cards built at boot.
-        state.solve_status = (
-            f"solved -> {Path(applied['new_path']).name} in {elapsed} s; "
-            f"result loaded"
-            f"{refresh_note}"
-        )
+        try:
+            text = (
+                status_text(applied, refresh_note)
+                if callable(status_text)
+                else str(status_text)
+            )
+        except Exception as exc:  # noqa: BLE001 - never take the page down
+            text = f"page loaded, but its status line could not be built: {exc}"
+            print(f"[poc_app] solve status not composed: {exc}", file=sys.stderr)
+        state.solve_status = text
+        return applied
 
     def _drop_netlist(netlist_path) -> None:
         """Delete one run's netlist FILE. Never raises: the run is over anyway.
@@ -21986,11 +22098,14 @@ def run_web_vis(
         )
         # A refused netlist raises HERE, before solve_argv has written anything,
         # so a bad edit costs a message and no file and no child process.
+        # WHERE this arm's dump goes: ONE file per arm, so solving a second
+        # arm no longer overwrites the first one's field data (_live_dump_path).
+        live_out = _live_dump_path(structure)
         try:
             argv = solve_argv(
                 structure,
                 xcut_mm,
-                LIVE_DUMP,
+                live_out,
                 netlist_json=netlist_text,
                 config=run_config,
             )
@@ -22002,7 +22117,7 @@ def run_web_vis(
         # if the job never gets started at all.
         netlist_path = solve_netlist_file(argv)
         try:
-            LIVE_DUMP.parent.mkdir(parents=True, exist_ok=True)
+            live_out.parent.mkdir(parents=True, exist_ok=True)
             # The env is decided HERE, before the spawn: the child is the one
             # that has to import the compiled kernel, and under the launch the
             # documents give it cannot (see _solve_child_env). Passing it in
@@ -22021,9 +22136,12 @@ def run_web_vis(
             print(f"[poc_app] solve not started: {exc}", file=sys.stderr)
             return
         solve["job"] = job
+        # THE ARM, on the job: the landing reads it from here rather than from
+        # the picker, which the reader may move while the child runs.
+        solve["arm"] = structure
         state.solve_status = (
             f"solving {structure} at x_cut = {xcut_mm:g} mm -> "
-            f"{LIVE_DUMP.name}"
+            f"{live_out.name}"
         )
         _start_watch()
 
