@@ -140,3 +140,24 @@ artifacts/*.py
 evidence/p1_spatial_2beta_v2_smoke/
 evidence/termination/netlists/load_stub_*.json
 experiments/c12_nonlinear.prerun.json
+
+# --- paired two-session Scope B records, retention exception (TE ruling 2026-12-15 s7A) ---
+# The two-session paired Scope B runs write versioned PRIMARY EVIDENCE into
+# tools/host/mode_convergence/out/paired/pairedB/s1/ and .../s2/ (meta.json,
+# cases/<key>.json, attempts/<key>.attempt<n>.json). That evidence is the raw
+# record behind the pre-registered analysis and cannot be regenerated on demand,
+# so it is tracked, not discarded with the rest of the host output.
+# Narrow exception: only the two designated session directories are let through;
+# every other out/ path for this tool (cases/, repeat/, table.csv, paired/pairedC/,
+# paired/pairedB/s3/) stays ignored by the blanket rule `tools/host/*/out/` above.
+# git cannot re-include a file inside an excluded directory, so each parent (out/,
+# out/paired/, out/paired/pairedB/) is re-included and immediately re-emptied
+# before the next level is let through; last match wins.
+!tools/host/mode_convergence/out/
+tools/host/mode_convergence/out/*
+!tools/host/mode_convergence/out/paired/
+tools/host/mode_convergence/out/paired/*
+!tools/host/mode_convergence/out/paired/pairedB/
+tools/host/mode_convergence/out/paired/pairedB/*
+!tools/host/mode_convergence/out/paired/pairedB/s1/
+!tools/host/mode_convergence/out/paired/pairedB/s2/
