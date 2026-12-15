@@ -85,15 +85,18 @@ try:
     import step_time as _step_time
     import timeline as _timeline
     import um3k_context
+    import study_console
     from um3k_panels import build_center_panel, build_left_panel, build_right_panel
 except ModuleNotFoundError as exc:
-    # Narrow, on purpose: only OUR two names may be re-routed. A dependency
+    # Narrow, on purpose: only OUR sibling names may be re-routed. A dependency
     # missing inside them must surface as itself, not as a relative import.
-    if exc.name not in ("step_time", "timeline", "um3k_context", "um3k_panels"):
+    if exc.name not in ("step_time", "timeline", "um3k_context", "study_console",
+                        "um3k_panels"):
         raise
     from . import step_time as _step_time
     from . import timeline as _timeline
     from . import um3k_context
+    from . import study_console
     from .um3k_panels import build_center_panel, build_left_panel, build_right_panel
 
 # server/ sits ONE level below the repository root.
@@ -12977,6 +12980,61 @@ def _xcut_span_mm(info):
     return 0.0, hi
 
 
+def _study_catalogue() -> list:
+    """The Study Console catalogue, or ``[]`` when it cannot be read.
+
+    ``study_console.catalogue()`` imports ``emfit.studies`` lazily, so this is
+    the first place the page touches the study machinery at all. A catalogue
+    that cannot be read is a console with no study to offer, never a page that
+    fails to boot: the seed sets no flag, the emitter draws no form, and the
+    solve column beside it is untouched.
+    """
+    try:
+        return study_console.catalogue()
+    except Exception as exc:  # noqa: BLE001 - a missing catalogue is not the page
+        print(f"[poc_app] study catalogue unavailable: {exc}", file=sys.stderr)
+        return []
+
+
+def _study_form_fields(name: str) -> list:
+    """The form fields of ONE study, as the console seeds and emits them.
+
+    One dict per :func:`study_console.form_spec` entry, carrying what a state
+    key and a widget need and nothing else: ``state`` (the FLAT
+    ``study_<study>_<param>`` key the field binds), ``label`` (the
+    parameter's own label, with its unit appended when it has one), ``widget``
+    (which control to draw), ``choices`` (items for a select; empty otherwise)
+    and ``default`` (what the state key is seeded with).
+
+    The default is ``study_console.default_form``'s STRING, because that is
+    the form's own currency and what ``run_study`` reads back - EXCEPT for a
+    checkbox, which is the BOOL a VCheckbox displays: the browser reads the
+    string "false" as truthy and would draw every box ticked. A study whose
+    spec cannot be read has no fields, so it costs its own form and not the
+    console.
+    """
+    try:
+        spec = study_console.form_spec(name)
+        defaults = study_console.default_form(name)
+    except Exception as exc:  # noqa: BLE001 - one form, not the console
+        print(f"[poc_app] study form unavailable ({name}): {exc}", file=sys.stderr)
+        return []
+    fields = []
+    for entry in spec:
+        unit = entry.get("unit") or ""
+        value = defaults.get(entry["key"], "")
+        if entry["widget"] == "checkbox":
+            value = value == "true"
+        fields.append({
+            "state": f"study_{name}_{entry['key']}",
+            "label": entry["label"] + (f" [{unit}]" if unit else ""),
+            "widget": entry["widget"],
+            "choices": list(entry.get("choices") or ()),
+            "default": value,
+        })
+    return fields
+
+
 def _emit_cut_sliders(
     missing_widgets,
     placeholder,
@@ -17291,6 +17349,74 @@ def run_web_vis(
     # sample_label (server/um3k_panels.py). Empty until a page says something.
     state.intersection_label = ""
 
+    # THE STUDY CONSOLE, the SETUP column's second card (``_emit_study_console``
+    # below, called from ``build_left_panel``). Seeded here with the rest of the
+    # boot state because every key the emitted widgets bind must EXIST before
+    # the first paint: a ``v_model=("study_cavity_nx", "10")`` written against
+    # an absent key is a pending write of the widget's DEFAULT, and the first
+    # flush would push it back over a value the reader had already typed.
+    #
+    # WHICH study the picker names and WHICH parameter group is on screen: the
+    # groups are ALL in the page (the layout is built once) and the visible one
+    # is one boolean per catalogue study, kept in step with the picker by
+    # ``_on_study_name``. The list is study_console's own, never spelled again
+    # here, and a catalogue that cannot be read costs the console and not the
+    # boot (``_study_catalogue`` answers []).
+    _study_rows = _study_catalogue()
+    state.study_name = _study_rows[0]["name"] if _study_rows else ""
+    state.study_title = _study_rows[0]["title"] if _study_rows else ""
+    # What the console has to SAY: the status line, the three HTML panels a
+    # finished run fills (metrics, figures, the activity record) and the log
+    # under the status. All empty at boot - a page that has never run a study
+    # has nothing to show - and the log's style keeps its <pre> off screen until
+    # there is something in it, exactly as the solve log's does (poc_app.py
+    # ``_SOLVE_LOG_HIDDEN``).
+    state.study_status = "no study run in this session"
+    state.study_metrics_html = ""
+    state.study_figures_html = ""
+    state.study_record_html = ""
+    state.study_log = ""
+    state.study_log_style = _SOLVE_LOG_HIDDEN
+    state.study_run_label = "Run study"
+    state.study_run_disabled = False
+    for _row in _study_rows:
+        _study = _row["name"]
+        # ONE flag per study: the parameter group emitted under that flag is
+        # the one the picker has selected.
+        setattr(state, f"study_sel_{_study}", _study == state.study_name)
+        # ONE FLAT key per (study, parameter) - ``study_<study>_<param>`` -
+        # because two studies may name a parameter the same way (every study
+        # here has ``nsteps``), and one key per NAME would let one study's box
+        # seed the other's.
+        for _field in _study_form_fields(_study):
+            setattr(state, _field["state"], _field["default"])
+
+    # The picker's OWN listener: a ``v_model=("study_name", ...)`` only WRITES
+    # the state key, and trame turns a callable into a server call for EVENT
+    # kwargs (click=, change=) and never for v_model, so an
+    # ``@ctrl.set("study_name")`` would never be reached - the same note the
+    # Structure picker carries (poc_app.py ``_on_solve_structure``). What a
+    # selection can honestly do without a press is SHOW the study it named: the
+    # title line under the picker and the one parameter group the flags select.
+    # It WRITES STATE ONLY - no redraw - so the 3-D picture and the boot push
+    # count are untouched.
+    @state.change("study_name")
+    def _on_study_name(study_name=None, **_kwargs) -> None:
+        """Show the study the picker names. NEVER raises.
+
+        An unknown name - or one that is not even a string - leaves every flag
+        False and the title empty rather than raising, so a stale value costs
+        the reader one blank caption and not the page.
+        """
+        name = state.study_name if study_name is None else study_name
+        title = ""
+        for row in _study_catalogue():
+            selected = row["name"] == name
+            setattr(state, f"study_sel_{row['name']}", selected)
+            if selected:
+                title = row["title"]
+        state.study_title = title
+
     # HOW FAR THE |E| VOLUME IS SEEN THROUGH, asked of the ONE reader rather than
     # taken from the module constant, for the same reason the box beside it asks
     # ``_volume_layer_enabled`` at EMIT time: the control must start telling the
@@ -20363,6 +20489,183 @@ def run_web_vis(
             if "VLabel" in widgets:
                 widgets["VLabel"]("solve unavailable (binding failed)")
 
+    def _emit_study_console() -> None:
+        """Emit the STUDY CONSOLE card: pick a study, fill its form, run it.
+
+        The SETUP column's second card, under the solve controls and built the
+        same way: one flat stack inside the caller's 230 px column (the column
+        owns the width, the padding and the scroll), every widget class
+        getattr-resolved so a variant shipping no VCard degrades to a label plus
+        the same controls instead of a traceback.
+
+        The form of the WHOLE catalogue is emitted once, at build time: every
+        study's parameters are in the page from the first paint and which group
+        is VISIBLE is one boolean per study (``state.study_sel_<name>``), kept
+        in step with the picker by ``_on_study_name``. A form rebuilt per
+        selection would need a layout rebuild the server cannot do, and the
+        per-parameter keys are FLAT (``study_<study>_<param>``) so two studies
+        may name a parameter the same way without colliding.
+
+        Order is the order a run is set up in: which study, its parameters, the
+        Run button, then what the run said - status, log, metrics, figures and
+        the activity record. A binding failure here costs the card and never
+        the column (``build_left_panel`` guards the call as well).
+        """
+        card_cls = getattr(widgets_module, "VCard", None)
+        card_title_cls = getattr(widgets_module, "VCardTitle", None)
+        card_text_cls = getattr(widgets_module, "VCardText", None)
+        cards = None not in (card_cls, card_title_cls, card_text_cls)
+        select_cls = getattr(widgets_module, "VSelect", None)
+        check_cls = getattr(widgets_module, "VCheckbox", None)
+        field_cls = getattr(widgets_module, "VTextField", None)
+        rows = _study_catalogue()
+        first_name = rows[0]["name"] if rows else ""
+
+        def _fields(fields) -> None:
+            """One widget per parameter, each bound to its OWN flat state key."""
+            for entry in fields:
+                # Every shape copies the one the solve form already ships: the
+                # same density/hide_details/classes, so the two cards read as
+                # one column. There is no ``title=`` tooltip anywhere in this
+                # file's form widgets, so ``help`` is not emitted at all rather
+                # than invented as an attribute no variant has shown.
+                if entry["widget"] == "select" and select_cls is not None:
+                    select_cls(
+                        v_model=(entry["state"], entry["default"]),
+                        # A LIST here is read by trame as (state_name, default)
+                        # and emitted as a bare `:items="A"`. v_bind_items is the
+                        # only py-name trame maps back to `:items`, and a str
+                        # value there is passed through as a JS expression, so
+                        # the array literal survives verbatim. Single quotes, not
+                        # json.dumps: the string is re-wrapped in double quotes
+                        # by trame, so a " inside it would end the attribute.
+                        v_bind_items=repr(entry["choices"]),
+                        label=entry["label"],
+                        density="compact",
+                        hide_details=True,
+                        classes="mb-1",
+                    )
+                elif entry["widget"] == "checkbox" and check_cls is not None:
+                    check_cls(
+                        # The BOOL the seed wrote, not the form's "true"/"false"
+                        # string: the browser reads "false" as truthy.
+                        v_model=(entry["state"], entry["default"]),
+                        label=entry["label"],
+                        density="compact",
+                        hide_details=True,
+                        classes="mb-1",
+                    )
+                elif entry["widget"] == "number" and field_cls is not None:
+                    field_cls(
+                        v_model=(entry["state"], entry["default"]),
+                        label=entry["label"],
+                        type="number",
+                        density="compact",
+                        hide_details=True,
+                        classes="mb-1",
+                    )
+                elif field_cls is not None:
+                    field_cls(
+                        v_model=(entry["state"], entry["default"]),
+                        label=entry["label"],
+                        density="compact",
+                        hide_details=True,
+                        classes="mb-1",
+                    )
+
+        def _body() -> None:
+            if select_cls is not None and rows:
+                select_cls(
+                    v_model=("study_name", first_name),
+                    # The same list rule the Structure picker documents: a plain
+                    # list would be read as (state_name, default). Plain NAMES,
+                    # not title/value pairs - the items string is re-wrapped in
+                    # double quotes by trame, and a title carrying a quote would
+                    # end the attribute.
+                    v_bind_items=repr([row["name"] for row in rows]),
+                    label="Study",
+                    density="compact",
+                    hide_details=True,
+                    classes="mb-1",
+                )
+            # WHAT the chosen study IS, on the line under the field that chose
+            # it: the picker shows an id, and a reader who does not know the ids
+            # cannot tell a cavity from an RCS. BOUND to the key _on_study_name
+            # keeps in step, so a selection repaints the line without a trigger
+            # of its own. Emitted OUTSIDE the `if` above: a variant without
+            # VSelect still has a title to show.
+            if "VLabel" in widgets:
+                widgets["VLabel"](
+                    "{{ study_title }}",
+                    classes="text-caption mb-2",
+                )
+            for row in rows:
+                name = row["name"]
+                fields = _study_form_fields(name)
+                if html_div is None:
+                    # No html layer: there is no v_if to put a group behind, so
+                    # ONLY the study the picker starts on is drawn. The rest are
+                    # unreachable rather than all on screen at once.
+                    if name == first_name:
+                        _fields(fields)
+                    continue
+                # ONE GROUP PER STUDY, and the flag is the v_if the netlist and
+                # the run config already use: a plain (state_key, default)
+                # binding, never a comparison expression - this file has no
+                # precedent for one and the flags make one unnecessary.
+                with html_div(v_if=(f"study_sel_{name}", name == first_name)):
+                    _fields(fields)
+            if "VBtn" in widgets:
+                # Full width and large, like the Solve button: it starts a run.
+                widgets["VBtn"](
+                    "{{ study_run_label }}",
+                    click=ctrl.study_run,
+                    # BOUND, not a literal: the label and the enabled state are
+                    # ONE decision, so a literal here could show "Run study" on
+                    # a page the state beside it says cannot run.
+                    disabled=("study_run_disabled", False),
+                    size="large",
+                    style="width: 100%;",
+                )
+            if "VLabel" in widgets:
+                widgets["VLabel"]("{{ study_status }}")
+            # THE LOG under that line, the same collapsed <pre> the solve card
+            # uses: the lines are already formatted, the style is BOUND (hidden
+            # until a run has printed something) and the widget class is
+            # getattr-resolved, so a build without the html layer loses the
+            # panel and keeps its button.
+            pre_cls = getattr(html_widgets, "Pre", None)
+            if pre_cls is not None:
+                pre_cls(
+                    "{{ study_log }}",
+                    style=("study_log_style", _SOLVE_LOG_HIDDEN),
+                )
+            # THE RESULT, three plain divs: the run handler writes HTML into
+            # these strings, so the card carries a table of metrics, the
+            # figures and the activity record without the layout being rebuilt.
+            if html_div is not None:
+                html_div("{{ study_metrics_html }}")
+                html_div("{{ study_figures_html }}")
+                html_div("{{ study_record_html }}")
+
+        try:
+            if cards:
+                with card_cls(classes="mb-2"):
+                    card_title_cls("Study Console")
+                    with card_text_cls():
+                        _body()
+            else:
+                if "VLabel" in widgets:
+                    widgets["VLabel"]("Study Console")
+                _body()
+        except Exception as exc:  # noqa: BLE001 - study UI is optional
+            print(
+                f"[poc_app] study console unavailable: {exc}",
+                file=sys.stderr,
+            )
+            if "VLabel" in widgets:
+                widgets["VLabel"]("study console unavailable (binding failed)")
+
     def _emit_s_params_panel() -> None:
         """Emit the |S11| / |S21| panel inside its TAB, caption first.
 
@@ -22155,6 +22458,7 @@ def run_web_vis(
                         # row opens - a builder is called from inside its own
                         # column, and the callable must already be there.
                         ctx.register("_emit_solve_controls", _emit_solve_controls)
+                        ctx.register("_emit_study_console", _emit_study_console)
                         ctx.register_handle("widgets", widgets)
                         ctx.register_handle("ctrl", ctrl)
                         ctx.register_handle("nt", nt)

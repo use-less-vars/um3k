@@ -46,6 +46,19 @@ def build_left_panel(ctx) -> None:
 
     ctx.callback("_emit_solve_controls")()
 
+    # THE STUDY CONSOLE, under the solve controls: OPTIONAL in the same lenient
+    # way the header line above is - a context that registers no study emitter
+    # builds exactly the column it built before, and a failed emit costs the
+    # card and never the column.
+    if "_emit_study_console" in ctx.callbacks:
+        try:
+            ctx.callback("_emit_study_console")()
+        except Exception as exc:  # noqa: BLE001 - a card is not the column
+            print(
+                f"[poc_app] study console not emitted: {exc}",
+                file=sys.stderr,
+            )
+
 
 def build_center_panel(ctx) -> object:
     """Fill the caller's centre column with VIEW: the picture and its player bar.
