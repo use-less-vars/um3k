@@ -486,12 +486,25 @@ def test_both_frame_picks_in_the_sheet_loop_use_the_sheet_index():
         "so a sheet of the second family would be painted from the primary's "
         "position. Each sheet resolves ``sheet_index`` for itself.\n" + code
     )
-    picks = code.count("min(sheet_index,")
-    assert picks == 2, (
-        f"the sheet loop picks a frame with ``min(sheet_index, ...)`` {picks} "
-        "time(s), expected 2 - the scalars it uploads and the number its "
-        "profile row reports: both must clamp the SAME per-sheet index.\n"
-        + code
+    # R2 moved the SPELLING of the pick, not what it guards: a sheet now
+    # resolves a LOW capture and the HIGH capture its blend leans toward from
+    # its OWN layer bracket, and each is clamped to the array it is read from -
+    # ``min(max(0, int(sheet_index)), last)`` and the same on ``sheet_hi``.
+    # Both clamps spell a per-sheet index, and the scalars the sheet uploads
+    # and the index its profile row reports are the SAME clamped ``sheet_index``.
+    picks = code.count("min(max(0, int(sheet_index)), last)")
+    assert picks == 1, (
+        f"the sheet loop picks its frame with ``min(max(0, int(sheet_index)), "
+        f"last)`` {picks} time(s), expected 1 - the scalars it uploads and the "
+        "number its profile row reports must clamp the SAME per-sheet "
+        "index.\n" + code
+    )
+    highs = code.count("min(max(0, int(sheet_hi)), last)")
+    assert highs == 1, (
+        f"the sheet loop clamps the capture its blend leans toward with "
+        f"``min(max(0, int(sheet_hi)), last)`` {highs} time(s), expected 1 - "
+        "the blend partner is resolved from the same per-sheet bracket, never "
+        "from another family's frame.\n" + code
     )
 
 

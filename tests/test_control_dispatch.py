@@ -150,7 +150,7 @@ Y_3_VIEW_LABEL = (
 #: What the boot's first flush pushes, as a SET: the flush runs the listener
 #: set, whose iteration order is not fixed.  MEASURED, not guessed - one push
 #: per pending write the layout left behind, and none of them named "station".
-BOOT_PUSHES = ["boot", "cut", "cut", "cut", "family", "seek"]
+BOOT_PUSHES = ["boot", "cut", "cut", "cut", "cut", "family", "seek"]
 
 
 class _Stop(Exception):
@@ -324,7 +324,7 @@ class TestBootFlush:
     """What the boot's first flush runs, on the page ``main`` serves."""
 
     def test_the_boot_flush_pushes_one_still_per_pending_listener(self, page):
-        """The boot fire, pinned: six pushes, named, and no station.
+        """The boot fire, pinned: seven pushes, named, and no station.
 
         A pending write survives to the first flush (trame_server/state.py
         225-236), and that flush is trame's own ``ready()`` at port bind
@@ -347,12 +347,18 @@ class TestBootFlush:
         ``_show(state.frame, state.mode, "cut")`` (:19340), whose own comment
         says it reuses the ``cut`` site on purpose - this page repaints through
         the same repaint its cut sliders use.  The sibling
-        ``show_volume_layer`` listener is NOT pending, and that is why there
-        are three "cut" pushes and not four: the only writer of that key is
+        ``show_volume_layer`` listener is NOT pending, and that is why it
+        adds no "cut" push here: the only writer of that key is
         the box's ``v_model`` (:21388) inside ``_emit_volume_layer_controls``,
         which returns early while ``info.get("e_abs_volume") is None``
         (:21369), and this fixture's dump carries only ``plane_ez``
-        (``_write_dump``, :160-170).
+        (``_write_dump``, :160-170).  The FOURTH "cut" is the blend switch
+        that R2 added: ``state.strict_stored`` is seeded UNCONDITIONALLY at
+        boot (:16966, no ``e_abs_volume`` gate either), and its listener
+        ``@state.change("strict_stored")`` (:19423) re-draws through
+        ``_show(getattr(state, "frame", 0), getattr(state, "mode", None),
+        "cut")`` (:19432) - the same "cut" site on purpose, so the pin is four
+        "cut"s and not three.
 
         The clim-mode pair is GONE, and the pin had to be re-measured for it:
         it was MEASURED 2026-11-20 on commit 57489a64, and commit 57e47d5b

@@ -448,6 +448,7 @@ def build_right_panel(ctx) -> None:
         html_div("{{ t_label }}")
         html_div("{{ mode_label }}")
         html_div("{{ phase_label }}")
+        html_div("{{ sample_label }}")
         html_div("{{ scale_label }}")
         html_div("{{ velocity_label }}")
         html_div("{{ velocity_note }}")

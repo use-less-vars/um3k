@@ -10703,7 +10703,90 @@ def _build_field_layer(
     }
 
 
-def _paint_field_layer(entry: dict, volume, steps, position, fallback=None) -> bool:
+# HOW AN ON-SCREEN SAMPLE WAS OBTAINED, in the two words a caption is allowed to
+# use: ONE stored capture (frac == 0), or a COMPOSITE of two of them. There is
+# no third claim - a blend is never called stored and a stored capture is never
+# called a blend - and the words are constants so a test can hold them still.
+CLAIM_STORED = "STORED"
+CLAIM_COMPOSITE = "COMPOSITE"
+
+
+def _blend_percent(frac) -> str:
+    """How far the drawn sample is toward the HIGHER capture, as honest text.
+
+    A fraction that would round to 0% is ``<1%`` and one that would round to
+    100% is ``>99%``: a blend that IS happening must never be described as none
+    of it (nor as having arrived), which is the lie a plain ``round`` tells at
+    both ends.
+    """
+    pct = int(round(float(frac) * 100.0))
+    if pct <= 0:
+        return "<1%"
+    if pct >= 100:
+        return ">99%"
+    return f"{pct}%"
+
+
+def _sample_label(kind, lo, hi, frac, count, strict, planes_blended=False) -> str:
+    """ONE honest sentence about HOW the sample on screen was obtained.
+
+    ``kind`` is the quantity's own name (``|E|`` for the cut panels, ``|Ez|``
+    for the plane stack), ``lo``/``hi`` the two stored captures the position
+    brackets and ``frac`` how far it stands between them, ``count`` how many
+    captures the layer stored. Four cases and no fifth:
+
+    * ``frac == 0`` - the STORED capture itself, no blend;
+    * ``0 < frac < 1`` - a COMPOSITE of two stored captures, the percentage of
+      the way to the HIGHER one (:func:`_blend_percent`);
+    * ``strict`` with a ``frac`` that would have been > 0 - the same capture as
+      stored, and the caption says the blend was switched off, not that it was
+      irrelevant;
+    * no bracket at all (``lo`` None, or nothing stored) - there is no layer to
+      blend, so the sentence says what the ``|Ez|`` plane stack is doing
+      instead rather than inventing a blend on a page that blends nothing.
+
+    ``planes_blended`` covers the MIXED page - the |E| cuts blended over 24
+    captures while the plane stack sat on one of its own 2400 - so the caption
+    can never let a blend of one layer stand for the other.
+    """
+    if kind is None or lo is None or not count:
+        name = kind or "|E|"
+        if planes_blended:
+            return (
+                f"{CLAIM_COMPOSITE}: no {name} bracket - the |Ez| plane "
+                "stack is blended between stored captures"
+            )
+        return (
+            f"{CLAIM_STORED}: no {name} bracket - the |Ez| plane "
+            "stack shows its stored capture"
+        )
+    lo = int(lo)
+    hi = int(hi)
+    count = int(count)
+    frac = float(frac)
+    stored = f"capture {lo + 1} of {count}"
+    if frac <= 0.0:
+        # This position IS a stored capture: nothing was blended, and there is
+        # nothing for ``strict`` to switch off.
+        text = f"{CLAIM_STORED}: {kind} {stored} (no blend)"
+        if planes_blended:
+            text += "; the |Ez| plane stack is blended between stored captures"
+        return text
+    if strict:
+        return f"STORED ONLY (blend off): {kind} {stored}"
+    text = (
+        f"{CLAIM_COMPOSITE}: {kind} blended between captures {lo + 1} "
+        f"and {hi + 1} of {count} "
+        f"({_blend_percent(frac)} toward {hi + 1})"
+    )
+    if not planes_blended:
+        text += "; the |Ez| plane stack is stored captures only"
+    return text
+
+
+def _paint_field_layer(
+    entry: dict, volume, steps, position, fallback=None, strict=False
+) -> bool:
     """Repaint the panels for ONE instant: scalars only, no actor touched.
 
     The blend happens on the SLICES, not on the volume: a linear blend at a
@@ -10712,6 +10795,15 @@ def _paint_field_layer(entry: dict, volume, steps, position, fallback=None) -> b
 
     ``fallback`` is the stored capture to show when the position cannot be
     resolved: a missing instant is stored data, never a blank panel.
+
+    ``strict`` is ``state.strict_stored``: the reader asked for stored captures
+    only, so the blend below is switched off and the bracketing capture is
+    drawn exactly as stored.
+
+    WHAT IS BLENDED, AND WHY THE CAPTION SAYS COMPOSITE: ``volume`` holds |E|
+    - MAGNITUDES, already. So this blends two MAGNITUDES and NOT the field they
+    came from, which is why a blended panel is captioned COMPOSITE rather than
+    presented as the field at an instant (see ``_sample_label``).
     """
     # A dump may carry no usable step axis, or the page no timeline: then the
     # stored capture IS the instant, and the panels show stored data rather than
@@ -10721,6 +10813,11 @@ def _paint_field_layer(entry: dict, volume, steps, position, fallback=None) -> b
         t = 0.0
     else:
         lo, hi, t = _cut_panel_position(steps, position)
+    # STRICT: the reader asked for stored captures only, so the blend is off
+    # HERE too and the capture the position holds is what gets painted.
+    if strict:
+        hi = lo
+        t = 0.0
     # Clamp to the captures that exist: a wrong axis must cost the blend, not
     # the panel (an out-of-range index raises and leaves the old picture, which
     # is worse than the last capture).
@@ -16862,6 +16959,16 @@ def run_web_vis(
     state.show_load_plane = True
     state.show_port_plane = True
 
+    # THE BLEND SWITCH, OFF at boot: every frame's sample is the one the dump
+    # stored and nothing else - the picture this page drew before the playhead
+    # started evaluating between captures. ON, ``_show`` (see ``strict`` there)
+    # forces frac = 0.0 for the plane sheets AND the |E| cuts.
+    state.strict_stored = False
+    # HOW THE SAMPLE ON SCREEN WAS OBTAINED - STORED or COMPOSITE - written by
+    # ``_show`` and rendered beside t_label and phase_label
+    # (server/um3k_panels.py).
+    state.sample_label = ""
+
     # HOW FAR THE |E| VOLUME IS SEEN THROUGH, asked of the ONE reader rather than
     # taken from the module constant, for the same reason the box beside it asks
     # ``_volume_layer_enabled`` at EMIT time: the control must start telling the
@@ -17922,10 +18029,12 @@ def run_web_vis(
         single ``plotter.render()``. Nothing here renders: the old body paid up
         to six draws to put one frame on screen.
 
-        WHICH instant: ``volume_frame``/the timeline resolve the stored capture,
-        and the blend between the two captures bracketing it is taken on the
-        SLICES, not on the volume. ``entry["shown"]`` records ``(lo, hi, t)`` so
-        the page can say whether what is on screen is stored data or a blend.
+        WHICH instant: ``volume_frame``/the timeline resolve the stored capture
+        by SAMPLE AND HOLD (``Layer.index_for``), and ``_paint_field_layer``
+        then blends the SLICES of the two captures bracketing this position's
+        step - so the panel IS evaluated at the playhead, from two magnitudes
+        (see its docstring). With ``state.strict_stored`` on, the held capture
+        is drawn exactly as stored.
         """
         try:
             info = page["info"]
@@ -18013,7 +18122,14 @@ def run_web_vis(
             entry["frame"] = vol_frame
             entry["step"] = step
             _timing_mark("paint_start")
-            _paint_field_layer(entry, volume, _cut_panel_steps(info), step, vol_frame)
+            _paint_field_layer(
+                entry,
+                volume,
+                _cut_panel_steps(info),
+                step,
+                vol_frame,
+                strict=bool(getattr(state, "strict_stored", False)),
+            )
             _timing_mark("paint_end")
         except Exception as exc:  # noqa: BLE001 - the layer is an EXTRA
             print(f"[poc_app] |E| volume layer skipped: {exc}", file=sys.stderr)
@@ -18092,8 +18208,10 @@ def run_web_vis(
         # ONE clock for the volume and the cut planes: the PLANE family's, so a
         # position is one recorded plane frame and one solver step. The |E|
         # volume is the coarser recording and is drawn as a DECIMATED LAYER at
-        # the position's nearest capture (see ``_volume_player_plan``) - it no
-        # longer decides how many positions there are.
+        # the capture AT OR BEFORE the playhead - sample and hold, the rule
+        # ``Layer.index_for`` states (see ``_volume_player_plan``) - so it no
+        # longer decides how many positions there are. The NEAREST capture is
+        # the REJECTED rule: it would draw data from the future.
         plan = _volume_player_plan(info, mode)
         timeline = _timeline_for(info)
         frames = None if timeline is None else int(timeline.nsteps)
@@ -18128,6 +18246,14 @@ def run_web_vis(
             if held is not None:
                 plane_index = int(held)
         volume_frame = plan["volume"][index] if plan is not None else None
+        # THE BLEND SWITCH, read ONCE and threaded to both writers: with
+        # ``state.strict_stored`` on, the playhead's position BETWEEN two stored
+        # captures is ignored for every layer - the plane sheets AND the |E|
+        # cuts - so what is drawn IS stored data.
+        strict = bool(getattr(state, "strict_stored", False))
+        # Whether ANY plane sheet below really blended, so the caption cannot
+        # claim a blend the plane stack did not do (and vice versa).
+        plane_blended = False
         # Phase "target": the two indices this tick will paint, resolved.
         _profile_phase("target")
 
@@ -18154,11 +18280,31 @@ def run_web_vis(
                 "ycut": _timeline.YCUT_LAYER,
                 "xcut": _timeline.XCUT_LAYER,
             }.get(str(entry.get("family")))
+            # THE FIELD AT THE PLAYHEAD, not the stored capture behind it: the
+            # layer's bracket gives the two captures either side of the
+            # position and how far between them it stands, so the SIGNED field
+            # is blended and |.| taken only for display. frac == 0.0 is one
+            # stored capture with no arithmetic at all (bit-exact); frac > 0.0
+            # is a COMPOSITE of two captures (see CLAIM_COMPOSITE).
             sheet_index = index
+            sheet_hi = index
+            sheet_frac = 0.0
             if timeline is not None and layer_name is not None:
-                held = timeline.layer_index(layer_name, index)
-                if held is not None:
-                    sheet_index = int(held)
+                bracket = timeline.layer_bracket(layer_name, index)
+                if bracket is None:
+                    # No bracket for this layer: fall back to the held sample,
+                    # which is stored data and claims nothing else.
+                    held = timeline.layer_index(layer_name, index)
+                    if held is not None:
+                        sheet_index = sheet_hi = int(held)
+                else:
+                    sheet_index = int(bracket[0])
+                    sheet_hi = int(bracket[1])
+                    sheet_frac = float(bracket[2])
+            if strict:
+                # Blend off: the bracket's lower capture, stored, as it was.
+                sheet_hi = sheet_index
+                sheet_frac = 0.0
             array = info[key]
             # A sheet is BUILT from a non-empty array at boot (_vis_grid reads
             # frame 0), so this can only skip a sheet this dump never had: it
@@ -18166,11 +18312,21 @@ def run_web_vis(
             if array.shape[0] == 0:
                 continue
             _psheet = _profile_sheet_begin(key, entry.get("grid"))
-            data = np.abs(
-                np.asarray(
-                    array[min(sheet_index, int(array.shape[0]) - 1)], dtype=float
+            last = int(array.shape[0]) - 1
+            sheet_index = min(max(0, int(sheet_index)), last)
+            hi_index = min(max(0, int(sheet_hi)), last)
+            lo_arr = np.asarray(array[sheet_index], dtype=float)
+            if sheet_frac > 0.0 and hi_index != sheet_index:
+                # BLEND THE SIGNED FIELD, then |.|: the magnitude is the
+                # display quantity, never the thing interpolated.
+                plane_blended = True
+                data = np.abs(
+                    (1.0 - sheet_frac) * lo_arr
+                    + sheet_frac * np.asarray(array[hi_index], dtype=float)
                 )
-            )
+            else:
+                # frac == 0: the stored capture itself, |.| for display only.
+                data = np.abs(lo_arr)
             try:
                 entry["grid"].point_data["ez_abs"] = np.ascontiguousarray(
                     data.ravel(order="F"), dtype=float
@@ -18184,11 +18340,7 @@ def run_web_vis(
                 )
             # Closed HERE, inside the loop: the per-sheet number is this sheet's
             # own upload, not the three sheets' total.
-            _profile_sheet_end(
-                _psheet,
-                min(sheet_index, int(array.shape[0]) - 1),
-                entry.get("grid"),
-            )
+            _profile_sheet_end(_psheet, sheet_index, entry.get("grid"))
 
         _timing_mark("sheet_end")
         # The Mode picture is NOT one of the three sheets and must never be
@@ -18353,6 +18505,34 @@ def run_web_vis(
         state.mode_label = _mode_label_text(
             info, mode, _visible_families(mode)
         )
+        # WHAT THE CAPTION MAY CLAIM. The |E| bracket is resolved with the SAME
+        # function the slice writer uses (``_cut_panel_position`` on this
+        # position's step), so the sentence and the panels cannot disagree, and
+        # ``plane_blended`` is the one the sheet loop above actually took.
+        volume = info.get("e_abs_volume")
+        if volume is None or not _volume_layer_enabled():
+            state.sample_label = _sample_label(
+                "|E|", None, None, 0.0, 0, strict, plane_blended
+            )
+        else:
+            v_steps = _cut_panel_steps(info)
+            v_count = int(np.asarray(volume).shape[0])
+            v_step = (
+                None
+                if timeline is None
+                else int(timeline.steps[timeline.clamp(index)])
+            )
+            if v_steps is None or v_step is None or v_count < 1:
+                v_lo = 0 if volume_frame is None else int(volume_frame)
+                v_lo = min(max(0, v_lo), max(0, v_count - 1))
+                v_hi, v_frac = v_lo, 0.0
+            else:
+                v_lo, v_hi, v_frac = _cut_panel_position(v_steps, v_step)
+                v_lo = min(max(0, int(v_lo)), v_count - 1)
+                v_hi = min(max(0, int(v_hi)), v_count - 1)
+            state.sample_label = _sample_label(
+                "|E|", v_lo, v_hi, v_frac, v_count, strict, plane_blended
+            )
         # The |E| volume layer last, and BEFORE the render: it is part of this
         # frame, so it rides the single draw the sheets already paid for - and
         # it is handed the same position resolved to the two indices it paints,
@@ -19233,6 +19413,26 @@ def run_web_vis(
             print(
                 f"[poc_app] cell edge redraw skipped: {exc}",
                 file=sys.stderr,
+            )
+
+    # The blend switch. NOT the Grid box's rule: a grid is a DRAWING property of
+    # a sheet already on screen, but whether a sample is BLENDED is a property
+    # of the DATA on screen, so a change has to repaint the frame - through
+    # ``_show``, the one path every repaint goes through, at the SAME "cut" site
+    # the cut sliders (above) and the volume opacity slider (below) use.
+    @state.change("strict_stored")
+    def _on_strict_stored(**_kwargs) -> None:
+        """Re-draw the current position with the blend on or off. NEVER raises.
+
+        No state write here: the box binds ``("strict_stored", False)``, so the
+        browser has already written the flag, and a listener that wrote it back
+        could re-trigger itself.
+        """
+        try:
+            _show(getattr(state, "frame", 0), getattr(state, "mode", None), "cut")
+        except Exception as exc:  # noqa: BLE001 - one frame is not the page
+            print(
+                f"[poc_app] strict stored redraw skipped: {exc}", file=sys.stderr
             )
 
     # The |E| volume layer's box. NOT the Grid box's rule a fourth time: a grid is
@@ -21256,6 +21456,22 @@ def run_web_vis(
         except Exception as exc:  # noqa: BLE001 - a toggle is never the page
             print(
                 f"[poc_app] cell edge toggle unavailable: {exc}", file=sys.stderr
+            )
+        # THE BLEND SWITCH: the one box on this page that decides WHAT THE DATA
+        # IS rather than how it is drawn. Same (state_name, default) binding as
+        # the three above; OFF at boot, so a page that never touches it shows
+        # stored captures only.
+        try:
+            checkbox_cls(
+                v_model=("strict_stored", False),
+                label="stored captures only (no blend)",
+                hide_details=True,
+                style="padding: 2px 0;",
+            )
+        except Exception as exc:  # noqa: BLE001 - a toggle is never the page
+            print(
+                f"[poc_app] strict stored toggle unavailable: {exc}",
+                file=sys.stderr,
             )
 
         # The substrate's opacity. A SLIDER and not a box: the slab is drawn over

@@ -150,6 +150,51 @@ class Layer:
         found = bisect_right(self.steps, wanted) - 1
         return max(0, min(self.count - 1, found))
 
+    def bracket(self, step: int) -> tuple[int, int, float]:
+        """The two captures around ``step`` and how far between them: (lo, hi, frac).
+
+        The rule is EVALUATE AT THE PLAYHEAD: the caller blends the two stored
+        captures by ``frac``, so the field is drawn at the time the clock names
+        instead of at the time some earlier capture happened to record.
+
+        ``lo`` is the stored sample at or before ``step`` - the index
+        :meth:`index_for` returns, reused rather than re-derived, so the two
+        answers can never disagree about which capture is held - and ``hi`` is
+        the next stored sample, ``lo + 1`` clamped to the last. ``frac`` is 0.0
+        when ``step`` sits exactly on ``steps[lo]``, when there is no next sample
+        to reach, and when both captures share one step (a restart records the
+        same step twice: nothing here may divide by a zero gap), else
+        ``(step - steps[lo]) / (steps[hi] - steps[lo])`` clamped to [0.0, 1.0].
+
+        What that means on screen: ``frac == 0.0`` is STORED DATA - the picture is
+        a capture the dump actually holds, byte for byte - and ``frac > 0.0`` is a
+        COMPOSITE of two stored captures, and the page must say so rather than
+        pass a blend off as a measurement.
+
+        The old sample-and-hold snapped because that was the rule until now:
+        :meth:`index_for` answers with ONE index and can hold a capture but cannot
+        state where between two captures the playhead stands, so a playback that
+        wanted motion between captures had nothing to blend with.
+        """
+        lo = self.index_for(step)
+        if not self.steps:
+            return (lo, lo, 0.0)
+        hi = min(lo + 1, self.count - 1)
+        if hi == lo:
+            return (lo, hi, 0.0)
+        first = int(self.steps[lo])
+        last = int(self.steps[hi])
+        if last == first:
+            return (lo, hi, 0.0)
+        try:
+            wanted = int(step)
+        except (TypeError, ValueError):
+            return (lo, hi, 0.0)
+        if wanted <= first:
+            return (lo, hi, 0.0)
+        frac = (wanted - first) / (last - first)
+        return (lo, hi, max(0.0, min(1.0, float(frac))))
+
     def span(self, index: int) -> tuple[int, int]:
         """The (first_step, last_step) during which stored sample ``index`` shows.
 
@@ -368,6 +413,20 @@ class Timeline:
         if layer is None:
             return None
         return layer.index_for(int(self.steps[self.clamp(position)]))
+
+    def layer_bracket(self, layer_name: str, index) -> tuple[int, int, float] | None:
+        """The named layer's bracket at POSITION ``index``, or None for no such layer.
+
+        Takes a player position exactly as :meth:`layer_index` does, resolves the
+        solver step that position stands on, and delegates to
+        :meth:`Layer.bracket` - so the bracket's arithmetic lives in one place and
+        this method only says which step the playhead is at. An unknown layer name
+        is None, the same answer :meth:`layer_index` and :meth:`layer_label` give.
+        """
+        layer = self.layers.get(layer_name)
+        if layer is None:
+            return None
+        return layer.bracket(int(self.steps[self.clamp(index)]))
 
     @property
     def max_step(self) -> int:

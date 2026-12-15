@@ -747,8 +747,8 @@ RIGHT_CALLBACKS = (
 TAB_CLASSES = ("VTabs", "VTab", "VTabsWindow", "VTabsWindowItem")
 READOUT_ROWS = (
     "{{ structure_readout }}", "{{ t_label }}", "{{ mode_label }}",
-    "{{ phase_label }}", "{{ scale_label }}", "{{ velocity_label }}",
-    "{{ velocity_note }}",
+    "{{ phase_label }}", "{{ sample_label }}", "{{ scale_label }}",
+    "{{ velocity_label }}", "{{ velocity_note }}",
 )
 
 
@@ -791,7 +791,7 @@ def _fake_right_context(tab_classes=True, info=None, available=FIELD_PAGE):
 def test_build_right_panel_builds_the_readout_strip_first():
     """If this fails, the readout rows, or what they say, changed.
 
-    One ``html_div`` wrapper, the seven template rows in order, then the note
+    One ``html_div`` wrapper, the eight template rows in order, then the note
     saying where a solve runs. The FALLBACK context, so the count is the strip.
     """
     ctx, log, built = _fake_right_context(tab_classes=False)
@@ -800,14 +800,14 @@ def test_build_right_panel_builds_the_readout_strip_first():
 
     assert log[0] == ("callback", "html_div"), f"the column began with {log[0]!r}"
     strip = built["html_div"]
-    assert len(strip) == 9, f"the column made {len(strip)} html_div calls"
+    assert len(strip) == 10, f"the column made {len(strip)} html_div calls"
     rows = strip[1:]
-    assert len(rows) == 8, f"the strip holds {len(rows)} rows, not eight"
-    assert [row.args[0] for row in rows[:7]] == list(READOUT_ROWS), (
-        f"the readout rows are {[row.args[0] for row in rows[:7]]!r}"
+    assert len(rows) == 9, f"the strip holds {len(rows)} rows, not nine"
+    assert [row.args[0] for row in rows[:8]] == list(READOUT_ROWS), (
+        f"the readout rows are {[row.args[0] for row in rows[:8]]!r}"
     )
-    assert "solve runs on the HOST" in rows[7].args[0], (
-        f"the last row reads {rows[7].args[0]!r}"
+    assert "solve runs on the HOST" in rows[8].args[0], (
+        f"the last row reads {rows[8].args[0]!r}"
     )
 
 
@@ -822,8 +822,8 @@ def test_build_right_panel_loads_the_three_panels_before_any_tab():
     um3k_panels.build_right_panel(ctx)
 
     names = [name for kind, name in log if kind == "callback"]
-    assert names[9:12] == list(RIGHT_CALLBACKS[:3]), (
-        f"the loaders ran {names[9:14]!r}"
+    assert names[10:13] == list(RIGHT_CALLBACKS[:3]), (
+        f"the loaders ran {names[10:15]!r}"
     )
     first_tab = next(i for i, (kind, _n) in enumerate(log) if kind == "tab")
     loader_at = [i for i, entry in enumerate(log) if entry[1] in RIGHT_CALLBACKS[:3]]

@@ -415,6 +415,69 @@ def test_the_plan_is_none_without_a_volume():
 
 
 # --------------------------------------------------------------------------
+# evaluating at the playhead: the bracket
+# --------------------------------------------------------------------------
+
+
+def test_a_bracket_says_where_between_two_captures_the_playhead_stands():
+    """A spaced layer must yield a REAL fraction: playback is not a slideshow."""
+    layer = _volume_layer()
+    lo, hi, frac = layer.bracket(151)
+    assert (lo, hi) == (1, 2), (
+        "step 151 is not bracketed by the captures at 101 and 201, so the picture "
+        "is still snapping to one stored sample"
+    )
+    assert isinstance(frac, float), "the fraction must be a float, not a rounded int"
+    assert frac == pytest.approx(0.5), (
+        "step 151 is halfway between 101 and 201; a frac of "
+        f"{frac} says the blend is not being computed from the two captures"
+    )
+    assert layer.bracket(51)[2] == pytest.approx(0.5)
+    assert layer.bracket(176)[2] == pytest.approx(0.75)
+
+
+def test_an_exact_hit_on_a_capture_is_stored_data_with_no_blend():
+    """frac == 0.0 means what is drawn IS stored data, not a composite."""
+    layer = _volume_layer()
+    for step in (1, 101, 201):
+        lo, hi, frac = layer.bracket(step)
+        assert lo == layer.index_for(step), "the bracket disagrees with the held index"
+        assert frac == 0.0, f"step {step} sits on a capture yet blended by {frac}"
+    assert layer.bracket(101) == (1, 2, 0.0)
+
+
+def test_the_bracket_clamps_at_the_last_sample_and_never_divides_by_zero():
+    layer = _volume_layer()
+    assert layer.bracket(900) == (2, 2, 0.0), (
+        "the last capture is its own bracket and holds to the end of the clock"
+    )
+    before = Layer(name=VOLUME_LAYER, steps=(101, 201))
+    assert before.bracket(1) == (0, 1, 0.0), (
+        "a step before the first capture must not produce a negative fraction"
+    )
+    flat = Layer(name=VOLUME_LAYER, steps=(5, 5))
+    assert flat.bracket(3) == (0, 1, 0.0), (
+        "two captures recorded at the same step were divided by a zero gap"
+    )
+
+
+def test_layer_bracket_takes_a_position_and_round_trips_through_the_timeline():
+    timeline = _timeline(
+        steps=tuple(range(1, 251)),
+        layers={VOLUME_LAYER: _volume_layer()},
+    )
+    lo, hi, frac = timeline.layer_bracket(VOLUME_LAYER, 150)
+    assert (lo, hi) == (1, 2) and frac == pytest.approx(0.5), (
+        "position 150 is step 151, halfway between the captures at 101 and 201"
+    )
+    assert timeline.layer_bracket(VOLUME_LAYER, 100) == (1, 2, 0.0)
+    assert timeline.layer_bracket(VOLUME_LAYER, 249) == (2, 2, 0.0)
+    assert timeline.layer_bracket(XCUT_LAYER, 0) is None, (
+        "an absent layer must answer None, exactly as layer_index and layer_label do"
+    )
+
+
+# --------------------------------------------------------------------------
 # the shipped archive
 # --------------------------------------------------------------------------
 
