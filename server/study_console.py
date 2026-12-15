@@ -13,9 +13,12 @@ needs, without the page knowing anything about physics:
 * a *record* -- one human line for the activity list, and the rows behind
   that list (:func:`format_record`, :func:`record_rows`).
 
-No trame, no plotter, no global mutable state: every function here is pure in
-the sense that it keeps nothing between calls, so the whole module is drivable
-from a test with no server running and no display present.
+No trame, no plotter: every function here is pure in the sense that it keeps
+nothing between calls, so the whole module is drivable from a test with no
+server running and no display present. The ONE piece of kept state is
+:class:`StudyJob` (and the module's singleton :data:`JOB`), which holds a run in
+flight and the records of the runs that finished, because a page that starts a
+study from a button press has to poll rather than block.
 
 CLI PARITY. The one validation path used here is ``emfit.studies.coerce`` --
 the same function the CLI hands its raw strings to -- so this module cannot
@@ -38,8 +41,10 @@ imports pyplot, and that module selects matplotlib's ``Agg`` backend
 thread. Two caveats, stated rather than papered over: matplotlib's pyplot state
 is process-global and is not thread-safe, and ``contextlib.redirect_stdout`` is
 process-global too. So run ONE study at a time -- the page's one-job rule is
-what enforces that. This module keeps no lock of its own, and none placed here
-could help: a lock in this module could not serialise another caller's prints.
+what enforces that, and :class:`StudyJob` is that rule: it refuses a second
+start while a run is in flight. The lock it keeps guards its own state
+transitions and nothing else; no lock placed here could serialise another
+caller's prints.
 """
 
 from __future__ import annotations
@@ -48,6 +53,7 @@ import base64
 import contextlib
 import io
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -55,7 +61,10 @@ from typing import Any, Iterable, Mapping
 
 __all__ = [
     "CLAIM_RECORD_ONLY",
+    "HISTORY_CAP",
+    "JOB",
     "LOG_CAP",
+    "StudyJob",
     "catalogue",
     "default_form",
     "form_spec",
@@ -74,6 +83,15 @@ LOG_CAP = 4000
 The TAIL is what is kept: a chatty study's last screen says what it is doing,
 its first screen is the same header every time. The cap is here so a run that
 prints a megabyte cannot put a megabyte into a page.
+"""
+
+HISTORY_CAP = 50
+"""How many records a :class:`StudyJob` keeps, in entries.
+
+:meth:`StudyJob.poll` APPENDS each finished run's record, so the job's history
+is in run order (oldest first), and drops the oldest off the front once the
+list is longer than this -- the surviving entries are always the last fifty
+runs, and the list cannot grow without bound.
 """
 
 #: Which control a UI should draw for each :attr:`Param.kind`. A kind this
@@ -341,13 +359,18 @@ def run_study(name_or_study, submitted: Mapping[str, str] = None) -> dict:
     }
 
 
-def format_record(result: Mapping[str, Any], when: str = None) -> str:
-    """ONE line for the activity record: when, study, its params, wall, claim.
+def _record_entry(result: Mapping[str, Any], when: str = None) -> dict:
+    """The ONE place a record dict is built: ``when, study, summary, claim, ok``.
 
-    Written for a person reading the page, never for a command line: the params
-    are ``key=value`` pairs, a value with spaces in it has them turned into
-    underscores so the line still splits on whitespace, and no shell flag
-    appears anywhere in it. A failed run says ``failed`` after the study name.
+    That is the element shape :func:`record_rows` reads, and the shape
+    :attr:`StudyJob.history` holds, so a job's history goes to the table without
+    being translated on the way. ``summary`` is the one line
+    :func:`format_record` returns -- that function reads this dict and does
+    nothing else, so the line and the fields beside it are made together and
+    cannot drift apart. ``study`` and ``claim`` are the RAW values: a result
+    that carries no claim gets ``""`` here, never a backfilled
+    :data:`CLAIM_RECORD_ONLY`, for the reason :func:`record_rows` gives -- the
+    tokenising happens in ``summary`` only.
     """
     stamp = str(when) if when else datetime.now().isoformat(timespec="seconds")
     parts = [stamp, f"study={_token(result.get('study', ''))}"]
@@ -360,7 +383,28 @@ def format_record(result: Mapping[str, Any], when: str = None) -> str:
     except (TypeError, ValueError):
         parts.append("wall=?")
     parts.append(f"claim={_token(result.get('claim', ''))}")
-    return " ".join(parts)
+    return {
+        "when": stamp,
+        "study": str(result.get("study") or ""),
+        "summary": " ".join(parts),
+        "claim": str(result.get("claim") or ""),
+        "ok": bool(result.get("ok", False)),
+    }
+
+
+def format_record(result: Mapping[str, Any], when: str = None) -> str:
+    """ONE line for the activity record: when, study, its params, wall, claim.
+
+    Written for a person reading the page, never for a command line: the params
+    are ``key=value`` pairs, a value with spaces in it has them turned into
+    underscores so the line still splits on whitespace, and no shell flag
+    appears anywhere in it. A failed run says ``failed`` after the study name.
+
+    The line is the ``summary`` of :func:`_record_entry` -- the ONE place a
+    record is built -- so this function is the text of a record and nothing
+    more.
+    """
+    return _record_entry(result, when)["summary"]
 
 
 def record_rows(history: Iterable[Mapping[str, Any]] = None) -> list[dict]:
@@ -384,3 +428,211 @@ def record_rows(history: Iterable[Mapping[str, Any]] = None) -> list[dict]:
             "ok": bool(record.get("ok", False)),
         })
     return rows
+
+# ---------------------------------------------------------------------------
+# the job: ONE study at a time, on a thread, with a status a page can poll
+# ---------------------------------------------------------------------------
+def _job_failed(name_or_study, submitted, exc: BaseException,
+                wall_s: float) -> dict:
+    """The failed-run dict for a runner that RAISED, in :func:`_failed`'s shape.
+
+    :func:`_failed` is not reused as it stands: it reads ``name`` and ``title``
+    off a study object, and a runner can raise before any study was resolved --
+    an unknown study name raises inside ``resolve``. So the name is taken from
+    the argument itself, and the title, unknown at this point, is left empty
+    rather than guessed. ``values`` are the RAW submitted strings: if the runner
+    never got as far as ``coerce`` then nothing validated them, and printing
+    them as coerced values would be a claim this dict cannot make.
+    """
+    if isinstance(name_or_study, str):
+        name = name_or_study
+    else:
+        name = str(getattr(name_or_study, "name", "") or "")
+    return {
+        "ok": False,
+        "study": name,
+        "title": str(getattr(name_or_study, "title", "") or ""),
+        "values": dict(submitted or {}),
+        "metrics": [],
+        "figures": [],
+        "log": "",
+        "wall_s": round(float(wall_s), 3),
+        "claim": CLAIM_RECORD_ONLY,
+        "status": f"{type(exc).__name__}: {exc}",
+    }
+
+
+class StudyJob:
+    """ONE study at a time, on a daemon thread, with a status a page can poll.
+
+    :func:`run_study` is BLOCKING: it returns a plain dict and does not come
+    back until the study has finished. A page that starts a study from a button
+    press cannot call it on its event loop -- it would freeze for the length of
+    the run. This class is the thin wrapper that moves that call onto a daemon
+    thread and lets the page ask, on each tick, whether anything came out
+    (:meth:`poll`).
+
+    ONE AT A TIME, BY CONSTRUCTION. :meth:`start` refuses while a run is in
+    flight, and the only way back to ``"idle"`` is :meth:`poll` draining the
+    finished result. That is not tidiness; it is the rule the module docstring
+    states: the study plotters draw through matplotlib's process-global pyplot
+    state, and ``run_study`` captures a run's prints with
+    ``contextlib.redirect_stdout``, which is process-global too. Two studies at
+    once would mix each other's figures and each other's log. One instance is
+    one job, and the module's :data:`JOB` is the singleton a page uses.
+
+    WHAT THE LOCK PROTECTS. ``self._lock`` guards the STATE TRANSITIONS and
+    nothing else: taking the job from ``"idle"`` to ``"running"`` (which is what
+    makes a second :meth:`start` see the first), storing the finished result and
+    moving to ``"done"`` at the end of the thread, and reading that result back
+    out while resetting to ``"idle"`` in :meth:`poll`. It is deliberately NOT
+    held while the runner runs: a lock held for the length of a study would make
+    :meth:`poll` block for the whole run, which is the freeze this class exists
+    to remove. The attributes below are therefore plain public ones, safe for
+    the page to READ at any moment; they are written only by these methods, so a
+    page must not assign to them.
+
+    HISTORY. ``history`` is the activity list: one RECORD DICT per finished run
+    -- the element shape :func:`record_rows` reads (``when``, ``study``,
+    ``summary``, ``claim``, ``ok``, built by the one helper behind
+    :func:`format_record`, and holding that function's line as ``summary``) --
+    OLDEST FIRST -- appended in run order, which is exactly the contract
+    :func:`record_rows` documents for the list it is handed -- and capped at
+    :data:`HISTORY_CAP`, the cap dropping the oldest entries off the front.
+    ``record_rows(JOB.history)`` is the intended call: the elements need no
+    translating on the way to the table, and ``record_rows`` does the reversing,
+    so the ROWS come out newest first. :meth:`poll` is the ONLY thing that adds
+    to a history -- a run nobody polled has not been recorded anywhere, because
+    nothing has read its result.
+    """
+
+    def __init__(self, runner=None):
+        """An idle job with an empty history.
+
+        ``runner`` defaults to this module's :func:`run_study` -- the real
+        thing, and the reason the one-at-a-time rule exists. A test passes its
+        own; the calling convention is the same, ``runner(name_or_study,
+        submitted)`` returning a result dict.
+        """
+        self._runner = run_study if runner is None else runner
+        self._lock = threading.Lock()
+        self.status = "idle"
+        self.name = ""
+        self.submitted = {}
+        self.result = None
+        self.history = []
+
+    def busy(self) -> bool:
+        """True while a run is in flight -- the one state :meth:`start` refuses on.
+
+        A read of ``status`` with no lock taken: it is one attribute holding one
+        of three strings, and the worst a reader can see is the value one
+        transition old.
+        """
+        return self.status == "running"
+
+    def start(self, name_or_study, submitted=None) -> bool:
+        """Start ONE study on a daemon thread; ``False`` if one is already running.
+
+        Args:
+            name_or_study: A registered study name, or a Study object -- exactly
+                what :func:`run_study` takes, passed on to it unchanged.
+            submitted: Raw ``key -> value`` mapping from the form, or ``None``
+                for the declared defaults.
+
+        Returns:
+            ``True`` when this call started the run. ``False`` when a run was
+            already in flight (nothing is queued and nothing is replaced: the
+            running job's ``name``, ``submitted`` and any finished ``result``
+            are left alone), or when a thread could not be started at all -- in
+            which case the job is back to ``"idle"`` so a later start can try
+            again.
+
+        Raises:
+            Nothing. A study that fails is a failed RESULT delivered by
+            :meth:`poll`, never an exception out of the button press. On success
+            this returns while the run has only just begun -- poll for the
+            answer.
+        """
+        with self._lock:
+            if self.status == "running":
+                return False
+            self.status = "running"
+            self.name = (name_or_study if isinstance(name_or_study, str)
+                         else str(getattr(name_or_study, "name", "") or ""))
+            self.submitted = dict(submitted or {})
+            self.result = None
+            try:
+                thread = threading.Thread(
+                    target=self._work,
+                    args=(name_or_study, submitted),
+                    name="study-run",
+                    daemon=True,
+                )
+                thread.start()
+            except BaseException:
+                # A thread that could not be started has left no run behind: go
+                # back to idle rather than leave a job that looks busy forever.
+                self.status = "idle"
+                return False
+        return True
+
+    def _work(self, name_or_study, submitted) -> None:
+        """The thread body: run, store the outcome, end as ``"done"``.
+
+        Whatever the runner does -- return, raise, or die on something no
+        ``run_study`` would ever raise -- the outcome is stored and ``status``
+        ends ``"done"``. Status must NEVER still be ``"running"`` once a thread
+        has ended: such a job would refuse every later start for the life of the
+        process, with nothing running that could ever finish it.
+        """
+        started = time.perf_counter()
+        result = None
+        try:
+            result = self._runner(name_or_study, submitted)
+        except BaseException as exc:  # noqa: BLE001 - a failed run IS a result
+            result = _job_failed(name_or_study, submitted, exc,
+                                 time.perf_counter() - started)
+        finally:
+            with self._lock:
+                self.result = result
+                self.status = "done"
+
+    def poll(self) -> dict | None:
+        """The finished result, ONCE -- and the only way a record enters history.
+
+        Returns ``None`` while nothing has finished (``"idle"`` or
+        ``"running"``), and ``None`` on every call after the first for a given
+        run: the result is handed over and the job returns to ``"idle"`` in the
+        same step, so a second poll has nothing left to report and a new
+        :meth:`start` is allowed.
+
+        A FAILED run is a result here: its dict (``ok=False`` with ``status``
+        naming the cause) comes back rather than ``None``, and it goes into
+        ``history`` exactly like a run that worked.
+
+        What goes into ``history`` is :func:`_record_entry`'s dict -- the very
+        shape :func:`record_rows` reads -- APPENDED in run order (oldest first,
+        the order that function documents for its argument), so
+        ``record_rows(JOB.history)`` is the intended call: it reverses for
+        display and the table comes out newest first. The cap drops the oldest
+        entries, so what survives is the last :data:`HISTORY_CAP` runs.
+        """
+        with self._lock:
+            if self.status != "done":
+                return None
+            result = self.result
+            self.status = "idle"
+        self.history.append(_record_entry(result))
+        if len(self.history) > HISTORY_CAP:
+            del self.history[:len(self.history) - HISTORY_CAP]
+        return result
+
+
+JOB = StudyJob()
+"""The module's one job -- the page's, since a page runs one study at a time.
+
+Built with the real :func:`run_study` runner. Nothing in this module calls it,
+and a test that is not checking this name leaves it alone: a job belongs to
+whoever is holding the button.
+"""
