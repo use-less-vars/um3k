@@ -1507,3 +1507,26 @@ The six round-8 item headings in document order: the configuration list and the 
 No solver was run; no solver code changed; no record added or withdrawn; the record-count convention stands (72 records on disk, 70 used, 2 skipped_budget); publication remains BLOCKED; the eleventh entry and the round-8 ruling stand in full.
 
 **No solver was run, no solver-physics decision is taken, and no measurement is withdrawn by this entry.**
+
+
+## ERRATA 2026-12-15 (thirteenth entry - TE ruling on the Scope-B preregistration, corrected rev2 preregistration, 17-column manifest, retention exception and the driver/analyser test suites: still NOT AUTHORISED)
+
+TE ruling filed at `docs/design/te_ruling_2026_12_15_scopeB_preregistration.md` (commit `3581c13`), answering the twelfth entry's sixty-key Scope-B document. It requires corrections, which are carried in the successor `docs/design/preregistration_paired_two_session_scopeB_2026_12_15_rev2.md` (794 lines, sha256 `e15424317438ccf72be666de8d5e26c0dcb066b9d9f0f1a6c6193282114db5ec`). The ruling is BINDING; where this entry and the ruling differ, the ruling governs. Status remains **DRAFT, NOT AUTHORISED.** No run has been launched and none may be until the TE authorises it.
+
+### (a) What the ruling required, and what rev2 now carries
+
+Section 6 of rev2 is the normative `meta.json` + record schema -- the field-level contract for the block metadata, the per-case record, the per-attempt record and the INCARNATIONS / attempts / records / failures bookkeeping -- and is the document to check the driver against. The five conditions the ruling placed on any admissible acquisition, A to E, are carried in rev2 and are not restated as satisfied here. The paired quantities M_{s,1}, M_{s,2} and the session difference S(c,dx) keep their round-8 meaning: paired mesh increments are finite-grid diagnostics, the paired closure difference `Delta beta_closure(c)` is the measurement object, and common-mode cancellation is not assumed. **Resolution status is deferred to the TE and is recorded as NOT ASSESSED**: no configuration is classified resolved or unresolved, and no threshold is applied, by this entry or by anything in the rev2 document.
+
+### (b) The manifest, and the retention exception
+
+The configuration manifest `docs/design/preregistration_paired_two_session_scopeB_2026_12_15.configs.csv` is now 17 columns: `uniform_eps` and `guard` are added to the previous 15. The rebuilt specification reproduces the key, the `spec_hash` and the predictions for all 30 rows, so the sixteenth-column-era manifest is superseded, not withdrawn. `.gitignore` carries a retention exception for `tools/host/mode_convergence/out/paired/pairedB/s1` and `tools/host/mode_convergence/out/paired/pairedB/s2`, so that a launched block retains its raw records. Retention evidence is recorded in `docs/design/paired_scopeB_retention_evidence.md`; the real `git check-ignore -v` transcript is still pending a host with a git binary, and the exception is untested against a live repository by this entry.
+
+### (c) The new driver, the analyser and their tests
+
+The acquisition driver is `tools/host/mode_convergence/run_paired_scopeB.py` (751 lines, sha256 `36766cb19f494fedd34bb678b8390ff0790f65d2c48fff93f00e7c4421be06`); the analyser that reports the block and the paired quantities is `tools/host/mode_convergence/analyse_paired_scopeB.py` (1951 lines, sha256 `25b2055fecfa07ad5a05bafee7f38a2a3d418ff7ff9021ecc884421da3ad0859`). Test suites: `tools/host/mode_convergence/tests/test_paired_scopeB.py` (43 tests) and `tools/host/mode_convergence/tests/test_paired_scopeB_driver.py` (21 tests) -- 64 tests, all passing, with no real solver executed and no git binary in the container. The driver's git access goes through the monkeypatchable `git_provider` seam and fails closed at both the start-of-block and the end-of-block provenance stage when git is absent: a `FATAL:` line, a non-zero exit, nothing written that could be mistaken for a record. The suite exercises the driver against fakes only; it is not evidence that any record has been produced.
+
+### (d) What is unchanged
+
+**NO acquisition run has been authorised or executed.** No solver was run; no solver code changed; no record was added, written or withdrawn; the record-count convention stands (72 records on disk, 70 used, 2 skipped_budget); no `T_id` is frozen; no aggregation rule, dx extrapolation, boundary correction or control-to-physical transfer is authorised; nothing has been published and publication remains BLOCKED. The twelfth entry, the eleventh entry and the round-8 ruling stand in full, save where rev2 supersedes the sixty-key document in the manner described above.
+
+**No solver was run, no solver-physics decision is taken, and no measurement is withdrawn by this entry.**

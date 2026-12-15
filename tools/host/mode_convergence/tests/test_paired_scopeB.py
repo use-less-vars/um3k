@@ -563,3 +563,549 @@ def test_e_level2_resolution_status_and_arithmetic(tmp_path):
         assert unit["S_by_dx"]["0.4"] == pytest.approx(expect_s04, abs=1e-12)
         checked += 1
     assert checked >= 2
+
+
+# ===========================================================================
+# PART 2: retention / restarts / gating / cross-block identity
+#
+# Where a mutation legitimately trips more than one check, the tests assert
+# only that the TARGET check is in ``run().failing`` -- never exclusivity.
+# ===========================================================================
+def _fails(res, check):
+    """The target check fails, the run exits non-zero and the verdict is FAIL."""
+    assert check in res.failing, (check, sorted(res.failing))
+    assert res.code != 0
+    assert res.verdict == "FAIL"
+
+
+def _manifest_key(index=0):
+    return A.load_manifest(str(MANIFEST_PATH))[index]["key"].strip()
+
+
+def _edit_meta(block, editor):
+    """Mutate one block's meta.json in place."""
+
+    def mutate(ctx):
+        meta = ctx.load_meta(block)
+        editor(meta)
+        ctx.save_meta(block, meta)
+
+    return mutate
+
+
+def _edit_both(editor):
+    """Mutate BOTH blocks' meta.json in place (editor(meta, block))."""
+
+    def mutate(ctx):
+        for block in BLOCKS:
+            meta = ctx.load_meta(block)
+            editor(meta, block)
+            ctx.save_meta(block, meta)
+
+    return mutate
+
+
+# ---------------------------------------------------------------------------
+# F. retention / retries (rev2 6.4, 9.3; checks 2, 3, 11)
+# ---------------------------------------------------------------------------
+def _retry_mutate(key):
+    """attempt 1 = error + failures entry, attempt 2 = ok AND retained."""
+
+    def mutate(ctx):
+        for block in BLOCKS:
+            ok1 = ctx.load_case(block, key)
+
+            err = dict(ok1)
+            err["status"] = "error"
+            err["result"] = None
+            err["attempt"] = 1
+            err["timestamp"] = _iso(30)
+            err["note"] = "synthetic first-attempt error"
+            err_path = ctx.attempt_path(block, key, 1)
+            _dump(err_path, err)
+
+            ok2 = dict(ok1)
+            ok2["attempt"] = 2
+            ok2["timestamp"] = _iso(120)
+            ok2_path = ctx.attempt_path(block, key, 2)
+            _dump(ok2_path, ok2)
+
+            retained = ctx.case_path(block, key)
+            _dump(retained, ok2)
+
+            meta = ctx.load_meta(block)
+            meta["records"][key] = {"file": str(retained), "sha256": _sha(retained),
+                                    "status": "ok", "attempt": 2}
+            meta["attempts"][key] = [
+                {"attempt": 1, "incarnation": 1, "status": "error",
+                 "file": str(err_path), "sha256": _sha(err_path),
+                 "timestamp": _iso(30)},
+                {"attempt": 2, "incarnation": 1, "status": "ok",
+                 "file": str(ok2_path), "sha256": _sha(ok2_path),
+                 "timestamp": _iso(120)},
+            ]
+            meta["failures"] = list(meta.get("failures") or []) + [
+                {"key": key, "attempt": 1, "file": str(err_path),
+                 "sha256": _sha(err_path), "status": "error",
+                 "note": "synthetic", "timestamp": _iso(30)},
+            ]
+            ctx.save_meta(block, meta)
+
+    return mutate
+
+
+def test_f1_retry_error_then_ok_passes(tmp_path):
+    key = _manifest_key()
+    ctx = make_acquisition(tmp_path, _retry_mutate(key))
+    res = ctx.run()
+
+    assert res.code == 0, res.failures[:5]
+    assert res.verdict == "PASS"
+    assert res.failures == []
+    for block in BLOCKS:
+        meta = ctx.load_meta(block)
+        err_path = ctx.attempt_path(block, key, 1)
+        assert err_path.is_file()
+        assert any(ent.get("file") == str(err_path) for ent in meta["failures"])
+        assert meta["records"][key]["attempt"] == 2
+        assert meta["records"][key]["status"] == "ok"
+
+
+def test_f2_three_attempts_fails_check11(tmp_path):
+    key = _manifest_key()
+
+    def mutate(ctx):
+        for block in BLOCKS:
+            meta = ctx.load_meta(block)
+            meta["attempts"][key].append(
+                {"attempt": 3, "incarnation": 1, "status": "ok",
+                 "timestamp": _iso(150)})
+            ctx.save_meta(block, meta)
+
+    res = make_acquisition(tmp_path, mutate).run()
+    _fails(res, 11)
+
+
+def test_f3_error_attempt_without_failures_entry_fails_check11(tmp_path):
+    key = _manifest_key()
+
+    def mutate(ctx):
+        for block in BLOCKS:
+            meta = ctx.load_meta(block)
+            meta["attempts"][key][0]["status"] = "error"
+            ctx.save_meta(block, meta)
+
+    res = make_acquisition(tmp_path, mutate).run()
+    _fails(res, 11)
+    assert any(f["check"] == 11 and f["key"] == key
+               and "no failures entry" in f["detail"] for f in res.failures)
+
+
+def test_f4_error_only_record_is_missing_not_determined(tmp_path):
+    key = _manifest_key()
+
+    def mutate(ctx):
+        for block in BLOCKS:
+            payload = ctx.load_case(block, key)
+            payload["status"] = "error"
+            payload["result"] = None
+            payload["note"] = "synthetic error-only record"
+            ctx.write_case(block, key, payload)
+            att = ctx.attempt_path(block, key, 1)
+            _dump(att, payload)
+            meta = ctx.load_meta(block)
+            meta["records"][key]["status"] = "error"
+            meta["attempts"][key][0]["status"] = "error"
+            meta["attempts"][key][0]["sha256"] = _sha(att)
+            meta["failures"] = list(meta.get("failures") or []) + [
+                {"key": key, "attempt": 1, "file": str(att),
+                 "sha256": _sha(att), "status": "error",
+                 "note": "synthetic", "timestamp": _iso(30)}]
+            ctx.save_meta(block, meta)
+
+    res = make_acquisition(tmp_path, mutate).run()
+    _fails(res, 11)
+    assert any(f["check"] == 11 and f["key"] == key
+               and ("MISSING" in f["detail"] or "NOT DETERMINED" in f["detail"])
+               for f in res.failures), [f for f in res.failures if f["check"] == 11][:5]
+
+
+def test_f5_error_attempt_retained_while_ok_attempt_exists(tmp_path):
+    """records[key] keeps the ERROR attempt although attempt 2 succeeded.
+
+    The analyser has no dedicated "wrong-attempt retention" check; the
+    inconsistency is caught by check 11 through the generic
+    MISSING (NOT DETERMINED) record-status path (and by check 7, which
+    requires records[*].status == "ok").
+    """
+    key = _manifest_key()
+
+    def mutate(ctx):
+        for block in BLOCKS:
+            ok1 = ctx.load_case(block, key)
+            err = dict(ok1)
+            err["status"] = "error"
+            err["result"] = None
+            err["attempt"] = 1
+            err["timestamp"] = _iso(30)
+            err["note"] = "synthetic error"
+            err_path = ctx.attempt_path(block, key, 1)
+            _dump(err_path, err)
+
+            ok2 = dict(ok1)
+            ok2["attempt"] = 2
+            ok2["timestamp"] = _iso(120)
+            ok_path = ctx.attempt_path(block, key, 2)
+            _dump(ok_path, ok2)
+
+            retained = ctx.case_path(block, key)
+            _dump(retained, err)
+
+            meta = ctx.load_meta(block)
+            meta["records"][key] = {"file": str(retained), "sha256": _sha(retained),
+                                    "status": "error", "attempt": 1}
+            meta["attempts"][key] = [
+                {"attempt": 1, "incarnation": 1, "status": "error",
+                 "file": str(err_path), "sha256": _sha(err_path),
+                 "timestamp": _iso(30)},
+                {"attempt": 2, "incarnation": 1, "status": "ok",
+                 "file": str(ok_path), "sha256": _sha(ok_path),
+                 "timestamp": _iso(120)},
+            ]
+            meta["failures"] = list(meta.get("failures") or []) + [
+                {"key": key, "attempt": 1, "file": str(err_path),
+                 "sha256": _sha(err_path), "status": "error",
+                 "note": "synthetic", "timestamp": _iso(30)}]
+            ctx.save_meta(block, meta)
+
+    res = make_acquisition(tmp_path, mutate).run()
+    _fails(res, 11)
+    assert 7 in res.failing
+
+
+# ---------------------------------------------------------------------------
+# G. restart / incarnation windows (rev2 6.5; check 4)
+# ---------------------------------------------------------------------------
+RESTART_START = 200.0
+RESTART_END = 400.0
+
+
+def _legal_restart(ctx):
+    """rev2 6.5: incarnation 1 interrupted (ended=null), incarnation 2 completed.
+
+    Every record / attempt timestamp moves into [T0+200, T0+400] and every
+    attempts entry is attributed to incarnation 2.
+    """
+    for block in BLOCKS:
+        meta = ctx.load_meta(block)
+        first = dict(meta["incarnations"][0])
+        first.update({"incarnation": 1, "started": _iso(0), "ended": None,
+                      "outcome": "interrupted"})
+        second = dict(meta["incarnations"][0])
+        second.update({"incarnation": 2, "started": _iso(RESTART_START),
+                       "ended": _iso(RESTART_END), "outcome": "completed"})
+        meta["incarnations"] = [first, second]
+        meta["ended"] = _iso(RESTART_END)
+        meta["completed"] = True
+        meta["completed_at"] = _iso(RESTART_END)
+        ctx.save_meta(block, meta)
+
+        for index, key in enumerate(ctx.keys):
+            stamp = _iso(RESTART_START + 1 + index)
+            payload = ctx.load_case(block, key)
+            payload["timestamp"] = stamp
+            ctx.write_case(block, key, payload)
+            ctx.write_attempt(block, key, 1, payload)
+            meta = ctx.load_meta(block)
+            meta["attempts"][key][0]["incarnation"] = 2
+            meta["attempts"][key][0]["timestamp"] = stamp
+            ctx.save_meta(block, meta)
+
+
+def _restart_then(extra):
+    def mutate(ctx):
+        _legal_restart(ctx)
+        extra(ctx)
+
+    return mutate
+
+
+def test_g1_legal_restart_interrupted_incarnation_passes(tmp_path):
+    res = make_acquisition(tmp_path, _legal_restart).run()
+    assert res.code == 0, res.failures[:5]
+    assert res.verdict == "PASS"
+    assert res.failures == []
+
+
+def test_g2_record_timestamp_before_incarnation_start(tmp_path):
+    key = _manifest_key()
+
+    def extra(ctx):
+        payload = ctx.load_case("s1", key)
+        payload["timestamp"] = _iso(100)  # incarnation 2 starts at T0+200
+        ctx.write_case("s1", key, payload)
+
+    res = make_acquisition(tmp_path, _restart_then(extra)).run()
+    _fails(res, 4)
+
+
+def test_g3_record_timestamp_after_incarnation_end(tmp_path):
+    key = _manifest_key()
+
+    def extra(ctx):
+        payload = ctx.load_case("s1", key)
+        payload["timestamp"] = _iso(RESTART_END + 1)
+        ctx.write_case("s1", key, payload)
+
+    res = make_acquisition(tmp_path, _restart_then(extra)).run()
+    _fails(res, 4)
+
+
+def test_g4_non_last_incarnation_completed_without_end(tmp_path):
+    def extra(ctx):
+        meta = ctx.load_meta("s1")
+        meta["incarnations"][0]["outcome"] = "completed"  # ended is null
+        ctx.save_meta("s1", meta)
+
+    res = make_acquisition(tmp_path, _restart_then(extra)).run()
+    _fails(res, 4)
+
+
+def test_g5_record_timestamp_not_iso(tmp_path):
+    key = _manifest_key()
+
+    def extra(ctx):
+        payload = ctx.load_case("s1", key)
+        payload["timestamp"] = "not-a-timestamp"
+        ctx.write_case("s1", key, payload)
+
+    res = make_acquisition(tmp_path, _restart_then(extra)).run()
+    _fails(res, 4)
+
+
+def test_g6_impossible_incarnation_order(tmp_path):
+    def extra(ctx):
+        meta = ctx.load_meta("s1")
+        meta["incarnations"][0]["started"] = _iso(250)  # incarnation 2 starts 200
+        ctx.save_meta("s1", meta)
+
+    res = make_acquisition(tmp_path, _restart_then(extra)).run()
+    _fails(res, 4)
+
+
+def test_g7_completed_true_with_ended_null(tmp_path):
+    def extra(ctx):
+        meta = ctx.load_meta("s1")
+        meta["completed"] = True
+        meta["ended"] = None
+        ctx.save_meta("s1", meta)
+
+    res = make_acquisition(tmp_path, _restart_then(extra)).run()
+    _fails(res, 4)
+
+
+def test_g8_completed_true_with_completed_at_null(tmp_path):
+    def extra(ctx):
+        meta = ctx.load_meta("s1")
+        meta["completed"] = True
+        meta["completed_at"] = None
+        ctx.save_meta("s1", meta)
+
+    res = make_acquisition(tmp_path, _restart_then(extra)).run()
+    _fails(res, 4)
+
+
+def test_g9_completed_false_with_ended_is_accepted_by_check4(tmp_path):
+    def mutate(ctx):
+        for block in BLOCKS:
+            meta = ctx.load_meta(block)
+            meta["completed"] = False
+            ctx.save_meta(block, meta)
+
+    res = make_acquisition(tmp_path, mutate).run()
+    assert 4 not in res.failing, [f for f in res.failures if f["check"] == 4][:5]
+    assert 8 in res.failing  # check 8 is what rejects an incomplete block
+    assert res.code != 0
+    assert res.verdict == "FAIL"
+
+
+# ---------------------------------------------------------------------------
+# H. gating (rev2 2, 9.1; check 11)
+# ---------------------------------------------------------------------------
+def _gate_key(key, predicted_gb):
+    """Mark one key skipped_budget (predicted-memory admission) in both blocks."""
+
+    def mutate(ctx):
+        for block in BLOCKS:
+            ctx.set_gate(block, key)
+            payload = ctx.load_case(block, key)
+            payload["predicted_gb"] = predicted_gb
+            ctx.write_case(block, key, payload)
+            ctx.write_attempt(block, key, 1, payload)
+
+    return mutate
+
+
+def test_h1_check11_accepts_gated_record_above_cap(tmp_path):
+    """A skipped_budget record with predicted_gb > 48 is consistent for check 11.
+
+    check 11 counts it as ``gated`` and does NOT fail.  The full-run verdict
+    still cannot be PASS -- see test_h1b_gated_record_full_pass.
+    """
+    key = _manifest_key()
+    res = make_acquisition(tmp_path, _gate_key(key, 60.0)).run()
+    assert 11 not in res.failing, [f for f in res.failures if f["check"] == 11][:5]
+
+
+def test_h1b_gated_record_full_pass(tmp_path):
+    """A legally gated key is missing-by-gate, not a failure: verdict PASS.
+
+    rev2 9.1: the unit that owns the key is reported as incomplete by gate
+    (check 7 note, no failure) and check 11 counts it as gated.
+    """
+    key = _manifest_key()
+    res = make_acquisition(tmp_path, _gate_key(key, 60.0)).run()
+    assert res.verdict == "PASS"
+    assert res.code == 0
+    assert res.failures == []
+    assert res.status[7] == "PASS"
+    details = [text for entry in res.checks["level1"]["checks"]
+               if entry.get("check") == 7
+               for text in entry.get("details", [])]
+    assert any("incomplete by gate" in text for text in details), details[:3]
+
+
+def test_h2_gated_record_not_above_cap_fails_check11(tmp_path):
+    key = _manifest_key()
+    res = make_acquisition(tmp_path, _gate_key(key, 30.0)).run()
+    _fails(res, 11)
+    assert any(f["check"] == 11 and f["key"] == key
+               and "not > max_gb" in f["detail"] for f in res.failures)
+
+
+def test_h3_ok_record_above_cap_fails_check11(tmp_path):
+    key = _manifest_key()
+
+    def mutate(ctx):
+        for block in BLOCKS:
+            payload = ctx.load_case(block, key)
+            payload["predicted_gb"] = 60.0
+            ctx.write_case(block, key, payload)
+
+    res = make_acquisition(tmp_path, mutate).run()
+    _fails(res, 11)
+    assert any(f["check"] == 11 and f["key"] == key
+               and "solved-above-cap" in f["detail"] for f in res.failures)
+
+
+def test_h4_wrong_max_gb_fails_check11(tmp_path):
+    res = make_acquisition(
+        tmp_path, _edit_both(lambda meta, block: meta.update({"max_gb": 50.0}))).run()
+    _fails(res, 11)
+    assert any(f["check"] == 11 and "max_gb" in f["detail"] for f in res.failures)
+
+
+def test_h5_wrong_gate_kind_fails_check11(tmp_path):
+    def editor(meta, block):
+        gate = dict(meta["gate"])
+        gate["kind"] = "physical_memory_ceiling"
+        meta["gate"] = gate
+
+    res = make_acquisition(tmp_path, _edit_both(editor)).run()
+    _fails(res, 11)
+    assert any(f["check"] == 11 and "gate.kind" in f["detail"] for f in res.failures)
+
+
+# ---------------------------------------------------------------------------
+# I. cross-block env / source identity (rev2 4.4, 4.5; check 9)
+# ---------------------------------------------------------------------------
+def test_i1_env_numpy_differs_fails_check9(tmp_path):
+    res = make_acquisition(
+        tmp_path,
+        _edit_meta("s2", lambda meta: meta["env"].update({"numpy": "9.9.9"})),
+    ).run()
+    _fails(res, 9)
+
+
+def test_i2_env_cpu_count_differs_fails_check9(tmp_path):
+    res = make_acquisition(
+        tmp_path,
+        _edit_meta("s2", lambda meta: meta["env"].update({"cpu_count": 64})),
+    ).run()
+    _fails(res, 9)
+
+
+def test_i3_env_thread_env_set_differs_fails_check9(tmp_path):
+    def editor(meta):
+        env = dict(meta["env"]["thread_env_set"])
+        env["OMP_NUM_THREADS"] = "4"
+        meta["env"]["thread_env_set"] = env
+
+    res = make_acquisition(tmp_path, _edit_meta("s2", editor)).run()
+    _fails(res, 9)
+
+
+def test_i4_thread_assert_check_not_ok_fails_check9(tmp_path):
+    def editor(meta):
+        checks = list(meta["env"]["thread_assert_checks"])
+        checks[0] = dict(checks[0], ok=False)
+        meta["env"]["thread_assert_checks"] = checks
+
+    res = make_acquisition(tmp_path, _edit_meta("s2", editor)).run()
+    _fails(res, 9)
+
+
+def test_i5_repo_head_differs_fails_check9(tmp_path):
+    res = make_acquisition(
+        tmp_path,
+        _edit_meta("s2", lambda meta: meta.update({"repo_head": "cafebabe" * 5})),
+    ).run()
+    _fails(res, 9)
+
+
+def test_i6_solver_package_digest_differs_fails_check9(tmp_path):
+    def editor(meta):
+        solver = dict(meta["sources"]["solver"])
+        solver["package_digest"] = "0" * 64
+        meta["sources"]["solver"] = solver
+
+    res = make_acquisition(tmp_path, _edit_meta("s2", editor)).run()
+    _fails(res, 9)
+
+
+def test_i7_clean_tracked_start_false_fails_check9(tmp_path):
+    res = make_acquisition(
+        tmp_path,
+        _edit_meta("s2", lambda meta: meta["source_tree"].update(
+            {"clean_tracked_start": False})),
+    ).run()
+    _fails(res, 9)
+
+
+def test_i8_per_case_recheck_ok_false_fails_check9(tmp_path):
+    res = make_acquisition(
+        tmp_path,
+        _edit_meta("s2", lambda meta: meta["source_tree"].update(
+            {"per_case_recheck_ok": False})),
+    ).run()
+    _fails(res, 9)
+
+
+def test_i9_hashes_start_neq_hashes_end_fails_check9(tmp_path):
+    def editor(meta):
+        tree = meta["source_tree"]
+        end = dict(tree["hashes_end"])
+        end["runner"] = "f" * 64
+        tree["hashes_end"] = end
+
+    res = make_acquisition(tmp_path, _edit_meta("s2", editor)).run()
+    _fails(res, 9)
+
+
+def test_i10_block_not_completed_fails_check8(tmp_path):
+    res = make_acquisition(
+        tmp_path,
+        _edit_meta("s1", lambda meta: meta.update({"completed": False})),
+    ).run()
+    _fails(res, 8)
+

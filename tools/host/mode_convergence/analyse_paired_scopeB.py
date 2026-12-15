@@ -960,7 +960,7 @@ def usable_cells(blocks, payloads):
 
 
 def check7(rep, blocks, units, unit_order, duplicates, manifest_error, cells,
-           manifest_rows):
+           manifest_rows, payloads=None):
     if manifest_error:
         rep.fail(7, None, "manifest could not be loaded: %s" % manifest_error)
         return
@@ -985,6 +985,13 @@ def check7(rep, blocks, units, unit_order, duplicates, manifest_error, cells,
             records = meta.get("records") or {}
             specs = {}
             problems = []
+            gated = []
+            max_gb = None
+            if meta.get("max_gb") is not None:
+                try:
+                    max_gb = float(meta["max_gb"])
+                except (TypeError, ValueError):
+                    max_gb = None
             for closure in CLOSURES:
                 key = keys[closure]
                 rmeta = records.get(key)
@@ -992,6 +999,27 @@ def check7(rep, blocks, units, unit_order, duplicates, manifest_error, cells,
                     problems.append("closure %s key %s has no records entry" % (closure, key))
                     continue
                 if rmeta.get("status") != "ok":
+                    # rev2 9.1 / 9.3: a predicted-memory admission refusal is a
+                    # LEGAL terminal state -- the unit is incomplete by gate
+                    # ("missing-by-gate"), which is NOT a runtime failure and
+                    # NOT the same as MISSING.  check 11 is the judge of whether
+                    # the refusal itself is consistent, so check 7 never raises a
+                    # second failure for it; the unit is skipped here.
+                    if rmeta.get("status") == "skipped_budget":
+                        payload = ((payloads or {}).get(block, {})
+                                   .get("records", {}) or {}).get(key) or {}
+                        predicted = payload.get("predicted_gb")
+                        legal = False
+                        if predicted is not None and max_gb is not None:
+                            try:
+                                legal = float(predicted) > max_gb
+                            except (TypeError, ValueError):
+                                legal = False
+                        gated.append(
+                            "key %s skipped_budget, predicted_gb=%s, max_gb=%s%s"
+                            % (key, predicted, meta.get("max_gb"),
+                               "" if legal else " [gate refusal NOT consistent; see check 11]"))
+                        continue
                     problems.append("closure %s key %s record status %r (not usable ok)"
                                     % (closure, key, rmeta.get("status")))
                     continue
@@ -1010,6 +1038,10 @@ def check7(rep, blocks, units, unit_order, duplicates, manifest_error, cells,
                 for text in problems:
                     rep.fail(7, keys["pec_box"] if "pec_box" in keys else None,
                              "block %s unit %s: %s" % (block, unit_label(ident), text))
+                continue
+            if gated:
+                rep.note(7, "block %s unit %s: incomplete by gate (missing-by-gate: %s)"
+                         % (block, unit_label(ident), "; ".join(gated)))
                 continue
             left = dict(specs["open"])
             right = dict(specs["pec_box"])
@@ -1837,7 +1869,7 @@ def analyse(args):
     check6(report, blocks, payloads, manifest_map, manifest_error)
     cells = usable_cells(blocks, payloads)
     check7(report, blocks, units, unit_order, duplicates, manifest_error, cells,
-           manifest_rows)
+           manifest_rows, payloads)
     check8(report, blocks)
     check9(report, blocks)
     check10(report, blocks)

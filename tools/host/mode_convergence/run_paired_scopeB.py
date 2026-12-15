@@ -474,7 +474,17 @@ def error_record(block, key, spec, s_hash, attempt, pred, note):
 # 9. main
 # ---------------------------------------------------------------------------
 def main(argv=None):
+    """Entry point: parse args, then run the block under the fail-closed
+    handler so a Fatal from ANY stage is reported, never left to escape."""
     args = parse_args(argv)
+    try:
+        return _run_block(args)
+    except Fatal as exc:
+        say("FATAL: %s" % exc)
+        return 1
+
+
+def _run_block(args):
     block = args.block
     block_dir = (os.path.abspath(args.out) if args.out
                  else repo_path(os.path.join(OUT_PARENT_REL, block)))
@@ -626,6 +636,7 @@ def main(argv=None):
 
         # ---- re-hash the solver immediately before the solve ------------
         if solver_fingerprint(sources) != fingerprint:
+            meta["env"] = env_block(checks.checks)
             meta["source_tree"]["per_case_recheck_ok"] = False
             inc["outcome"] = "aborted"
             inc["ended"] = now_iso()
@@ -679,7 +690,19 @@ def main(argv=None):
 
     # --- per-case recheck flag, end-of-block provenance (rev2 4.5(iii)) ----
     meta["source_tree"]["per_case_recheck_ok"] = True
-    dirty_end = dirty_tracked_paths()
+    try:
+        dirty_end = dirty_tracked_paths()
+    except (GitUnavailable, Fatal) as exc:
+        # fail closed: end-of-block provenance cannot be established
+        meta["source_tree"]["clean_tracked_end"] = False
+        meta["source_tree"]["dirty_paths_end"] = None
+        inc["outcome"] = "aborted"
+        inc["ended"] = now_iso()
+        meta["ended"] = inc["ended"]
+        meta["env"] = env_block(checks.checks)
+        return fatal(block_dir, meta,
+                     "end-of-block git provenance unavailable (fail closed): "
+                     "%s" % exc)
     meta["source_tree"]["clean_tracked_end"] = (len(dirty_end) == 0)
     meta["source_tree"]["dirty_paths_end"] = dirty_end
     end_sources = hash_sources()
