@@ -285,7 +285,7 @@ def build_center_panel(ctx) -> object:
                 # emits single quotes, which Vue's expression parser accepts.
                 rate_items = repr(list(options["items"]))
                 select_cls(
-                    label="steps per tick",
+                    label="time steps per frame",
                     v_model=("play_rate", options["default"]),
                     v_bind_items=rate_items,
                     # The item keys are named, not inferred: the select reads

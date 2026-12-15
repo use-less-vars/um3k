@@ -199,43 +199,46 @@ STATE_SCHEMA_VIS = "emfit.poc-state/3"
 # gaps=1392 mean=85.1 median=82.0 p95=122.0 max=2223.0 over200ms=14 over 118.5 s
 # against an 83.333 ms period - the page kept up. --fps still overrides it.
 DEFAULT_FPS = 12
-# Positions a PLAYING player advances per tick: the values the player bar's speed
-# control offers, and the one it starts on. The timeline is the SOLVER STEP clock
-# of the selected family (2400 y-cut positions, 240 x-cut ones), and one position
-# is dt*c = 7.626299478123987e-13 s * 2.998e8 m/s ~ 0.229 mm, i.e. about ONE half
-# of the 0.4 mm cell - so at rate 1 the wave moves one half-cell per tick and a
-# 2400-position family takes 2400 / DEFAULT_FPS = 200 s at the 12 fps default
-# (100 s at 24 fps), a strobe. The default 4 positions a tick is
-# 4 * 0.229 mm = 0.92 mm ~ 2 cells per tick and 4 * DEFAULT_FPS = 48 positions/s
-# at the 12 fps default, i.e. 2400 / 48 = 50 s per family: legible. (The same
-# rate 4 at 24 fps, the old default, was 96 positions/s and ~25 s per family.)
+# The player bar's speed control: a plain MULTIPLIER on the base stride (the
+# ``--stride`` the run started with, DEFAULT_PLAY_STRIDE below). Rate 1 IS the
+# base stride - it is the anchor, DEFAULT_PLAY_RATE - so rate r paints r times
+# the base stride, and the four offered values mean the same thing at any base.
+# The timeline is the SOLVER STEP clock of the selected family (2400 y-cut
+# positions, 240 x-cut ones), and one position is
+# dt*c = 7.626299478123987e-13 s * 2.998e8 m/s ~ 0.229 mm, i.e. about ONE half
+# of the 0.4 mm cell - so at the default (1 time step per painted frame) the wave
+# moves one half-cell per frame and a 2400-position family takes
+# 2400 / DEFAULT_FPS = 200 s at the 12 fps default (100 s at 24 fps): slow, but
+# honest - one painted frame IS one frame of the record and nothing is skipped.
+# The multiplier is the quick-overview knob: x2 is 100 s, x4 is 50 s and x8 is
+# 25 s for the same 2400 positions at 12 fps.
 # A VIEWING choice like DEFAULT_FPS, and - unlike
 # DEFAULT_FPS - one the operator can change while watching: somebody following one
-# cell fill in wants rate 1, somebody scanning a whole family wants rate 8, and
+# cell fill in wants x1, somebody scanning a whole family wants x8, and
 # neither should have to restart the app at a different constant to get it.
 PLAY_RATES = (1, 2, 4, 8)
-DEFAULT_PLAY_RATE = 4
-# Positions the player advances per PAINTED frame, at the DEFAULT speed - rate 4,
-# i.e. DEFAULT_PLAY_RATE above. The speed select scales it AROUND that anchor, not
-# around rate 1: rate 8 doubles it, rate 4 leaves it exactly as passed, and rate 1
-# divides it by four, floored at one whole position (4 -> 8, 4 -> 4, 4 -> 1).
+DEFAULT_PLAY_RATE = 1
+# TIME STEPS the player advances per PAINTED frame, at the DEFAULT speed - rate 1,
+# i.e. DEFAULT_PLAY_RATE above, which IS the base stride the multiplier applies
+# to: rate r paints base * r time steps (at this default, 1, 2, 4 and 8). So the
+# page opens at ONE time step per painted frame - one painted frame is one frame
+# of the record, 200 s for a 2400-step family at the 12 fps default and 100 s at
+# 24 fps. No rate can collapse another at any base, because the base is at least
+# 1 (``--stride`` below 1 is refused) and base * rate >= rate (see
+# ``_play_stride``).
 # The pump is paint driven: a tick that does not repaint the picture advances
 # nothing, so one unit of the stride is "one repaint's worth of motion". It exists
 # because the two clocks that used to be conflated are not the same clock - the
 # solver's step clock (what a position IS) and the display's refresh (what the
-# viewer can SEE). At 24 fps, the default at the time, and a 96 positions/s viewing
-# rate (= 4 * 24) the loop asked for a repaint every 10.4 ms, i.e. faster than
-# trame's image delivery can round-trip a still render (a still render plus encode
-# is tens of ms), so most of those asks
+# viewer can SEE). At 24 fps and a 96 positions/s viewing rate the loop asked for
+# a repaint every 10.4 ms, i.e. faster than trame's image delivery can round-trip
+# a still render (a still render plus encode is tens of ms), so most of those asks
 # were discarded: the sequence ON SCREEN was neither the speed the caption promised
-# nor the width the stride said. Naming the unit "positions per painted frame" puts
-# the number where it can be held: the stride times the paint cap IS the viewing
-# rate, and --stride at stride 4 reproduces the historical default exactly (4
-# positions/tick at 24 fps = 96 positions/s = the old DEFAULT_PLAY_RATE * the fps
-# default of the day, 24; at today's 12 fps default the same stride is 4 * 12 = 48
-# positions/s).
+# nor the width the stride said. Naming the unit "time steps per frame" puts the
+# number where it can be held: the stride times the paint cap IS the viewing rate,
+# and the caption prices one sweep from that same stride.
 # A VIEWING choice like DEFAULT_FPS, not a property of the dump.
-DEFAULT_PLAY_STRIDE = 4
+DEFAULT_PLAY_STRIDE = 1
 # How long a PLAYING loop keeps its hands off the timeline after the operator moved
 # it. A scrub is not one event but a BURST of them - the frame slider writes
 # ``state.frame`` on every mouse move, and the listener draws each of those writes -
@@ -673,28 +676,32 @@ def _play_frames(value) -> int:
 
 
 def _play_stride(base_stride, rate) -> int:
-    """The positions one PAINTED frame advances at speed ``rate``.
+    """The time steps one PAINTED frame advances at speed ``rate``.
 
-    ``base_stride`` is the per-painted-frame step at the DEFAULT speed, which is
-    rate 4 (``DEFAULT_PLAY_RATE``, the speed the page opens on) - NOT at rate 1. The
-    offered multipliers are applied to it around that anchor, which is what makes
-    the speed select mean the same thing at every paint cap: rate 2 paints twice the
-    stride, not twice the repaint rate. That is the whole reason the mapping lives
-    in a function rather than being folded into the loop - ``base * rate /
-    DEFAULT_PLAY_RATE`` reproduces the old positions-per-tick numbers at the default
-    stride (4 * 1/4, 4 * 2/4, 4 * 4/4, 4 * 8/4 -> 1, 2, 4, 8), so the caption's "N
-    steps/tick" sentence keeps saying what the picture does, while the speed select
-    keeps offering the same four multipliers it always did.
+    The SHIPPED rule: ``stride = base x rate``. ``base_stride`` is the per-frame
+    step the run was started with (``--stride``, normally ``DEFAULT_PLAY_STRIDE``)
+    and rate 1 - ``DEFAULT_PLAY_RATE``, the speed the page opens on - IS that base
+    stride, so the four offered rates are applied straight to it: rate 2 paints
+    twice the stride, not twice the repaint rate, and at the default base of 1
+    they land on exactly 1, 2, 4 and 8 time steps per frame. That is what makes
+    the speed select mean the same thing at every paint cap and at every base,
+    which is the whole reason the mapping lives in a function rather than being
+    folded into the loop.
+
+    The anchor exists because the multiplier needs something to multiply: the base
+    stride is the operator's ``--stride`` (a property of this run), the rate is
+    the speed select's (a live choice), and collapsing the two into one number
+    would lose whichever the operator set first. Anchoring at rate 1 is also what
+    keeps the four rates from COLLAPSING: with base >= 1 - the parser refuses
+    ``--stride`` below 1 - and rate >= 1, base * rate >= rate, so every rate has
+    its own stride at every base (base 1 gives 1, 2, 4, 8). An anchor of 4 did
+    not have that property: base 1 gave 1, 1, 1, 2 and three settings did nothing.
 
     Both arguments are floored at 1 and any unusable value (None from a page built
     before the flag existed, a string from a URL, a bool) falls back on the module
-    defaults. The REJECTED alternative is to use ``rate`` directly as the stride and
-    let the paint cap carry the base: at --paint-fps 8 the slowest speed would then
-    advance 1 position per repaint = 8 positions/s, and the operator who asked for
-    "slower" would get a slideshow instead of a slower sweep. Rounding (not
-    truncation) keeps the four offered multipliers exact; the max(1, ...) keeps a
-    stride below one whole position - reachable with --stride 1 and a rate under the
-    default - from silently freezing the player at a still frame.
+    defaults. Rounding (not truncation) keeps the multipliers exact on a base the
+    flag let through, and the max(1, ...) keeps a stride below one whole time step
+    from silently freezing the player at a still frame.
     """
     try:
         base = int(base_stride)
@@ -731,62 +738,27 @@ def _play_advance(frame, stride, frames) -> int:
     return (int(frame) + stride) % frames
 
 
-def _rate_list(rates) -> str:
-    """``rates`` as prose: "1", "1 and 2", "1, 2 and 4"."""
-    words = [str(int(rate)) for rate in rates]
-    if len(words) == 1:
-        return words[0]
-    return ", ".join(words[:-1]) + " and " + words[-1]
-
-
-def _stride_collision_notice(base_stride) -> str:
-    """The ``[poc_app]`` line that says the speed select has lost settings, or "".
-
-    The stride is anchored at the DEFAULT speed (rate 4), so the four offered rates
-    land on four different strides only while the base is big enough to give each
-    of them its own number: ``--stride 1`` gives 1, 1, 1, 2 (rates 1, 2 and 4 all do
-    nothing) and ``--stride 2`` gives 1, 1, 2, 4 (rates 1 and 2 are one setting).
-    Nothing else on the page would ever say so - the caption quotes the stride the
-    select GOT, which is right, not the stride it could have had - so the boot
-    report says it once, on the same channel as every other honest line.
-
-    "" when every rate has its own stride, which is what the default ``--stride 4``
-    does (1, 2, 4, 8): a line that fires on the default is noise, and noise about a
-    working page is read as a fault. A printed warning rather than ``parser.error``:
-    the page is coarse, not wrong, and refusing to start would be the worse trade.
-    """
-    base = _play_stride(base_stride, DEFAULT_PLAY_RATE)
-    strides = [_play_stride(base, rate) for rate in PLAY_RATES]
-    if len(set(strides)) == len(strides):
-        return ""
-    shared = {}
-    for rate, step in zip(PLAY_RATES, strides):
-        shared.setdefault(step, []).append(rate)
-    collisions = "; ".join(
-        f"rates {_rate_list(members)} all advance {step} "
-        f"position{'' if step == 1 else 's'} per painted frame"
-        for step, members in shared.items() if len(members) > 1
-    )
-    return (
-        f"[poc_app] --stride {base} collapses the speed select: {collisions}; "
-        f"raise --stride to {DEFAULT_PLAY_STRIDE} for four distinct speeds"
-    )
-
-
-def _play_rate_items(rates=PLAY_RATES) -> list:
+def _play_rate_items(rates=PLAY_RATES, base_stride=DEFAULT_PLAY_STRIDE) -> list:
     """The speed select's items as Vuetify OBJECTS, ``title`` beside ``value``.
 
     Vuetify renders a row's visible text from ``item.title``, so a bare array of
     numbers (``[1, 2, 4, 8]``) leaves every row labelled by whatever fallback
     runs - the operator reported garbage ("st 1", "st 2", "8") on a control whose
-    own label reads "steps per tick". The wording lives here, beside the value the
-    loop and the caption use, so the three cannot disagree.
+    own label reads "time steps per frame". The wording lives here, beside the
+    value the loop and the caption use, so the three cannot disagree.
+
+    The VALUE is the rate the select stores - the multiplier the loop reads - and
+    the TITLE is the stride that rate produces, ``_play_stride(base_stride,
+    rate)``, because the frame's unit is the stride: at the default base of 1 the
+    four rows read 1, 2, 4 and 8 time steps per frame, and at ``--stride 4`` they
+    read 4, 8, 16 and 32, which is what the picture will then do.
     """
     items = []
     for rate in rates:
         steps = int(rate)
-        unit = "step/tick" if steps == 1 else "steps/tick"
-        items.append({"title": f"{steps} {unit}", "value": steps})
+        stride = _play_stride(base_stride, steps)
+        unit = "time step per frame" if stride == 1 else "time steps per frame"
+        items.append({"title": f"{stride} {unit}", "value": steps})
     return items
 
 
@@ -846,27 +818,33 @@ def _play_reanchor(anchor_time, anchor_frame, now, current_frame, drawn_frame):
     return now, int(current_frame)
 
 
-def _play_caption(frames, rate, fps) -> str:
+def _play_caption(frames, stride, fps) -> str:
     """The one line of arithmetic the player bar prints under the speed select.
 
-    It states the two numbers the picture cannot: how many positions a tick jumps
-    and how long one full sweep takes at that speed. The sweep time is
-    ``frames / (rate * fps)`` - the very quantity :func:`_play_target` integrates -
-    so the sentence and the motion cannot drift apart.
+    It states the two numbers the picture cannot: how many TIME STEPS a painted
+    frame jumps and how long one full sweep takes at that stride. ``stride`` is
+    the stride the loop is actually using - every caller hands it
+    ``_play_stride(base, rate)``, never the bare rate - and the sweep time is
+    ``frames / (stride * fps)``, the same per-painted-frame stride divided into
+    the timeline, so the sentence and the motion cannot drift apart. At the
+    defaults (base 1, rate 1, 12 fps) a 2400-position record reads "1 time step
+    per frame at 12 fps - 200.0 s per sweep": one painted frame is one frame of
+    the record, and the rate select is how the operator buys a shorter sweep.
 
-    ``rate``/``fps`` are floored at 1, and a page with NO TIMELINE (``frames`` None
-    or 0) gets a word instead of a duration. The REJECTED alternative is to divide
-    anyway: 0 frames would raise ZeroDivisionError inside a layout builder (taking
-    the column down), and a non-zero denominator over no frames would print a
-    confident "0.0 s per sweep" for a page that has nothing to sweep - the same
-    invented-axis dishonesty the timeline labels refuse.
+    ``stride``/``fps`` are floored at 1, and a page with NO TIMELINE (``frames``
+    None or 0) gets a word instead of a duration. The REJECTED alternative is to
+    divide anyway: 0 frames would raise ZeroDivisionError inside a layout builder
+    (taking the column down), and a non-zero denominator over no frames would
+    print a confident "0.0 s per sweep" for a page that has nothing to sweep - the
+    same invented-axis dishonesty the timeline labels refuse.
     """
-    rate = max(1, int(rate))
+    stride = max(1, int(stride))
     fps = max(1, int(fps))
     if frames is None or int(frames) <= 0:
         return "no timeline"
-    sweep_s = int(frames) / (rate * fps)
-    return f"{rate} steps/tick at {fps} fps - {sweep_s:.1f} s per sweep"
+    sweep_s = int(frames) / (stride * fps)
+    unit = "time step" if stride == 1 else "time steps"
+    return f"{stride} {unit} per frame at {fps} fps - {sweep_s:.1f} s per sweep"
 
 
 TIME_AXIS_KEY = "time_axis"
@@ -9492,11 +9470,12 @@ def _animation_block(info: dict, fps: int = DEFAULT_FPS) -> dict:
     on it, held between their own captures, exactly as the |E| volume is, so
     neither can shorten it nor rescale it when the view is switched.
     ``wall_clock_s`` is the timeline's count over ``fps``, i.e. the play time at ONE
-    POSITION PER TICK - the base rate the speed control is expressed against, and
+    TIME STEP PER FRAME - the base stride the speed select is a MULTIPLIER on, and
     therefore the one reading that does not depend on where the operator left that
-    control. The loop advances ``DEFAULT_PLAY_RATE`` positions per tick when the
-    page opens (and whatever rate the player bar is on afterwards, 1 to 8), so the
-    time the page actually takes is that divided by the factor; ``_play_caption``
+    control. The loop advances ``_play_stride(base, rate)`` time steps per painted
+    frame - the base stride at the opening rate 1 (``DEFAULT_PLAY_RATE``), base x
+    rate afterwards, x1 to x8 - so the time the page actually takes is that divided
+    by the total stride; ``_play_caption``
     does that division on the page, beside the select, so the state dump can keep
     publishing the reading that stays true whichever speed is selected. The
     ``planes`` entries below keep saying how many frames each stored array HOLDS,
@@ -16437,7 +16416,7 @@ def run_web_vis(
     # work that a port already in use would otherwise throw away.
     port = _port_for_serving(host, port)
     # The pump's two knobs, floored and de-junked ONCE. A bool is not a number here
-    # (True would silently mean one position per painted frame), a None stride is a
+    # (True would silently mean one time step per frame), a None stride is a
     # page built before the flag existed, and a paint cap of 0 would divide by zero
     # in the loop's modulus - each falls back on the module defaults rather than
     # asking the operator to re-read a traceback.
@@ -16800,7 +16779,8 @@ def run_web_vis(
     # by _on_play_rate when the select moves - the caption is never a constant. The
     # caption quotes the EFFECTIVE stride (base stride x rate) and the PAINT cap, so
     # the sentence describes the sequence on screen rather than the loop's tick grid:
-    # at the defaults (stride 4, paint cap = fps) it is the historical sentence.
+    # at the defaults (base stride 1, rate 1, paint cap = fps) it reads one time
+    # step per painted frame.
     state.play_rate = DEFAULT_PLAY_RATE
     state.play_caption = _play_caption(
         nt, _play_stride(stride, DEFAULT_PLAY_RATE), paint_fps
@@ -20053,10 +20033,11 @@ def run_web_vis(
         THE TICK IS NOT THE STEP ANY MORE. The tick grid is still the wall clock
         (``t0 + n/fps``, one wake-up per animation tick), but a tick now means "the
         display MIGHT paint", and only a tick that really paints advances the
-        position - by ``_play_stride`` positions, wrapped by :func:`_play_advance`.
-        That is what makes the caption true: it quotes positions per PAINTED frame,
-        so "4 steps/tick at 12 fps - 50.0 s per sweep" (4 * DEFAULT_FPS = 48
-        positions/s at the default) describes the sequence the viewer SEES. Advance
+        position - by ``_play_stride`` time steps, wrapped by :func:`_play_advance`.
+        That is what makes the caption true: it quotes time steps per PAINTED
+        frame, so "1 time step per frame at 12 fps - 200.0 s per sweep" (1 *
+        DEFAULT_FPS = 12 time steps/s at the default) describes the sequence the
+        viewer SEES. Advance
         on a tick whose still trame discarded and the position is spent on a frame
         nobody saw, which is exactly the mismatch between the promised sweep time
         and the picture that this loop is here to remove.
@@ -21632,7 +21613,7 @@ def run_web_vis(
                         ctx.register_handle(
                             "play_rate_options",
                             {
-                                "items": _play_rate_items(PLAY_RATES),
+                                "items": _play_rate_items(PLAY_RATES, stride),
                                 "default": DEFAULT_PLAY_RATE,
                             },
                         )
@@ -21774,15 +21755,13 @@ def run_web_vis(
         print(
             f"[poc_app] animation: {nt} frames on ez_ycut, {nt_x} on each x-cut, "
             f"painted at most {paint_cap}/s and "
-            f"{stride} position{'s' if stride != 1 else ''} per painted frame at the "
-            f"default speed, rate {DEFAULT_PLAY_RATE} "
-            f"(a VIEWING rate - see the sim time readout)"
+            f"{stride} time step{'s' if stride != 1 else ''} per painted frame "
+            f"at the default speed, rate {DEFAULT_PLAY_RATE} "
+            f"(a VIEWING multiplier on that stride - see the sim time readout)"
         )
-        # The speed select is anchored at rate 4, so a small --stride gives several
-        # of its four settings the same number - say which, once, and start anyway.
-        collision_notice = _stride_collision_notice(stride)
-        if collision_notice:
-            print(collision_notice)
+        # No collapsed-speed notice is printed here: the select multiplies the base
+        # stride by 1, 2, 4 or 8 and the base is at least 1 (``--stride`` below 1
+        # is refused), so the four rates always land on four different strides.
         print(
             "[poc_app] each frame's sim time is rebuilt from its own plane's "
             f"frame index: the x-cuts are {_xcut_cadence_clause(info)}"
@@ -21894,10 +21873,10 @@ def main(argv=None) -> int:
         type=int,
         default=DEFAULT_PLAY_STRIDE,
         help=(
-            "positions ONE PAINTED frame advances at the default speed, rate 4 "
-            f"(default: {DEFAULT_PLAY_STRIDE}); the speed select scales it from "
-            "there - rate 8 doubles it, rate 1 divides it by four and floors at "
-            "one whole position - and 4 reproduces the historical 4 positions/tick"
+            "TIME STEPS one painted frame advances at the default speed, rate 1 "
+            f"- the base stride (default: {DEFAULT_PLAY_STRIDE}); the speed select "
+            "is a plain MULTIPLIER on it, so rate 2 paints twice this many time "
+            "steps per frame and rate 8 eight times as many"
         ),
     )
     parser.add_argument(
@@ -22019,7 +21998,7 @@ def main(argv=None) -> int:
     # for (a --stride 0 silently playing at 1 is the same class of lie as a caption
     # that does not match the picture).
     if args.stride < 1:
-        parser.error("--stride must be at least 1 position per painted frame")
+        parser.error("--stride must be at least 1 time step per frame")
     if args.paint_fps is not None and args.paint_fps < 1:
         parser.error("--paint-fps must be at least 1 frame per second")
     # ONE rule for both routes: a flag and its POC_* variable end up in the same

@@ -1550,11 +1550,12 @@ def test_the_state_dump_counts_the_frames_the_player_steps(desync_page):
     ends at the last capture, i.e. throw away the nine steps after it - the
     coarse timeline the design change removed.
 
-    The wall clock is those counts over ``fps``, which is ONE POSITION PER TICK -
-    the BASE rate, the one reading that stays true whichever speed the player
-    bar's select is on. The loop advances ``app.DEFAULT_PLAY_RATE`` positions per
-    tick when a page opens (and whatever rate the select then holds), so the time
-    the page really takes is that base reading divided by the factor;
+    The wall clock is those counts over ``fps``, which is ONE TIME STEP PER FRAME
+    - the BASE stride, the one reading that stays true whichever speed the player
+    bar's select is on. The loop advances ``app._play_stride(base, rate)`` time
+    steps per painted frame - the base stride at the opening rate
+    (``app.DEFAULT_PLAY_RATE``, 1), base x rate afterwards - so the time the page
+    really takes is that base reading divided by the total stride;
     ``app._play_caption`` is the ONE place that division is written down, beside
     the select. So the cross-check below goes through ``app.DEFAULT_PLAY_RATE``
     and ``app._play_caption`` rather than a typed-in 8: a change to the rate or to
@@ -1594,7 +1595,7 @@ def test_the_state_dump_counts_the_frames_the_player_steps(desync_page):
         "fps, i.e. at one position per tick"
     )
     assert app.DEFAULT_PLAY_RATE in app.PLAY_RATES, (
-        f"the page opens on {app.DEFAULT_PLAY_RATE} positions per tick, which "
+        f"the page opens on {app.DEFAULT_PLAY_RATE} time steps per frame, which "
         f"the select does not offer ({app.PLAY_RATES}): a page would open on a "
         "speed it could never be put back on"
     )
@@ -1602,8 +1603,8 @@ def test_the_state_dump_counts_the_frames_the_player_steps(desync_page):
     caption = app._play_caption(block["frames"], app.DEFAULT_PLAY_RATE, block["fps"])
     assert caption.endswith(f"- {sweep_s:.1f} s per sweep"), (
         f"the player bar prices one sweep at {sweep_s:.1f} s on this dump, but "
-        f"its caption reads {caption!r}: the dump publishes the one-position-per-"
-        "tick reading and the caption is the only place the selected speed's "
+        f"its caption reads {caption!r}: the dump publishes the one-time-step-per-"
+        "frame reading and the caption is the only place the selected speed's "
         "division is written down, so the two no longer describe one advance"
     )
     assert block["planes"][0]["frames"] == nt, (

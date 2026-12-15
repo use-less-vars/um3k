@@ -54,33 +54,34 @@ def _paint_every(fps, paint_fps):
 
 
 def test_the_stride_is_the_rate_at_the_default_base():
-    """At the default stride the offered multipliers ARE the steps per frame."""
+    """At the default base (1) the offered multipliers ARE the time steps per frame."""
     for rate in (1, 2, 4, 8):
         assert app._play_stride(app.DEFAULT_PLAY_STRIDE, rate) == rate
 
 
 def test_the_stride_multiplies_the_base_the_run_was_started_with():
-    """--stride 8 at rate 1 is the same positions/s as --stride 4 at rate 2."""
-    assert app.DEFAULT_PLAY_STRIDE == 4
-    assert app._play_stride(8, 1) == 2
-    assert app._play_stride(8, 2) == 4
-    assert app._play_stride(8, 8) == 16
+    """--stride 8 at rate 1 is the same time steps/frame as --stride 4 at rate 2."""
+    assert app.DEFAULT_PLAY_STRIDE == 1
+    assert app._play_stride(8, 1) == 8
+    assert app._play_stride(8, 2) == 16
+    assert app._play_stride(8, 8) == 64
 
 
 def test_the_boot_stride_is_the_users_stride():
-    """At boot no rate is known yet, and the default rate is 4: 4*4/4 == 4.
+    """At boot no rate is known yet, and the default rate is 1: base * 1 == base.
 
     So `--stride N` is what a page opened at rest paints per frame - the value
     cannot drift by a rounding step at the one moment nobody is watching it.
     """
-    import math as _m
-
+    assert app.DEFAULT_PLAY_RATE == 1, (
+        f"the anchor rate is {app.DEFAULT_PLAY_RATE}, not 1: the select is then not "
+        "a plain multiplier on the base stride"
+    )
     for base in (1, 2, 3, 4, 8):
         assert app._play_stride(base, app.DEFAULT_PLAY_RATE) == base, base
-        assert _m.isclose(base * app.DEFAULT_PLAY_RATE / 4.0, base)
-    assert app._play_stride(1, 4) == 1
-    assert app._play_stride(2, 4) == 2
-    assert app._play_stride(4, 4) == 4
+    assert app._play_stride(1, 1) == 1
+    assert app._play_stride(2, 1) == 2
+    assert app._play_stride(4, 1) == 4
 
 
 def test_a_single_position_family_never_advances_to_a_bad_frame():
@@ -95,7 +96,7 @@ def test_a_single_position_family_never_advances_to_a_bad_frame():
 def test_the_stride_never_reaches_zero():
     """A stride below one whole position would freeze the player at a still."""
     assert app._play_stride(1, 1) == 1
-    assert app._play_stride(1, 2) == 1
+    assert app._play_stride(1, 2) == 2
     for junk in (None, "x", 0, -3, True if False else 0):
         assert app._play_stride(junk, 1) >= 1
         assert app._play_stride(app.DEFAULT_PLAY_STRIDE, junk) >= 1
@@ -368,41 +369,28 @@ def test_the_default_duty_is_one_and_a_capped_run_is_one_in_paint_every():
 
 
 # ---------------------------------------------------------------------------
-# h) The boot notice: the speed select collapses at small strides.
+# h) The speed select: the four rates stay four different strides at any base.
 # ---------------------------------------------------------------------------
 
 
-def test_the_offered_speeds_are_distinct_only_with_a_big_enough_stride():
-    """The strides are anchored at rate 4, so the select needs room to differ."""
+def test_the_offered_speeds_never_collapse_at_any_base():
+    """Rate 1 IS the base stride, so base * rate >= rate: four rates, four strides.
+
+    Anchoring the multipliers at rate 1 is what removes the collapse the old anchor
+    at rate 4 had (base 1 used to give 1, 1, 1, 2 and three settings did nothing),
+    so no boot notice is needed and none is printed - ``--stride`` below 1 is
+    refused by the parser, which is what makes base >= 1 a fact rather than a hope.
+    """
+    assert not hasattr(app, "_stride_collision_notice"), (
+        "the collapsed-speed notice is back: the anchor at rate 1 cannot collapse a "
+        "rate, so a notice on that channel would be a claim the code cannot support"
+    )
     at_default = [app._play_stride(app.DEFAULT_PLAY_STRIDE, rate) for rate in app.PLAY_RATES]
     assert at_default == [1, 2, 4, 8]
-    assert len(set(at_default)) == len(app.PLAY_RATES), "the default lost a speed"
-
-    at_one = [app._play_stride(1, rate) for rate in app.PLAY_RATES]
-    assert at_one == [1, 1, 1, 2]
-    assert len(set(at_one)) < len(app.PLAY_RATES), "stride 1 is the collision to warn about"
-
-
-def test_the_collapsed_speed_notice_names_the_collision_and_stays_silent_at_the_default():
-    """One line, naming the rates that did nothing and the stride that fixes it."""
-    notice = app._stride_collision_notice(1)
-    assert notice, "stride 1 collapses three speeds and said nothing"
-    assert notice.startswith("[poc_app]")
-    assert "\n" not in notice, "one boot line, not a block"
-    assert "--stride" in notice
-    assert str(app.DEFAULT_PLAY_STRIDE) in notice, "it must name the stride to raise to"
-    assert "1, 2 and 4" in notice, "it must name the rates that collided"
-    assert "1 position per painted frame" in notice
-
-    assert app._stride_collision_notice(app.DEFAULT_PLAY_STRIDE) == "", "the default is fine"
-
-    # 2 is 1, 1, 2, 4: two speeds, not four, and it says which two.
-    two = app._stride_collision_notice(2)
-    assert two and "1 and 2" in two
-    assert "1, 2 and 4" not in two, "only the rates that actually collided"
-
-    # 3 is 1, 2, 3, 6 - every rate its own stride, so there is nothing to say.
-    assert app._stride_collision_notice(3) == ""
+    for base in (1, 2, 3, 4, 5, 7, 8, 16):
+        strides = [app._play_stride(base, rate) for rate in app.PLAY_RATES]
+        assert strides == [base * rate for rate in app.PLAY_RATES], (base, strides)
+        assert len(set(strides)) == len(app.PLAY_RATES), (base, strides)
 
 
 

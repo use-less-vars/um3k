@@ -329,14 +329,16 @@ def _closure_cells(fn) -> dict:
     return dict(zip(fn.__code__.co_freevars, [c.cell_contents for c in cells]))
 
 
-#: The y-cut timeline the clock tests run on.  The small dump the rest of this
-#: file uses has FOUR positions and the loop advances DEFAULT_PLAY_RATE (4)
-#: positions a tick, so 4 % 4 == 0: the clock would sit on one position for the
-#: whole sweep and "the loop carried on from the operator's position" could not
-#: be told from "the loop dragged the picture back".  96 keeps the boot cheap
-#: while a tick still moves the clock: 4 steps at 25 fps is 100 positions/s, so
-#: the CLOCK_WINDOW_S window below is 15 positions - far short of the half sweep
-#: the seek is put away from the clock.
+#: The y-cut timeline the clock tests run on.  The shipped rule is ONE time step
+#: per painted frame by default (DEFAULT_PLAY_RATE = DEFAULT_PLAY_STRIDE = 1) and
+#: the player bar's rate select is a MULTIPLIER on that base -
+#: ``_play_stride(base, rate) = base * rate`` - so the old anchor-4 arithmetic
+#: (a tick moving DEFAULT_PLAY_RATE = 4 positions, 4 % 4 == 0 on the
+#: four-position dump) no longer describes the loop.  At FPS = 25 a rate-1 tick
+#: really advances 25 positions/s, i.e. about 3.75 positions per CLOCK_WINDOW_S.
+#: 96 keeps the boot cheap and is now GENEROUS rather than REQUIRED: the clock
+#: moves on the four-position dump too, and 96 still leaves the half sweep (48)
+#: the seek is put away from the clock far outside the window bound below.
 CLOCK_FRAMES = 96
 
 
@@ -425,9 +427,12 @@ def playback(tmp_path_factory):
 def clock_playback(tmp_path_factory):
     """The same page on a timeline long enough for its clock to MOVE.
 
-    See :data:`CLOCK_FRAMES`: on the four-position dump a tick advances the clock
-    by exactly the timeline length, so nothing on ``state.frame`` can be watched
-    while playback runs.
+    See :data:`CLOCK_FRAMES`: the shipped rule is ONE time step per painted frame
+    by default (DEFAULT_PLAY_RATE = DEFAULT_PLAY_STRIDE = 1, the rate select a
+    plain multiplier ``_play_stride(base, rate) = base * rate``), so the clock
+    DOES move on the four-position dump too - the 96-position timeline is kept
+    because it leaves the half sweep (48) somewhere to put the seek, and boots
+    cheap.
     """
     yield from _playback_page(tmp_path_factory, frames=CLOCK_FRAMES)
 
@@ -584,9 +589,14 @@ def test_a_failed_draw_ends_playback_instead_of_hanging(playback, monkeypatch):
 # (``play_echo_frame``) and pins ``drawn`` from that BEFORE the yield.
 
 #: How long the clock tests watch ``state.frame`` after the operator's change.
-#: 4 steps/tick at 25 fps = 100 positions/s, so a sample can be at most
-#: ``CLOCK_STEP * CLOCK_WINDOW_S`` = 15 positions past the change - and the loop
-#: needs half a sweep (48) to catch up with a position put that far ahead of it.
+#: ``CLOCK_STEP`` is a LOOSE UPPER BOUND, not the true rate: the shipped default
+#: is ONE time step per painted frame (DEFAULT_PLAY_RATE = DEFAULT_PLAY_STRIDE =
+#: 1) and the rate select is a multiplier on that base
+#: (``_play_stride(base, rate) = base * rate``), so at FPS = 25 the loop really
+#: covers about 3.75 positions in this window.  The old anchor-4 figure - 4
+#: steps/tick at 25 fps = 100 positions/s - is kept because it only WIDENS the
+#: bound: ``CLOCK_STEP * CLOCK_WINDOW_S`` = 15 is a ceiling on the drift, and 15
+#: is still far short of the half sweep (48) the seek is put away from the clock.
 CLOCK_WINDOW_S = 0.15
 CLOCK_STEP = 4 * 25
 
@@ -709,10 +719,14 @@ def test_a_scrub_while_playing_is_carried_on_from_not_undone(clock_playback):
     The loop must not drag the picture back to where its clock was: it adopts the
     scrubbed position as the new origin (``_play_reanchor``) and carries on from
     there. The seek is put half a sweep away from where the clock is, on the
-    ``clock_playback`` timeline (see ``CLOCK_FRAMES``): a tick advances four
-    positions, so "still near the seek" and "dragged back to the clock" cannot be
-    confused. The four-position ``playback`` page cannot show this at all - a
-    four-step tick there is a whole timeline, so the clock never moves.
+    ``clock_playback`` timeline (see ``CLOCK_FRAMES``). The shipped rule is ONE
+    time step per painted frame by default (DEFAULT_PLAY_RATE =
+    DEFAULT_PLAY_STRIDE = 1) and the rate select is a plain multiplier
+    (``_play_stride(base, rate) = base * rate``), so at FPS = 25 the loop really
+    covers only about 3.75 positions in ``CLOCK_WINDOW_S`` - far short of the
+    half sweep - so "still near the seek" and "dragged back to the clock" cannot
+    be confused. (The 15 that ``CLOCK_STEP * CLOCK_WINDOW_S`` allows is a
+    deliberately generous CEILING on that drift, not a measurement.)
     """
 
     async def scenario() -> None:
@@ -732,9 +746,12 @@ def test_a_scrub_while_playing_is_carried_on_from_not_undone(clock_playback):
             await asyncio.sleep(0.1)  # let the clock leave the frame it started on
             assert state.playing is True, "the play press did not start playback"
             clock = int(state.frame)
-            # Half a sweep AWAY from the clock: inside CLOCK_WINDOW_S the loop can
-            # only cover 15 of those 48 positions by running on regardless, so a
-            # sample beside the seek is proof the seek was ADOPTED.
+            # Half a sweep AWAY from the clock: inside CLOCK_WINDOW_S the loop
+            # really covers only about 3.75 positions (one time step per painted
+            # frame, DEFAULT_PLAY_RATE = DEFAULT_PLAY_STRIDE = 1, at FPS = 25; the
+            # 15 that CLOCK_STEP * CLOCK_WINDOW_S allows is a deliberately
+            # generous CEILING on the drift, not a measurement), so a sample
+            # beside the seek is proof the seek was ADOPTED.
             seek = (clock + frames // 2) % frames
 
             # Exactly what the scrubber does: write the key. The listener is not
@@ -803,10 +820,13 @@ def test_a_step_press_while_playing_is_carried_on_from_not_snapped_back(clock_pl
                 "ten-frame SEEK, not a stop"
             )
 
-            # The loop's own clock can only be 15 positions past where it was when
-            # NEXT was pressed, so a sample BESIDE the stepped position (30 ahead
-            # of that) cannot be the loop running on regardless: it can only be
-            # the loop having adopted the step.
+            # The loop's own clock really covers only about 3.75 positions in
+            # CLOCK_WINDOW_S (one time step per painted frame, DEFAULT_PLAY_RATE =
+            # DEFAULT_PLAY_STRIDE = 1, at FPS = 25; the 15 that CLOCK_STEP *
+            # CLOCK_WINDOW_S allows is a deliberately generous CEILING on the
+            # drift, not a measurement), so a sample BESIDE the stepped position
+            # (30 ahead of that) cannot be the loop running on regardless: it can
+            # only be the loop having adopted the step.
             ahead = await _watch_clock(state, stepped, frames)
             near = [d for d in ahead if 1 <= d <= CLOCK_STEP * CLOCK_WINDOW_S]
             assert near, (

@@ -725,7 +725,8 @@ def test_the_range_is_one_global_range_for_the_whole_recording(real_info):
 
 
 def test_the_play_clock_reads_a_position_off_the_wall_time():
-    """One second at 4 positions/tick and 24 fps is 96 positions, and only up.
+    """One second at ``DEFAULT_PLAY_RATE`` time steps per frame and 24 fps is that
+    many times 24 positions, and only up.
 
     ``_play_target`` is the whole play loop's arithmetic: ``anchor_frame`` was on
     screen at ``anchor_time``, so the position at ``now`` is that frame plus the
@@ -746,7 +747,7 @@ def test_the_play_clock_reads_a_position_off_the_wall_time():
         f"the position went backwards while the clock only ran forward: {targets}"
     )
     assert app._play_target(0.0, 0, 1.0, rate, fps) == rate * fps, (
-        f"one second at {rate} positions/tick and {fps} fps advanced "
+        f"one second at {rate} time steps per frame and {fps} fps advanced "
         f"{app._play_target(0.0, 0, 1.0, rate, fps)} positions, not {rate * fps}"
     )
     assert app._play_target(100.0, 7, 101.0, rate, fps) == 7 + rate * fps, (
@@ -850,17 +851,23 @@ def test_a_seek_becomes_the_new_origin_of_the_play_clock():
 
 
 def test_the_caption_prices_one_sweep_in_the_arithmetic_the_loop_integrates():
-    """The sentence beside the select IS the quantity ``_play_target`` integrates.
+    """The sentence beside the select IS the quantity the painted frames advance.
 
-    ``frames / (rate * fps)`` is both the sweep time the caption prints and the
-    wall time the clock needs to cross the whole family, so the two cannot drift
-    apart. The REJECTED alternative is to caption the caption - state the rate
-    and leave the duration implicit - and then nothing on the page says what the
-    choice costs, which is the thing an operator changing it is deciding.
+    The caption is handed the STRIDE the loop is using (``_play_stride(base,
+    rate)``), never the bare rate, and ``frames / (stride * fps)`` is both the
+    sweep time it prints and the wall time a stride-per-painted-frame pump needs
+    to cross the whole family, so the two cannot drift apart. The REJECTED
+    alternative is to caption the caption - state the rate and leave the duration
+    implicit - and then nothing on the page says what the choice costs, which is
+    the thing an operator changing it is deciding.
     """
     assert app._play_caption(2400, 4, 24) == (
-        "4 steps/tick at 24 fps - 25.0 s per sweep"
+        "4 time steps per frame at 24 fps - 25.0 s per sweep"
     ), app._play_caption(2400, 4, 24)
+    # The default: one time step per painted frame, 12 fps, 2400 positions.
+    assert app._play_caption(2400, 1, app.DEFAULT_FPS) == (
+        "1 time step per frame at 12 fps - 200.0 s per sweep"
+    ), app._play_caption(2400, 1, app.DEFAULT_FPS)
     for frames, rate, fps in ((240, 4, 24), (2400, 1, 24), (2400, 8, 24)):
         sweep_s = frames / (rate * fps)
         caption = app._play_caption(frames, rate, fps)
@@ -1143,8 +1150,15 @@ def test_the_speed_select_offers_titled_objects_not_bare_numbers():
     """
     items = app._play_rate_items(app.PLAY_RATES)
     assert [item["title"] for item in items] == [
-        "1 step/tick", "2 steps/tick", "4 steps/tick", "8 steps/tick",
+        "1 time step per frame", "2 time steps per frame",
+        "4 time steps per frame", "8 time steps per frame",
     ], items
+    # A row states the STRIDE it produces, so a base other than 1 cannot leave the
+    # rows naming a stride the picture never paints.
+    assert [i["title"] for i in app._play_rate_items(app.PLAY_RATES, 4)] == [
+        "4 time steps per frame", "8 time steps per frame",
+        "16 time steps per frame", "32 time steps per frame",
+    ], app._play_rate_items(app.PLAY_RATES, 4)
     assert [item["value"] for item in items] == [1, 2, 4, 8], items
     assert all(isinstance(item["value"], int) for item in items), items
 
