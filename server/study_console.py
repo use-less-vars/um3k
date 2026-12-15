@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import html
 import io
 import sys
 import threading
@@ -67,8 +68,11 @@ __all__ = [
     "StudyJob",
     "catalogue",
     "default_form",
+    "figures_html",
     "form_spec",
     "format_record",
+    "metrics_html",
+    "record_html",
     "record_rows",
     "resolve",
     "run_study",
@@ -428,6 +432,171 @@ def record_rows(history: Iterable[Mapping[str, Any]] = None) -> list[dict]:
             "ok": bool(record.get("ok", False)),
         })
     return rows
+
+
+# ---------------------------------------------------------------------------
+# the result as HTML: the three strings the page's divs are bound to
+# ---------------------------------------------------------------------------
+def _esc(value) -> str:
+    """One piece of text escaped for HTML, in text OR attribute position.
+
+    EVERY string a study supplied goes through here before it reaches markup.
+    A study's title, its metric labels, its values and its figure captions are
+    the study's own text, and the page puts them into HTML the browser parses:
+    a caption carrying ``<script>`` would be script, not a caption.
+    """
+    return html.escape("" if value is None else str(value), quote=True)
+
+
+def _study_label(result: Mapping[str, Any]) -> str:
+    """The ESCAPED name to head a result's HTML with: its title, else its id."""
+    return _esc(result.get("title") or result.get("study") or "study")
+
+
+def metrics_html(result: Mapping[str, Any]) -> str:
+    """A study's metrics as one compact two-column table, or the reason it has none.
+
+    Args:
+        result: A result dict in the shape :func:`run_study` returns, read with
+            ``.get`` throughout, so a partial or malformed dict costs a row and
+            never an exception out of a page's paint.
+
+    Returns:
+        ``""`` for a run that FAILED: a failed result reports no metrics by
+        design (:func:`_failed`), and a table of numbers from a run that fell
+        over is exactly the claim this module refuses to make. ``""`` for
+        anything that is not a mapping, for the same reason.
+
+        One plain line for a run that worked but reported no metrics: that it
+        reported none is a fact about the run, and worth more than an empty
+        table.
+
+        Otherwise the table: one ``<tr>`` per ``[label, value]`` pair in the
+        study's OWN order, under a header row naming the study (its ``title``,
+        else its ``study`` id). Every label, value and title is escaped
+        (:func:`_esc`), and an entry that is not a label/value pair is skipped
+        rather than rendered half-empty.
+    """
+    if not isinstance(result, Mapping) or not result.get("ok"):
+        return ""
+    pairs = []
+    for pair in result.get("metrics") or ():
+        if isinstance(pair, Mapping):
+            pairs.append((pair.get("label", ""), pair.get("value", "")))
+        elif isinstance(pair, (list, tuple)) and len(pair) >= 2:
+            pairs.append((pair[0], pair[1]))
+        # anything else is not a pair: there is no label to put a row under
+    title = _study_label(result)
+    if not pairs:
+        return f'<div class="text-caption">{title} reported no metrics.</div>'
+    out = [
+        '<table style="width:100%;border-collapse:collapse;font-size:0.78rem;">',
+        '<tr><th colspan="2" style="text-align:left;padding-bottom:2px;">'
+        f"{title}</th></tr>",
+    ]
+    for label, value in pairs:
+        out.append(
+            "<tr>"
+            '<th scope="row" style="text-align:left;font-weight:500;'
+            f'padding:1px 6px 1px 0;vertical-align:top;">{_esc(label)}</th>'
+            f'<td style="padding:1px 0;vertical-align:top;">{_esc(value)}</td>'
+            "</tr>"
+        )
+    out.append("</table>")
+    return "".join(out)
+
+
+def figures_html(result: Mapping[str, Any]) -> str:
+    """A study's figures as ``<figure>`` blocks, or the reason there are none.
+
+    Each figure is its ``data_uri`` in an ``<img>`` plus a ``<figcaption>``
+    carrying its escaped title and caption, and NOTHING else: the raw ``png``
+    bytes are never inlined, because they are the same pixels the data URI
+    already carries and a page holding both in one state string would push the
+    picture twice.
+
+    SIZE, STATED. A data URI is about a third larger than the PNG it wraps, so
+    a study that draws several figures makes this ONE long state string and the
+    page pushes all of it on the tick the run finishes. That is accepted: the
+    markup stays minimal (one ``<img>`` capped at ``max-width:100%`` so it fits
+    the 230 px side panel, one caption), and the div is blank until a run has
+    actually drawn something.
+
+    Args:
+        result: A result dict in the shape :func:`run_study` returns, read with
+            ``.get`` throughout.
+
+    Returns:
+        ``""`` for a run that FAILED (its figures are empty by design, and what
+        it drew before it fell over was never checked by anything), and for
+        anything that is not a mapping. One plain line for a run that worked
+        but drew nothing. Otherwise one ``<figure>`` per figure that carries a
+        data URI, in the study's own order.
+    """
+    if not isinstance(result, Mapping) or not result.get("ok"):
+        return ""
+    parts = []
+    for figure in result.get("figures") or ():
+        if not isinstance(figure, Mapping):
+            continue
+        data_uri = figure.get("data_uri")
+        if not data_uri:
+            # A caption with no image above it is a claim about a picture that
+            # is not on the page: the figure is skipped, not half-drawn.
+            continue
+        title = _esc(figure.get("title") or "")
+        caption = _esc(figure.get("caption") or "")
+        parts.append(
+            '<figure style="margin:0 0 6px 0;">'
+            f'<img src="{_esc(data_uri)}" alt="{title}" '
+            'style="max-width:100%;height:auto;">'
+            f'<figcaption style="font-size:0.72rem;opacity:0.8;">{title}'
+            + (f" &mdash; {caption}" if caption else "")
+            + "</figcaption></figure>"
+        )
+    if not parts:
+        return (f'<div class="text-caption">{_study_label(result)} '
+                "produced no figures.</div>")
+    return "".join(parts)
+
+
+def record_html(history: Iterable[Mapping[str, Any]] = None) -> str:
+    """The activity record as a small table, NEWEST FIRST, or ``""`` when empty.
+
+    ``history`` is the OLDEST-first list :attr:`StudyJob.history` holds. The
+    ORDER and the row FIELDS are :func:`record_rows`' own and are not derived
+    again here: this renders the rows that function returns, so the table and
+    ``record_rows`` cannot disagree about which run is on top or what a row
+    carries.
+
+    A row shows the record's ``when`` and its ``summary`` -- the one line
+    :func:`format_record` builds, which already carries the study, its params,
+    the wall time and the claim -- and a row whose ``ok`` is False is marked
+    ``failed`` in front of it. Everything is escaped (:func:`_esc`).
+
+    Returns:
+        ``""`` for an empty (or missing) history: nothing has been run, so the
+        page shows no record section at all rather than an empty table.
+    """
+    rows = record_rows(history)
+    if not rows:
+        return ""
+    out = ['<table style="width:100%;border-collapse:collapse;'
+           'font-size:0.72rem;">']
+    for row in rows:
+        text = row["summary"] or row["study"]
+        if not row["ok"]:
+            text = f"failed: {text}" if text else "failed"
+        out.append(
+            "<tr>"
+            '<td style="padding:1px 4px 1px 0;vertical-align:top;'
+            f'white-space:nowrap;">{_esc(row["when"])}</td>'
+            f'<td style="padding:1px 0;vertical-align:top;">{_esc(text)}</td>'
+            "</tr>"
+        )
+    out.append("</table>")
+    return "".join(out)
+
 
 # ---------------------------------------------------------------------------
 # the job: ONE study at a time, on a thread, with a status a page can poll
