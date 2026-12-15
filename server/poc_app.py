@@ -15779,8 +15779,9 @@ def _volume_player_plan(info: dict, mode: str):
     the timeline, the slider, the play loop and the label are all counted on.
     ``e_abs_volume`` is the COARSER recording: ``--volume-stride`` stores one
     volume frame every N-th y-cut frame (24 of them at the reference
-    recording), so it is a DECIMATED LAYER, painted at the position's NEAREST
-    capture and never the grid the player steps.
+    recording), so it is a DECIMATED LAYER - stored captures only - and it is
+    painted at the capture AT OR BEFORE the playhead (sample-and-hold), not at
+    the finer grid the player steps.
 
     WHY the old design was wrong: it counted the timeline in the volume's own
     frames. The finest series on the page then paid for the coarsest one - 24
@@ -15801,11 +15802,13 @@ def _volume_player_plan(info: dict, mode: str):
                      positions ARE that family's own frames);
         ``volume`` - position -> index into ``e_abs_volume``.
 
-    NEAREST CAPTURE, ties to the EARLIER one: the volume is painted at whichever
-    stored capture lies closest in solver step to the position, so it is never
-    more than half a decimation stale and the two pictures cannot drift apart
-    without bound. The two halves live in ONE record so every caller - the
-    viewer, the colour range, the label - resolves them through the same
+    SAMPLE AND HOLD: the volume is painted at the capture AT OR BEFORE the
+    playhead - the last stored capture taken at or before the position's solver
+    step - as decided by ``timeline.plan(mode)``. The NEAREST-capture rule is
+    REJECTED: a playhead between two captures would jump to the later one and
+    then jump back, showing a capture from the future and flickering as it
+    crossed each midpoint. The two halves live in ONE record so every caller -
+    the viewer, the colour range, the label - resolves them through the same
     indices and cannot disagree.
 
     MEMOISED, and the memo keeps the info DICT as well as the plan. The page draws

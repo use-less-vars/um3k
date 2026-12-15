@@ -1043,7 +1043,8 @@ def test_every_player_position_draws_one_time_step(desync_page):
     plan = app._volume_player_plan(info, "ycut")
     assert plan is not None, (
         "the desync dump carries an |E| volume, so the player must have a plan; "
-        "without one there is no nearest capture to paint on the plane's clock"
+        "without one there is no capture at or before the playhead to hold on "
+        "the plane's clock"
     )
     steps = plan["steps"]
     assert plan["frames"] == DESYNC_NT, (

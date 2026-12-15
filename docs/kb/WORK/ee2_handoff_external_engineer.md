@@ -38,5 +38,17 @@ The plane cross-section draws |Ez| LINEAR with a fixed clim 0 .. 0.64246 (rule: 
 - R1 one playhead. R2 evaluate at the playhead. R3 one range one bar. R4 no translucent volume by default. R5 decouple play from paint.
 - Never blank a picture to make a point. Never print a claim the code cannot support - comments and log lines count.
 - Tests green on this branch: 227 (17/27/46/97/40). One pre-existing failure elsewhere, not ours: `tests/test_c9_far_window.py::test_derivation_gives_cells_18_to_423_in_every_box[k12nc60]`.
-- Still open on the UI side, awaiting the engine/volume work: `server/um3k_context.py:159` (`stations<=1`) reaching `poc_app.py:16291`; the ungated `add_volume` around :11008; the view controls that only appear when `info["e_abs_volume"]` (early return ~:20575); orphan controls for `station`/`toggle_view`/`structure`; and a real Quit button (the operator Ctrl-Cs the foreground process).
+- Still open on the UI side, awaiting the engine/volume work: `server/um3k_context.py:159` (`stations<=1`) reaching `poc_app.py:16291`; the ungated `add_volume` around :11008; the view controls that only appear when `info["e_abs_volume"]` (early return ~:20575); and a real Quit button (the operator Ctrl-Cs the foreground process).
+- RESOLVED since that note - those three are NOT orphans as of HEAD: `toggle_view` is DELETED (zero occurrences in `server/*.py` or `tests/*.py`); its live replacement is the VBtn "Switch plane" (`server/um3k_panels.py:309-312` -> `ctrl.mode_toggle` -> `server/poc_app.py:19216-19217`). `structure` is REPLACED by the live `solve_structure` picker (`server/poc_app.py:20155-20183`: VSelect, label "Structure", real handler writing `state.structure_readout` at :17340); the bare string survives only as a boot-JSON document key (`server/poc_app.py:9600`, pinned by `tests/test_poc_state.py:561-563`). `station` is a deliberate INERT STATE KEY - no widget, no `@state.change` listener - set at boot (`server/poc_app.py:17520` `state.station = n_st // 2`), read at :17526 and :12838, re-written at :16036, feeding only the readout (`tests/test_control_dispatch.py:37-40` states the shipped page has no station slider and registers no listener; :410 asserts it).
 ---
+
+
+---
+
+## Two asks from the UI side (A4 / A5) - engine data, not UI work
+
+Until these land the UI does not build the stub demo or the mode viewer: both are waiting on a datum that does not exist yet, and the UI invents neither geometry nor a contract.
+
+- **A4 - one canonical shunt open-stub dataset.** The UI cannot show a distributed stub because none exists: `demo_microstrip_stub` with `load_kind=open` is an interim LUMPED load (a single shunt capacitance), so the page must label it "lumped load, not a distributed stub". Asked for: ONE canonical shunt open-stub case - real distributed stub geometry (stub length/width, ports placed), a magnitude sweep across the bandstop notch in |S21|, demo-labelled, in the studies registry. Until it exists the UI does not invent geometry.
+- **A5 - port-mode data contract.** A 2D transverse mode shape per port and per frequency, as an artefact the UI can read, so the mode viewer can be written against a real contract rather than guessed.
+- **A3 (console side, follow-up):** the Study Console (`server/study_console.py`, commit `1c0c151`) mints `claim: RECORD_ONLY` for study output because `emfit/studies.py` carries no claim field today; when A3 (claim vocabulary in every result record) lands, the console should READ the study's claim instead, so the console does not become a second mint.
