@@ -498,10 +498,15 @@ def test_every_field_sheet_carries_the_cell_lattice_and_nothing_else_does():
             "call sites pass a name that does not resolve to the lattice, or a "
             "literal that cannot be retuned in one place"
         )
-    assert ast.literal_eval(constants["VIS_SHOW_EDGES"]) is True, (
-        "'VIS_SHOW_EDGES' is not True: the lattice the user asked to see is "
-        "switched off, and a sheet with no edges looks exactly like a field "
-        "whose cells are too small to matter - the reading it must not invite"
+    # MOVED with the code, deliberately: the DEFAULT is now OFF, because ~212
+    # hairline cell edges over a cut sheet read as a COMB laid over the field.
+    # What P2c asked for is that the lattice EXISTS on every sheet and can be
+    # switched on - which is what the edge_color / line_width assertions below
+    # still pin, and the view panel's Grid box owns the live value.
+    assert ast.literal_eval(constants["VIS_SHOW_EDGES"]) is False, (
+        "'VIS_SHOW_EDGES' is not False: the default cell-edge mesh is the comb "
+        "that was reported over the cut sheet, and the grid stays one click away "
+        "on the view panel's Grid box rather than being the shipped default"
     )
     assert ast.literal_eval(constants["VIS_EDGE_COLOR"]) == "#b8c4d0", (
         f"'VIS_EDGE_COLOR' is {ast.literal_eval(constants['VIS_EDGE_COLOR'])!r}, "

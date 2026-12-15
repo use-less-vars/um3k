@@ -266,14 +266,17 @@ SCRUB_HOLD_S = 0.5
 # Still ONE window for EVERY frame - never per-frame, which would renormalise
 # on each step and make a decaying pulse look like it never decays.
 PLANE_LOG_DECADES = 3.0
-# Cell edges ON for the animated field sheets. A smooth-shaded sheet hides the
-# grid the field is sampled on, so a coarse dump reads as a continuous picture
-# and the eye cannot tell one cell from the interpolation between two of them.
-# WHETHER, not WHICH: the colour and width below cannot fix the density this
-# switch is now blamed for - on a cut sheet ~212 hairlines read as a MESH laid
-# over the field, and no toggle exists yet, so this value is the default only.
+# Cell edges OFF by default for the animated field sheets. WHY THEY EXIST: a
+# smooth-shaded sheet hides the grid the field is sampled on, so a coarse dump
+# would read as a continuous picture and the eye could not tell one cell from
+# the interpolation between two of them. WHY THEY ARE NOW OFF: WHETHER, not
+# WHICH - no colour and no width fixes the DENSITY, and on a cut sheet ~212
+# hairlines read as a MESH, a COMB, laid over the field instead of annotating
+# it. This is the DEFAULT ONLY, not the switch: the view panel's Grid (cell
+# edges) box owns the live value through ``_cell_edges_on`` below, so the grid
+# is one click away and nothing about the lattice constants has moved.
 # Only the field sheets get this: the overlay boxes are decoration, not data.
-VIS_SHOW_EDGES = True
+VIS_SHOW_EDGES = False
 # WHAT that mesh is drawn IN, now that it is on. A near-black cell edge reads as
 # a LATTICE over a field: on the light page it competes with the colours the
 # reader is being asked to compare against the bar, and swallows the shape of the
@@ -545,6 +548,59 @@ def _vis_colour_limit(arrays):
         # the page shows an empty picture rather than an average-looking one.
         return 1.0e-3, 1.0, True
     return peak / (10.0 ** PLANE_LOG_DECADES), peak, False
+
+
+def _vis_nonfinite_count(arrays) -> int:
+    """How many stored samples in ``arrays`` are NOT finite.
+
+    ONE pass, O(one array) of memory - the same walk ``_vis_colour_limit`` makes
+    to ignore them. The window keeps no non-finite sample, so the page must be
+    able to SAY how many it hid rather than paint them silently. Only a count is
+    kept, never a per-frame array, so nothing here can rescale the clip.
+    """
+    count = 0
+    for array in arrays:
+        block = np.abs(np.asarray(array, dtype=np.float64))
+        count += int(np.count_nonzero(~np.isfinite(block)))
+    return count
+
+
+def _vis_plane_floor(info: dict) -> float:
+    """The FLOOR of this page's colour window - where a masked sample paints.
+
+    A non-finite sample is painted at the FLOOR of the window and never at its
+    top: ``inf`` at the ceiling would read as the strongest point of the pulse,
+    and a NaN handed to a log lookup table is any colour at all. A page with no
+    recorded range has no window to read (0 .. 1 is the placeholder), so the
+    answer there is 0.0 - the bottom of the ramp, never its top.
+    """
+    try:
+        vmin = float(info.get("color_range")[0])
+    except (TypeError, ValueError, IndexError, KeyError):
+        return 0.0
+    if not np.isfinite(vmin):
+        return 0.0
+    return vmin
+
+
+def _vis_finite_buffer(data, floor: float):
+    """``(values, masked)`` - the painted buffer with its non-finite samples floored.
+
+    WHY: the window already IGNORES a non-finite sample (``_vis_colour_limit``),
+    but the buffer handed to the mapper kept it, so the colour map was asked to
+    place a value the window never admitted - ``inf`` painted at the top of the
+    bar, and a NaN as whatever the lookup table made of it. MASKED, not dropped:
+    the array keeps its shape, so the sheet's own geometry is untouched.
+
+    AN ALL-FINITE BUFFER IS RETURNED UNCHANGED - not copied, not rewritten - so
+    a dump that holds no non-finite sample paints exactly what it painted before.
+    """
+    values = np.asarray(data, dtype=np.float64)
+    bad = ~np.isfinite(values)
+    masked = int(np.count_nonzero(bad))
+    if masked == 0:
+        return values, 0
+    return np.where(bad, float(floor), values), masked
 
 
 # The page's ONE colour window, memoised per recorded data set. Keyed on the
@@ -6848,6 +6904,10 @@ def load_vis(path: Path) -> dict:
     vmin, vmax, empty = global_clim((ycut, near, far))
     info["color_range"] = (vmin, vmax)
     info["color_range_empty"] = empty
+    # How many stored |Ez| samples the window above had to IGNORE. The paint
+    # path floors them (_vis_finite_buffer), and this count is what the scale
+    # line admits to - only when it is not zero.
+    info["color_range_nonfinite"] = _vis_nonfinite_count((ycut, near, far))
     return info
 
 
@@ -6981,7 +7041,7 @@ def _scale_label(info: dict) -> str:
             "placeholder and no frame has a scale of its own"
         )
     vmin, vmax = color_range
-    return (
+    label = (
         f"scale: |Ez| {vmin:.4e} .. {vmax:.4e} V/m, a "
         f"{PLANE_LOG_DECADES * 20.0:g} dB LOG window: ONE window for EVERY "
         f"frame, floor = the record's largest |Ez| over "
@@ -6989,6 +7049,23 @@ def _scale_label(info: dict) -> str:
         f"volume uses, so one decade of the field gets an equal share of the "
         f"colour map"
     )
+    # ONLY when the dump holds one: a record with no non-finite sample keeps
+    # the sentence it always had, byte for byte. The count is the one the paint
+    # path floored (_vis_finite_buffer) - a non-finite sample is never painted
+    # at the top of the window, and the line says so where the ceiling is read.
+    try:
+        masked = int(info.get("color_range_nonfinite") or 0)
+    except (TypeError, ValueError):
+        masked = 0
+    if masked > 0:
+        held = (
+            "1 stored sample is" if masked == 1 else f"{masked} stored samples are"
+        )
+        label += (
+            f"; {held} not finite and painted at the floor of the window, "
+            "never at its top"
+        )
+    return label
 
 
 def _structure_readout_text(info: dict) -> str:
@@ -13329,6 +13406,11 @@ def _vis_grid(info: dict, plane_key: str, frame) -> "pyvista.ImageData":
         )
     frame = max(0, min(int(array.shape[0]) - 1, int(frame)))
     data = np.abs(np.asarray(array[frame], dtype=float))
+    # The window IGNORED a non-finite sample when it was computed, so the
+    # buffer must not hand that sample to the mapper: FLOORED, it paints the
+    # bottom of the ramp instead of the top of the bar (or a colour the log
+    # lookup table invented for a NaN). All-finite data is returned as it was.
+    data, _masked = _vis_finite_buffer(data, _vis_plane_floor(info))
     if plane_key == "ez_ycut":
         dims = (int(info["nx"]), 1, int(info["nz"]))
         # The sheet's y is the recorded SAMPLE INDEX times the cell size. With no
@@ -18775,6 +18857,10 @@ def run_web_vis(
             else:
                 # frac == 0: the stored capture itself, |.| for display only.
                 data = np.abs(lo_arr)
+            # Same rule as the boot sheets, on the LIVE window: a sample the
+            # window ignored must not be painted at the top of the bar. `vmin`
+            # is the page's own floor, kept current by _rebuild_sheets.
+            data, _masked = _vis_finite_buffer(data, vmin)
             try:
                 entry["grid"].point_data["ez_abs"] = np.ascontiguousarray(
                     data.ravel(order="F"), dtype=float

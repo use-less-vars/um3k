@@ -13,9 +13,13 @@ WHY TEXT AND AST, NEVER IMPORT. Importing ``server/poc_app.py`` builds a VTK
 plotter, a server and a dataset reader as a side effect; a syntax-level check
 needs none of that.
 
-WHY ``VIS_SHOW_EDGES`` MUST STAY A MODULE-LEVEL LITERAL ``True``. It is the
-box's own default, so it has to be a value a fresh session can bind to; a page
-whose default came from the runtime flag would have nothing to bind.
+WHY ``VIS_SHOW_EDGES`` MUST STAY A MODULE-LEVEL LITERAL. It is the box's own
+default, so it has to be a value a fresh session can bind to; a page whose
+default came from the runtime flag would have nothing to bind. Its VALUE moved
+from ``True`` to ``False`` on purpose - the ~212 hairline cell edges of a cut
+sheet read as a COMB laid over the field rather than as a grid under it - and
+the literal moved with it: the switch the reader owns is the Grid box below,
+not this default.
 """
 
 from __future__ import annotations
@@ -110,8 +114,15 @@ def _method_calls(fn: ast.FunctionDef, obj: str, attr: str) -> list[ast.Call]:
     ]
 
 
-def test_grid_default_is_still_a_module_level_literal_true() -> None:
-    """``VIS_SHOW_EDGES = True`` at module level: the box needs a value to bind."""
+def test_grid_default_is_a_module_level_literal_false() -> None:
+    """``VIS_SHOW_EDGES = False`` at module level: the box needs a value to bind.
+
+    MOVED, deliberately, with the code: the default used to be ``True`` and the
+    default mesh drew ~212 hairline cell edges over a cut sheet, which read as a
+    COMB over the field. The default is OFF; the switch the reader owns is the
+    Grid (cell edges) box, which still works because the box is bound to this
+    same name and ``_cell_edges_on`` ANDs the two together.
+    """
     tree = _tree()
     hits = [
         node
@@ -126,7 +137,12 @@ def test_grid_default_is_still_a_module_level_literal_true() -> None:
         "VIS_SHOW_EDGES must be assigned exactly once at module level, "
         f"found {len(hits)}"
     )
-    assert ast.literal_eval(hits[0].value) is True
+    assert ast.literal_eval(hits[0].value) is False, (
+        "VIS_SHOW_EDGES is not False: the default cell-edge mesh reads as a comb "
+        "laid over the cut sheet, and the grid the reader asked to see stays one "
+        "click away on the view panel's Grid box - a default that is ON is not "
+        "what the field is drawn with"
+    )
 
 
 def test_every_sheet_edge_decision_comes_from_the_one_helper() -> None:
