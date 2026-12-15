@@ -1455,3 +1455,37 @@ the repeatability study is `docs/design/repeatability_result_2026_12_14.md`,
 and the control-box mesh record is
 `docs/design/control_box_mesh_refinement_2026_12_14.md`.  The analysis logs
 under `out/` are gitignored and are not the record.
+
+## ERRATA 2026-12-15 (eleventh entry - TE round-8 ruling: the paired closure difference is the measurement object, common-mode cancellation is not assumed, paired mesh steps are finite-grid diagnostics only, no control-to-physical transfer, a two-session acquisition is accepted in principle and NOT authorised)
+
+Ruling filed verbatim at `docs/design/te_ruling_2026_12_15_repeatability_round8.md`; it answers `docs/design/te_query_round8_paired_resolution_basis_2026_12_15.md` (committed as `c1f70a7`), which asked Q1-Q6 after the sensitivity study `docs/design/repeatability_sensitivity_2026_12_15.md` (`196567c`). The ruling is BINDING; where this entry and the ruling differ, the ruling governs.
+
+### (a) The measurement object is the paired closure difference, taken within one session
+
+`Delta beta_closure(c) = beta_pec_box(c) - beta_open(c)`, with `c` a configuration. A strict configuration match means every specification field is identical between the two members -- box width, box height, dx, eps_r, substrate height, strip width, solver options and mode-selection rules -- except `spec.closure`. Production within the SAME recorded execution session (same environment, same recorded session block) is an additional evidence-quality requirement for primary evidence: a cross-session pair is historical or sensitivity evidence only.
+
+### (b) Common-mode cancellation is NOT assumed
+
+The sensitivity study already disproved it: three of the eleven paired closure-gap rows move between generations -- `+7.807443580531981e-11` (H4.0/W12.8, dx 0.4 mm), `+1.0155076779483352e-10` (H8.8/W6.4, dx 0.4 mm) and `-1.9554136088117957e-10` (H8.8/W9.6, dx 0.4 mm) rad/m. The paired quantity must be measured, not inferred from separate beta errors.
+
+### (c) Paired mesh steps are finite-grid diagnostics, not error bounds
+
+`M_{s,1}(c) = Delta beta_{s,c}(0.2) - Delta beta_{s,c}(0.4)` and `M_{s,2}(c) = Delta beta_{s,c}(0.1333) - Delta beta_{s,c}(0.2)` are accepted as finite-grid sensitivity measurements, not as continuum error bounds. No dx -> 0 extrapolation model is authorised as a governing model; the three-level ladder is to be reported as measured finite-grid evidence; the paired box-boundary perturbation is deferred. Any aggregation rule for a threshold must be frozen before acquisition, labelled empirical, and must not select the largest or smallest observed value post hoc.
+
+### (d) No control-to-physical transfer
+
+The six uniform-fill control combinations (eps_r 1.0 and 4.4, each at dx 0.4, 0.2 and 0.1333 mm) are identity control for their own configurations only; a control threshold may not be transferred to physical boxes. The anomalous eps_r 1.0, dx 0.1333 mm control gap `6.575405109288113e-09` rad/m remains a control result requiring the Q6.2 investigation; if it persists it is retained as a resolved control discrepancy and is not erased by raising a threshold.
+
+### (e) The two admissible scopes, and the control arm
+
+Scope A: all eleven exact physical closure-gap configurations at dx 0.4, 0.2 and 0.1333 mm, one complete same-session closure pair per dx per configuration, in two independently launched, fully recorded session blocks. Scope B: the same design limited to the three configurations that exhibited non-cancelling session variation (H4.0/W12.8, H8.8/W6.4, H8.8/W9.6, all at dx 0.4 mm); its conclusion applies to those three only. The six uniform-fill control combinations are a required control arm in both session blocks and do not substitute for physical boxes. W = 25.6 mm is required only if a stated conclusion is intended to cover it.
+
+### (f) Acquisition accepted in principle, NOT authorised; no solver run
+
+No run is authorised until a scope-specific preregistration is committed, hashed and reviewed. Evidence is admissible only if every required pair is complete, every non-closure specification field matches, and both session blocks retain raw records and provenance. Per configuration the report carries the two session-specific `Delta beta_closure` values, both paired mesh increments and the session difference at each dx. The set supports a stable empirical resolution assessment only where both sessions show a consistent refinement trend; if the trend changes sign, grows, or differs materially between sessions the configuration receives NOT YET ASSESSABLE and NOT a widened threshold. The round-8 permitted wording is: `|Delta beta_closure(c)| <= T_id(c)` -> "No closure difference resolved above the stated identity-resolution threshold at this configuration"; above the threshold -> "A closure difference is resolved above the stated identity-resolution threshold at this configuration". Exceeding the threshold is a result, not a failure.
+
+### (g) What is unchanged
+
+No numerical `T_id` is frozen; no resolved/unresolved classification is authorised; no universal floor exists; no solver-physics change; publication blocked. The record-count convention stands: 72 records on disk, 70 used, 2 skipped_budget. The tenth entry and the round-7 ruling stand in full: the bit-for-bit equality of the three repeat generations, the inter-session offset of the five baseline records written outside the bulk window, and the three-case thread arm as a footnote are unaffected by round 8.
+
+**No solver was run, no solver-physics decision is taken, and no measurement is withdrawn by this entry.**

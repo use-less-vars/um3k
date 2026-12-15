@@ -472,3 +472,30 @@ No numerical `T_id` is frozen, and no number may be invented. What the round-7 r
 ### 17.4 What is unchanged
 
 Nothing is published; publication remains BLOCKED. No solver-physics change is authorised. No further acquisition is authorised or required by this ruling. The four width-independence verdicts stand as measured-grid verdicts; the record-count convention remains 72 records on disk, 70 used, 2 skipped_budget; no route is selected and the routes are not averaged.
+
+## 18. TE ruling of 2026-12-15 (round 8) - the paired closure difference as the measurement object
+
+Ruling filed verbatim at `docs/design/te_ruling_2026_12_15_repeatability_round8.md` (round 8, answering `docs/design/te_query_round8_paired_resolution_basis_2026_12_15.md`). It is binding; this section records it and does not weaken it.
+
+### 18.1 Dispositions on Q1-Q6
+
+- Q1 configuration match: exact agreement in every specification field except `spec.closure`; same-session production is an additional evidence-quality requirement (a cross-session pair is historical or sensitivity evidence only).
+- Q2 common-mode cancellation: NOT assumed; the paired closure difference `Delta beta_closure(c) = beta_pec_box(c) - beta_open(c)` is the observable and is to be measured directly.
+- Q3 paired resolution basis: the paired mesh steps `M_{s,1}(c) = Delta beta_{s,c}(0.2) - Delta beta_{s,c}(0.4)` and `M_{s,2}(c) = Delta beta_{s,c}(0.1333) - Delta beta_{s,c}(0.2)` are ACCEPTED as finite-grid resolution diagnostics, not continuum error bounds; a paired dx-ladder extrapolation is NOT authorised as a governing model; the paired box-boundary perturbation is DEFERRED; any threshold-aggregation rule must be frozen before acquisition, labelled empirical, and not chosen post hoc.
+- Q4 control coverage: no transfer from the six uniform-fill control combinations (eps_r 1.0 and 4.4, each at dx 0.4, 0.2 and 0.1333 mm) to physical boxes; a basis for all eleven physical rows must cover all eleven.
+- Q5 acquisition design: dx 0.4, 0.2 and 0.1333 mm are required, so the 0.2 -> 0.1333 step is required; W = 25.6 mm is not required unless a conclusion covers it; two independently launched, fully recorded NEW session blocks are required, one solve per closure per dx per session, no three nominal repeats; two sessions are a limited empirical comparison, not a statistical guarantee.
+- Q6 prospective design: the two admissible scopes are Scope A (all eleven physical closure-gap configurations) and Scope B (the three that moved: H4.0/W12.8, H8.8/W6.4, H8.8/W9.6 at dx 0.4 mm), with the six control combinations as a required control arm in both blocks. The acquisition is ACCEPTED IN PRINCIPLE and NOT AUTHORISED: no solver run until a scope-specific preregistration is committed, hashed and reviewed.
+
+### 18.2 The anomalous fine-mesh control gap is an open control result
+
+`control_gap__eps1__dx0.1333mm` reads `6.575405109288113e-09` rad/m and remains visible; the Q6.2 checklist (spec match apart from closure; same recorded session and environment; mode-selection and candidate fields agree; reproduction in a second session; paired mesh sequence changes / persists / reverses) is the prescribed route. If it persists it is retained as a resolved control discrepancy and is not erased by raising a threshold.
+
+### 18.3 What the closure-gap rows of section 5 now mean, and what they do not
+
+The eleven closure-gap rows (baselines from `-1.5633077842972227` to `-35.10574585856375` rad/m) are a pair of measured betas per configuration; they are not an error bound and no threshold may be read off them. The sign convention of the sensitivity study applies wherever `Delta beta_closure` is quoted here: gap := `beta(pec_box) - beta(open)`; older scripts in this repository use the negative of that. Of the eleven rows eight are unchanged between generations and three move (`+7.807443580531981e-11`, `+1.0155076779483352e-10`, `-1.9554136088117957e-10` rad/m).
+
+The two `skipped_budget` records -- `open__W6.4mm_H8.8mm_dx0.1333mm` and `pec_box__W6.4mm_H8.8mm_dx0.1333mm`, status `skipped_budget`, result null, predicted n_dof 12755 and 12396, predicted memory 14.546 and 13.738 GB against the runner's default `--max-gb 12.0` -- belong to one of the three Scope-B configurations. That dx 0.1333 mm pair is required by any Scope A or Scope B acquisition and cannot be produced under the default gate.
+
+### 18.4 What is unchanged
+
+The four width-independence verdicts stand as measured-grid verdicts; no numerical `T_id` is frozen; no resolved/unresolved classification is authorised; no universal floor; the record-count convention remains 72 records on disk, 70 used, 2 skipped_budget; no solver-physics change; publication blocked. Section 17 stands in full.
