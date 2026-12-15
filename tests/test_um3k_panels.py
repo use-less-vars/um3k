@@ -747,7 +747,8 @@ RIGHT_CALLBACKS = (
 TAB_CLASSES = ("VTabs", "VTab", "VTabsWindow", "VTabsWindowItem")
 READOUT_ROWS = (
     "{{ structure_readout }}", "{{ t_label }}", "{{ mode_label }}",
-    "{{ phase_label }}", "{{ sample_label }}", "{{ scale_label }}",
+    "{{ phase_label }}", "{{ sample_label }}",
+    "{{ intersection_label }}", "{{ scale_label }}",
     "{{ velocity_label }}", "{{ velocity_note }}",
 )
 
@@ -800,14 +801,14 @@ def test_build_right_panel_builds_the_readout_strip_first():
 
     assert log[0] == ("callback", "html_div"), f"the column began with {log[0]!r}"
     strip = built["html_div"]
-    assert len(strip) == 10, f"the column made {len(strip)} html_div calls"
+    assert len(strip) == 11, f"the column made {len(strip)} html_div calls"
     rows = strip[1:]
-    assert len(rows) == 9, f"the strip holds {len(rows)} rows, not nine"
-    assert [row.args[0] for row in rows[:8]] == list(READOUT_ROWS), (
-        f"the readout rows are {[row.args[0] for row in rows[:8]]!r}"
+    assert len(rows) == 10, f"the strip holds {len(rows)} rows, not ten"
+    assert [row.args[0] for row in rows[:9]] == list(READOUT_ROWS), (
+        f"the readout rows are {[row.args[0] for row in rows[:9]]!r}"
     )
-    assert "solve runs on the HOST" in rows[8].args[0], (
-        f"the last row reads {rows[8].args[0]!r}"
+    assert "solve runs on the HOST" in rows[9].args[0], (
+        f"the last row reads {rows[9].args[0]!r}"
     )
 
 
@@ -822,8 +823,8 @@ def test_build_right_panel_loads_the_three_panels_before_any_tab():
     um3k_panels.build_right_panel(ctx)
 
     names = [name for kind, name in log if kind == "callback"]
-    assert names[10:13] == list(RIGHT_CALLBACKS[:3]), (
-        f"the loaders ran {names[10:15]!r}"
+    assert names[11:14] == list(RIGHT_CALLBACKS[:3]), (
+        f"the loaders ran {names[11:16]!r}"
     )
     first_tab = next(i for i, (kind, _n) in enumerate(log) if kind == "tab")
     loader_at = [i for i, entry in enumerate(log) if entry[1] in RIGHT_CALLBACKS[:3]]

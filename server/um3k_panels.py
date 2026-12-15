@@ -449,6 +449,10 @@ def build_right_panel(ctx) -> None:
         html_div("{{ mode_label }}")
         html_div("{{ phase_label }}")
         html_div("{{ sample_label }}")
+        # WHETHER THE TWO PLANES THAT CROSS ON SCREEN AGREE along their
+        # crossing line - written by _show from the panels' own painted
+        # buffers (see _intersection_verdict).
+        html_div("{{ intersection_label }}")
         html_div("{{ scale_label }}")
         html_div("{{ velocity_label }}")
         html_div("{{ velocity_note }}")

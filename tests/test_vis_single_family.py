@@ -327,11 +327,12 @@ def test_every_family_visibility_write_asks_the_helper():
     # set to ask before. Counted over CODE, not raw text: the docstrings that
     # explain this helper name it, and prose must not move a pin.
     total = _prose_free_source(source).count("_visible_families(")
-    assert total == 13, (
+    assert total == 14, (
         f"'_visible_families(' appears {total} time(s) in code: one "
         "definition, the six write sites (sheet loop, mode picture, quiver, "
         "two draw helpers, plane-bar pick), the camera latch's family set, "
-        "the plane bar's, the mode label, and the three title syncs."
+        "the plane bar's, the mode label, the three title syncs, and the "
+        "crossing verdict's own family set in _show."
     )
 
     # The sweep: no OTHER actor visibility write keeps a family opinion.

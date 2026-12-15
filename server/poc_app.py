@@ -10784,6 +10784,320 @@ def _sample_label(kind, lo, hi, frac, count, strict, planes_blended=False) -> st
     return text
 
 
+def _intersection_verdict(a, b, axis="x") -> str:
+    """Whether the TWO planes that CROSS on screen agree along their crossing.
+
+    Pure over two DESCRIPTORS, never over the plotter: each is a dict with
+    ``quantity`` (the name of what it shows, ``|E|`` or ``|Ez|``), ``origin``
+    and ``spacing`` (3-tuples in mm), ``step`` (the stored capture it shows, or
+    None), ``blended`` (True when it is a COMPOSITE of two captures) and
+    ``line`` (the 1-D samples it draws ALONG the crossing line, or None).
+
+    ``axis`` names the axis the crossing line runs along, and the grid
+    comparison is made on THAT axis alone: two orthogonal cuts of the same
+    lattice have different origins on the two axes they do not share, so
+    comparing all three would call every real crossing uncomparable.
+
+    Branches, in this order, and no claim that a branch did not make:
+
+    1. different quantities - nothing numeric is even attempted;
+    2. different origin or spacing on the crossing axis - the two grids do not
+       land on the same points (node vs cell centre), so no sample is shared;
+    3. different instant - one is a blend, or the two show different stored
+       steps;
+    4. same quantity, same grid, same instant, and BOTH lines given - the
+       measured max |delta|, the number of points and, when they differ, the
+       delta as a percentage of the peak;
+    5. anything else (one line not available, empty, mismatched length, or a
+       non-finite sample) - the empty string: no verdict rather than a
+       guessed one.
+    """
+    if not isinstance(a, dict) or not isinstance(b, dict):
+        return ""
+    qa = a.get("quantity")
+    qb = b.get("quantity")
+    if qa != qb:
+        return f"different quantities ({qa} vs {qb}) - not comparable"
+    idx = {"x": 0, "y": 1, "z": 2}.get(str(axis), 0)
+    try:
+        oa = float(a["origin"][idx])
+        ob = float(b["origin"][idx])
+        sa = float(a["spacing"][idx])
+        sb = float(b["spacing"][idx])
+    except Exception:  # noqa: BLE001 - a descriptor without a grid claims nothing
+        return ""
+    if not (
+        np.isclose(oa, ob, rtol=0.0, atol=1e-6)
+        and np.isclose(sa, sb, rtol=0.0, atol=1e-6)
+    ):
+        return "different grid anchoring (node vs cell centre) - not comparable"
+    if bool(a.get("blended")) or bool(b.get("blended")):
+        return "different instant (one is a blend) - not comparable"
+    step_a = a.get("step")
+    step_b = b.get("step")
+    if step_a != step_b:
+        return f"different instants (step {step_a} vs {step_b}) - not comparable"
+    la = a.get("line")
+    lb = b.get("line")
+    if la is None or lb is None:
+        return ""
+    la = np.asarray(la, dtype=float).ravel()
+    lb = np.asarray(lb, dtype=float).ravel()
+    if la.size < 1 or la.size != lb.size:
+        return ""
+    if not (bool(np.all(np.isfinite(la))) and bool(np.all(np.isfinite(lb)))):
+        return ""
+    delta = float(np.max(np.abs(la - lb)))
+    n = int(la.size)
+    peak = float(max(np.max(np.abs(la)), np.max(np.abs(lb)), 0.0))
+    if delta <= 1e-6 * max(peak, float(np.finfo(float).tiny)):
+        return f"planes agree at the crossing: max |delta| = {delta:.3g} on {n} points"
+    share = 100.0 * delta / (peak if peak > 0.0 else 1.0)
+    return (
+        f"planes do not agree at the crossing: max |delta| = {delta:.3g} "
+        f"on {n} points ({share:.3g}% of peak)"
+    )
+
+
+def _cut_panel_line(panel, axis="x"):
+    """The |E| samples ONE cut panel PAINTS along the crossing line, or None.
+
+    Read from the panel's own painted buffer, so the verdict speaks about what
+    is on screen and not about a second evaluation of the same field. VTK's
+    point order is x fastest, then y, then z, so the flat buffer of an
+    ``(nx, ny, nz)`` lattice reshapes to ``(nz, ny, nx)`` in C order and the
+    crossing line - the x row at this cut's own j and k - is one row of that
+    cube. Any surprise (no grid, no buffer, a size that does not match the
+    lattice) is None rather than a guess.
+    """
+    if str(axis) != "x" or not isinstance(panel, dict):
+        return None
+    grid = panel.get("grid")
+    if grid is None:
+        return None
+    try:
+        buf = np.asarray(
+            grid.point_data[CUT_PANEL_SCALARS], dtype=float
+        ).ravel()
+        nx, ny, nz = (int(d) for d in tuple(grid.dimensions))
+    except Exception:  # noqa: BLE001 - an unreadable panel claims nothing
+        return None
+    if nx < 1 or buf.size != nx * ny * nz:
+        return None
+    cube = buf.reshape(nz, ny, nx)
+    try:
+        if str(panel.get("axis")) == "y":
+            k = int(panel.get("k", 0))
+            if not 0 <= k < nz:
+                return None
+            return np.ascontiguousarray(cube[k, 0, :], dtype=float)
+        if str(panel.get("axis")) == "z":
+            j = int(panel.get("j", 0))
+            if not 0 <= j < ny:
+                return None
+            return np.ascontiguousarray(cube[0, j, :], dtype=float)
+    except Exception:  # noqa: BLE001 - no line rather than a wrong one
+        return None
+    return None
+
+
+def _cut_panel_descriptor(panel, step=None) -> dict:
+    """The descriptor :func:`_intersection_verdict` reads, for one |E| panel.
+
+    ``blended`` is the panel's OWN ``shown`` bracket (``lo, hi, t``, written by
+    ``_paint_field_layer``): a composite is claimed only where one was drawn.
+    """
+    shown = panel.get("shown") if isinstance(panel, dict) else None
+    lo = hi = None
+    frac = 0.0
+    if isinstance(shown, (tuple, list)) and len(shown) == 3:
+        try:
+            lo = int(shown[0])
+            hi = int(shown[1])
+            frac = float(shown[2])
+        except Exception:  # noqa: BLE001 - an unreadable bracket is not a blend
+            lo = hi = None
+            frac = 0.0
+    return {
+        "quantity": "|E|",
+        "origin": tuple(panel.get("origin") or (None, None, None)),
+        "spacing": tuple(panel.get("spacing") or (None, None, None)),
+        "step": step,
+        "blended": bool(lo is not None and hi is not None and hi != lo and frac > 0.0),
+        "line": _cut_panel_line(panel),
+    }
+
+
+def _plane_sheet_descriptor(entry, step=None, blended=False) -> dict:
+    """The descriptor for one |Ez| PLANE SHEET of the vis page.
+
+    No line: the sheet is a plane at its own cut, and where it meets an |E|
+    cut panel is a plane the verdict cannot read off the two grids, so it
+    claims nothing rather than measuring the wrong samples.
+    """
+    grid = entry.get("grid") if isinstance(entry, dict) else None
+    origin = spacing = None
+    if grid is not None:
+        try:
+            origin = tuple(float(v) for v in tuple(grid.origin))
+            spacing = tuple(float(v) for v in tuple(grid.spacing))
+        except Exception:  # noqa: BLE001 - a sheet without a grid claims nothing
+            origin = spacing = None
+    return {
+        "quantity": "|Ez|",
+        "origin": origin,
+        "spacing": spacing,
+        "step": step,
+        "blended": bool(blended),
+        "line": None,
+    }
+
+
+def _plane_sheet_crossing(a, b, axis="z"):
+    """The two ``|Ez|`` LINES the plane sheets draw where the two of them meet.
+
+    A y-cut sheet is an x-z plane at its recorded station; an x-cut sheet is a
+    y-z plane at its own cut. They meet along ONE z line - x = the x-cut,
+    y = the y-cut - so the two lines are read off the SAME z samples of a
+    node-anchored grid, which is the only comparison on this page that pits two
+    like quantities on one lattice. Every surprise (not those two shapes, a
+    buffer that is not the lattice, a cut that lands on no node of the other
+    sheet) is None: no line, and so no claim.
+    """
+    if str(axis) != "z" or not isinstance(a, dict) or not isinstance(b, dict):
+        return None
+    grids = {"a": a.get("grid"), "b": b.get("grid")}
+    if grids["a"] is None or grids["b"] is None:
+        return None
+    cubes = {}
+    try:
+        for name, grid in grids.items():
+            buf = np.asarray(grid.point_data["ez_abs"], dtype=float).ravel()
+            nx, ny, nz = (int(d) for d in tuple(grid.dimensions))
+            if nx < 1 or ny < 1 or nz < 1 or buf.size != nx * ny * nz:
+                return None
+            cubes[name] = {
+                "cube": buf.reshape(nz, ny, nx),
+                "origin": tuple(float(v) for v in tuple(grid.origin)),
+                "spacing": tuple(float(v) for v in tuple(grid.spacing)),
+                "dims": (nx, ny, nz),
+            }
+    except Exception:  # noqa: BLE001 - an unreadable sheet claims nothing
+        return None
+    xz = next((n for n, c in cubes.items() if c["dims"][1] == 1), None)
+    yz = next((n for n, c in cubes.items() if c["dims"][0] == 1), None)
+    if xz is None or yz is None or xz == yz:
+        return None
+    flat, tall = cubes[xz], cubes[yz]
+    try:
+        sp_x = flat["spacing"][0]
+        if sp_x == 0.0:
+            return None
+        i_x = int(round((tall["origin"][0] - flat["origin"][0]) / sp_x))
+        if not 0 <= i_x < flat["dims"][0]:
+            return None
+        if abs(flat["origin"][0] + i_x * sp_x - tall["origin"][0]) > 0.25 * abs(sp_x):
+            return None
+        sp_y = tall["spacing"][1]
+        if sp_y == 0.0:
+            return None
+        j_y = int(round((flat["origin"][1] - tall["origin"][1]) / sp_y))
+        if not 0 <= j_y < tall["dims"][1]:
+            return None
+        if abs(tall["origin"][1] + j_y * sp_y - flat["origin"][1]) > 0.25 * abs(sp_y):
+            return None
+    except Exception:  # noqa: BLE001 - no line rather than a wrong one
+        return None
+    lines = {
+        xz: np.ascontiguousarray(flat["cube"][:, 0, i_x], dtype=float),
+        yz: np.ascontiguousarray(tall["cube"][:, j_y, 0], dtype=float),
+    }
+    return lines["a"], lines["b"]
+
+
+def _crossing_verdict(
+    sheets,
+    handles,
+    mode,
+    info,
+    plane_blended=False,
+    volume_enabled=True,
+    families=None,
+    play_step=None,
+) -> str:
+    """PICK the two planes that cross on this frame and return the verdict.
+
+    WHAT IS COMPARED, in this order, and nothing else:
+
+    (a) BOTH plane families visible - a y-cut and an x-cut |Ez| sheet - measured
+        against each other along the z line they share: the same quantity on
+        the same node-anchored grid, so the delta is a real consistency check
+        (or the bracket says two different solver steps);
+    (b) else an |Ez| sheet against an |E| cut panel: different quantities, so
+        the caption says so and measures nothing;
+    (c) else the two |E| cut panels, which cross along the x line at this cut
+        position;
+    (d) else the empty string - no pair, no claim.
+
+    Pure over what it is handed (the sheets dict, the layer's handles, the
+    families on screen), so a test can stand a page's pair up without a
+    plotter: the only page detail it reads is ``_cut_panel_steps``, to name the
+    stored capture the panels show.
+    """
+    panels = []
+    if volume_enabled and isinstance(handles, dict):
+        layer = handles.get("volume_layer")
+        if isinstance(layer, dict):
+            panels = [
+                p for p in (layer.get("panels") or ()) if isinstance(p, dict)
+            ]
+    steps = _cut_panel_steps(info if isinstance(info, dict) else {})
+    panel_step = None
+    if panels and steps is not None:
+        shown = panels[0].get("shown")
+        lo = None
+        if isinstance(shown, (tuple, list)) and len(shown) == 3:
+            try:
+                lo = int(shown[0])
+            except Exception:  # noqa: BLE001 - no step rather than a wrong one
+                lo = None
+        if lo is not None and 0 <= lo < int(steps.size):
+            panel_step = int(steps[lo])
+    panel_descs = [
+        _cut_panel_descriptor(panel, panel_step) for panel in panels[:2]
+    ]
+    visible = None if families is None else set(families)
+    by_family = {}
+    if isinstance(sheets, dict):
+        for entry in sheets.values():
+            if not isinstance(entry, dict) or entry.get("grid") is None:
+                continue
+            family = entry.get("family")
+            if visible is not None and family not in visible:
+                continue
+            by_family.setdefault(str(family), entry)
+    sheet_y = by_family.get("ycut")
+    sheet_x = by_family.get("xcut")
+    if sheet_y is not None and sheet_x is not None:
+        # BOTH plane families on screen: two SHEETS, same quantity, same
+        # node-anchored grid, crossing along z. The one numeric case here.
+        desc_y = _plane_sheet_descriptor(sheet_y, play_step, plane_blended)
+        desc_x = _plane_sheet_descriptor(sheet_x, play_step, plane_blended)
+        lines = _plane_sheet_crossing(sheet_y, sheet_x, axis="z")
+        if lines is not None:
+            desc_y["line"], desc_x["line"] = lines
+        return _intersection_verdict(desc_y, desc_x, axis="z")
+    sheet = sheet_y if sheet_y is not None else sheet_x
+    if sheet is not None and panel_descs:
+        return _intersection_verdict(
+            _plane_sheet_descriptor(sheet, play_step, plane_blended),
+            panel_descs[0],
+        )
+    if len(panel_descs) == 2:
+        return _intersection_verdict(panel_descs[0], panel_descs[1])
+    return ""
+
+
 def _paint_field_layer(
     entry: dict, volume, steps, position, fallback=None, strict=False
 ) -> bool:
@@ -16969,6 +17283,11 @@ def run_web_vis(
     # (server/um3k_panels.py).
     state.sample_label = ""
 
+    # WHETHER THE TWO PLANES THAT CROSS ON SCREEN AGREE at the crossing, written
+    # by ``_show`` from the panels' OWN painted buffers and rendered beside
+    # sample_label (server/um3k_panels.py). Empty until a page says something.
+    state.intersection_label = ""
+
     # HOW FAR THE |E| VOLUME IS SEEN THROUGH, asked of the ONE reader rather than
     # taken from the module constant, for the same reason the box beside it asks
     # ``_volume_layer_enabled`` at EMIT time: the control must start telling the
@@ -18549,6 +18868,24 @@ def run_web_vis(
             # volume still costs exactly the one render below.
             _volume_layer_drop()
         _timing_mark("layer_end")
+        # WHETHER THE TWO PLANES THAT CROSS ON SCREEN AGREE, measured on what was
+        # just painted and written BEFORE the push below, so the sentence in the
+        # readout belongs to THIS frame (the panels' buffers hold the frame the
+        # layer above painted, not the one before it).
+        state.intersection_label = _crossing_verdict(
+            sheets,
+            handles,
+            mode,
+            info,
+            plane_blended,
+            volume_enabled=_volume_layer_enabled(),
+            families=_visible_families(mode),
+            play_step=(
+                None
+                if timeline is None
+                else int(timeline.steps[timeline.clamp(index)])
+            ),
+        )
         # ONE draw and ONE push per tick, decided in one place: a trame view
         # that pushes from its own render callback must not be pushed again
         # (see _tick_render_and_push).
