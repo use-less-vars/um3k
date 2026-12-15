@@ -1489,3 +1489,21 @@ No run is authorised until a scope-specific preregistration is committed, hashed
 No numerical `T_id` is frozen; no resolved/unresolved classification is authorised; no universal floor exists; no solver-physics change; publication blocked. The record-count convention stands: 72 records on disk, 70 used, 2 skipped_budget. The tenth entry and the round-7 ruling stand in full: the bit-for-bit equality of the three repeat generations, the inter-session offset of the five baseline records written outside the bulk window, and the three-case thread arm as a footnote are unaffected by round 8.
 
 **No solver was run, no solver-physics decision is taken, and no measurement is withdrawn by this entry.**
+
+## ERRATA 2026-12-15 (twelfth entry - Scope-B two-session preregistration submitted for TE review: 30 keys, 60 solves, DRAFT, NOT AUTHORISED)
+
+Preregistration filed at `docs/design/preregistration_paired_two_session_scopeB_2026_12_15.md` (489 lines, commit `1f43e07`), with its normative configuration manifest `docs/design/preregistration_paired_two_session_scopeB_2026_12_15.configs.csv` (30 rows = 30 keys, full 16-hex-digit `spec_hash` per key). Status: **DRAFT, SUBMITTED FOR TE REVIEW, NOT AUTHORISED.** No run has been launched and none may be until the TE reviews and authorises it.
+
+### (a) What it proposes
+
+Scope B plus the six-combination uniform-fill control arm: 3 physical boxes (W12.8/H4.0, W6.4/H8.8, W9.6/H8.8 mm) x dx 0.4 / 0.2 / 0.1333 mm x closures open / pec_box = 18 physical keys, plus 12 control keys (W6.4/H2.4 mm, eps_r 1.0 and 4.4) = 30 keys, in two independently launched session blocks `s1` and `s2` with fresh output directories, so 60 solves. Predicted wall 43.60 h per block, 87.2 h for both blocks and roughly 50 h real against the 1.55-1.85x wall over-prediction; largest predicted 32.586 GB, so `--max-gb 48` is frozen. The alternative, Scope A, is tabulated for the TE: 66 keys per block, 755.8 h predicted for two blocks, largest predicted 129.8 GB. Section 13 of the document lists the six points put to the TE for decision.
+
+### (b) What it freezes
+
+The six round-8 item headings in document order: the configuration list and the seven per-record matching checks (including `mode2d_dense_max == 1e9` and `result.n_dof == predicted_n_dof`); the two session blocks with recorded environment, the four BLAS thread variables pinned to 1, and provenance (`repo_head`, prereg / ruling / runner / driver sha256, per-record sha256 list, failures); closure-pair execution and retention, with raw records kept gitignored and only the fingerprint list committed; the paired quantity `Delta beta_{s,c}(dx)` and the two paired mesh steps; separate reporting of mesh changes and session changes `S(c,dx)`; and missing / failed / mismatched handling (NOT admissible, reported NOT DETERMINED, never re-solved to hide a value). The round-8 acceptance criterion is quoted verbatim. No T_id, no aggregation rule, no dx extrapolation, no boundary correction, no control-to-physical transfer; the Q6.1 threshold statements are recorded as NOT usable because no `T_id(c)` is frozen.
+
+### (c) What is unchanged
+
+No solver was run; no solver code changed; no record added or withdrawn; the record-count convention stands (72 records on disk, 70 used, 2 skipped_budget); publication remains BLOCKED; the eleventh entry and the round-8 ruling stand in full.
+
+**No solver was run, no solver-physics decision is taken, and no measurement is withdrawn by this entry.**
