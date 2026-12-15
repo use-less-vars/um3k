@@ -21457,22 +21457,6 @@ def run_web_vis(
             print(
                 f"[poc_app] cell edge toggle unavailable: {exc}", file=sys.stderr
             )
-        # THE BLEND SWITCH: the one box on this page that decides WHAT THE DATA
-        # IS rather than how it is drawn. Same (state_name, default) binding as
-        # the three above; OFF at boot, so a page that never touches it shows
-        # stored captures only.
-        try:
-            checkbox_cls(
-                v_model=("strict_stored", False),
-                label="stored captures only (no blend)",
-                hide_details=True,
-                style="padding: 2px 0;",
-            )
-        except Exception as exc:  # noqa: BLE001 - a toggle is never the page
-            print(
-                f"[poc_app] strict stored toggle unavailable: {exc}",
-                file=sys.stderr,
-            )
 
         # The substrate's opacity. A SLIDER and not a box: the slab is drawn over
         # the field it annotates, so how far it is seen THROUGH is a matter of
@@ -21542,7 +21526,8 @@ def run_web_vis(
             print(f"[poc_app] plane note unavailable: {exc}", file=sys.stderr)
 
     def _emit_volume_layer_controls() -> None:
-        """The |E| volume's two controls: the box that turns it on, its opacity.
+        """The |E| volume's three controls: the box that turns it on, the blend
+        switch beside it, its opacity.
 
         SPLIT OUT of :func:`_emit_vector_toggle` rather than left beside it, and
         that split IS the fix: the right column's tabs hide four of the five
@@ -21590,6 +21575,29 @@ def run_web_vis(
             except Exception as exc:  # noqa: BLE001 - a toggle is never the page
                 print(
                     f"[poc_app] volume layer toggle unavailable: {exc}",
+                    file=sys.stderr,
+                )
+        # ... and WHAT THE DATA IS, immediately after the box that shows it: the
+        # blend switch deciding whether the sample on screen is ONE stored
+        # capture or a composite of two. MOVED here from
+        # :func:`_emit_vector_toggle`, where it rode inside the Modes tab - a
+        # reader who never selected that tab (the operator, on the |E| volume
+        # page) never saw it, which is the very defect that split this function
+        # out. ONE emit per page: the old site is DELETED, and this block is
+        # called in both the tabbed and the no-VTabs layout. Same
+        # (state_name, default) binding as the box above; OFF at boot, so a page
+        # that never touches it shows stored captures only.
+        if checkbox_cls is not None:
+            try:
+                checkbox_cls(
+                    v_model=("strict_stored", False),
+                    label="stored captures only (no blend)",
+                    hide_details=True,
+                    style="padding: 2px 0;",
+                )
+            except Exception as exc:  # noqa: BLE001 - a toggle is never the page
+                print(
+                    f"[poc_app] strict stored toggle unavailable: {exc}",
                     file=sys.stderr,
                 )
         # ... and HOW FAR IT IS SEEN THROUGH, beside the box that asks for it.
