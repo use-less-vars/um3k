@@ -358,3 +358,43 @@ Observation, also diagnostic: for all 4 of these keys the recorded `record.resul
 
 An earlier working note on this incident stated that **four** commits fell between the two recorded heads, touching 15 changed paths. That count is wrong and is corrected here. The verified range `194d0f8e..aee98275` contains **eight** commits, all listed in §5, with 22 changed-path entries over 16 unique paths (15 unique paths once the `docs/kb/` note in `c8067675` is excluded). The four UI commits named in the earlier note — `04b7afc2`, `145f02ff`, `87b90f63`, `aee98275` — account for 13 changed-path entries over 11 unique paths, not 15. The earlier figure is superseded by §5 of this document; no other statement in the earlier note is affected, and nothing above this entry has been edited.
 
+## Appendix A — git EOL normalisation of the archived CSV (appended 2026-12-16)
+
+This appendix records a git EOL-normalisation artefact affecting the archived analyser output. It changes nothing above this line; the entry is appended, as §15 requires.
+
+### A.1 What git reported at commit time
+
+When the archive `docs/design/paired_scopeB_aborted_2026_12_16/` was committed (commit `2c0abb1`), git printed:
+
+```text
+warning: in the working copy of 'docs/design/paired_scopeB_aborted_2026_12_16/paired_scopeB_analysis.csv', CRLF will be replaced by LF the next time Git touches it
+```
+
+### A.2 Verification without git
+
+Verification was performed without a git binary: git blob oids were recomputed from the on-disk bytes as `sha1('blob <len>\0' + bytes)` and compared against the HEAD blob oids reported by `git ls-tree -r HEAD`.
+
+| File | On-disk bytes | On-disk sha256 | CRLF | HEAD blob oid | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| `analyser_stdout.txt` | 3785 | `5ee6c402aae26e8d22b3494502583ac9906d9ebb075a4ad95faecb5d51c8a152` | 0 | `7cef12bb3a4af4171f26fe57a5ce68eaeb303654` = raw bytes | VERBATIM |
+| `paired_scopeB_analysis.md` | 35969 | `a28d0ce504ac8c803c0d6de1cd4734890fa5977a9bf34a870d519b0dea75b449` | 0 | `99b576523e3d12f806f7c9502b5ceb204fdf906c` = raw bytes | VERBATIM |
+| `paired_scopeB_checks.json` | 52002 | `21cd621caa0e6cd7d092cb7afee8ce7f36c9d78f8277490bcdd87a3bebdab105` | 0 | `9bd79e114fff762ffb85c89232d1dae799f58a37` = raw bytes | VERBATIM |
+| `paired_scopeB_analysis.csv` | 2559 | `b2069b706aedaa1003759748b962a9edd509c458548010289737d42add23c311` | 6 | `0692f88afdb89813dba324264d406b2001560fdb` = LF-normalised bytes | NORMALISED |
+
+`paired_scopeB_analysis.csv`, in detail:
+
+- **On disk** (as written by the analyser, and the bytes whose sha256 the body of this report quotes in §10.1): 2559 B, sha256 `b2069b706aedaa1003759748b962a9edd509c458548010289737d42add23c311`, 6 CRLF pairs, 0 lone CR. Its raw git blob oid would be `2dd4bc6c0dd122e710960a807bcfd9baa929fed5`.
+- **Blob actually stored in `2c0abb1`**: `0692f88afdb89813dba324264d406b2001560fdb` = the same bytes with the 6 CRLF pairs collapsed to LF — 2553 B, sha256 `2f6870f948f68ff7ab4f13308d5837c63337f58ce531df741f994c685d9d27ca`.
+- Verdict: **NORMALISED** (CRLF → LF at staging time), not verbatim.
+
+### A.3 Consequence
+
+The on-disk file `b2069b70…` is the authoritative analyser artefact and is unchanged. But a checkout of the blob committed in `2c0abb1` yields the LF-normalised 2553 B variant, which does **not** hash to `b2069b70…`. No `.gitattributes` existed anywhere in the tree, and the repository `.git/config` is not visible from the container, so the exact mechanism that performed the normalisation is not observable in-tree. The other three archive files were unaffected: they contain no CRLF and their stored blobs equal their on-disk bytes.
+
+### A.4 Remediation (same follow-up commit)
+
+1. Added `docs/design/paired_scopeB_aborted_2026_12_16/.gitattributes` containing `* -text`, so that no file in this archive directory is ever EOL-normalised.
+2. The CSV was re-staged from disk, so that the stored blob becomes `2dd4bc6c0dd122e710960a807bcfd9baa929fed5` (raw CRLF bytes, 2559 B, sha256 `b2069b70…`), making a checkout of the archive byte-identical to the analyser output.
+3. This appendix was appended.
+
+Nothing else in the archive changed. Both hash pairs are recorded here so that the archive is verifiable either way.

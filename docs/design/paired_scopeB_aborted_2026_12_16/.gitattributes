@@ -1,0 +1,2 @@
+# archive bytes must be preserved verbatim: never EOL-normalise anything in this directory
+* -text
