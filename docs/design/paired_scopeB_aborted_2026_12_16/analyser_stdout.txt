@@ -1,0 +1,32 @@
+Scope-B paired acquisition analysis (pairedB)
+  paired-dir: tools/host/mode_convergence/out/paired/pairedB
+  manifest  : docs/design/preregistration_paired_two_session_scopeB_2026_12_15.configs.csv
+  Level-1 verdict: FAIL  (57 failure(s))
+    [PASS] check  1: manifest match (spec / spec_hash / case_key rebuilt from the manifest row)
+    [PASS] check  2: retained-file sha256 (records, attempts, failures re-hashed on disk)
+    [PASS] check  3: existence of every artefact named in attempts and failures
+    [PASS] check  4: timestamps inside block and incarnation windows; incarnation ordering
+    [PASS] check  5: mode2d_dense_max == 1e9 in every ok record and every ok attempt
+    [PASS] check  6: result.n_dof == manifest predicted_n_dof for every ok record
+    [FAIL] check  7: pair closure: both closures usable and specs agree outside 'closure'  (26 failure(s))
+    [FAIL] check  8: both blocks completed == true  (1 failure(s))
+    [FAIL] check  9: cross-block identity (env, repo_head, sources, source_tree)  (4 failure(s))
+    [PASS] check 10: on-disk identity now (runner, driver, analyser, solver, package, extensions)
+    [FAIL] check 11: per-block structural + admission consistency (schema/tag/keys/gate/hashes/attempts)  (26 failure(s))
+  block s1: completed=True usable=30 gated=0 missing=0
+  block s2: completed=False usable=4 gated=0 missing=26
+  Level-2 rows: 5 geometry rows / 5 pairing units; resolution_status = 'NOT ASSESSED (deferred to TE review)'
+  written: tools/host/mode_convergence/out/paired/pairedB/analysis/paired_scopeB_analysis.md
+  written: tools/host/mode_convergence/out/paired/pairedB/analysis/paired_scopeB_analysis.csv
+  written: tools/host/mode_convergence/out/paired/pairedB/analysis/paired_scopeB_checks.json
+  first failures:
+    - check 7 [pec_box__W12.8mm_H4.0mm_dx0.1333mm]: block s2 unit arm=scopeB_physical W=12.8 H=4.0 dx=0.1333 eps=4.4 uniform=- guard=-: closure open key open__W12.8mm_H4.0mm_dx0.1333mm has no records entry
+    - check 7 [pec_box__W12.8mm_H4.0mm_dx0.1333mm]: block s2 unit arm=scopeB_physical W=12.8 H=4.0 dx=0.1333 eps=4.4 uniform=- guard=-: closure pec_box key pec_box__W12.8mm_H4.0mm_dx0.1333mm has no records entry
+    - check 7 [pec_box__W6.4mm_H8.8mm_dx0.4mm]: block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-: closure open key open__W6.4mm_H8.8mm_dx0.4mm has no records entry
+    - check 7 [pec_box__W6.4mm_H8.8mm_dx0.4mm]: block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-: closure pec_box key pec_box__W6.4mm_H8.8mm_dx0.4mm has no records entry
+    - check 7 [pec_box__W6.4mm_H8.8mm_dx0.2mm]: block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-: closure open key open__W6.4mm_H8.8mm_dx0.2mm has no records entry
+    - check 7 [pec_box__W6.4mm_H8.8mm_dx0.2mm]: block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-: closure pec_box key pec_box__W6.4mm_H8.8mm_dx0.2mm has no records entry
+    - check 7 [pec_box__W6.4mm_H8.8mm_dx0.1333mm]: block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-: closure open key open__W6.4mm_H8.8mm_dx0.1333mm has no records entry
+    - check 7 [pec_box__W6.4mm_H8.8mm_dx0.1333mm]: block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-: closure pec_box key pec_box__W6.4mm_H8.8mm_dx0.1333mm has no records entry
+    - check 7 [pec_box__W9.6mm_H8.8mm_dx0.4mm]: block s2 unit arm=scopeB_physical W=9.6 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-: closure open key open__W9.6mm_H8.8mm_dx0.4mm has no records entry
+    - check 7 [pec_box__W9.6mm_H8.8mm_dx0.4mm]: block s2 unit arm=scopeB_physical W=9.6 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-: closure pec_box key pec_box__W9.6mm_H8.8mm_dx0.4mm has no records entry

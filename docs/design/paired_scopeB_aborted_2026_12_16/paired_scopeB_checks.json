@@ -1,0 +1,1526 @@
+{
+ "level1": {
+  "checks": [
+   {
+    "check": 1,
+    "details": [],
+    "failure_count": 0,
+    "status": "PASS",
+    "title": "manifest match (spec / spec_hash / case_key rebuilt from the manifest row)"
+   },
+   {
+    "check": 2,
+    "details": [],
+    "failure_count": 0,
+    "status": "PASS",
+    "title": "retained-file sha256 (records, attempts, failures re-hashed on disk)"
+   },
+   {
+    "check": 3,
+    "details": [],
+    "failure_count": 0,
+    "status": "PASS",
+    "title": "existence of every artefact named in attempts and failures"
+   },
+   {
+    "check": 4,
+    "details": [],
+    "failure_count": 0,
+    "status": "PASS",
+    "title": "timestamps inside block and incarnation windows; incarnation ordering"
+   },
+   {
+    "check": 5,
+    "details": [],
+    "failure_count": 0,
+    "status": "PASS",
+    "title": "mode2d_dense_max == 1e9 in every ok record and every ok attempt"
+   },
+   {
+    "check": 6,
+    "details": [],
+    "failure_count": 0,
+    "status": "PASS",
+    "title": "result.n_dof == manifest predicted_n_dof for every ok record"
+   },
+   {
+    "check": 7,
+    "details": [
+     "block s1 unit arm=scopeB_physical W=12.8 H=4.0 dx=0.4 eps=4.4 uniform=- guard=-: both closures usable; specs agree outside 'closure'",
+     "block s2 unit arm=scopeB_physical W=12.8 H=4.0 dx=0.4 eps=4.4 uniform=- guard=-: both closures usable; specs agree outside 'closure'",
+     "block s1 unit arm=scopeB_physical W=12.8 H=4.0 dx=0.2 eps=4.4 uniform=- guard=-: both closures usable; specs agree outside 'closure'",
+     "block s2 unit arm=scopeB_physical W=12.8 H=4.0 dx=0.2 eps=4.4 uniform=- guard=-: both closures usable; specs agree outside 'closure'",
+     "block s1 unit arm=scopeB_physical W=12.8 H=4.0 dx=0.1333 eps=4.4 uniform=- guard=-: both closures usable; specs agree outside 'closure'",
+     "FAIL: block s2 unit arm=scopeB_physical W=12.8 H=4.0 dx=0.1333 eps=4.4 uniform=- guard=-: closure open key open__W12.8mm_H4.0mm_dx0.1333mm has no records entry",
+     "FAIL: block s2 unit arm=scopeB_physical W=12.8 H=4.0 dx=0.1333 eps=4.4 uniform=- guard=-: closure pec_box key pec_box__W12.8mm_H4.0mm_dx0.1333mm has no records entry",
+     "block s1 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-: both closures usable; specs agree outside 'closure'",
+     "FAIL: block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-: closure open key open__W6.4mm_H8.8mm_dx0.4mm has no records entry",
+     "FAIL: block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-: closure pec_box key pec_box__W6.4mm_H8.8mm_dx0.4mm has no records entry",
+     "block s1 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-: both closures usable; specs agree outside 'closure'",
+     "FAIL: block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-: closure open key open__W6.4mm_H8.8mm_dx0.2mm has no records entry",
+     "FAIL: block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-: closure pec_box key pec_box__W6.4mm_H8.8mm_dx0.2mm has no records entry",
+     "block s1 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-: both closures usable; specs agree outside 'closure'",
+     "FAIL: block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-: closure open key open__W6.4mm_H8.8mm_dx0.1333mm has no records entry",
+     "... (+28 more details; see the full failures list)"
+    ],
+    "failure_count": 26,
+    "status": "FAIL",
+    "title": "pair closure: both closures usable and specs agree outside 'closure'"
+   },
+   {
+    "check": 8,
+    "details": [
+     "FAIL: block s2: completed is False (must be true)"
+    ],
+    "failure_count": 1,
+    "status": "FAIL",
+    "title": "both blocks completed == true"
+   },
+   {
+    "check": 9,
+    "details": [
+     "FAIL: block s2: source_tree.clean_tracked_end is None (must be true)",
+     "FAIL: block s2: source_tree.per_case_recheck_ok is None (must be true)",
+     "FAIL: block s2: source_tree.hashes_start != hashes_end: fields only in left: ['analyser', 'compiled_extensions', 'driver', 'package_digest', 'runner', 'solver']",
+     "FAIL: repo_head differs between s1 ('1c0c1510e9d26b784772dd8ae724d9c6f84c2140') and s2 ('aee98275b392efd057e3ff513d62eb15ea80e71c')"
+    ],
+    "failure_count": 4,
+    "status": "FAIL",
+    "title": "cross-block identity (env, repo_head, sources, source_tree)"
+   },
+   {
+    "check": 10,
+    "details": [],
+    "failure_count": 0,
+    "status": "PASS",
+    "title": "on-disk identity now (runner, driver, analyser, solver, package, extensions)"
+   },
+   {
+    "check": 11,
+    "details": [
+     "FAIL: block s2: key MISSING (NOT DETERMINED): no records entry",
+     "FAIL: block s2: key MISSING (NOT DETERMINED): no records entry",
+     "FAIL: block s2: key MISSING (NOT DETERMINED): no records entry",
+     "FAIL: block s2: key MISSING (NOT DETERMINED): no records entry",
+     "FAIL: block s2: key MISSING (NOT DETERMINED): no records entry",
+     "FAIL: block s2: key MISSING (NOT DETERMINED): no records entry",
+     "FAIL: block s2: key MISSING (NOT DETERMINED): no records entry",
+     "FAIL: block s2: key MISSING (NOT DETERMINED): no records entry",
+     "FAIL: block s2: key MISSING (NOT DETERMINED): no records entry",
+     "FAIL: block s2: key MISSING (NOT DETERMINED): no records entry",
+     "FAIL: block s2: key MISSING (NOT DETERMINED): no records entry",
+     "FAIL: block s2: key MISSING (NOT DETERMINED): no records entry",
+     "FAIL: block s2: key MISSING (NOT DETERMINED): no records entry",
+     "FAIL: block s2: key MISSING (NOT DETERMINED): no records entry",
+     "FAIL: block s2: key MISSING (NOT DETERMINED): no records entry",
+     "... (+11 more details; see the full failures list)"
+    ],
+    "failure_count": 26,
+    "status": "FAIL",
+    "title": "per-block structural + admission consistency (schema/tag/keys/gate/hashes/attempts)"
+   }
+  ],
+  "failures": [
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=scopeB_physical W=12.8 H=4.0 dx=0.1333 eps=4.4 uniform=- guard=-: closure open key open__W12.8mm_H4.0mm_dx0.1333mm has no records entry",
+    "key": "pec_box__W12.8mm_H4.0mm_dx0.1333mm"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=scopeB_physical W=12.8 H=4.0 dx=0.1333 eps=4.4 uniform=- guard=-: closure pec_box key pec_box__W12.8mm_H4.0mm_dx0.1333mm has no records entry",
+    "key": "pec_box__W12.8mm_H4.0mm_dx0.1333mm"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-: closure open key open__W6.4mm_H8.8mm_dx0.4mm has no records entry",
+    "key": "pec_box__W6.4mm_H8.8mm_dx0.4mm"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-: closure pec_box key pec_box__W6.4mm_H8.8mm_dx0.4mm has no records entry",
+    "key": "pec_box__W6.4mm_H8.8mm_dx0.4mm"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-: closure open key open__W6.4mm_H8.8mm_dx0.2mm has no records entry",
+    "key": "pec_box__W6.4mm_H8.8mm_dx0.2mm"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-: closure pec_box key pec_box__W6.4mm_H8.8mm_dx0.2mm has no records entry",
+    "key": "pec_box__W6.4mm_H8.8mm_dx0.2mm"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-: closure open key open__W6.4mm_H8.8mm_dx0.1333mm has no records entry",
+    "key": "pec_box__W6.4mm_H8.8mm_dx0.1333mm"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=scopeB_physical W=6.4 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-: closure pec_box key pec_box__W6.4mm_H8.8mm_dx0.1333mm has no records entry",
+    "key": "pec_box__W6.4mm_H8.8mm_dx0.1333mm"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=scopeB_physical W=9.6 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-: closure open key open__W9.6mm_H8.8mm_dx0.4mm has no records entry",
+    "key": "pec_box__W9.6mm_H8.8mm_dx0.4mm"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=scopeB_physical W=9.6 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-: closure pec_box key pec_box__W9.6mm_H8.8mm_dx0.4mm has no records entry",
+    "key": "pec_box__W9.6mm_H8.8mm_dx0.4mm"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=scopeB_physical W=9.6 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-: closure open key open__W9.6mm_H8.8mm_dx0.2mm has no records entry",
+    "key": "pec_box__W9.6mm_H8.8mm_dx0.2mm"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=scopeB_physical W=9.6 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-: closure pec_box key pec_box__W9.6mm_H8.8mm_dx0.2mm has no records entry",
+    "key": "pec_box__W9.6mm_H8.8mm_dx0.2mm"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=scopeB_physical W=9.6 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-: closure open key open__W9.6mm_H8.8mm_dx0.1333mm has no records entry",
+    "key": "pec_box__W9.6mm_H8.8mm_dx0.1333mm"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=scopeB_physical W=9.6 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-: closure pec_box key pec_box__W9.6mm_H8.8mm_dx0.1333mm has no records entry",
+    "key": "pec_box__W9.6mm_H8.8mm_dx0.1333mm"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=control W=6.4 H=2.4 dx=0.4 eps=1.0 uniform=1.0 guard=false: closure open key open__W6.4mm_H2.4mm_dx0.4mm__eps1_uniform has no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.4mm__eps1_uniform"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=control W=6.4 H=2.4 dx=0.4 eps=1.0 uniform=1.0 guard=false: closure pec_box key pec_box__W6.4mm_H2.4mm_dx0.4mm__eps1_uniform has no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.4mm__eps1_uniform"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=control W=6.4 H=2.4 dx=0.2 eps=1.0 uniform=1.0 guard=false: closure open key open__W6.4mm_H2.4mm_dx0.2mm__eps1_uniform has no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.2mm__eps1_uniform"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=control W=6.4 H=2.4 dx=0.2 eps=1.0 uniform=1.0 guard=false: closure pec_box key pec_box__W6.4mm_H2.4mm_dx0.2mm__eps1_uniform has no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.2mm__eps1_uniform"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=control W=6.4 H=2.4 dx=0.1333 eps=1.0 uniform=1.0 guard=false: closure open key open__W6.4mm_H2.4mm_dx0.1333mm__eps1_uniform has no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.1333mm__eps1_uniform"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=control W=6.4 H=2.4 dx=0.1333 eps=1.0 uniform=1.0 guard=false: closure pec_box key pec_box__W6.4mm_H2.4mm_dx0.1333mm__eps1_uniform has no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.1333mm__eps1_uniform"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=control W=6.4 H=2.4 dx=0.4 eps=4.4 uniform=4.4 guard=false: closure open key open__W6.4mm_H2.4mm_dx0.4mm__eps4.4_uniform has no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.4mm__eps4.4_uniform"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=control W=6.4 H=2.4 dx=0.4 eps=4.4 uniform=4.4 guard=false: closure pec_box key pec_box__W6.4mm_H2.4mm_dx0.4mm__eps4.4_uniform has no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.4mm__eps4.4_uniform"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=control W=6.4 H=2.4 dx=0.2 eps=4.4 uniform=4.4 guard=false: closure open key open__W6.4mm_H2.4mm_dx0.2mm__eps4.4_uniform has no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.2mm__eps4.4_uniform"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=control W=6.4 H=2.4 dx=0.2 eps=4.4 uniform=4.4 guard=false: closure pec_box key pec_box__W6.4mm_H2.4mm_dx0.2mm__eps4.4_uniform has no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.2mm__eps4.4_uniform"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=control W=6.4 H=2.4 dx=0.1333 eps=4.4 uniform=4.4 guard=false: closure open key open__W6.4mm_H2.4mm_dx0.1333mm__eps4.4_uniform has no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.1333mm__eps4.4_uniform"
+   },
+   {
+    "check": 7,
+    "detail": "block s2 unit arm=control W=6.4 H=2.4 dx=0.1333 eps=4.4 uniform=4.4 guard=false: closure pec_box key pec_box__W6.4mm_H2.4mm_dx0.1333mm__eps4.4_uniform has no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.1333mm__eps4.4_uniform"
+   },
+   {
+    "check": 8,
+    "detail": "block s2: completed is False (must be true)",
+    "key": null
+   },
+   {
+    "check": 9,
+    "detail": "block s2: source_tree.clean_tracked_end is None (must be true)",
+    "key": null
+   },
+   {
+    "check": 9,
+    "detail": "block s2: source_tree.per_case_recheck_ok is None (must be true)",
+    "key": null
+   },
+   {
+    "check": 9,
+    "detail": "block s2: source_tree.hashes_start != hashes_end: fields only in left: ['analyser', 'compiled_extensions', 'driver', 'package_digest', 'runner', 'solver']",
+    "key": null
+   },
+   {
+    "check": 9,
+    "detail": "repo_head differs between s1 ('1c0c1510e9d26b784772dd8ae724d9c6f84c2140') and s2 ('aee98275b392efd057e3ff513d62eb15ea80e71c')",
+    "key": null
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "open__W12.8mm_H4.0mm_dx0.1333mm"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "pec_box__W12.8mm_H4.0mm_dx0.1333mm"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "open__W6.4mm_H8.8mm_dx0.4mm"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "pec_box__W6.4mm_H8.8mm_dx0.4mm"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "open__W6.4mm_H8.8mm_dx0.2mm"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "pec_box__W6.4mm_H8.8mm_dx0.2mm"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "open__W6.4mm_H8.8mm_dx0.1333mm"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "pec_box__W6.4mm_H8.8mm_dx0.1333mm"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "open__W9.6mm_H8.8mm_dx0.4mm"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "pec_box__W9.6mm_H8.8mm_dx0.4mm"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "open__W9.6mm_H8.8mm_dx0.2mm"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "pec_box__W9.6mm_H8.8mm_dx0.2mm"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "open__W9.6mm_H8.8mm_dx0.1333mm"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "pec_box__W9.6mm_H8.8mm_dx0.1333mm"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "open__W6.4mm_H2.4mm_dx0.4mm__eps1_uniform"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.4mm__eps1_uniform"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "open__W6.4mm_H2.4mm_dx0.2mm__eps1_uniform"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.2mm__eps1_uniform"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "open__W6.4mm_H2.4mm_dx0.1333mm__eps1_uniform"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.1333mm__eps1_uniform"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "open__W6.4mm_H2.4mm_dx0.4mm__eps4.4_uniform"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.4mm__eps4.4_uniform"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "open__W6.4mm_H2.4mm_dx0.2mm__eps4.4_uniform"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.2mm__eps4.4_uniform"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "open__W6.4mm_H2.4mm_dx0.1333mm__eps4.4_uniform"
+   },
+   {
+    "check": 11,
+    "detail": "block s2: key MISSING (NOT DETERMINED): no records entry",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.1333mm__eps4.4_uniform"
+   }
+  ],
+  "verdict": "FAIL"
+ },
+ "level2": {
+  "geometry_rows": 5,
+  "note": "pure description; no threshold applied and no verdict reached; resolution_status is 'NOT ASSESSED (deferred to TE review)' for every unit",
+  "pairing_units": 5,
+  "raw_betas": [
+   {
+    "beta": "241.276270035",
+    "closure": "open",
+    "dx_mm": "0.4",
+    "eps_eff": "3.68136084691",
+    "key": "open__W12.8mm_H4.0mm_dx0.4mm",
+    "n_dof": "1283",
+    "residual": "1.93281082427e-18",
+    "rss_mb_highwater": "114.125",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=12.8 H=4.0 dx=0.4 eps=4.4 uniform=- guard=-",
+    "wall_s": "7.21944284439"
+   },
+   {
+    "beta": "241.276270035",
+    "closure": "open",
+    "dx_mm": "0.4",
+    "eps_eff": "3.68136084691",
+    "key": "open__W12.8mm_H4.0mm_dx0.4mm",
+    "n_dof": "1283",
+    "residual": "1.93281082427e-18",
+    "rss_mb_highwater": "114.875",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=12.8 H=4.0 dx=0.4 eps=4.4 uniform=- guard=-",
+    "wall_s": "7.90096282959"
+   },
+   {
+    "beta": "227.921857066",
+    "closure": "pec_box",
+    "dx_mm": "0.4",
+    "eps_eff": "3.28511909021",
+    "key": "pec_box__W12.8mm_H4.0mm_dx0.4mm",
+    "n_dof": "1180",
+    "residual": "5.45883212177e-18",
+    "rss_mb_highwater": "114.125",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=12.8 H=4.0 dx=0.4 eps=4.4 uniform=- guard=-",
+    "wall_s": "6.02991271019"
+   },
+   {
+    "beta": "227.921857066",
+    "closure": "pec_box",
+    "dx_mm": "0.4",
+    "eps_eff": "3.28511909021",
+    "key": "pec_box__W12.8mm_H4.0mm_dx0.4mm",
+    "n_dof": "1180",
+    "residual": "5.45883212177e-18",
+    "rss_mb_highwater": "114.875",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=12.8 H=4.0 dx=0.4 eps=4.4 uniform=- guard=-",
+    "wall_s": "6.92607951164"
+   },
+   {
+    "beta": "240.619589707",
+    "closure": "open",
+    "dx_mm": "0.2",
+    "eps_eff": "3.66134903694",
+    "key": "open__W12.8mm_H4.0mm_dx0.2mm",
+    "n_dof": "5127",
+    "residual": "8.69604824121e-19",
+    "rss_mb_highwater": "997.66796875",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=12.8 H=4.0 dx=0.2 eps=4.4 uniform=- guard=-",
+    "wall_s": "531.965961456"
+   },
+   {
+    "beta": "240.619589707",
+    "closure": "open",
+    "dx_mm": "0.2",
+    "eps_eff": "3.66134903694",
+    "key": "open__W12.8mm_H4.0mm_dx0.2mm",
+    "n_dof": "5127",
+    "residual": "8.69604824121e-19",
+    "rss_mb_highwater": "999.22265625",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=12.8 H=4.0 dx=0.2 eps=4.4 uniform=- guard=-",
+    "wall_s": "722.12085104"
+   },
+   {
+    "beta": "227.516453207",
+    "closure": "pec_box",
+    "dx_mm": "0.2",
+    "eps_eff": "3.27344302247",
+    "key": "pec_box__W12.8mm_H4.0mm_dx0.2mm",
+    "n_dof": "4920",
+    "residual": "2.88098069143e-18",
+    "rss_mb_highwater": "997.66796875",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=12.8 H=4.0 dx=0.2 eps=4.4 uniform=- guard=-",
+    "wall_s": "436.909846783"
+   },
+   {
+    "beta": "227.516453207",
+    "closure": "pec_box",
+    "dx_mm": "0.2",
+    "eps_eff": "3.27344302247",
+    "key": "pec_box__W12.8mm_H4.0mm_dx0.2mm",
+    "n_dof": "4920",
+    "residual": "2.88098069143e-18",
+    "rss_mb_highwater": "999.22265625",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=12.8 H=4.0 dx=0.2 eps=4.4 uniform=- guard=-",
+    "wall_s": "615.19708252"
+   },
+   {
+    "beta": "240.407930069",
+    "closure": "open",
+    "dx_mm": "0.1333",
+    "eps_eff": "3.65491050077",
+    "key": "open__W12.8mm_H4.0mm_dx0.1333mm",
+    "n_dof": "11531",
+    "residual": "5.51537888068e-19",
+    "rss_mb_highwater": "4672.8359375",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=12.8 H=4.0 dx=0.1333 eps=4.4 uniform=- guard=-",
+    "wall_s": "8552.19788742"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "open",
+    "dx_mm": "0.1333",
+    "eps_eff": "NOT DETERMINED",
+    "key": "open__W12.8mm_H4.0mm_dx0.1333mm",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=12.8 H=4.0 dx=0.1333 eps=4.4 uniform=- guard=-",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "227.379998081",
+    "closure": "pec_box",
+    "dx_mm": "0.1333",
+    "eps_eff": "3.26951764366",
+    "key": "pec_box__W12.8mm_H4.0mm_dx0.1333mm",
+    "n_dof": "11220",
+    "residual": "1.8775762613e-18",
+    "rss_mb_highwater": "4672.8359375",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=12.8 H=4.0 dx=0.1333 eps=4.4 uniform=- guard=-",
+    "wall_s": "8412.686625"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "pec_box",
+    "dx_mm": "0.1333",
+    "eps_eff": "NOT DETERMINED",
+    "key": "pec_box__W12.8mm_H4.0mm_dx0.1333mm",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=12.8 H=4.0 dx=0.1333 eps=4.4 uniform=- guard=-",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "253.199202482",
+    "closure": "open",
+    "dx_mm": "0.4",
+    "eps_eff": "4.05418754607",
+    "key": "open__W6.4mm_H8.8mm_dx0.4mm",
+    "n_dof": "1435",
+    "residual": "2.02846989192e-18",
+    "rss_mb_highwater": "4672.8359375",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=6.4 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-",
+    "wall_s": "10.0250520706"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "open",
+    "dx_mm": "0.4",
+    "eps_eff": "NOT DETERMINED",
+    "key": "open__W6.4mm_H8.8mm_dx0.4mm",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=6.4 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "222.285812954",
+    "closure": "pec_box",
+    "dx_mm": "0.4",
+    "eps_eff": "3.12465921816",
+    "key": "pec_box__W6.4mm_H8.8mm_dx0.4mm",
+    "n_dof": "1316",
+    "residual": "3.50818078634e-17",
+    "rss_mb_highwater": "4672.8359375",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=6.4 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-",
+    "wall_s": "8.30884790421"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "pec_box",
+    "dx_mm": "0.4",
+    "eps_eff": "NOT DETERMINED",
+    "key": "pec_box__W6.4mm_H8.8mm_dx0.4mm",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=6.4 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "252.259644215",
+    "closure": "open",
+    "dx_mm": "0.2",
+    "eps_eff": "4.0241552395",
+    "key": "open__W6.4mm_H8.8mm_dx0.2mm",
+    "n_dof": "5687",
+    "residual": "9.63217994441e-19",
+    "rss_mb_highwater": "4672.8359375",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=6.4 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-",
+    "wall_s": "654.117209673"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "open",
+    "dx_mm": "0.2",
+    "eps_eff": "NOT DETERMINED",
+    "key": "open__W6.4mm_H8.8mm_dx0.2mm",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=6.4 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "222.186219862",
+    "closure": "pec_box",
+    "dx_mm": "0.2",
+    "eps_eff": "3.12185989636",
+    "key": "pec_box__W6.4mm_H8.8mm_dx0.2mm",
+    "n_dof": "5448",
+    "residual": "1.66992078041e-17",
+    "rss_mb_highwater": "4672.8359375",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=6.4 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-",
+    "wall_s": "580.884160042"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "pec_box",
+    "dx_mm": "0.2",
+    "eps_eff": "NOT DETERMINED",
+    "key": "pec_box__W6.4mm_H8.8mm_dx0.2mm",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=6.4 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "251.9500619",
+    "closure": "open",
+    "dx_mm": "0.1333",
+    "eps_eff": "4.01428411765",
+    "key": "open__W6.4mm_H8.8mm_dx0.1333mm",
+    "n_dof": "12755",
+    "residual": "7.06059795395e-19",
+    "rss_mb_highwater": "5689.66015625",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=6.4 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-",
+    "wall_s": "9982.9818449"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "open",
+    "dx_mm": "0.1333",
+    "eps_eff": "NOT DETERMINED",
+    "key": "open__W6.4mm_H8.8mm_dx0.1333mm",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=6.4 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "222.155647505",
+    "closure": "pec_box",
+    "dx_mm": "0.1333",
+    "eps_eff": "3.12100083274",
+    "key": "pec_box__W6.4mm_H8.8mm_dx0.1333mm",
+    "n_dof": "12396",
+    "residual": "1.00224199423e-17",
+    "rss_mb_highwater": "5689.66015625",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=6.4 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-",
+    "wall_s": "10052.2081728"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "pec_box",
+    "dx_mm": "0.1333",
+    "eps_eff": "NOT DETERMINED",
+    "key": "pec_box__W6.4mm_H8.8mm_dx0.1333mm",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=6.4 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "243.769895259",
+    "closure": "open",
+    "dx_mm": "0.4",
+    "eps_eff": "3.75784886822",
+    "key": "open__W9.6mm_H8.8mm_dx0.4mm",
+    "n_dof": "2139",
+    "residual": "1.82875468495e-18",
+    "rss_mb_highwater": "5689.66015625",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=9.6 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-",
+    "wall_s": "53.8683474064"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "open",
+    "dx_mm": "0.4",
+    "eps_eff": "NOT DETERMINED",
+    "key": "open__W9.6mm_H8.8mm_dx0.4mm",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=9.6 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "230.437124414",
+    "closure": "pec_box",
+    "dx_mm": "0.4",
+    "eps_eff": "3.35802606319",
+    "key": "pec_box__W9.6mm_H8.8mm_dx0.4mm",
+    "n_dof": "2004",
+    "residual": "6.71109326763e-18",
+    "rss_mb_highwater": "5689.66015625",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=9.6 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-",
+    "wall_s": "46.6790440083"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "pec_box",
+    "dx_mm": "0.4",
+    "eps_eff": "NOT DETERMINED",
+    "key": "pec_box__W9.6mm_H8.8mm_dx0.4mm",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=9.6 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "242.998592076",
+    "closure": "open",
+    "dx_mm": "0.2",
+    "eps_eff": "3.7341063518",
+    "key": "open__W9.6mm_H8.8mm_dx0.2mm",
+    "n_dof": "8503",
+    "residual": "6.7362301925e-19",
+    "rss_mb_highwater": "5689.66015625",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=9.6 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-",
+    "wall_s": "3423.17774224"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "open",
+    "dx_mm": "0.2",
+    "eps_eff": "NOT DETERMINED",
+    "key": "open__W9.6mm_H8.8mm_dx0.2mm",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=9.6 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "230.06498408",
+    "closure": "pec_box",
+    "dx_mm": "0.2",
+    "eps_eff": "3.34718885203",
+    "key": "pec_box__W9.6mm_H8.8mm_dx0.2mm",
+    "n_dof": "8232",
+    "residual": "3.1608578182e-18",
+    "rss_mb_highwater": "5689.66015625",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=9.6 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-",
+    "wall_s": "4164.58493543"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "pec_box",
+    "dx_mm": "0.2",
+    "eps_eff": "NOT DETERMINED",
+    "key": "pec_box__W9.6mm_H8.8mm_dx0.2mm",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=9.6 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "242.748590116",
+    "closure": "open",
+    "dx_mm": "0.1333",
+    "eps_eff": "3.72642685309",
+    "key": "open__W9.6mm_H8.8mm_dx0.1333mm",
+    "n_dof": "19091",
+    "residual": "4.32450993031e-19",
+    "rss_mb_highwater": "9585.765625",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=9.6 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-",
+    "wall_s": "43067.6921642"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "open",
+    "dx_mm": "0.1333",
+    "eps_eff": "NOT DETERMINED",
+    "key": "open__W9.6mm_H8.8mm_dx0.1333mm",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=9.6 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "229.941849061",
+    "closure": "pec_box",
+    "dx_mm": "0.1333",
+    "eps_eff": "3.34360685656",
+    "key": "pec_box__W9.6mm_H8.8mm_dx0.1333mm",
+    "n_dof": "18684",
+    "residual": "2.29572112842e-18",
+    "rss_mb_highwater": "9585.765625",
+    "session": "s1",
+    "unit": "arm=scopeB_physical W=9.6 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-",
+    "wall_s": "41021.3967037"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "pec_box",
+    "dx_mm": "0.1333",
+    "eps_eff": "NOT DETERMINED",
+    "key": "pec_box__W9.6mm_H8.8mm_dx0.1333mm",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=scopeB_physical W=9.6 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "125.750701317",
+    "closure": "open",
+    "dx_mm": "0.4",
+    "eps_eff": "1",
+    "key": "open__W6.4mm_H2.4mm_dx0.4mm__eps1_uniform",
+    "n_dof": "379",
+    "residual": "2.11409890169e-16",
+    "rss_mb_highwater": "9585.765625",
+    "session": "s1",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.4 eps=1.0 uniform=1.0 guard=false",
+    "wall_s": "0.183370113373"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "open",
+    "dx_mm": "0.4",
+    "eps_eff": "NOT DETERMINED",
+    "key": "open__W6.4mm_H2.4mm_dx0.4mm__eps1_uniform",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.4 eps=1.0 uniform=1.0 guard=false",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "125.750701317",
+    "closure": "pec_box",
+    "dx_mm": "0.4",
+    "eps_eff": "0.999999999999",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.4mm__eps1_uniform",
+    "n_dof": "324",
+    "residual": "2.15310207828e-16",
+    "rss_mb_highwater": "9585.765625",
+    "session": "s1",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.4 eps=1.0 uniform=1.0 guard=false",
+    "wall_s": "0.118630170822"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "pec_box",
+    "dx_mm": "0.4",
+    "eps_eff": "NOT DETERMINED",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.4mm__eps1_uniform",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.4 eps=1.0 uniform=1.0 guard=false",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "125.750701318",
+    "closure": "open",
+    "dx_mm": "0.2",
+    "eps_eff": "1.00000000001",
+    "key": "open__W6.4mm_H2.4mm_dx0.2mm__eps1_uniform",
+    "n_dof": "1527",
+    "residual": "1.87338246321e-16",
+    "rss_mb_highwater": "9585.765625",
+    "session": "s1",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.2 eps=1.0 uniform=1.0 guard=false",
+    "wall_s": "14.8964028358"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "open",
+    "dx_mm": "0.2",
+    "eps_eff": "NOT DETERMINED",
+    "key": "open__W6.4mm_H2.4mm_dx0.2mm__eps1_uniform",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.2 eps=1.0 uniform=1.0 guard=false",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "125.750701319",
+    "closure": "pec_box",
+    "dx_mm": "0.2",
+    "eps_eff": "1.00000000002",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.2mm__eps1_uniform",
+    "n_dof": "1416",
+    "residual": "2.1778401452e-16",
+    "rss_mb_highwater": "9585.765625",
+    "session": "s1",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.2 eps=1.0 uniform=1.0 guard=false",
+    "wall_s": "12.6312179565"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "pec_box",
+    "dx_mm": "0.2",
+    "eps_eff": "NOT DETERMINED",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.2mm__eps1_uniform",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.2 eps=1.0 uniform=1.0 guard=false",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "125.750701312",
+    "closure": "open",
+    "dx_mm": "0.1333",
+    "eps_eff": "0.999999999917",
+    "key": "open__W6.4mm_H2.4mm_dx0.1333mm__eps1_uniform",
+    "n_dof": "3443",
+    "residual": "1.9592490187e-16",
+    "rss_mb_highwater": "9585.765625",
+    "session": "s1",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.1333 eps=1.0 uniform=1.0 guard=false",
+    "wall_s": "190.453752279"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "open",
+    "dx_mm": "0.1333",
+    "eps_eff": "NOT DETERMINED",
+    "key": "open__W6.4mm_H2.4mm_dx0.1333mm__eps1_uniform",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.1333 eps=1.0 uniform=1.0 guard=false",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "125.750701318",
+    "closure": "pec_box",
+    "dx_mm": "0.1333",
+    "eps_eff": "1.00000000002",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.1333mm__eps1_uniform",
+    "n_dof": "3276",
+    "residual": "2.17790159231e-16",
+    "rss_mb_highwater": "9585.765625",
+    "session": "s1",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.1333 eps=1.0 uniform=1.0 guard=false",
+    "wall_s": "204.732802153"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "pec_box",
+    "dx_mm": "0.1333",
+    "eps_eff": "NOT DETERMINED",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.1333mm__eps1_uniform",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.1333 eps=1.0 uniform=1.0 guard=false",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "263.77689641",
+    "closure": "open",
+    "dx_mm": "0.4",
+    "eps_eff": "4.4",
+    "key": "open__W6.4mm_H2.4mm_dx0.4mm__eps4.4_uniform",
+    "n_dof": "379",
+    "residual": "1.94799871005e-16",
+    "rss_mb_highwater": "9585.765625",
+    "session": "s1",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.4 eps=4.4 uniform=4.4 guard=false",
+    "wall_s": "0.168888807297"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "open",
+    "dx_mm": "0.4",
+    "eps_eff": "NOT DETERMINED",
+    "key": "open__W6.4mm_H2.4mm_dx0.4mm__eps4.4_uniform",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.4 eps=4.4 uniform=4.4 guard=false",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "263.77689641",
+    "closure": "pec_box",
+    "dx_mm": "0.4",
+    "eps_eff": "4.4",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.4mm__eps4.4_uniform",
+    "n_dof": "324",
+    "residual": "2.0892992624e-16",
+    "rss_mb_highwater": "9585.765625",
+    "session": "s1",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.4 eps=4.4 uniform=4.4 guard=false",
+    "wall_s": "0.128681182861"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "pec_box",
+    "dx_mm": "0.4",
+    "eps_eff": "NOT DETERMINED",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.4mm__eps4.4_uniform",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.4 eps=4.4 uniform=4.4 guard=false",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "263.77689641",
+    "closure": "open",
+    "dx_mm": "0.2",
+    "eps_eff": "4.4",
+    "key": "open__W6.4mm_H2.4mm_dx0.2mm__eps4.4_uniform",
+    "n_dof": "1527",
+    "residual": "1.96685685776e-16",
+    "rss_mb_highwater": "9585.765625",
+    "session": "s1",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.2 eps=4.4 uniform=4.4 guard=false",
+    "wall_s": "14.6461570263"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "open",
+    "dx_mm": "0.2",
+    "eps_eff": "NOT DETERMINED",
+    "key": "open__W6.4mm_H2.4mm_dx0.2mm__eps4.4_uniform",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.2 eps=4.4 uniform=4.4 guard=false",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "263.776896409",
+    "closure": "pec_box",
+    "dx_mm": "0.2",
+    "eps_eff": "4.39999999998",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.2mm__eps4.4_uniform",
+    "n_dof": "1416",
+    "residual": "2.16014961456e-16",
+    "rss_mb_highwater": "9585.765625",
+    "session": "s1",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.2 eps=4.4 uniform=4.4 guard=false",
+    "wall_s": "12.5893249512"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "pec_box",
+    "dx_mm": "0.2",
+    "eps_eff": "NOT DETERMINED",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.2mm__eps4.4_uniform",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.2 eps=4.4 uniform=4.4 guard=false",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "263.776896411",
+    "closure": "open",
+    "dx_mm": "0.1333",
+    "eps_eff": "4.40000000005",
+    "key": "open__W6.4mm_H2.4mm_dx0.1333mm__eps4.4_uniform",
+    "n_dof": "3443",
+    "residual": "1.95301353703e-16",
+    "rss_mb_highwater": "9585.765625",
+    "session": "s1",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.1333 eps=4.4 uniform=4.4 guard=false",
+    "wall_s": "165.643883228"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "open",
+    "dx_mm": "0.1333",
+    "eps_eff": "NOT DETERMINED",
+    "key": "open__W6.4mm_H2.4mm_dx0.1333mm__eps4.4_uniform",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.1333 eps=4.4 uniform=4.4 guard=false",
+    "wall_s": "NOT DETERMINED"
+   },
+   {
+    "beta": "263.776896411",
+    "closure": "pec_box",
+    "dx_mm": "0.1333",
+    "eps_eff": "4.40000000005",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.1333mm__eps4.4_uniform",
+    "n_dof": "3276",
+    "residual": "2.14984255548e-16",
+    "rss_mb_highwater": "9585.765625",
+    "session": "s1",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.1333 eps=4.4 uniform=4.4 guard=false",
+    "wall_s": "153.82486558"
+   },
+   {
+    "beta": "NOT DETERMINED",
+    "closure": "pec_box",
+    "dx_mm": "0.1333",
+    "eps_eff": "NOT DETERMINED",
+    "key": "pec_box__W6.4mm_H2.4mm_dx0.1333mm__eps4.4_uniform",
+    "n_dof": "NOT DETERMINED",
+    "residual": "NOT DETERMINED",
+    "rss_mb_highwater": "NOT DETERMINED",
+    "session": "s2",
+    "unit": "arm=control W=6.4 H=2.4 dx=0.1333 eps=4.4 uniform=4.4 guard=false",
+    "wall_s": "NOT DETERMINED"
+   }
+  ],
+  "rows": [
+   {
+    "S_0.1333": "NOT DETERMINED",
+    "S_0.2": "0",
+    "S_0.4": "0",
+    "arm": "scopeB_physical",
+    "box_h_mm": "4.0",
+    "box_w_mm": "12.8",
+    "description_flags": "description flag raised; NOT YET ASSESSABLE pending TE review [incomplete input]",
+    "eps_r": "4.4",
+    "guard": "",
+    "resolution_status": "NOT ASSESSED (deferred to TE review)",
+    "s1_M1": "+0.251276469855",
+    "s1_M2": "+0.0752045109326",
+    "s1_absM2_vs_absM1": "|M2| vs |M1|: smaller",
+    "s1_dbeta_0.1333": "-13.0279319883",
+    "s1_dbeta_0.2": "-13.1031364992",
+    "s1_dbeta_0.4": "-13.354412969",
+    "s1_step_signs_agree": "step signs agree (within session): yes",
+    "s2_M1": "+0.251276469855",
+    "s2_M2": "NOT DETERMINED",
+    "s2_absM2_vs_absM1": "NOT DETERMINED",
+    "s2_dbeta_0.1333": "NOT DETERMINED",
+    "s2_dbeta_0.2": "-13.1031364992",
+    "s2_dbeta_0.4": "-13.354412969",
+    "s2_step_signs_agree": "NOT DETERMINED",
+    "uniform_eps": ""
+   },
+   {
+    "S_0.1333": "NOT DETERMINED",
+    "S_0.2": "NOT DETERMINED",
+    "S_0.4": "NOT DETERMINED",
+    "arm": "scopeB_physical",
+    "box_h_mm": "8.8",
+    "box_w_mm": "6.4",
+    "description_flags": "description flag raised; NOT YET ASSESSABLE pending TE review [incomplete input]",
+    "eps_r": "4.4",
+    "guard": "",
+    "resolution_status": "NOT ASSESSED (deferred to TE review)",
+    "s1_M1": "+0.839965174616",
+    "s1_M2": "+0.279009957006",
+    "s1_absM2_vs_absM1": "|M2| vs |M1|: smaller",
+    "s1_dbeta_0.1333": "-29.7944143958",
+    "s1_dbeta_0.2": "-30.0734243528",
+    "s1_dbeta_0.4": "-30.9133895275",
+    "s1_step_signs_agree": "step signs agree (within session): yes",
+    "s2_M1": "NOT DETERMINED",
+    "s2_M2": "NOT DETERMINED",
+    "s2_absM2_vs_absM1": "NOT DETERMINED",
+    "s2_dbeta_0.1333": "NOT DETERMINED",
+    "s2_dbeta_0.2": "NOT DETERMINED",
+    "s2_dbeta_0.4": "NOT DETERMINED",
+    "s2_step_signs_agree": "NOT DETERMINED",
+    "uniform_eps": ""
+   },
+   {
+    "S_0.1333": "NOT DETERMINED",
+    "S_0.2": "NOT DETERMINED",
+    "S_0.4": "NOT DETERMINED",
+    "arm": "scopeB_physical",
+    "box_h_mm": "8.8",
+    "box_w_mm": "9.6",
+    "description_flags": "description flag raised; NOT YET ASSESSABLE pending TE review [incomplete input]",
+    "eps_r": "4.4",
+    "guard": "",
+    "resolution_status": "NOT ASSESSED (deferred to TE review)",
+    "s1_M1": "+0.399162848226",
+    "s1_M2": "+0.126866941315",
+    "s1_absM2_vs_absM1": "|M2| vs |M1|: smaller",
+    "s1_dbeta_0.1333": "-12.8067410551",
+    "s1_dbeta_0.2": "-12.9336079965",
+    "s1_dbeta_0.4": "-13.3327708447",
+    "s1_step_signs_agree": "step signs agree (within session): yes",
+    "s2_M1": "NOT DETERMINED",
+    "s2_M2": "NOT DETERMINED",
+    "s2_absM2_vs_absM1": "NOT DETERMINED",
+    "s2_dbeta_0.1333": "NOT DETERMINED",
+    "s2_dbeta_0.2": "NOT DETERMINED",
+    "s2_dbeta_0.4": "NOT DETERMINED",
+    "s2_step_signs_agree": "NOT DETERMINED",
+    "uniform_eps": ""
+   },
+   {
+    "S_0.1333": "NOT DETERMINED",
+    "S_0.2": "NOT DETERMINED",
+    "S_0.4": "NOT DETERMINED",
+    "arm": "control",
+    "box_h_mm": "2.4",
+    "box_w_mm": "6.4",
+    "description_flags": "description flag raised; NOT YET ASSESSABLE pending TE review [incomplete input; growing final step (s1)]",
+    "eps_r": "1.0",
+    "guard": "false",
+    "resolution_status": "NOT ASSESSED (deferred to TE review)",
+    "s1_M1": "+1.34501476623e-09",
+    "s1_M2": "+5.47903766801e-09",
+    "s1_absM2_vs_absM1": "|M2| vs |M1|: larger",
+    "s1_dbeta_0.1333": "6.57540510929e-09",
+    "s1_dbeta_0.2": "1.09636744128e-09",
+    "s1_dbeta_0.4": "-2.48647324952e-10",
+    "s1_step_signs_agree": "step signs agree (within session): yes",
+    "s2_M1": "NOT DETERMINED",
+    "s2_M2": "NOT DETERMINED",
+    "s2_absM2_vs_absM1": "NOT DETERMINED",
+    "s2_dbeta_0.1333": "NOT DETERMINED",
+    "s2_dbeta_0.2": "NOT DETERMINED",
+    "s2_dbeta_0.4": "NOT DETERMINED",
+    "s2_step_signs_agree": "NOT DETERMINED",
+    "uniform_eps": "1.0"
+   },
+   {
+    "S_0.1333": "NOT DETERMINED",
+    "S_0.2": "NOT DETERMINED",
+    "S_0.4": "NOT DETERMINED",
+    "arm": "control",
+    "box_h_mm": "2.4",
+    "box_w_mm": "6.4",
+    "description_flags": "description flag raised; NOT YET ASSESSABLE pending TE review [incomplete input; sign change between steps (s1); growing final step (s1)]",
+    "eps_r": "4.4",
+    "guard": "false",
+    "resolution_status": "NOT ASSESSED (deferred to TE review)",
+    "s1_M1": "-5.03803221363e-10",
+    "s1_M2": "+5.51267476112e-10",
+    "s1_absM2_vs_absM1": "|M2| vs |M1|: larger",
+    "s1_dbeta_0.1333": "1.2676082406e-11",
+    "s1_dbeta_0.2": "-5.38591393706e-10",
+    "s1_dbeta_0.4": "-3.47881723428e-11",
+    "s1_step_signs_agree": "step signs agree (within session): no",
+    "s2_M1": "NOT DETERMINED",
+    "s2_M2": "NOT DETERMINED",
+    "s2_absM2_vs_absM1": "NOT DETERMINED",
+    "s2_dbeta_0.1333": "NOT DETERMINED",
+    "s2_dbeta_0.2": "NOT DETERMINED",
+    "s2_dbeta_0.4": "NOT DETERMINED",
+    "s2_step_signs_agree": "NOT DETERMINED",
+    "uniform_eps": "4.4"
+   }
+  ],
+  "units": [
+   {
+    "S_by_dx": {
+     "0.1333": null,
+     "0.2": 0.0,
+     "0.4": 0.0
+    },
+    "description_flags": [
+     "incomplete input"
+    ],
+    "dx_units": {
+     "0.1333": "arm=scopeB_physical W=12.8 H=4.0 dx=0.1333 eps=4.4 uniform=- guard=-",
+     "0.2": "arm=scopeB_physical W=12.8 H=4.0 dx=0.2 eps=4.4 uniform=- guard=-",
+     "0.4": "arm=scopeB_physical W=12.8 H=4.0 dx=0.4 eps=4.4 uniform=- guard=-"
+    },
+    "geometry": "arm=scopeB_physical W=12.8 H=4.0 eps=4.4 uniform=- guard=-",
+    "resolution_status": "NOT ASSESSED (deferred to TE review)",
+    "s1": {
+     "M1": 0.25127646985546903,
+     "M2": 0.0752045109325934,
+     "dbeta_by_dx": {
+      "0.1333": -13.027931988252448,
+      "0.2": -13.103136499185041,
+      "0.4": -13.35441296904051
+     }
+    },
+    "s2": {
+     "M1": 0.25127646985546903,
+     "M2": null,
+     "dbeta_by_dx": {
+      "0.1333": null,
+      "0.2": -13.103136499185041,
+      "0.4": -13.35441296904051
+     }
+    }
+   },
+   {
+    "S_by_dx": {
+     "0.1333": null,
+     "0.2": null,
+     "0.4": null
+    },
+    "description_flags": [
+     "incomplete input"
+    ],
+    "dx_units": {
+     "0.1333": "arm=scopeB_physical W=6.4 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-",
+     "0.2": "arm=scopeB_physical W=6.4 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-",
+     "0.4": "arm=scopeB_physical W=6.4 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-"
+    },
+    "geometry": "arm=scopeB_physical W=6.4 H=8.8 eps=4.4 uniform=- guard=-",
+    "resolution_status": "NOT ASSESSED (deferred to TE review)",
+    "s1": {
+     "M1": 0.839965174616168,
+     "M2": 0.2790099570055986,
+     "dbeta_by_dx": {
+      "0.1333": -29.794414395829534,
+      "0.2": -30.073424352835133,
+      "0.4": -30.9133895274513
+     }
+    },
+    "s2": {
+     "M1": null,
+     "M2": null,
+     "dbeta_by_dx": {
+      "0.1333": null,
+      "0.2": null,
+      "0.4": null
+     }
+    }
+   },
+   {
+    "S_by_dx": {
+     "0.1333": null,
+     "0.2": null,
+     "0.4": null
+    },
+    "description_flags": [
+     "incomplete input"
+    ],
+    "dx_units": {
+     "0.1333": "arm=scopeB_physical W=9.6 H=8.8 dx=0.1333 eps=4.4 uniform=- guard=-",
+     "0.2": "arm=scopeB_physical W=9.6 H=8.8 dx=0.2 eps=4.4 uniform=- guard=-",
+     "0.4": "arm=scopeB_physical W=9.6 H=8.8 dx=0.4 eps=4.4 uniform=- guard=-"
+    },
+    "geometry": "arm=scopeB_physical W=9.6 H=8.8 eps=4.4 uniform=- guard=-",
+    "resolution_status": "NOT ASSESSED (deferred to TE review)",
+    "s1": {
+     "M1": 0.3991628482263536,
+     "M2": 0.12686694131494392,
+     "dbeta_by_dx": {
+      "0.1333": -12.806741055141515,
+      "0.2": -12.933607996456459,
+      "0.4": -13.332770844682813
+     }
+    },
+    "s2": {
+     "M1": null,
+     "M2": null,
+     "dbeta_by_dx": {
+      "0.1333": null,
+      "0.2": null,
+      "0.4": null
+     }
+    }
+   },
+   {
+    "S_by_dx": {
+     "0.1333": null,
+     "0.2": null,
+     "0.4": null
+    },
+    "description_flags": [
+     "incomplete input",
+     "growing final step (s1)"
+    ],
+    "dx_units": {
+     "0.1333": "arm=control W=6.4 H=2.4 dx=0.1333 eps=1.0 uniform=1.0 guard=false",
+     "0.2": "arm=control W=6.4 H=2.4 dx=0.2 eps=1.0 uniform=1.0 guard=false",
+     "0.4": "arm=control W=6.4 H=2.4 dx=0.4 eps=1.0 uniform=1.0 guard=false"
+    },
+    "geometry": "arm=control W=6.4 H=2.4 eps=1.0 uniform=1.0 guard=false",
+    "resolution_status": "NOT ASSESSED (deferred to TE review)",
+    "s1": {
+     "M1": 1.345014766229724e-09,
+     "M2": 5.479037668010278e-09,
+     "dbeta_by_dx": {
+      "0.1333": 6.575405109288113e-09,
+      "0.2": 1.0963674412778346e-09,
+      "0.4": -2.4864732495188946e-10
+     }
+    },
+    "s2": {
+     "M1": null,
+     "M2": null,
+     "dbeta_by_dx": {
+      "0.1333": null,
+      "0.2": null,
+      "0.4": null
+     }
+    }
+   },
+   {
+    "S_by_dx": {
+     "0.1333": null,
+     "0.2": null,
+     "0.4": null
+    },
+    "description_flags": [
+     "incomplete input",
+     "sign change between steps (s1)",
+     "growing final step (s1)"
+    ],
+    "dx_units": {
+     "0.1333": "arm=control W=6.4 H=2.4 dx=0.1333 eps=4.4 uniform=4.4 guard=false",
+     "0.2": "arm=control W=6.4 H=2.4 dx=0.2 eps=4.4 uniform=4.4 guard=false",
+     "0.4": "arm=control W=6.4 H=2.4 dx=0.4 eps=4.4 uniform=4.4 guard=false"
+    },
+    "geometry": "arm=control W=6.4 H=2.4 eps=4.4 uniform=4.4 guard=false",
+    "resolution_status": "NOT ASSESSED (deferred to TE review)",
+    "s1": {
+     "M1": -5.038032213633414e-10,
+     "M2": 5.512674761121161e-10,
+     "dbeta_by_dx": {
+      "0.1333": 1.2676082405960187e-11,
+      "0.2": -5.385913937061559e-10,
+      "0.4": -3.4788172342814505e-11
+     }
+    },
+    "s2": {
+     "M1": null,
+     "M2": null,
+     "dbeta_by_dx": {
+      "0.1333": null,
+      "0.2": null,
+      "0.4": null
+     }
+    }
+   }
+  ]
+ },
+ "provenance": {
+  "analyser": "tools/host/mode_convergence/analyse_paired_scopeB.py",
+  "analyser_sha256_now": "25b2055fecfa07ad5a05bafee7f38a2a3d418ff7ff9021ecc884421da3ad0859",
+  "generated_utc": "2026-12-16T19:19:42.046856+00:00",
+  "helper_source": "run_mode_convergence",
+  "manifest": "docs/design/preregistration_paired_two_session_scopeB_2026_12_15.configs.csv",
+  "manifest_sha256_now": "ade19145d66514de6eb8ef38abf7c3373d6f8850d0dbde19ee169af51ee0dcab",
+  "out_dir": "tools/host/mode_convergence/out/paired/pairedB/analysis",
+  "paired_dir": "tools/host/mode_convergence/out/paired/pairedB"
+ }
+}
