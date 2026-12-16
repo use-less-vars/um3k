@@ -2,7 +2,7 @@
 """Scope-B paired two-session acquisition driver, revision 3.
 
 Implements the normative spec in
-``docs/design/preregistration_paired_two_session_scopeB_2026_12_17_rev3.md``
+``docs/design/preregistration_paired_two_session_scopeB_2026_12_16_rev4.md``
 sections 4.3-4.7 (thread pinning, environment, provenance/source-tree
 integrity, freeze + driver interface), 4.5 Policy B (protected paths and the
 frozen source-hash manifest) and section 6 (meta.json / record schema,
@@ -74,7 +74,7 @@ MANIFEST_REL = ("docs/design/"
                 "preregistration_paired_two_session_scopeB_2026_12_17_rev3"
                 ".configs.csv")
 PREREG_REL = ("docs/design/"
-              "preregistration_paired_two_session_scopeB_2026_12_17_rev3.md")
+              "preregistration_paired_two_session_scopeB_2026_12_16_rev4.md")
 OUT_PARENT_REL = os.path.join("tools", "host", "mode_convergence", "out",
                               "paired", TAG)
 RUNNER_REL = os.path.join("tools", "host", "mode_convergence",
