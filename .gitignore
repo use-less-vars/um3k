@@ -167,3 +167,15 @@ tools/host/mode_convergence/out/paired/pairedB_rev3/*
 !tools/host/mode_convergence/out/paired/pairedB_rev3/pair.json
 !tools/host/mode_convergence/out/paired/pairedB_rev3/s1/
 !tools/host/mode_convergence/out/paired/pairedB_rev3/s2/
+
+# --- paired Scope B rev3 evidence archive (TE round-9 ruling condition C3, 2026-12-16) ---
+# The archived raw records (pair.json, both meta.json, all 60 case records, all
+# attempt records, manifest.json) are PRIMARY EVIDENCE and are committed to git,
+# so the evidence directory is re-included through the `docs/*` exclusion above.
+# Design documents (*.md at the top level of docs/design) are re-included too, so
+# that preregistrations, TE queries and rulings can be committed without -f.
+# Parents are re-included before their contents; last match wins.
+!docs/design/
+docs/design/*
+!docs/design/*.md
+!docs/design/paired_scopeB_rev3_evidence/

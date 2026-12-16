@@ -699,12 +699,28 @@ below a re-included block directory, so `s1/meta.json`, `s1/cases/*`, `s1/attemp
 `s2/`, are trackable. The retained revision 2 output under `out/paired/pairedB/` stays trackable exactly as
 before, and nothing else under `out/` becomes trackable.
 
-A `git check-ignore` run is **not** offered as evidence here: the tool surface available to this session
-exposes no ignored-file query (neither `git check-ignore` nor `git status --ignored`), and the executor
-container has no git binary. What is offered instead is the committed `.gitignore` with the pattern chain
-quoted verbatim above -- the revision 2 chain that was verified in use, extended by five lines of the same
-form. Confirming the chain on the host with `git check-ignore` before `s1` is launched is requested as
-prerequisite P-1 (section 13).
+The `.gitignore` also carried a pre-existing exclusion, `docs/*`, which covered the design documents under
+`docs/design/` and the evidence archive directory. On 2026-12-16, before any anchor existed and therefore
+while `.gitignore` could still be changed, a **successor block** was appended at the very end of
+`.gitignore` to re-include them. Last match wins, and git cannot re-include a file inside an excluded
+directory, so each parent is re-included before its contents:
+
+    !docs/design/
+    docs/design/*
+    !docs/design/*.md
+    !docs/design/paired_scopeB_rev3_evidence/
+
+The pairedB_rev3 exception above lets the anchor and both block directories through, and the successor block
+re-includes the design documents (`docs/design/*.md`, so that preregistrations, TE queries and rulings can be
+committed without `-f`) together with the evidence archive directory
+`docs/design/paired_scopeB_rev3_evidence/`, which the pre-existing `docs/*` rule had excluded.
+
+The operator ran prerequisite P-1 on the host on 2026-12-16. `pair.json` and `s1/meta.json` are **not**
+ignored -- the pairedB_rev3 exception above works -- but the evidence manifest
+`docs/design/paired_scopeB_rev3_evidence/manifest.json` was matched by the pre-existing `docs/*` rule
+(`.gitignore` line 160), and that finding is what the successor block resolves. The verbatim command and its
+output are recorded in section 6 of the round-10 TE query. The command will be re-run after the successor
+block; a re-run is expected to print nothing (no path ignored) and return rc=1.
 
 ### 5.3 What the committed evidence must contain
 
@@ -1096,7 +1112,7 @@ The revision 4 state measured on 2026-12-16 is:
   `runner` `tools/host/mode_convergence/run_mode_convergence.py` (sha256
   `97380e0d4fec3be48d1994629e07da2306038150e5ff8940894b2b11118aa920`), `driver` (above), `analyser`
   (above), `archiver` (above), `gitignore` `.gitignore` (sha256
-  `14772fbe62492ddd9457f1f3557ae4632c8242175752dfc90eb6fadc03a26369`) and `solver` (`emfit/mode2d.py`,
+  `b3ca3ceba1c8a8408af6a722c493790560466d6e1a427603c72446f48772cfb7`) and `solver` (`emfit/mode2d.py`,
   sha256 `d78b282d59757b27c7b177785bc771272ec0f9efc64b688d3154c90a84e805ca`, its 57 `emfit` package files,
   and the one compiled extension
   `build/cpp/emfit_core.cpython-312-x86_64-linux-gnu.so`) -- that is 5 named files, 57 package files and 1
@@ -1158,19 +1174,24 @@ state at submission.
 | C1 | `.gitignore` inside the frozen integrity controls | **CLOSED** in this document |
 | C2 | ruling binding mandatory, never null | **CLOSED** in this document |
 | C3 | durable and verifiable evidence retention | **CLOSED** in this document |
-| C4 | operator check of the host ignore rules (prerequisite P-1, section 5.2) | **OUTSTANDING** -- host-side, not exercisable from the session that wrote the pattern chain |
+| C4 | operator check of the host ignore rules (prerequisite P-1, section 5.2) | **RAN ON THE HOST, 2026-12-16** -- `pair.json` and `s1/meta.json` are not ignored; the evidence manifest `docs/design/paired_scopeB_rev3_evidence/manifest.json` was matched by the pre-existing `docs/*` rule (`.gitignore` line 160), and that finding is resolved by the `.gitignore` successor block of 2026-12-16 (section 5.2), appended before any anchor existed. A confirming re-run is pending (expected: no output, rc=1) |
 | C5 | the date | **CLOSED** in this document |
 | C6 | final frozen package committed and hashed before anchor creation | **SEQUENCED** -- committed together before any anchor; no anchor exists yet and no run is authorised |
 
 **C1 -- `.gitignore` inside the frozen integrity controls: CLOSED.** `hash_sources()` now returns **six**
 frozen sources -- `runner`, `driver`, `analyser`, `archiver`, `gitignore` and `solver` -- so the key
-`gitignore` (`.gitignore`, sha256 `14772fbe62492ddd9457f1f3557ae4632c8242175752dfc90eb6fadc03a26369`) is inside
+`gitignore` (`.gitignore`, sha256 `b3ca3ceba1c8a8408af6a722c493790560466d6e1a427603c72446f48772cfb7`) is inside
 the frozen set, the anchor's `file_hashes` includes the entry `'.gitignore'`, and `n_files` is **63**
 (section 4.5). `.gitignore` is a protected path (section 4.8) and is re-hashed at every verification point of
 section 4.5 -- at launch start and at block end by the driver, and on disk at analysis time by check 10;
 checks 7 and 9 fail on an anchor identity that does not carry it. The analyser refuses an anchor whose
 `file_hashes` lacks `'.gitignore'` (`test_anchor_without_gitignore_in_file_hashes_is_refused`) and one whose
 `file_hashes` lacks the archiver path (`test_anchor_without_archiver_in_file_hashes_is_refused`).
+The operator's P-1 host check (`git check-ignore -v`, section 13) found that the evidence directory
+`docs/design/paired_scopeB_rev3_evidence/` was matched by the pre-existing `docs/*` exclusion, so the
+archive could not have been committed; a successor `.gitignore` block dated 2026-12-16, added before any
+anchor existed, re-includes `docs/design/` and `docs/design/paired_scopeB_rev3_evidence/` so that the
+archive can be committed.
 
 **C2 -- ruling binding mandatory, never null: CLOSED.** `--ruling` is declared `required=True`; a creation
 launch without it is fatal at argument parsing **before any write**. The anchor freezes
@@ -1194,16 +1215,23 @@ covered by 11 tests in `tools/host/mode_convergence/tests/test_paired_scopeB_rev
 itself a protected path inside the frozen manifest (C1), so the tool that produces the evidence is inside the
 integrity controls.
 
-**C4 -- operator check of the host ignore rules: OUTSTANDING.** `git check-ignore` is not available to this
-session: the container has no git binary (`/bin/sh: 1: git: not found`, rc=127). The command requested from
-the operator on the host, verbatim, is
+**C4 -- operator check of the host ignore rules: RAN ON THE HOST, 2026-12-16; finding resolved.** `git
+check-ignore` is not available to this session: the container has no git binary (`/bin/sh: 1: git: not
+found`, rc=127), so the operator ran prerequisite P-1 of section 5.2 on the host. The command, verbatim, is
 
     git check-ignore -v tools/host/mode_convergence/out/paired/pairedB_rev3/pair.json tools/host/mode_convergence/out/paired/pairedB_rev3/s1/meta.json docs/design/paired_scopeB_rev3_evidence/manifest.json ; echo rc=$?
 
-and the expected result is: `pair.json` and `s1/meta.json` are **NOT** ignored; nothing else under
-`out/paired/pairedB_rev3/` becomes tracked; `docs/design/paired_scopeB_rev3_evidence/manifest.json` is **NOT**
-ignored. The command and its output are preserved verbatim in the round-10 query. This is prerequisite P-1 of
-section 5.2 and is required before `s1` is launched.
+and the operator's output was
+
+    .gitignore:160:docs/*	docs/design/paired_scopeB_rev3_evidence/manifest.json
+    rc=0
+
+`pair.json` and `s1/meta.json` are **NOT** ignored -- the pairedB_rev3 exception works. The evidence manifest
+`docs/design/paired_scopeB_rev3_evidence/manifest.json` **WAS** ignored, matched by the pre-existing `docs/*`
+rule at `.gitignore` line 160, so the archive could not have been committed. That finding is resolved by the
+successor block appended to `.gitignore` on 2026-12-16 (section 5.2), before any anchor existed. The verbatim
+command and output are preserved in section 6 of the round-10 query. A confirming re-run is pending; it is
+expected to print nothing (no path ignored) and return rc=1.
 
 **C5 -- the date: CLOSED.** This document is dated 2026-12-16 (UTC). The committed revision 3 bytes
 (`docs/design/preregistration_paired_two_session_scopeB_2026_12_17_rev3.md`, sha256
