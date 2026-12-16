@@ -1157,10 +1157,9 @@ As implemented and tested on 2026-12-16 the 65 revision 4 tests pass: 15 in
 `tests/test_paired_scopeB_rev3_archive.py` (run with `python3 -m pytest -o addopts="" -q`). The 64 revision 2
 tests (43 + 21) continue to pass unchanged, so the total is **129 passed, 0 failed**. **No run is authorised
 yet**: a separate launch authorisation from the TE is required after review of this revision and of the
-implementation. One host-side confirmation is requested before `s1` is launched -- prerequisite P-1,
-section 5.2: that `git check-ignore` reports the anchor and the two block directories as not ignored and
-every other path under `out/` as ignored, the pattern chain not being exercisable from the session that
-wrote it.
+implementation. Prerequisite P-1 has run on the host (its output is recorded in section 5.2 and in
+section 6 of the round-10 TE query); a confirming re-run is pending before `s1` is launched, expected to
+print nothing (no path ignored) and return rc=1.
 
 ## 14. Conditions of the round-9 ruling and their closure
 
