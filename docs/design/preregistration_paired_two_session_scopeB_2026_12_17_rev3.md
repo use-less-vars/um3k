@@ -1000,7 +1000,7 @@ incident ruling of 2026-12-16 and are not reopened here.
   reviewed by the TE and returned for correction with conditions A-E (retention, source-tree integrity,
   control manifest fields, acceptance wording, restart/failure metadata) plus rulings s2, s3, s5, s6, s8.
   Retained unmodified in git as the submitted draft.
-- **Rev 2** — this document: corrected successor implementing conditions A-E and the s2/s3/s5/s6/s8 rulings;
+- **Rev 2** — `docs/design/preregistration_paired_two_session_scopeB_2026_12_15_rev2.md`: corrected successor implementing conditions A-E and the s2/s3/s5/s6/s8 rulings;
   submitted for TE review; superseded by revision 3 after the `pairedB` incident of 2026-12-16.
 - **Rev 3** — `docs/design/preregistration_paired_two_session_scopeB_2026_12_17_rev3.md`: corrected
   successor to revision 2. The revision 2 acquisition `pairedB` was aborted and ruled **NOT ADMISSIBLE** by
