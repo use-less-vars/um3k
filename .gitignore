@@ -161,3 +161,9 @@ tools/host/mode_convergence/out/paired/*
 tools/host/mode_convergence/out/paired/pairedB/*
 !tools/host/mode_convergence/out/paired/pairedB/s1/
 !tools/host/mode_convergence/out/paired/pairedB/s2/
+# --- paired Scope B revision 3 records: fresh pair directory, anchor + two block dirs ---
+!tools/host/mode_convergence/out/paired/pairedB_rev3/
+tools/host/mode_convergence/out/paired/pairedB_rev3/*
+!tools/host/mode_convergence/out/paired/pairedB_rev3/pair.json
+!tools/host/mode_convergence/out/paired/pairedB_rev3/s1/
+!tools/host/mode_convergence/out/paired/pairedB_rev3/s2/
