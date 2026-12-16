@@ -15,6 +15,17 @@ of a launch is INFORMATIONAL and is recorded only as
 ``incarnations[i]["incarnation_head"]``.
 
 NOTHING here may be launched without a separate TE launch authorisation.
+
+Usage (``--ruling PATH`` is MANDATORY for BOTH blocks: TE ruling round 9):
+
+    python3 tools/host/mode_convergence/run_paired_scopeB_rev3.py \
+        --block s1 --ruling PATH
+    python3 tools/host/mode_convergence/run_paired_scopeB_rev3.py \
+        --block s2 --ruling PATH
+
+``--ruling`` must name the TE ruling document that governs this acquisition.
+Its path and sha256 are bound into ``pair.json`` at anchor creation and every
+later launch must present the SAME document, or be refused.
 """
 
 import os
@@ -73,6 +84,8 @@ DRIVER_REL = os.path.relpath(os.path.abspath(__file__),
                              REPO_ROOT).replace(os.sep, "/")
 ANALYSER_REL = os.path.join("tools", "host", "mode_convergence",
                             "analyse_paired_scopeB_rev3.py")
+ARCHIVER_REL = os.path.join("tools", "host", "mode_convergence",
+                            "archive_paired_scopeB_rev3.py")
 SOLVER_REL = os.path.join("emfit", "mode2d.py")
 EMFIT_DIR_REL = "emfit"
 BUILD_CPP_REL = os.path.join("build", "cpp")
@@ -182,11 +195,12 @@ def dirty_tracked_paths():
 def flat_file_hashes(sources):
     """Flat {relpath: sha256} view of a `sources` structure, sorted.
 
-    runner.path, driver.path, analyser.path, solver.file, every
+    runner.path, driver.path, analyser.path, archiver.path,
+    gitignore.path, solver.file, every
     package_files entry and every compiled_extensions entry.
     """
     flat = {}
-    for name in ("runner", "driver", "analyser"):
+    for name in ("runner", "driver", "analyser", "archiver", "gitignore"):
         flat[sources[name]["path"]] = sources[name]["sha256"]
     solver = sources["solver"]
     flat[solver["file"]] = solver["sha256"]
@@ -242,15 +256,19 @@ def governing_docs_block(ruling_path):
 
 
 def check_governing_docs(docs):
-    """Re-hash every non-null recorded governing doc from disk.
+    """Re-hash every recorded governing doc from disk.
 
-    Returns a list of problem strings (empty when all still match).
+    A null entry for ANY of the three documents (prereg, manifest, ruling) is
+    a preregistered FATAL, never a skip.  Returns a list of problem strings
+    (empty when all still match).
     """
     problems = []
     for name in ("prereg", "manifest", "ruling"):
         doc = (docs or {}).get(name)
         if doc is None:
-            continue
+            raise Fatal("governing doc %r is null in the anchor: all three "
+                        "governing documents (prereg, manifest, ruling) are "
+                        "mandatory" % name)
         if not isinstance(doc, dict) or not doc.get("path"):
             problems.append("governing doc %r is malformed in the anchor"
                             % name)
@@ -293,19 +311,29 @@ def load_or_create_pair(pair_dir, block, sources, dirty_start, ruling_path):
         if dirty_start:
             raise Fatal("tracked tree is dirty at pair creation: %s"
                         % dirty_start)
+        if not (isinstance(ruling_path, str) and ruling_path.strip()):
+            raise Fatal("no --ruling document: the TE ruling is MANDATORY and "
+                        "the anchor is not frozen without it")
         if sources["analyser"]["sha256"] is None:
             raise Fatal("analyser %s is missing: the anchor is not frozen "
                         "without it" % ANALYSER_REL)
         for rel in (PREREG_REL, MANIFEST_REL):
             if not os.path.isfile(repo_path(rel)):
                 raise Fatal("governing document missing on disk: %s" % rel)
+        docs = governing_docs_block(ruling_path)
+        if not (isinstance(docs.get("ruling"), dict)
+                and docs["ruling"].get("path")
+                and docs["ruling"].get("sha256")):
+            raise Fatal("the ruling document %s could not be bound into the "
+                        "anchor: governing_docs.ruling would be null"
+                        % ruling_path)
         pair = {
             "schema": PAIR_SCHEMA,
             "tag": TAG,
             "policy": POLICY,
             "created_utc": now_iso(),
             "frozen_source_revision": incarnation_head_now(),
-            "governing_docs": governing_docs_block(ruling_path),
+            "governing_docs": docs,
             "source_hashes": sources,
             "file_hashes": flat_file_hashes(sources),
         }
@@ -350,6 +378,25 @@ def load_or_create_pair(pair_dir, block, sources, dirty_start, ruling_path):
     if derived != file_hashes:
         raise Fatal("pair anchor file_hashes is not consistent with "
                     "source_hashes")
+    anchored_ruling = (pair.get("governing_docs") or {}).get("ruling")
+    if not (isinstance(anchored_ruling, dict)
+            and anchored_ruling.get("path")
+            and anchored_ruling.get("sha256")):
+        raise Fatal("pair anchor governing_docs.ruling is null or malformed: "
+                    "an anchor without the bound TE ruling is not usable")
+    if not (isinstance(ruling_path, str) and ruling_path.strip()):
+        raise Fatal("no --ruling document on this launch: the TE ruling is "
+                    "MANDATORY on every launch")
+    launched_ruling = governing_docs_block(ruling_path)["ruling"]
+    if (launched_ruling.get("path") != anchored_ruling.get("path")
+            or launched_ruling.get("sha256")
+            != anchored_ruling.get("sha256")):
+        raise Fatal("the --ruling document on this launch is NOT the anchored "
+                    "ruling: anchor path=%s sha256=%s, launch path=%s sha256=%s"
+                    % (anchored_ruling.get("path"),
+                       anchored_ruling.get("sha256"),
+                       launched_ruling.get("path"),
+                       launched_ruling.get("sha256")))
     return pair, sha256_file(pair_path), False
 
 
@@ -508,6 +555,10 @@ def hash_sources():
                      "sha256": analyser_sha,
                      "note": (None if analyser_sha is not None else
                               "analyser file not present at block start")},
+        "archiver": {"path": ARCHIVER_REL.replace(os.sep, "/"),
+                     "sha256": sha256_file(repo_path(ARCHIVER_REL))},
+        "gitignore": {"path": ".gitignore",
+                      "sha256": sha256_file(repo_path(".gitignore"))},
         "solver": {"module": "emfit.mode2d",
                    "file": SOLVER_REL.replace(os.sep, "/"),
                    "sha256": sha256_file(solver_path),
@@ -559,9 +610,10 @@ def parse_args(argv):
                          "(default %s)" % OUT_PARENT_REL)
     ap.add_argument("--jobs", type=int, default=1,
                     help="must be 1 (serial: rss_mb_highwater is per-process)")
-    ap.add_argument("--ruling", default=None,
-                    help="optional path to the TE ruling document, recorded "
-                         "in pair.json (default: none)")
+    ap.add_argument("--ruling", required=True, metavar="PATH",
+                    help="path to the TE ruling document: MANDATORY for this "
+                         "acquisition (recorded in pair.json governing_docs "
+                         "and re-checked on every later launch)")
     args = ap.parse_args(argv)
     if args.jobs != 1:
         ap.error("--jobs must be 1: this acquisition is strictly serial")

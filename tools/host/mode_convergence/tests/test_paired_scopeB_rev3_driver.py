@@ -6,8 +6,10 @@ revision-3 contract:
 
 * there is no ``RULING_REL`` and no ``--out``: the pair directory is
   ``--paired-dir`` (default ``OUT_PARENT_REL``, so monkeypatching that module
-  global still steers every launch), and the ruling document is opt-in via
-  ``--ruling`` (``meta['ruling']`` is ``None`` unless it was given);
+  global still steers every launch).  The TE ruling is MANDATORY: ``--ruling``
+  is a required argument, ``governing_docs['ruling']`` in the anchor and
+  ``meta['ruling']`` are NEVER null, and every later launch must present the
+  SAME ruling document (path AND sha256) or it is refused;
 * provenance is the WRITE-ONCE anchor ``pair.json``: ``frozen_source_revision``,
   ``source_hashes`` and ``file_hashes`` live there and in ``meta``, while the
   git HEAD of a launch is informational and recorded ONLY as
@@ -21,8 +23,8 @@ and runs the REAL ``main()`` against a REAL 30-row manifest, so spec
 rebuilding, key/spec_hash/predictor checks, source hashing and the write-once
 anchor are exercised for real.  Nothing outside ``tmp_path`` is written.
 
-The rev3 governing artefacts (prereg doc, configs CSV, analyser) are ALWAYS
-served from copies under ``tmp_path``: ``Harness`` copies the real bytes when
+The rev3 governing artefacts (prereg doc, configs CSV, analyser) and the TE
+ruling document are ALWAYS served from copies under ``tmp_path``: ``Harness`` copies the real bytes when
 the file is in the tree and writes a stand-in otherwise (the manifest
 stand-in is the rev2 CSV, whose 30 rows carry valid keys, spec_hashes and
 predictions), then points the driver's rel-path constant at the copy.  No
@@ -50,6 +52,9 @@ import run_paired_scopeB_rev3 as D  # noqa: E402  (path insert above)
 LEGACY_MANIFEST_SRC = (REPO_ROOT / "docs" / "design" /
                        "preregistration_paired_two_session_scopeB_2026_12_15"
                        ".configs.csv")
+#: the real round-9 TE ruling document (a COPY of it is what every test serves)
+RULING_SRC = (REPO_ROOT / "docs" / "design" /
+              "te_ruling_2026_12_16_paired_rev3_round9.md")
 THREAD_ENV = {k: "1" for k in D.THREAD_VARS}
 #: rev3 meta.json key set (spec 6 / E5): no ``repo_head``, no ``sources``
 META_KEYS = {
@@ -64,7 +69,8 @@ PAIR_KEYS = {"schema", "tag", "policy", "created_utc",
              "frozen_source_revision", "governing_docs", "source_hashes",
              "file_hashes", "n_files"}
 #: top-level keys of a `sources` structure (hashes_start / hashes_end)
-SOURCE_KEYS = {"runner", "driver", "analyser", "solver"}
+SOURCE_KEYS = {"runner", "driver", "analyser", "archiver", "gitignore",
+               "solver"}
 #: 40-char lowercase hex: the anchor validates frozen_source_revision on reload
 FAKE_HEAD = "cafe1234" * 5
 #: a DIFFERENT 40-char lowercase hex head: the "new commit after the anchor"
@@ -192,7 +198,7 @@ class Harness(object):
             monkeypatch.setenv(k, v)
 
     def _install_governing_fixture(self):
-        """Install tmp copies of the three governing artefacts, always.
+        """Install tmp copies of the governing artefacts, always.
 
         The driver's rel-path constants are ALWAYS redirected at a copy under
         ``tmp_path`` (real bytes when the file exists in the tree, a stand-in
@@ -223,6 +229,14 @@ class Harness(object):
             dst.write_text("# fixture rev3 analyser stand-in\n")
         self.mp.setattr(D, "ANALYSER_REL", str(dst))
 
+        # the TE ruling is MANDATORY: a tmp copy, never the repo file
+        ruling_dst = self.fixture_dir / "te_ruling_round9.md"
+        if RULING_SRC.is_file():
+            ruling_dst.write_bytes(RULING_SRC.read_bytes())
+        else:
+            ruling_dst.write_text("# fixture TE ruling stand-in (round 9)\n")
+        self.ruling_path = ruling_dst
+
     def use_git(self, git):
         self.git = git
         self.mp.setattr(D, "git_provider", git)
@@ -232,8 +246,12 @@ class Harness(object):
         self.mp.setattr(D, "solve_record", solver)
         return solver
 
-    def run(self, block="s1", *extra):
-        argv = ["--block", block] + list(extra)
+    def run(self, block="s1", *extra, ruling=True):
+        """Run the driver.  ``--ruling`` is passed unless ``ruling=False``."""
+        argv = ["--block", block]
+        if ruling:
+            argv += ["--ruling", str(self.ruling_path)]
+        argv += list(extra)
         try:
             return Result(D.main(argv), False, None)
         except SystemExit as exc:
@@ -304,7 +322,9 @@ def test_s1_happy_path_full_shape(h, capsys):
                                 "sha256": sha256_file(manifest_path())}
     assert meta["prereg"] == {"path": D.PREREG_REL,
                               "sha256": sha256_file(prereg_path())}
-    assert meta["ruling"] is None                     # only with --ruling
+    # the TE ruling is MANDATORY: recorded on every launch, never null
+    assert meta["ruling"] == {"path": os.path.abspath(str(h.ruling_path)),
+                              "sha256": sha256_file(h.ruling_path)}
 
     # ---- the write-once anchor -------------------------------------------
     pair = h.pair()
@@ -315,7 +335,9 @@ def test_s1_happy_path_full_shape(h, capsys):
     assert pair["frozen_source_revision"] == FAKE_HEAD
     assert pair["governing_docs"] == {"prereg": meta["prereg"],
                                       "manifest": meta["manifest"],
-                                      "ruling": None}
+                                      "ruling": meta["ruling"]}
+    assert pair["governing_docs"]["ruling"]["sha256"] == \
+        sha256_file(h.ruling_path)
     assert meta["pair"] == {"path": D.rel_to_repo(str(h.pair_path())),
                             "sha256": sha256_file(h.pair_path())}
     assert meta["frozen_source_revision"] == pair["frozen_source_revision"]
@@ -330,6 +352,16 @@ def test_s1_happy_path_full_shape(h, capsys):
         MC_DIR / "run_paired_scopeB_rev3.py")
     assert meta["file_hashes"][D.DRIVER_REL] == \
         meta["source_hashes"]["driver"]["sha256"]
+    # round 9: the archiver and .gitignore are protected files too
+    archiver_path = D.ARCHIVER_REL.replace(os.sep, "/")
+    assert meta["source_hashes"]["archiver"] == {
+        "path": archiver_path,
+        "sha256": sha256_file(MC_DIR / "archive_paired_scopeB_rev3.py")}
+    assert meta["file_hashes"][archiver_path] == \
+        meta["source_hashes"]["archiver"]["sha256"]
+    assert meta["source_hashes"]["gitignore"]["path"] == ".gitignore"
+    assert meta["file_hashes"][".gitignore"] == \
+        sha256_file(REPO_ROOT / ".gitignore")
 
     assert meta["max_gb"] == 48.0
     assert meta["gate"]["kind"] == "predicted_memory_admission_threshold"
@@ -468,9 +500,13 @@ def test_completed_block_resume_refused(h, capsys):
 # helpers for the remaining tests
 # ---------------------------------------------------------------------------
 def run_raw(h, block="s1", *extra):
-    """Call main() WITHOUT normalizing: ('rc', n) or ('exc', exception)."""
+    """Call main() WITHOUT normalizing: ('rc', n) or ('exc', exception).
+
+    The MANDATORY ``--ruling`` argument is always supplied.
+    """
+    argv = ["--block", block, "--ruling", str(h.ruling_path)]
     try:
-        return ("rc", D.main(["--block", block] + list(extra)))
+        return ("rc", D.main(argv + list(extra)))
     except BaseException as exc:                       # noqa: BLE001
         return ("exc", exc)
 
@@ -941,16 +977,33 @@ def test_s2_runs_after_completed_s1(h, capsys):
 # extras: CLI parsing, --paired-dir override, --ruling, atomic JSON writer
 # ---------------------------------------------------------------------------
 def test_parse_args_defaults_and_guards():
-    a = D.parse_args(["--block", "s1"])
+    a = D.parse_args(["--block", "s1", "--ruling", "docs/te_ruling.md"])
     assert a.block == "s1" and a.max_gb == 48.0 and a.jobs == 1
     assert a.paired_dir == D.OUT_PARENT_REL
-    assert a.ruling is None
-    assert not hasattr(D, "RULING_REL")                # rev3: ruling is opt-in
-    for argv in (["--block", "s3"], ["--block", "s1", "--jobs", "2"], [],
+    assert a.ruling == "docs/te_ruling.md"             # MANDATORY, never None
+    assert not hasattr(D, "RULING_REL")                # no default ruling path
+    # --ruling is REQUIRED: any invocation without it is refused by argparse
+    for argv in (["--block", "s1"], ["--block", "s2"],
+                 ["--block", "s1", "--max-gb", "48"], [],
                  ["--block", "s1", "--out", "x"]):     # --out no longer exists
         with pytest.raises(SystemExit) as exc:
             D.parse_args(argv)
         assert exc.value.code == 2
+    # WITH --ruling supplied only the remaining guards refuse
+    for argv in (["--block", "s3", "--ruling", "r.md"],
+                 ["--block", "s1", "--jobs", "2", "--ruling", "r.md"],
+                 ["--block", "s1", "--out", "x", "--ruling", "r.md"]):
+        with pytest.raises(SystemExit) as exc:
+            D.parse_args(argv)
+        assert exc.value.code == 2
+
+
+def test_parse_args_ruling_is_required(capsys):
+    with pytest.raises(SystemExit) as exc:
+        D.parse_args(["--block", "s1"])
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "--ruling" in err and "required" in err
 
 
 def test_paired_dir_override_redirects_the_block_dir(h, tmp_path):
@@ -969,17 +1022,22 @@ def test_paired_dir_override_redirects_the_block_dir(h, tmp_path):
         "%s.json" % k for k in manifest_keys())
 
 
-def test_ruling_is_recorded_only_when_passed(h, tmp_path):
+def test_ruling_is_recorded_on_every_launch(h, tmp_path):
     ruling = tmp_path / "te_ruling.md"
     ruling.write_text("# fixture ruling\n")
     r = h.run("s1", "--ruling", str(ruling))
     assert (r.rc, r.system_exit) == (0, False)
     meta = h.meta("s1")
+    assert set(meta["ruling"]) == {"path", "sha256"}
     assert meta["ruling"]["sha256"] == sha256_file(ruling)
     assert Path(meta["ruling"]["path"]).name == "te_ruling.md"
     assert h.pair()["governing_docs"]["ruling"] == meta["ruling"]
-    # and a block without --ruling records None (already true in the happy path)
-    assert D.parse_args(["--block", "s2"]).ruling is None
+    # s2 presents the SAME document and records the identical binding
+    r2 = h.run("s2", "--ruling", str(ruling))
+    assert (r2.rc, r2.system_exit) == (0, False)
+    assert h.meta("s2")["ruling"] == meta["ruling"]
+    # the default launch (no --ruling on the command line) is refused outright
+    assert h.run("s1", ruling=False).code == 2
 
 
 def test_write_json_atomic_and_load_json_roundtrip(tmp_path):
@@ -1106,6 +1164,8 @@ def test_compare_to_frozen_reports_extra_and_missing_files():
             "runner": {"path": "tools/mc/run.py", "sha256": "a" * 64},
             "driver": {"path": "tools/mc/drv.py", "sha256": "b" * 64},
             "analyser": {"path": "tools/mc/ana.py", "sha256": "c" * 64},
+            "archiver": {"path": "tools/mc/arc.py", "sha256": "f" * 64},
+            "gitignore": {"path": ".gitignore", "sha256": "1" * 64},
             "solver": {"module": "emfit.mode2d", "file": "emfit/mode2d.py",
                        "sha256": "2" * 64, "package_files": dict(pkg),
                        "package_digest": "d" * 64, "compiled_extensions": {}},
@@ -1244,3 +1304,147 @@ def test_governing_doc_edited_after_anchor_is_refused(h, capsys):
     assert h.files("cases") == [] and h.files("attempts") == []
     assert sha256_file(h.pair_path()) == pair_sha
 
+
+# ---------------------------------------------------------------------------
+# R1 (round 9). the TE ruling is MANDATORY: no --ruling -> refused, no writes
+# ---------------------------------------------------------------------------
+def test_missing_ruling_is_refused_before_any_write(h, capsys):
+    s = h.use_solver(FakeSolver())
+    r = h.run("s1", ruling=False)
+    assert r.system_exit is True and r.code == 2 and r.rc == 2
+    assert "--ruling" in capsys.readouterr().err
+    assert not h.pair_path().exists()                     # no anchor invented
+    assert not h.block_dir("s1").exists()
+    assert s.calls == []
+
+
+# ---------------------------------------------------------------------------
+# R2 (round 9). the anchor binds the ruling + hashes the archiver/.gitignore
+# ---------------------------------------------------------------------------
+def test_anchor_freezes_ruling_archiver_and_gitignore(h):
+    r = h.run("s1")
+    assert (r.rc, r.system_exit) == (0, False)
+    pair = h.pair()
+    ruling = pair["governing_docs"]["ruling"]
+    assert set(ruling) == {"path", "sha256"}              # NEVER null
+    assert ruling["sha256"] == sha256_file(h.ruling_path)
+    assert Path(ruling["path"]).name == h.ruling_path.name
+    assert pair["governing_docs"]["ruling"] == h.meta("s1")["ruling"]
+
+    fh = pair["file_hashes"]
+    archiver_path = D.ARCHIVER_REL.replace(os.sep, "/")
+    assert archiver_path in fh
+    assert fh[archiver_path] == sha256_file(
+        MC_DIR / "archive_paired_scopeB_rev3.py")
+    assert ".gitignore" in fh
+    assert fh[".gitignore"] == sha256_file(REPO_ROOT / ".gitignore")
+    assert pair["n_files"] == len(fh)
+    assert pair["source_hashes"]["archiver"]["path"] == archiver_path
+    assert set(pair["source_hashes"]) == SOURCE_KEYS
+    assert h.meta("s1")["file_hashes"] == fh
+
+
+# ---------------------------------------------------------------------------
+# R3 (round 9). a later launch with a DIFFERENT ruling document is refused
+# ---------------------------------------------------------------------------
+def test_relaunch_with_a_different_ruling_is_refused(h, tmp_path, capsys):
+    h.use_solver(FakeSolver(interrupt_at=1))
+    assert h.run("s1").system_exit is True
+    capsys.readouterr()
+    pair_sha = sha256_file(h.pair_path())
+
+    amended = tmp_path / "amended_ruling.md"
+    amended.write_text("# amended TE ruling: different bytes\n")
+    h.ruling_path = amended
+    s = h.use_solver(FakeSolver())
+    r = h.run("s1")
+    out = capsys.readouterr().out
+    assert (r.rc, r.system_exit) == (1, False)
+    assert "NOT the anchored ruling" in out
+    assert s.calls == []                                 # no solve, ever
+    assert sha256_file(h.pair_path()) == pair_sha        # anchor not repaired
+    assert h.files("cases") == [] and h.files("attempts") == []
+
+
+# ---------------------------------------------------------------------------
+# R3b (round 9). the binding is path + sha256: the same bytes at another
+# path is a DIFFERENT document and is refused too
+# ---------------------------------------------------------------------------
+def test_relaunch_with_ruling_at_another_path_is_refused(h, tmp_path, capsys):
+    h.use_solver(FakeSolver(interrupt_at=1))
+    assert h.run("s1").system_exit is True
+    capsys.readouterr()
+
+    twin = tmp_path / "te_ruling_copy.md"
+    twin.write_bytes(h.ruling_path.read_bytes())
+    assert sha256_file(twin) == sha256_file(h.ruling_path)   # identical bytes
+    h.ruling_path = twin
+    s = h.use_solver(FakeSolver())
+    r = h.run("s1")
+    out = capsys.readouterr().out
+    assert (r.rc, r.system_exit) == (1, False)
+    assert "NOT the anchored ruling" in out
+    assert s.calls == []
+
+
+# ---------------------------------------------------------------------------
+# R4 (round 9). the SAME ruling on a later launch (s2) is accepted
+# ---------------------------------------------------------------------------
+def test_s2_resume_with_the_same_ruling_is_accepted(h):
+    assert h.run("s1").rc == 0
+    r2 = h.run("s2")
+    assert (r2.rc, r2.system_exit) == (0, False)
+    assert h.meta("s2")["ruling"] == h.meta("s1")["ruling"]
+    assert h.pair()["governing_docs"]["ruling"] == h.meta("s1")["ruling"]
+    assert h.meta("s2")["ruling"]["sha256"] == sha256_file(h.ruling_path)
+
+
+# ---------------------------------------------------------------------------
+# R5 (round 9). a structurally valid anchor whose ruling is null is unusable
+# ---------------------------------------------------------------------------
+def test_anchor_with_null_ruling_is_refused(h, capsys):
+    src = D.hash_sources()
+    pair = {"schema": D.PAIR_SCHEMA, "tag": D.TAG, "policy": D.POLICY,
+            "created_utc": "2026-12-20T00:00:00Z",
+            "frozen_source_revision": FAKE_HEAD,
+            "governing_docs": D.governing_docs_block(None),
+            "source_hashes": src,
+            "file_hashes": D.flat_file_hashes(src)}
+    pair["n_files"] = len(pair["file_hashes"])
+    assert pair["governing_docs"]["ruling"] is None
+    D.write_json_atomic(str(h.pair_path()), pair)
+    before = sha256_file(h.pair_path())
+    s = h.use_solver(FakeSolver())
+    r = h.run("s1")
+    out = capsys.readouterr().out
+    assert (r.rc, r.system_exit) == (1, False)
+    assert "governing_docs.ruling is null or malformed" in out
+    assert sha256_file(h.pair_path()) == before          # never repaired
+    assert not h.meta_path("s1").exists()
+    assert s.calls == []
+    assert h.files("cases") == [] and h.files("attempts") == []
+
+
+# ---------------------------------------------------------------------------
+# R6 (round 9). check_governing_docs: a null entry for ANY of the three
+# governing documents (prereg, manifest, ruling) is a FATAL, never a skip
+# ---------------------------------------------------------------------------
+def test_check_governing_docs_null_entry_is_fatal(h):
+    docs = D.governing_docs_block(str(h.ruling_path))
+    assert set(docs) == {"prereg", "manifest", "ruling"}
+    assert docs["ruling"] is not None
+    assert D.check_governing_docs(docs) == []
+    for name in ("prereg", "manifest", "ruling"):
+        bad = json.loads(json.dumps(docs))
+        bad[name] = None
+        with pytest.raises(D.Fatal) as exc:
+            D.check_governing_docs(bad)
+        assert name in str(exc.value)
+        assert "mandatory" in str(exc.value)
+    # a malformed (non-dict) entry is reported as a problem, not a skip
+    for name in ("prereg", "manifest", "ruling"):
+        bad = json.loads(json.dumps(docs))
+        bad[name] = "not-a-doc"
+        problems = D.check_governing_docs(bad)
+        assert problems == ["governing doc %r is malformed in the anchor"
+                            % name]

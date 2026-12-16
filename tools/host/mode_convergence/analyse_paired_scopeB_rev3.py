@@ -55,6 +55,13 @@ EXPECTED_GEOMETRIES = 5
 MAX_ATTEMPTS = 2
 
 POLICY_REQUIRED = "B"
+
+# rev3 round 9: the archiver script and the repository .gitignore are part of
+# the frozen integrity controls, exactly as the driver's flat_file_hashes()
+# now enumerates them.
+ARCHIVER_REL = "tools/host/mode_convergence/archive_paired_scopeB_rev3.py"
+GITIGNORE_REL = ".gitignore"
+
 PAIR_SCHEMA_REQUIRED = "pairedB_rev3_pair_v1"
 META_SCHEMA_REQUIRED = "pairedB_rev3_meta_v1"
 TAG_REQUIRED = "pairedB_rev3"
@@ -364,11 +371,11 @@ def _flat_file_hashes(sources):
     """Flat {relpath: sha256} view of a `sources` structure.
 
     Mirrors the driver's view: runner.path, driver.path, analyser.path,
-    solver.file, every package_files entry and every compiled_extensions
-    entry; sorted.
+    archiver.path, gitignore.path, solver.file, every package_files entry
+    and every compiled_extensions entry; sorted.
     """
     flat = {}
-    for name in ("runner", "driver", "analyser"):
+    for name in ("runner", "driver", "analyser", "archiver", "gitignore"):
         flat[sources[name]["path"]] = sources[name]["sha256"]
     solver = sources["solver"]
     flat[solver["file"]] = solver["sha256"]
@@ -420,6 +427,15 @@ def load_pair(paired_dir):
             for k, v in file_hashes.items())):
         problems.append("file_hashes is not a dict of non-empty strings")
     else:
+        if GITIGNORE_REL not in file_hashes:
+            problems.append(
+                "file_hashes does not include %r: the repository .gitignore "
+                "must be inside the frozen integrity controls"
+                % (GITIGNORE_REL,))
+        if ARCHIVER_REL not in file_hashes:
+            problems.append(
+                "file_hashes does not include %r: the archiver must be "
+                "inside the frozen integrity controls" % (ARCHIVER_REL,))
         if pair.get("n_files") != len(file_hashes):
             problems.append("n_files=%r != len(file_hashes)=%d"
                             % (pair.get("n_files"), len(file_hashes)))
@@ -431,6 +447,23 @@ def load_pair(paired_dir):
             if derived != file_hashes:
                 problems.append("file_hashes is not consistent with "
                                 "source_hashes")
+    ruling = (pair.get("governing_docs") or {}).get("ruling")
+    if not isinstance(ruling, dict) or not ruling:
+        problems.append("governing_docs.ruling is null/missing: the ruling "
+                        "binding is MANDATORY for this acquisition")
+    else:
+        rpath = ruling.get("path")
+        rsha = ruling.get("sha256")
+        if not (isinstance(rpath, str) and rpath.strip()):
+            problems.append("governing_docs.ruling records no path: the "
+                            "ruling binding is MANDATORY for this "
+                            "acquisition")
+        if not (isinstance(rsha, str) and len(rsha) == 64
+                and all(c in "0123456789abcdef" for c in rsha)):
+            problems.append("governing_docs.ruling sha256 is not a 64-char "
+                            "lowercase hex string: %r (the ruling binding "
+                            "is MANDATORY for this acquisition)"
+                            % (rsha,))
     return pair, pair_sha, problems
 
 
@@ -1411,6 +1444,11 @@ def check10(rep, blocks, pair=None, pair_problems=None):
     for name in ("prereg", "manifest", "ruling"):
         doc = docs.get(name)
         if doc is None:
+            if name == "ruling":
+                rep.fail(10, None,
+                         "governing doc 'ruling' is null/missing in the pair "
+                         "anchor: the ruling binding is MANDATORY for this "
+                         "acquisition")
             continue
         if not isinstance(doc, dict) or not doc.get("path"):
             rep.fail(10, None,
@@ -1605,6 +1643,10 @@ def check11(rep, blocks, payloads, manifest_order, manifest_map, manifest_sha_di
             entry = meta.get(name)
             if entry is None:
                 if name == "ruling":
+                    rep.fail(11, None,
+                             "block %s: ruling not recorded: the ruling "
+                             "binding is MANDATORY for this acquisition "
+                             "(meta.ruling is null)" % block)
                     continue
                 rep.fail(11, None, "block %s: %s not recorded"
                          % (block, name))

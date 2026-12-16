@@ -581,3 +581,87 @@ def test_t13c_pair_json_rewritten_after_blocks(tmp_path):
     assert res.code == 2
     details = [f["detail"] for f in res.failures if f["check"] == 7]
     assert any("pair.sha256" in d for d in details), details
+
+
+# ---------------------------------------------------------------------------
+# round 9: the ruling binding is MANDATORY and the frozen integrity controls
+# include the archiver script and the repository .gitignore
+# ---------------------------------------------------------------------------
+ARCHIVER_REL = "tools/host/mode_convergence/archive_paired_scopeB_rev3.py"
+
+
+def _details(res, check=None):
+    return [f["detail"] for f in res.failures
+            if check is None or f["check"] == check]
+
+
+def test_anchor_with_null_ruling_is_refused_by_analyser(tmp_path):
+    """TE ruling round 9: an anchor without the bound ruling is not usable."""
+    def mutate(ctx):
+        pair = json.loads(ctx.pair_path.read_text(encoding="utf-8"))
+        pair["governing_docs"]["ruling"] = None
+        ctx.rewrite_pair(pair)
+
+    res = make_acquisition(tmp_path, mutate).run()
+    assert res.code == 2
+    assert 7 in res.failing
+    assert {9, 10, 11} <= res.failing
+    joined = " ".join(_details(res))
+    assert "ruling" in joined, joined
+    assert "MANDATORY" in joined, joined
+    seven = _details(res, 7)
+    assert any("pair anchor" in d and "ruling" in d for d in seven), seven
+    assert any("MANDATORY" in d for d in seven), seven
+    for check in (9, 10, 11):
+        texts = _details(res, check)
+        assert any("unusable" in d for d in texts), (check, texts)
+        assert any("ruling" in d for d in texts), (check, texts)
+
+
+def test_anchor_without_gitignore_in_file_hashes_is_refused(tmp_path):
+    """The repository .gitignore is inside the frozen integrity controls."""
+    def mutate(ctx):
+        pair = json.loads(ctx.pair_path.read_text(encoding="utf-8"))
+        pair["file_hashes"].pop(".gitignore")
+        pair["n_files"] = len(pair["file_hashes"])
+        ctx.rewrite_pair(pair)
+
+    res = make_acquisition(tmp_path, mutate).run()
+    assert res.code == 2
+    assert 7 in res.failing
+    assert {9, 10, 11} <= res.failing
+    seven = _details(res, 7)
+    assert any("pair anchor" in d and ".gitignore" in d for d in seven), seven
+    assert any("unusable" in d for d in _details(res)), _details(res)
+
+
+def test_anchor_without_archiver_in_file_hashes_is_refused(tmp_path):
+    """The archiver script is inside the frozen integrity controls."""
+    def mutate(ctx):
+        pair = json.loads(ctx.pair_path.read_text(encoding="utf-8"))
+        pair["file_hashes"].pop(ARCHIVER_REL)
+        pair["n_files"] = len(pair["file_hashes"])
+        ctx.rewrite_pair(pair)
+
+    res = make_acquisition(tmp_path, mutate).run()
+    assert res.code == 2
+    assert 7 in res.failing
+    assert {9, 10, 11} <= res.failing
+    seven = _details(res, 7)
+    assert any("pair anchor" in d and "archiver" in d for d in seven), seven
+    assert any("unusable" in d for d in _details(res)), _details(res)
+
+
+def test_meta_with_null_ruling_is_refused(tmp_path):
+    """A block meta that drops the ruling binding fails check 11."""
+    def mutate(ctx):
+        meta = ctx.load_meta("s2")
+        meta["ruling"] = None
+        ctx.save_meta("s2", meta)
+
+    res = make_acquisition(tmp_path, mutate).run()
+    assert res.code == 2
+    assert 11 in res.failing
+    eleven = _details(res, 11)
+    assert any("ruling" in d and "MANDATORY" in d for d in eleven), eleven
+    assert any("block s2" in d and "ruling" in d for d in eleven), eleven
