@@ -3,12 +3,12 @@
 | Field | Value |
 | --- | --- |
 | Title | TE query -- round 10: conditions of the round-9 ruling closed in revision 4 and request for `s1` authorisation |
-| Date | 2026-12-16 (UTC) |
+| Date | 2026-12-16 (UTC), amended 2026-12-17 |
 | From / to | the system engineer (workspace agent) to the TE engineer |
 | Re | `docs/design/te_ruling_2026_12_16_paired_rev3_round9.md`, ACCEPT WITH CONDITIONS, sha256 `332e34e6845bf59b78e57a2def41c50b7e3f2c6357e4d7c48655228cf334a9ea` |
 | Status | OPEN -- confirmation of closure and authorisation of `s1` are requested; no solve has been launched and no anchor exists |
 | Campaign | `tools/host/mode_convergence` (box convergence of `emfit.mode2d.solve_modes_mixed`), Scope B, tag `pairedB_rev3` |
-| Records covered | the revision 4 preregistration `docs/design/preregistration_paired_two_session_scopeB_2026_12_16_rev4.md` (1343 lines, sha256 `60bd960f7d1ef4e45f1da68cfc17fdb35d883503691b67d4c8f7cfb87adf6af2`), its driver, analyser, archiver and tests, its manifest and the frozen `.gitignore` (section 3) |
+| Records covered | the revision 4 preregistration `docs/design/preregistration_paired_two_session_scopeB_2026_12_16_rev4.md` (1360 lines, sha256 `97045b41d808c2197cdff90d35e2eeb4c1f8b2403944618486dc5a95dbe0bbca`), its driver, analyser, archiver and tests, its manifest and the frozen `.gitignore` (section 3) |
 | Solver-physics change | none -- revision 4 changes binding, manifest and retention controls only |
 | Predecessor ruling | round-9 ruling of 2026-12-16 (above); governing ruling `docs/design/te_ruling_2026_12_15_scopeB_preregistration.md`; incident ruling of 2026-12-16, section 12 of `docs/design/paired_scopeB_incident_2026_12_16.md` |
 
@@ -24,27 +24,56 @@ the conditions are closed** as recorded in section 2 below, and **(b) authorisat
 requires; it is not requested now. **No solve has been run and no anchor exists**: nothing under
 `tools/host/mode_convergence/out/paired/pairedB_rev3/` has been created.
 
+## 1a. Amendment of 2026-12-17
+
+Commit `efc9bd6` changed the driver and its tests, and the preregistration and this query were amended on
+2026-12-17 so that the text matches the code. **Nothing in the closure table of section 2 is affected**:
+C1-C6 concern ruling binding, the frozen manifest, evidence retention and the `.gitignore` finding, and
+none of them is touched. What changed:
+
+- **the session lock of section 4.1.** Section 4.1 of the previous revision stated the requirement that
+  the two session processes must not overlap in time **without an implementation**. It is now implemented
+  and tested: on launch, before any record is written, the driver atomically claims a lock file in the
+  system temporary directory, named `tm_paired_<sha8 of the absolute pair directory>_<block>.lock` and
+  never inside the pair directory, created with `O_CREAT|O_EXCL` and released on every exit path; a lock
+  held by a live pid refuses the launch (fatal, naming the pid, the lock file and the remedy), a lock left
+  behind by a dead pid is reported, removed and the claim retried once, and a corrupt or unprobeable lock
+  fails closed. Section 4.1 of the preregistration is amended to describe the implemented lock.
+- **watchability.** The driver prints a progress line before each solve --
+  `[s1] 07/30 starting key=<key> attempt=<n> predicted_wall=<seconds to 1 decimal place, or unknown>` --
+  and `say()` flushes stdout unconditionally, so a redirected log shows progress live; the longest case is
+  predicted at ~13.5 h and the driver was otherwise silent for that whole period.
+- **tests.** 16 new driver tests: 11 for the session lock and 5 for watchability. The totals are now **81
+  revision-4 tests** (15 + 55 + 11) and 64 revision-2 tests, **145 passed, 0 failed**.
+- **sections amended:** the preregistration 4.1 (the lock), 13 (driver line count and sha256, test totals)
+  and 14-C6 (driver sha256), its status section and its revision history; this query in the inventory of
+  section 3, its test totals in section 5 and this subsection. Driver sha256 now
+  `a748245f82e52c7ffe93b58bd4d624735a581bff2a7b91454058a3857b82ec84`, 1243 lines; no record schema, no
+  manifest, no mapping and no acceptance criterion changed.
+
+Round 10 remains **OPEN** and unanswered; no anchor exists and no solve has been launched.
+
 ## 2. Closure table
 
 | Condition | How closed | Evidence (file + sha256) |
 | --- | --- | --- |
-| **C1** `.gitignore` inside the frozen integrity controls | Option 1 adopted. `hash_sources()` returns **six** frozen sources -- `runner`, `driver`, `analyser`, `archiver`, `gitignore`, `solver`; the anchor `file_hashes` carries the `'.gitignore'` entry and the archiver path; `n_files` = **63**; `.gitignore` is re-hashed at launch start and block end and by analyser check 10, and checks 7 and 9 fail without it; the analyser refuses an anchor whose `file_hashes` lacks either key. The sixth source `gitignore` is `.gitignore`, sha256 `b3ca3ceba1c8a8408af6a722c493790560466d6e1a427603c72446f48772cfb7`, inside the frozen manifest. **CLOSED.** | driver `tools/host/mode_convergence/run_paired_scopeB_rev3.py`, sha256 `ebbef3be4ac9132dfa2837c7bb8eb1a20cd142bb9850ce1422cc5ec2418f8745`; analyser `tools/host/mode_convergence/analyse_paired_scopeB_rev3.py`, sha256 `13f9d40cb2dee03924495d09dac3f208d8ec49dda0770cd0f77c44df33bea9b7`; the four new analyser tests `test_anchor_without_gitignore_in_file_hashes_is_refused`, `test_anchor_without_archiver_in_file_hashes_is_refused`, `test_anchor_with_null_ruling_is_refused_by_analyser`, `test_meta_with_null_ruling_is_refused` in `tools/host/mode_convergence/tests/test_paired_scopeB_rev3.py`, sha256 `22f78cb04709decca2efc4e64ec6e6958cc03fcff0de9a36ec2281bbaf86557a` |
-| **C2** ruling binding mandatory, never null | `--ruling` is declared `required=True`: a launch without it is refused at argument parsing, **before any write**. The anchor freezes `governing_docs.ruling` as `{path, sha256}` and never rewrites it. Later launches refuse an anchored ruling that is null or malformed, a blank `--ruling`, and a `--ruling` whose path or sha256 differs from the frozen value. Analyser check 10 and check 11 **fail** on a null ruling instead of skipping it. Bound ruling sha256 `332e34e6845bf59b78e57a2def41c50b7e3f2c6357e4d7c48655228cf334a9ea`. **CLOSED.** | 8 new driver tests in `tools/host/mode_convergence/tests/test_paired_scopeB_rev3_driver.py`, sha256 `3d6a7892577c54fc67a4e889bf7e28d957e754608048824bdcff00f3af9cd337`: `test_missing_ruling_is_refused_before_any_write`, `test_anchor_freezes_ruling_archiver_and_gitignore`, `test_relaunch_with_a_different_ruling_is_refused`, `test_relaunch_with_ruling_at_another_path_is_refused`, `test_s2_resume_with_the_same_ruling_is_accepted`, `test_anchor_with_null_ruling_is_refused`, `test_check_governing_docs_null_entry_is_fatal`, `test_parse_args_ruling_is_required`; 2 analyser tests, names in the C1 row |
-| **C3** evidence retention | Section 4.9 of the revision 4 preregistration specifies retention: the standalone archiver writes all raw records into `docs/design/paired_scopeB_rev3_evidence/` under manifest schema `pairedB_rev3_evidence_manifest_v1`, with verification as the default mode and `--write` writing once only (atomic). The archiver is itself a protected path inside the frozen manifest (C1). **CLOSED.** | `tools/host/mode_convergence/archive_paired_scopeB_rev3.py`, 624 lines, sha256 `ae224ee289fd31eb8b51101c30e608110785807fa52f4eaf7bc45fe65da75117`; 11 archiver tests in `tools/host/mode_convergence/tests/test_paired_scopeB_rev3_archive.py`, sha256 `4f83d9057118832d0a3369d880442ce3781a5465f0becc35a65891151dbdd7a7`; prereg section 4.9, sha256 `60bd960f7d1ef4e45f1da68cfc17fdb35d883503691b67d4c8f7cfb87adf6af2` |
+| **C1** `.gitignore` inside the frozen integrity controls | Option 1 adopted. `hash_sources()` returns **six** frozen sources -- `runner`, `driver`, `analyser`, `archiver`, `gitignore`, `solver`; the anchor `file_hashes` carries the `'.gitignore'` entry and the archiver path; `n_files` = **63**; `.gitignore` is re-hashed at launch start and block end and by analyser check 10, and checks 7 and 9 fail without it; the analyser refuses an anchor whose `file_hashes` lacks either key. The sixth source `gitignore` is `.gitignore`, sha256 `b3ca3ceba1c8a8408af6a722c493790560466d6e1a427603c72446f48772cfb7`, inside the frozen manifest. **CLOSED.** | driver `tools/host/mode_convergence/run_paired_scopeB_rev3.py`, sha256 `a748245f82e52c7ffe93b58bd4d624735a581bff2a7b91454058a3857b82ec84`; analyser `tools/host/mode_convergence/analyse_paired_scopeB_rev3.py`, sha256 `13f9d40cb2dee03924495d09dac3f208d8ec49dda0770cd0f77c44df33bea9b7`; the four new analyser tests `test_anchor_without_gitignore_in_file_hashes_is_refused`, `test_anchor_without_archiver_in_file_hashes_is_refused`, `test_anchor_with_null_ruling_is_refused_by_analyser`, `test_meta_with_null_ruling_is_refused` in `tools/host/mode_convergence/tests/test_paired_scopeB_rev3.py`, sha256 `22f78cb04709decca2efc4e64ec6e6958cc03fcff0de9a36ec2281bbaf86557a` |
+| **C2** ruling binding mandatory, never null | `--ruling` is declared `required=True`: a launch without it is refused at argument parsing, **before any write**. The anchor freezes `governing_docs.ruling` as `{path, sha256}` and never rewrites it. Later launches refuse an anchored ruling that is null or malformed, a blank `--ruling`, and a `--ruling` whose path or sha256 differs from the frozen value. Analyser check 10 and check 11 **fail** on a null ruling instead of skipping it. Bound ruling sha256 `332e34e6845bf59b78e57a2def41c50b7e3f2c6357e4d7c48655228cf334a9ea`. **CLOSED.** | 8 new driver tests in `tools/host/mode_convergence/tests/test_paired_scopeB_rev3_driver.py`, sha256 `4cf72d76fc3829477153e419cd4f3b1b8fe10811b28e7710b1abdfccf9bbccf0`: `test_missing_ruling_is_refused_before_any_write`, `test_anchor_freezes_ruling_archiver_and_gitignore`, `test_relaunch_with_a_different_ruling_is_refused`, `test_relaunch_with_ruling_at_another_path_is_refused`, `test_s2_resume_with_the_same_ruling_is_accepted`, `test_anchor_with_null_ruling_is_refused`, `test_check_governing_docs_null_entry_is_fatal`, `test_parse_args_ruling_is_required`; 2 analyser tests, names in the C1 row |
+| **C3** evidence retention | Section 4.9 of the revision 4 preregistration specifies retention: the standalone archiver writes all raw records into `docs/design/paired_scopeB_rev3_evidence/` under manifest schema `pairedB_rev3_evidence_manifest_v1`, with verification as the default mode and `--write` writing once only (atomic). The archiver is itself a protected path inside the frozen manifest (C1). **CLOSED.** | `tools/host/mode_convergence/archive_paired_scopeB_rev3.py`, 624 lines, sha256 `ae224ee289fd31eb8b51101c30e608110785807fa52f4eaf7bc45fe65da75117`; 11 archiver tests in `tools/host/mode_convergence/tests/test_paired_scopeB_rev3_archive.py`, sha256 `4f83d9057118832d0a3369d880442ce3781a5465f0becc35a65891151dbdd7a7`; prereg section 4.9, sha256 `97045b41d808c2197cdff90d35e2eeb4c1f8b2403944618486dc5a95dbe0bbca` |
 | **C4** operator P-1 host check of the ignore rules | **RAN ON THE HOST, 2026-12-16.** `git check-ignore` cannot be exercised from the acquisition container: the container has no git binary (`/bin/sh: 1: git: not found`, rc 127). The operator ran the exact command recorded in section 6 on the host and its output is recorded there verbatim. It found that `pair.json` and `s1/meta.json` are **NOT** ignored -- the pairedB_rev3 retention exception works -- but that `docs/design/paired_scopeB_rev3_evidence/manifest.json` **WAS** ignored by the pre-existing `docs/*` rule (`.gitignore:160:docs/*`), so the archive would not have been committable. The finding is resolved by the successor `.gitignore` block of 2026-12-16, appended before any anchor existed, which re-includes `docs/design/` and `docs/design/paired_scopeB_rev3_evidence/`. **CLOSED.** The confirming re-run after the successor block shows the anchor's last matching pattern is the negation at line 167 (`.gitignore:167:!tools/host/mode_convergence/out/paired/pairedB_rev3/pair.json`), the non-verbose form prints nothing and returns 1, and the control path `tools/host/mode_convergence/out/table.csv` is still ignored by line 157 `tools/host/mode_convergence/out/*`. The confirming output is in section 6. | Command and output in section 6; the resulting `.gitignore`, 181 lines, sha256 `b3ca3ceba1c8a8408af6a722c493790560466d6e1a427603c72446f48772cfb7`, quoted with its five added pattern lines and the successor block in section 5.2 of the revision 4 preregistration |
-| **C5** the date | Revision 4 is dated **2026-12-16 (UTC)**. The committed revision 3 bytes are unchanged, byte for byte; revision 4 is the versioned successor that carries the corrected date. **CLOSED.** | `docs/design/preregistration_paired_two_session_scopeB_2026_12_17_rev3.md`, 1016 lines, sha256 `c5bd114932cfa7214bc963433d668985756cd62b24788c66c5be073b3cd14031` (unaltered); revision 4 prereg sha256 `60bd960f7d1ef4e45f1da68cfc17fdb35d883503691b67d4c8f7cfb87adf6af2` |
-| **C6** final frozen package committed and hashed before anchor creation | **SEQUENCED.** The revision 4 code and the revision 4 preregistration are committed (branch `ui/revive`, commits `268d5d6` and `145e939`) **before** any anchor is created, with their hashes recorded in the commit and in this packet. No anchor exists; `s1` and `s2` are **NOT authorised**. The TE grants the `s1` authorisation, with the round-9 ruling bound in the anchor; `s2` becomes authorised only after `s1` has completed and its checks pass. Any change to a protected path after anchor creation is a stop, with no refresh. | Commit `268d5d6` (revision 4 code and preregistration) and commit `145e939` (correction of the frozen-file count in the commit record, section 3); the hashes in section 3 of this packet |
+| **C5** the date | Revision 4 is dated **2026-12-16 (UTC)**. The committed revision 3 bytes are unchanged, byte for byte; revision 4 is the versioned successor that carries the corrected date. **CLOSED.** | `docs/design/preregistration_paired_two_session_scopeB_2026_12_17_rev3.md`, 1016 lines, sha256 `c5bd114932cfa7214bc963433d668985756cd62b24788c66c5be073b3cd14031` (unaltered); revision 4 prereg sha256 `97045b41d808c2197cdff90d35e2eeb4c1f8b2403944618486dc5a95dbe0bbca` |
+| **C6** final frozen package committed and hashed before anchor creation | **SEQUENCED.** The revision 4 code and the revision 4 preregistration are committed (branch `ui/revive`, commits `268d5d6` and `145e939`, with the amendment of 2026-12-17 in commit `efc9bd6`, section 1a) **before** any anchor is created, with their hashes recorded in the commit and in this packet. No anchor exists; `s1` and `s2` are **NOT authorised**. The TE grants the `s1` authorisation, with the round-9 ruling bound in the anchor; `s2` becomes authorised only after `s1` has completed and its checks pass. Any change to a protected path after anchor creation is a stop, with no refresh. | Commit `268d5d6` (revision 4 code and preregistration), commit `145e939` (correction of the frozen-file count in the commit record, section 3) and commit `efc9bd6` (amendment of 2026-12-17, section 1a); the hashes in section 3 of this packet |
 
 ## 3. Revision-4 artefact inventory
 
 | File | lines | sha256 |
 | --- | --- | --- |
-| `docs/design/preregistration_paired_two_session_scopeB_2026_12_16_rev4.md` | 1343 | `60bd960f7d1ef4e45f1da68cfc17fdb35d883503691b67d4c8f7cfb87adf6af2` |
-| `tools/host/mode_convergence/run_paired_scopeB_rev3.py` | 1091 | `ebbef3be4ac9132dfa2837c7bb8eb1a20cd142bb9850ce1422cc5ec2418f8745` |
+| `docs/design/preregistration_paired_two_session_scopeB_2026_12_16_rev4.md` | 1360 | `97045b41d808c2197cdff90d35e2eeb4c1f8b2403944618486dc5a95dbe0bbca` |
+| `tools/host/mode_convergence/run_paired_scopeB_rev3.py` | 1243 | `a748245f82e52c7ffe93b58bd4d624735a581bff2a7b91454058a3857b82ec84` |
 | `tools/host/mode_convergence/analyse_paired_scopeB_rev3.py` | 2404 | `13f9d40cb2dee03924495d09dac3f208d8ec49dda0770cd0f77c44df33bea9b7` |
 | `tools/host/mode_convergence/archive_paired_scopeB_rev3.py` | 624 | `ae224ee289fd31eb8b51101c30e608110785807fa52f4eaf7bc45fe65da75117` |
 | `tools/host/mode_convergence/tests/test_paired_scopeB_rev3.py` | 667 | `22f78cb04709decca2efc4e64ec6e6958cc03fcff0de9a36ec2281bbaf86557a` |
-| `tools/host/mode_convergence/tests/test_paired_scopeB_rev3_driver.py` | 1450 | `3d6a7892577c54fc67a4e889bf7e28d957e754608048824bdcff00f3af9cd337` |
+| `tools/host/mode_convergence/tests/test_paired_scopeB_rev3_driver.py` | 1700 | `4cf72d76fc3829477153e419cd4f3b1b8fe10811b28e7710b1abdfccf9bbccf0` |
 | `tools/host/mode_convergence/tests/test_paired_scopeB_rev3_archive.py` | 256 | `4f83d9057118832d0a3369d880442ce3781a5465f0becc35a65891151dbdd7a7` |
 
 Supporting files, now inside the frozen integrity controls or named in the anchor:
@@ -89,8 +118,8 @@ correction is recorded in commit `145e939`.
 
 ## 5. Test evidence
 
-`python3 -m pytest -o addopts="" -q` on the five paired test files: **129 passed, 0 failed** -- 15 + 39 + 11 =
-**65 revision-4 tests**, plus 43 + 21 = **64 revision-2 tests**, unchanged.
+`python3 -m pytest -o addopts="" -q` on the five paired test files: **145 passed, 0 failed** -- 15 + 55 + 11 =
+**81 revision-4 tests**, plus 43 + 21 = **64 revision-2 tests**, unchanged.
 
 New tests named: driver -- `test_missing_ruling_is_refused_before_any_write`,
 `test_anchor_freezes_ruling_archiver_and_gitignore`, `test_relaunch_with_a_different_ruling_is_refused`,
@@ -100,6 +129,8 @@ New tests named: driver -- `test_missing_ruling_is_refused_before_any_write`,
 `test_anchor_without_gitignore_in_file_hashes_is_refused`,
 `test_anchor_without_archiver_in_file_hashes_is_refused`, `test_meta_with_null_ruling_is_refused`; archiver --
 the 11 tests in `tools/host/mode_convergence/tests/test_paired_scopeB_rev3_archive.py`.
+
+The 16 tests added by the amendment of 2026-12-17 (11 for the session lock, 5 for watchability) are listed in section 1a.
 
 ## 6. P-1, the operator host check (ran on the host; finding resolved by the .gitignore successor block)
 

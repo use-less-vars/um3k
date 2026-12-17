@@ -45,6 +45,14 @@ not corrected in place. Revision 4 closes the conditions the round-9 ruling atta
 No scope element, no manifest row, no mapping rule, no aggregation and no acceptance criterion is changed by
 revision 4: the changes are binding, manifest and retention controls only.
 
+**Amendment of 2026-12-17.** Round 10 is still **OPEN** and unanswered; no anchor exists and no solve has
+been launched. Commit `efc9bd6` changed the driver and its tests, and this amendment brings the text into
+line with the code. The driver gained (i) the session lock required by section 4.1 -- section 4.1
+previously stated the no-overlap requirement without an implementation, and this amendment makes the text
+match the code -- and (ii) a `starting key` progress line printed before each solve plus an unconditional
+flush of stdout, for watchability, the longest case being predicted at ~13.5 h and the driver otherwise
+silent. No record schema, no manifest, no mapping and no acceptance criterion is changed by this amendment.
+
 The remainder of this section describes revision 3, whose text this revision carries forward.
 
 This is the corrected successor to the revision 2 preregistration
@@ -401,9 +409,14 @@ Operational rules:
   solved **back to back** in that order, so that the closure pair of one unit is adjacent in time.
 - Execution is strictly serial (`--jobs 1`): one solve at a time in one process, so that the per-key peak
   RSS measurement (section 6.3) is a property of that solve and not of concurrent work.
-- The two session processes must not overlap in time. The driver refuses to start a session if any process
-  declaring the same tag and block is live, and a block is only closed when its final incarnation has
-  ended.
+- The two session processes must not overlap in time. On launch, before any record is written, the driver
+  atomically claims a session lock for the pair directory and the block: a lock file in the system
+  temporary directory, named tm_paired_<sha8 of the absolute pair directory>_<block>.lock and NEVER inside
+  the pair directory, created with O_CREAT|O_EXCL and released on every exit path. The lock records the
+  holding pid. A launch that finds the lock held by a live pid refuses to start (fatal, naming the pid,
+  the lock file and the remedy); a lock left behind by a dead pid is reported, removed and the claim
+  retried once; an unreadable or unprobeable lock fails closed. A block is only closed when its final
+  incarnation has ended.
 
 ### 4.2 Environment recorded in the metadata
 
@@ -1125,10 +1138,10 @@ Five code artefacts implement this document: the driver
 implementation of the superseded preregistration. The driver, the analyser and the archiver must be
 **committed and hashed before `s1` begins** (section 4.6); the anchor records their sha256 (section 6.2.1).
 
-The revision 4 state measured on 2026-12-16 is:
+The revision 4 state measured on 2026-12-17 is:
 
-- driver `tools/host/mode_convergence/run_paired_scopeB_rev3.py`: 1091 lines, sha256
-  `ebbef3be4ac9132dfa2837c7bb8eb1a20cd142bb9850ce1422cc5ec2418f8745`;
+- driver `tools/host/mode_convergence/run_paired_scopeB_rev3.py`: 1243 lines, sha256
+  `a748245f82e52c7ffe93b58bd4d624735a581bff2a7b91454058a3857b82ec84`;
 - analyser `tools/host/mode_convergence/analyse_paired_scopeB_rev3.py`: 2404 lines, sha256
   `13f9d40cb2dee03924495d09dac3f208d8ec49dda0770cd0f77c44df33bea9b7`;
 - archiver `tools/host/mode_convergence/archive_paired_scopeB_rev3.py`, new in revision 4: 624 lines, sha256
@@ -1180,10 +1193,10 @@ the analysis reports the acquisition as not admissible:
   T14 a protected file changed on disk at analysis time -> check 10 FAILS
   T15 the synthetic happy path -> all eleven checks PASS
 
-As implemented and tested on 2026-12-16 the 65 revision 4 tests pass: 15 in
-`tests/test_paired_scopeB_rev3.py`, 39 in `tests/test_paired_scopeB_rev3_driver.py` and 11 in
+As implemented and tested on 2026-12-17 the 81 revision 4 tests pass: 15 in
+`tests/test_paired_scopeB_rev3.py`, 55 in `tests/test_paired_scopeB_rev3_driver.py` and 11 in
 `tests/test_paired_scopeB_rev3_archive.py` (run with `python3 -m pytest -o addopts="" -q`). The 64 revision 2
-tests (43 + 21) continue to pass unchanged, so the total is **129 passed, 0 failed**. **No run is authorised
+tests (43 + 21) continue to pass unchanged, so the total is **145 passed, 0 failed**. **No run is authorised
 yet**: a separate launch authorisation from the TE is required after review of this revision and of the
 implementation. Prerequisite P-1 has run on the host and the confirming re-run after the `.gitignore`
 successor block has run as well: the verbose form prints the negation at line 167 as the last matching
@@ -1293,7 +1306,7 @@ The verbatim commands and outputs of both runs are preserved in section 6 of the
 versioned successor that carries the corrected date.
 
 **C6 -- final frozen package committed and hashed before anchor creation: SEQUENCED, OPEN.** The revision 4
-code -- driver `ebbef3be4ac9132dfa2837c7bb8eb1a20cd142bb9850ce1422cc5ec2418f8745`, analyser
+code -- driver `a748245f82e52c7ffe93b58bd4d624735a581bff2a7b91454058a3857b82ec84`, analyser
 `13f9d40cb2dee03924495d09dac3f208d8ec49dda0770cd0f77c44df33bea9b7`, archiver
 `ae224ee289fd31eb8b51101c30e608110785807fa52f4eaf7bc45fe65da75117` -- and this revision 4 document are
 committed together, with their hashes recorded, **before** any anchor is created. No anchor exists yet; `s1`
@@ -1340,4 +1353,8 @@ manifest, the mapping rules, the aggregation or the acceptance criteria changed 
   set is six sources and `n_files` = 63, and both are protected paths (sections 4.5, 4.8); (c) the evidence
   retention clause, section 4.9, specifying the write-once archive of all raw records into
   `docs/design/paired_scopeB_rev3_evidence/` with its `pairedB_rev3_evidence_manifest_v1` manifest. No solve
-  has been launched under revision 3 or under revision 4.
+  has been launched under revision 3 or under revision 4. Amendment of 2026-12-17:
+  commit `efc9bd6` gave the driver the session lock required by section 4.1 (which revision 4 had stated as
+  a requirement without an implementation; the text now matches the code) and a `starting key` progress
+  line before each solve with an unconditional stdout flush; round 10 remains OPEN, no anchor exists, and
+  no record schema, manifest, mapping or acceptance criterion changed.
