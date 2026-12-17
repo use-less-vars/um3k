@@ -37,6 +37,7 @@ import csv
 import hashlib
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -194,6 +195,11 @@ class Harness(object):
         monkeypatch.setattr(D, "OUT_PARENT_REL", str(self.out_parent))
         monkeypatch.setattr(D, "git_provider", self.git)
         monkeypatch.setattr(D, "solve_record", self.solver)
+        # the session lock goes to a tmp_path dir: never the shared system temp
+        # dir (no collision with a real run, nothing written outside tmp_path)
+        self.lock_dir = tmp_path / "locks"
+        self.lock_dir.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setenv(D.SESSION_LOCK_ENV, str(self.lock_dir))
         for k, v in THREAD_ENV.items():
             monkeypatch.setenv(k, v)
 
@@ -293,6 +299,19 @@ class Harness(object):
     def files(self, sub, block="s1"):
         d = self.block_dir(block) / sub
         return sorted(p.name for p in d.iterdir()) if d.is_dir() else []
+
+    def lock_path(self, block="s1"):
+        return Path(D.session_lock_path(block, str(self.out_parent)))
+
+    def lock_files(self):
+        return sorted(p.name for p in self.lock_dir.iterdir()) \
+            if self.lock_dir.is_dir() else []
+
+    def plant_lock(self, payload, block="s1"):
+        p = self.lock_path(block)
+        p.write_text(json.dumps(payload) if not isinstance(payload, str)
+                     else payload)
+        return p
 
 
 @pytest.fixture
@@ -1448,3 +1467,234 @@ def test_check_governing_docs_null_entry_is_fatal(h):
         problems = D.check_governing_docs(bad)
         assert problems == ["governing doc %r is malformed in the anchor"
                             % name]
+
+
+# ---------------------------------------------------------------------------
+# S (rev2 4.1). THE SESSION LOCK: one live session per tag+block.  Taken
+# atomically BEFORE anything is written, released on every exit path, stale
+# (dead-pid) locks recovered once, and every doubt fails closed.
+# ---------------------------------------------------------------------------
+def _dead_pid():
+    """A pid that is certainly dead: a real child, reaped by wait()."""
+    proc = subprocess.Popen([sys.executable, "-c", "pass"])
+    proc.wait()
+    return proc.pid
+
+
+def _live_child():
+    """A real live child process (terminated by the caller)."""
+    return subprocess.Popen([sys.executable, "-c",
+                             "import time; time.sleep(60)"])
+
+
+def test_session_lock_acquired_before_the_anchor_and_released(h, capsys):
+    r = h.run("s1")
+    out = capsys.readouterr().out
+    assert (r.rc, r.system_exit) == (0, False)
+    assert "session lock acquired" in out
+    # taken BEFORE anything was written (the anchor line comes later)
+    assert out.index("session lock acquired") < out.index("[pair] anchor")
+    assert h.lock_files() == []                     # released on exit
+
+
+def test_session_lock_never_lands_inside_the_pair_dir(h, capsys):
+    h.run("s1")
+    capsys.readouterr()
+    lock = h.lock_path("s1")
+    digest = hashlib.sha256(str(h.out_parent).encode("utf-8")).hexdigest()[:8]
+    assert lock.name == "tm_paired_%s_s1.lock" % digest
+    assert lock.parent == h.lock_dir
+    assert not list(h.out_parent.rglob("*.lock"))
+
+
+def test_session_lock_path_keys_on_pair_dir_and_block(tmp_path, monkeypatch):
+    monkeypatch.setenv(D.SESSION_LOCK_ENV, str(tmp_path))
+    a = D.session_lock_path("s1", str(tmp_path / "out_a"))
+    b = D.session_lock_path("s1", str(tmp_path / "out_b"))
+    c = D.session_lock_path("s2", str(tmp_path / "out_a"))
+    assert len({a, b, c}) == 3
+    assert D.session_lock_path("s1", str(tmp_path / "out_a") + "/") == a
+
+
+def test_session_lock_refuses_a_second_launch_with_a_live_pid(h, capsys):
+    p = h.plant_lock({"pid": os.getpid(),
+                      "started_utc": "2026-12-20T00:00:00Z"})
+    s = h.use_solver(FakeSolver())
+    r = h.run("s1")
+    out = capsys.readouterr().out
+    assert (r.rc, r.system_exit) == (1, False)
+    assert "appears to be running" in out
+    assert str(p) in out and str(os.getpid()) in out
+    assert "Remedy" in out
+    assert s.calls == []
+    assert not h.out_parent.exists()        # nothing at all was written
+    assert p.exists()                       # the holder's lock is untouched
+
+
+def test_session_lock_refuses_a_live_child_process(h, capsys):
+    proc = _live_child()
+    try:
+        p = h.plant_lock({"pid": proc.pid,
+                          "started_utc": "2026-12-20T00:00:00Z"})
+        r = h.run("s1")
+        out = capsys.readouterr().out
+        assert (r.rc, r.system_exit) == (1, False)
+        assert "appears to be running" in out and str(proc.pid) in out
+        assert str(p) in out
+        assert proc.poll() is None          # the live session is not killed
+        assert not h.out_parent.exists()
+        assert p.exists()
+    finally:
+        proc.terminate()
+        proc.wait(timeout=30)
+
+
+def test_session_lock_recovers_a_stale_lock_from_a_kill(h, capsys):
+    dead = _dead_pid()
+    p = h.plant_lock({"pid": dead, "started_utc": "2026-12-20T00:00:00Z"})
+    s = h.use_solver(FakeSolver())
+    r = h.run("s1")
+    out = capsys.readouterr().out
+    assert (r.rc, r.system_exit) == (0, False)
+    assert "removing stale session lock" in out and str(dead) in out
+    assert len(s.calls) == 30
+    assert h.meta("s1")["completed"] is True
+    assert h.lock_files() == []             # replaced, then released
+
+
+def test_session_lock_second_attempt_failure_is_fatal(h, capsys, monkeypatch):
+    dead = _dead_pid()
+    h.plant_lock({"pid": dead, "started_utc": "2026-12-20T00:00:00Z"})
+    real_unlink = os.unlink
+
+    def racing_unlink(path):
+        """Another session grabs the lock the instant we drop the stale one."""
+        real_unlink(path)
+        if str(path).endswith(".lock"):
+            h.plant_lock({"pid": dead,
+                          "started_utc": "2026-12-20T00:00:00Z"})
+
+    monkeypatch.setattr(D.os, "unlink", racing_unlink)
+    s = h.use_solver(FakeSolver())
+    r = h.run("s1")
+    out = capsys.readouterr().out
+    assert (r.rc, r.system_exit) == (1, False)
+    assert "still held by pid=%d after removing a stale lock" % dead in out
+    assert s.calls == []
+    assert not h.out_parent.exists()
+
+
+def test_session_lock_unprobeable_pid_fails_closed(h, capsys, monkeypatch):
+    p = h.plant_lock({"pid": 12345, "started_utc": "2026-12-20T00:00:00Z"})
+
+    def boom(pid):
+        raise RuntimeError("probe exploded")
+
+    monkeypatch.setattr(D, "_pid_alive", boom)
+    r = h.run("s1")
+    out = capsys.readouterr().out
+    assert (r.rc, r.system_exit) == (1, False)
+    assert "cannot be probed (fail closed)" in out
+    assert p.exists()                       # an unknown holder is never removed
+    assert not h.out_parent.exists()
+
+
+def test_session_lock_corrupt_lock_file_is_treated_as_held(h, capsys):
+    p = h.plant_lock("{not json")
+    r = h.run("s1")
+    out = capsys.readouterr().out
+    assert (r.rc, r.system_exit) == (1, False)
+    assert "appears to be running" in out
+    assert p.exists()
+    assert not h.out_parent.exists()
+
+
+def test_session_lock_released_after_a_fatal_abort(h, capsys):
+    h.mp.setenv("OMP_NUM_THREADS", "4")
+    r = h.run("s1")
+    out = capsys.readouterr().out
+    assert (r.rc, r.system_exit) == (1, True)
+    assert "thread env assert failed" in out
+    assert h.lock_files() == []
+
+
+def test_session_lock_released_after_a_hard_interruption(h, capsys):
+    h.use_solver(FakeSolver(interrupt_at=1))
+    r = h.run("s1")
+    capsys.readouterr()
+    assert r.system_exit is True and r.code == 130
+    assert h.lock_files() == []             # SystemExit still runs the finally
+
+
+# ---------------------------------------------------------------------------
+# W (watchability).  One 'starting' line BEFORE each solve, on the flushing
+# say() path, so a redirected log is not silent for a whole 13.5 h case.
+# ---------------------------------------------------------------------------
+def test_say_flushes_every_line(monkeypatch):
+    events = []
+
+    class Spy(object):
+        def write(self, text):
+            events.append(("write", text))
+
+        def flush(self):
+            events.append(("flush", None))
+
+    monkeypatch.setattr(D.sys, "stdout", Spy())
+    D.say("hello")
+    assert events == [("write", "hello\n"), ("flush", None)]
+
+
+def test_starting_line_is_printed_before_the_solve_returns(h, capsys):
+    s = h.use_solver(FakeSolver(interrupt_at=1))
+    r = h.run("s1")
+    out = capsys.readouterr().out
+    assert r.system_exit is True and r.code == 130
+    key = manifest_keys()[0]
+    assert "[s1] 01/30 starting key=%s attempt=1 predicted_wall=" % key in out
+    assert " ok key=" not in out            # the solve never returned
+    assert len(s.calls) == 1
+
+
+def test_starting_line_precedes_each_case_result(h, capsys):
+    r = h.run("s1", "--max-gb", "0.2")      # 10 solved, 20 gated
+    out = capsys.readouterr().out
+    assert (r.rc, r.system_exit) == (0, False)
+    lines = out.splitlines()
+    starts = [i for i, l in enumerate(lines) if " starting key=" in l]
+    oks = [i for i, l in enumerate(lines) if " ok key=" in l]
+    gated = [i for i, l in enumerate(lines) if " gated key=" in l]
+    assert len(starts) == len(oks) == len(h.solver.calls) == 10
+    assert len(gated) == 20                 # a gated key is never "starting"
+    for n, (si, oi) in enumerate(zip(starts, oks)):
+        assert si < oi
+        if n:
+            assert oks[n - 1] < si
+    for line in (lines[i] for i in starts):
+        assert line.startswith("[s1] ") and " attempt=1 predicted_wall=" in line
+
+
+def test_starting_line_carries_the_predicted_wall_of_the_case(h, capsys):
+    h.run("s1", "--max-gb", "0.2")
+    out = capsys.readouterr().out
+    first = [l for l in out.splitlines() if " starting key=" in l][0]
+    key = h.solver.keys[0]
+    rec = h.case(key)
+    idx = manifest_keys().index(key) + 1
+    assert first == ("[s1] %02d/30 starting key=%s attempt=1 predicted_wall=%.1f"
+                     % (idx, key, rec["predicted_wall_s"]))
+
+
+def test_every_progress_line_goes_through_the_flushing_say(h, monkeypatch):
+    seen = []
+    real_say = D.say
+
+    def spy(msg):
+        seen.append(str(msg))
+        real_say(msg)
+
+    monkeypatch.setattr(D, "say", spy)
+    h.run("s1", "--max-gb", "0.2")
+    assert len([m for m in seen if " starting key=" in m]) == 10
+    assert len([m for m in seen if " ok key=" in m]) == 10
+    assert len([m for m in seen if " gated key=" in m]) == 20

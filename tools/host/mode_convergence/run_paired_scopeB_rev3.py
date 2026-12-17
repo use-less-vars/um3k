@@ -56,6 +56,7 @@ import glob
 import hashlib
 import json
 import subprocess
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -92,6 +93,12 @@ BUILD_CPP_REL = os.path.join("build", "cpp")
 EXPECTED_ROWS = 30
 MAX_ATTEMPTS = 2          # at most one retry per key per block (rev2 6.4)
 NOTE_LIMIT = 300
+
+#: env var naming the directory that holds the session lock files (rev2 4.1).
+#: Unset in production (the system temp dir is used); the tests point it at
+#: tmp_path so a lock never collides with a real run.  The lock is NEVER
+#: placed inside the pair directory: its records must stay untouched.
+SESSION_LOCK_ENV = "TM_PAIRED_SESSION_LOCK_DIR"
 
 
 class GitUnavailable(RuntimeError):
@@ -152,6 +159,134 @@ def load_json(path):
             return json.load(fh)
     except Exception:
         return None
+
+
+# ---------------------------------------------------------------------------
+# 1b. SESSION LOCK (rev2 4.1: one live session per tag+block)
+#     Taken atomically (O_CREAT|O_EXCL) in the temp dir BEFORE the block
+#     writes anything, and released on every exit path.  A lock left behind by
+#     a killed process is STALE: its pid is probed and, when dead, the lock is
+#     removed and creation retried ONCE.  Every doubt fails closed.
+# ---------------------------------------------------------------------------
+def resolve_pair_dir(paired_dir):
+    """Absolute pair directory for a ``--paired-dir`` value."""
+    if not os.path.isabs(paired_dir):
+        paired_dir = repo_path(paired_dir)
+    return os.path.abspath(paired_dir)
+
+
+def session_lock_dir():
+    return os.environ.get(SESSION_LOCK_ENV) or tempfile.gettempdir()
+
+
+def session_lock_path(block, pair_dir):
+    """Lock file for (tag, block, resolved pair directory)."""
+    digest = hashlib.sha256(
+        os.path.abspath(pair_dir).encode("utf-8")).hexdigest()[:8]
+    return os.path.join(session_lock_dir(),
+                        "tm_paired_%s_%s.lock" % (digest, block))
+
+
+def _pid_alive(pid):
+    """True when ``pid`` names a live process, False when it does not.
+
+    Fail closed: an unparseable/non-positive pid, or a probe that cannot be
+    performed, counts as LIVE (the lock is treated as held).
+    """
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return True
+    if pid <= 0:
+        return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:                 # exists (EPERM) or unprobeable: fail closed
+        return True
+    return True
+
+
+def acquire_session_lock(block, pair_dir):
+    """Claim the (tag, block) session lock or raise ``Fatal``; return its path."""
+    path = session_lock_path(block, pair_dir)
+    try:
+        os.makedirs(session_lock_dir(), exist_ok=True)
+    except OSError as exc:
+        raise Fatal("cannot create the session lock directory %s (fail "
+                    "closed): %s" % (session_lock_dir(), exc))
+    payload = {"pid": os.getpid(), "argv": list(sys.argv), "block": block,
+               "tag": TAG, "pair_dir": os.path.abspath(pair_dir),
+               "started_utc": now_iso()}
+    for try_no in (1, 2):
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        except FileExistsError:
+            holder = load_json(path)
+            pid = holder.get("pid") if isinstance(holder, dict) else None
+            try:
+                alive = _pid_alive(pid)
+            except Exception as exc:
+                raise Fatal("session lock %s exists and the liveness of its "
+                            "holder pid=%r cannot be probed (fail closed): %s"
+                            % (path, pid, exc))
+            if alive:
+                raise Fatal(
+                    "another session for tag=%s block=%s appears to be "
+                    "running: session lock %s is held by pid=%s (started %s). "
+                    "Only ONE process per tag+block may run: a concurrent "
+                    "launch would corrupt the block's records. Remedy: check "
+                    "that pid is not a live run of this block (ps -p %s); if "
+                    "it is, wait for it to end; if it is gone, remove the "
+                    "stale lock file %s and relaunch."
+                    % (TAG, block, path, pid,
+                       (holder or {}).get("started_utc"), pid, path))
+            if try_no == 2:
+                raise Fatal("session lock %s is still held by pid=%s after "
+                            "removing a stale lock: refusing to start"
+                            % (path, pid))
+            say("NOTE: removing stale session lock %s (holder pid=%s is not "
+                "alive)" % (path, pid))
+            try:
+                os.unlink(path)
+            except OSError as exc:
+                raise Fatal("cannot remove the stale session lock %s: %s"
+                            % (path, exc))
+            continue
+        except OSError as exc:
+            raise Fatal("cannot create the session lock %s (fail closed): %s"
+                        % (path, exc))
+        try:
+            with os.fdopen(fd, "w") as fh:
+                json.dump(payload, fh, indent=1, sort_keys=True)
+                fh.write("\n")
+                fh.flush()
+                os.fsync(fh.fileno())
+        except OSError as exc:
+            raise Fatal("cannot write the session lock %s: %s" % (path, exc))
+        say("session lock acquired: %s (pid=%d)" % (path, os.getpid()))
+        return path
+    raise Fatal("session lock %s could not be acquired" % path)
+
+
+def release_session_lock(path):
+    """Drop the lock we hold.  Best effort, NEVER raises, never removes a
+    lock that records a different pid than ours."""
+    if not path:
+        return
+    try:
+        holder = load_json(path)
+        pid = holder.get("pid") if isinstance(holder, dict) else None
+        if pid is not None and pid != os.getpid():
+            say("WARNING: not releasing session lock %s: it records pid=%r, "
+                "not this process (%d)" % (path, pid, os.getpid()))
+            return
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        say("WARNING: could not release session lock %s: %s" % (path, exc))
 
 
 # ---------------------------------------------------------------------------
@@ -742,21 +877,28 @@ def error_record(block, key, spec, s_hash, attempt, pred, note):
 # ---------------------------------------------------------------------------
 def main(argv=None):
     """Entry point: parse args, then run the block under the fail-closed
-    handler so a Fatal from ANY stage is reported, never left to escape."""
+    handler so a Fatal from ANY stage is reported, never left to escape.
+
+    The session lock (rev2 4.1: one live session per tag+block) is taken
+    BEFORE ``_run_block`` writes anything -- no pair.json, no meta.json -- and
+    released on every exit path (normal return, Fatal, SystemExit).
+    """
     args = parse_args(argv)
+    lock = None
     try:
+        lock = acquire_session_lock(args.block,
+                                    resolve_pair_dir(args.paired_dir))
         return _run_block(args)
     except Fatal as exc:
         say("FATAL: %s" % exc)
         return 1
+    finally:
+        release_session_lock(lock)
 
 
 def _run_block(args):
     block = args.block
-    pair_dir = args.paired_dir
-    if not os.path.isabs(pair_dir):
-        pair_dir = repo_path(pair_dir)
-    pair_dir = os.path.abspath(pair_dir)
+    pair_dir = resolve_pair_dir(args.paired_dir)
     block_dir = os.path.join(pair_dir, block)
     meta_path = os.path.join(block_dir, "meta.json")
     pair_path = os.path.join(pair_dir, PAIR_FILE_NAME)
@@ -989,6 +1131,16 @@ def _run_block(args):
                          "solver source changed before solve of %s "
                          "(frozen solver sha256=%s)"
                          % (key, frozen_solver_sha))
+
+        # ---- watchability: one line BEFORE the solve ---------------------
+        # The driver would otherwise be silent for the whole case (the
+        # longest is predicted ~13.5 h).  say() flushes, so a redirected log
+        # shows this line live.
+        pwall = pred.get("wall_s_est")
+        say("[%s] %02d/%02d starting key=%s attempt=%d predicted_wall=%s"
+            % (block, idx, len(keys), key, attempt,
+               ("%.1f" % float(pwall))
+               if isinstance(pwall, (int, float)) else "unknown"))
 
         # ---- solve -------------------------------------------------------
         try:
