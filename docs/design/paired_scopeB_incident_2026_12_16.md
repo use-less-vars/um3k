@@ -398,3 +398,26 @@ The on-disk file `b2069b70…` is the authoritative analyser artefact and is unc
 3. This appendix was appended.
 
 Nothing else in the archive changed. Both hash pairs are recorded here so that the archive is verifiable either way.
+
+
+
+---
+
+## 16. Record-wording clarification (TE round-11 ruling, 2026-12-17)
+
+The TE round-11 ruling of 2026-12-17 (`docs/design/te_ruling_2026_12_17_paired_rev5_round11.md`, Q3
+"Record wording correction") requires a clarification of a statement made in the round-11 query
+(`docs/design/te_query_round11_paired_rev5_pairwide_lock_2026_12_17.md`). The query stated that no
+acquisition had been launched "under any revision". That wording is too broad, because the revision 2
+acquisition WAS launched and was subsequently ruled inadmissible.
+
+The accurate statement, quoted from the ruling:
+
+> No acquisition has been launched under revision 5, and no revision 5 pair anchor exists. The
+> revision 2 acquisition was launched, then ruled inadmissible as preregistered evidence. Its outputs
+> remain preserved as historical diagnostic records.
+
+The revision 2 outputs in `tools/host/mode_convergence/out/paired/pairedB/` remain preserved, in place,
+as historical diagnostic records; they are not adopted, moved, overwritten or used as records in
+revision 5. This clarification changes neither the revision 5 scientific scope nor the revision 5
+launch authority.
