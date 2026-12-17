@@ -39,6 +39,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -300,15 +301,16 @@ class Harness(object):
         d = self.block_dir(block) / sub
         return sorted(p.name for p in d.iterdir()) if d.is_dir() else []
 
-    def lock_path(self, block="s1"):
-        return Path(D.session_lock_path(block, str(self.out_parent)))
+    def lock_path(self):
+        """The ONE pair-wide lock path for this harness's pair directory."""
+        return Path(D.session_lock_path(str(self.out_parent)))
 
     def lock_files(self):
         return sorted(p.name for p in self.lock_dir.iterdir()) \
             if self.lock_dir.is_dir() else []
 
-    def plant_lock(self, payload, block="s1"):
-        p = self.lock_path(block)
+    def plant_lock(self, payload):
+        p = self.lock_path()
         p.write_text(json.dumps(payload) if not isinstance(payload, str)
                      else payload)
         return p
@@ -1470,9 +1472,12 @@ def test_check_governing_docs_null_entry_is_fatal(h):
 
 
 # ---------------------------------------------------------------------------
-# S (rev2 4.1). THE SESSION LOCK: one live session per tag+block.  Taken
-# atomically BEFORE anything is written, released on every exit path, stale
-# (dead-pid) locks recovered once, and every doubt fails closed.
+# S (rev2 4.1, rev5).  THE SESSION LOCK: ONE live session per PAIR DIRECTORY.
+# The lock file is keyed on the absolute pair directory ALONE (never on the
+# block name), so s1, s2 and every incarnation of either block contend for the
+# SAME lock.  Taken atomically BEFORE anything is written, released on every
+# exit path, stale (dead-pid) locks recovered once, and every doubt fails
+# closed.
 # ---------------------------------------------------------------------------
 def _dead_pid():
     """A pid that is certainly dead: a real child, reaped by wait()."""
@@ -1500,20 +1505,19 @@ def test_session_lock_acquired_before_the_anchor_and_released(h, capsys):
 def test_session_lock_never_lands_inside_the_pair_dir(h, capsys):
     h.run("s1")
     capsys.readouterr()
-    lock = h.lock_path("s1")
+    lock = h.lock_path()
     digest = hashlib.sha256(str(h.out_parent).encode("utf-8")).hexdigest()[:8]
-    assert lock.name == "tm_paired_%s_s1.lock" % digest
+    assert lock.name == "tm_paired_%s.lock" % digest
     assert lock.parent == h.lock_dir
     assert not list(h.out_parent.rglob("*.lock"))
 
 
-def test_session_lock_path_keys_on_pair_dir_and_block(tmp_path, monkeypatch):
+def test_session_lock_path_keys_on_the_pair_dir_only(tmp_path, monkeypatch):
     monkeypatch.setenv(D.SESSION_LOCK_ENV, str(tmp_path))
-    a = D.session_lock_path("s1", str(tmp_path / "out_a"))
-    b = D.session_lock_path("s1", str(tmp_path / "out_b"))
-    c = D.session_lock_path("s2", str(tmp_path / "out_a"))
-    assert len({a, b, c}) == 3
-    assert D.session_lock_path("s1", str(tmp_path / "out_a") + "/") == a
+    a = D.session_lock_path(str(tmp_path / "out_a"))
+    b = D.session_lock_path(str(tmp_path / "out_b"))
+    assert a != b
+    assert D.session_lock_path(str(tmp_path / "out_a") + "/") == a
 
 
 def test_session_lock_refuses_a_second_launch_with_a_live_pid(h, capsys):
@@ -1624,6 +1628,225 @@ def test_session_lock_released_after_a_hard_interruption(h, capsys):
     capsys.readouterr()
     assert r.system_exit is True and r.code == 130
     assert h.lock_files() == []             # SystemExit still runs the finally
+
+
+# ---------------------------------------------------------------------------
+# S2 (rev5).  THE LOCK IS PAIR-WIDE: one live process per PAIR DIRECTORY.
+# The lock name is keyed on the absolute pair directory ALONE, so s1 and s2
+# (and every incarnation of either) contend for the SAME lock file and the two
+# session processes can never overlap in time (preregistration section 4.1).
+# ---------------------------------------------------------------------------
+def _lock_holding_child(h, block="s1", pair_dir=None):
+    """A REAL child python process holding the driver's PAIR-WIDE lock.
+
+    The child imports the driver itself and claims the pair lock exactly as a
+    launch does (``acquire_session_lock``), then sleeps.  Returns
+    ``(proc, lock_path)`` once the lock file exists and records the child's
+    pid.  The caller MUST terminate the child.
+    """
+    pair_dir = str(h.out_parent if pair_dir is None else pair_dir)
+    code = ("import sys; sys.path.insert(0, %r);"
+            "import run_paired_scopeB_rev3 as D;"
+            "D.acquire_session_lock(%r, %r);"
+            "import time; time.sleep(120)"
+            % (str(MC_DIR), block, pair_dir))
+    proc = subprocess.Popen([sys.executable, "-c", code],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+    lock = h.lock_path()
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        holder = None
+        if lock.exists():
+            try:
+                holder = json.loads(lock.read_text())
+            except ValueError:
+                holder = None
+        if isinstance(holder, dict) and holder.get("pid") == proc.pid:
+            return proc, lock
+        if proc.poll() is not None:
+            break
+        time.sleep(0.05)
+    proc.terminate()
+    proc.wait(timeout=30)
+    raise AssertionError("the child process never acquired the pair lock")
+
+
+def test_s1_and_s2_launches_share_one_pair_wide_lock(h, capsys):
+    """s1 and s2 contend for ONE lock: a live s1 refuses a concurrent s2."""
+    # the path takes NO block argument, so s1 and s2 cannot get two locks
+    assert D.session_lock_path.__code__.co_argcount == 1
+    path = D.session_lock_path(str(h.out_parent))
+    assert path == D.session_lock_path(str(h.out_parent))
+    assert "s1" not in os.path.basename(path)
+    assert "s2" not in os.path.basename(path)
+
+    proc, lock = _lock_holding_child(h, block="s1")   # a REAL live s1 session
+    try:
+        assert str(lock) == path
+        s = h.use_solver(FakeSolver())
+        r = h.run("s2")                    # a REAL concurrent s2 launch
+        out = capsys.readouterr().out
+        assert (r.rc, r.system_exit) == (1, False)
+        assert "appears to be running" in out
+        assert str(lock) in out and str(proc.pid) in out
+        assert "s1 and s2 must never overlap" in out
+        assert s.calls == []               # s2 never reached the solver
+        assert not h.out_parent.exists()   # s2 wrote nothing at all
+        assert lock.exists()               # the live s1 lock is untouched
+        assert proc.poll() is None         # the live s1 is not killed
+    finally:
+        proc.terminate()
+        proc.wait(timeout=30)
+
+
+def test_two_simultaneous_s1_launches_cannot_overlap(h, capsys):
+    """A second s1 for the same pair directory is refused while the first runs."""
+    proc, lock = _lock_holding_child(h, block="s1")
+    try:
+        s = h.use_solver(FakeSolver())
+        r = h.run("s1")
+        out = capsys.readouterr().out
+        assert (r.rc, r.system_exit) == (1, False)
+        assert "appears to be running" in out
+        assert str(lock) in out and str(proc.pid) in out
+        assert "block=s1" in out
+        assert s.calls == []
+        assert not h.out_parent.exists()
+        assert lock.exists() and proc.poll() is None
+    finally:
+        proc.terminate()
+        proc.wait(timeout=30)
+
+
+def test_two_simultaneous_s2_launches_cannot_overlap(h, capsys):
+    """A second s2 for the same pair directory is refused while the first runs."""
+    proc, lock = _lock_holding_child(h, block="s2")
+    try:
+        s = h.use_solver(FakeSolver())
+        r = h.run("s2")
+        out = capsys.readouterr().out
+        assert (r.rc, r.system_exit) == (1, False)
+        assert "appears to be running" in out
+        assert str(lock) in out and str(proc.pid) in out
+        assert "block=s2" in out
+        assert s.calls == []
+        assert not h.out_parent.exists()
+        assert lock.exists() and proc.poll() is None
+    finally:
+        proc.terminate()
+        proc.wait(timeout=30)
+
+
+def test_s2_can_acquire_the_pair_lock_after_s1_exits(h, capsys):
+    """s2 can claim the pair lock only once s1 has released it."""
+    pair_dir = str(h.out_parent)
+    p_s1 = D.acquire_session_lock("s1", pair_dir)
+    assert Path(p_s1) == h.lock_path()                 # pair-wide, no block
+    holder = json.loads(Path(p_s1).read_text())
+    assert holder["pid"] == os.getpid() and holder["block"] == "s1"
+    # while s1 holds the pair lock, an s2 launch is refused (same pair dir)
+    with pytest.raises(D.Fatal) as exc:
+        D.acquire_session_lock("s2", pair_dir)
+    assert "s1 and s2 must never overlap" in str(exc.value)
+    assert Path(p_s1).exists()
+    # s1 exits: the lock is released, and then s2 claims the SAME lock path
+    D.release_session_lock(p_s1)
+    assert not Path(p_s1).exists()
+    p_s2 = D.acquire_session_lock("s2", pair_dir)
+    assert p_s2 == p_s1 == str(h.lock_path())
+    assert json.loads(Path(p_s2).read_text())["block"] == "s2"
+    D.release_session_lock(p_s2)
+    assert h.lock_files() == []
+
+
+def test_an_interrupted_s1_resumes_after_the_stale_lock_is_recovered(h,
+                                                                    capsys):
+    """A lock left by an interrupted (dead) s1 is recovered and s1 resumes."""
+    dead = _dead_pid()
+    p = h.plant_lock({"pid": dead, "block": "s1", "tag": D.TAG,
+                      "started_utc": "2026-12-20T00:00:00Z"})
+    assert p == h.lock_path()
+    s = h.use_solver(FakeSolver())
+    r = h.run("s1")                       # the resumed s1 launch
+    out = capsys.readouterr().out
+    assert (r.rc, r.system_exit) == (0, False)
+    assert "removing stale session lock" in out and str(dead) in out
+    assert len(s.calls) == 30
+    assert h.meta("s1")["completed"] is True
+    assert h.lock_files() == []
+
+
+def test_a_live_lock_is_never_removed(h, capsys):
+    """The refusal path never unlinks a live holder's lock, and our own
+    release refuses to drop a lock that records another pid."""
+    proc, lock = _lock_holding_child(h, block="s1")
+    try:
+        before = lock.read_text()
+        r = h.run("s2")
+        out = capsys.readouterr().out
+        assert (r.rc, r.system_exit) == (1, False)
+        assert "appears to be running" in out
+        assert lock.exists()                       # never unlinked
+        assert lock.read_text() == before          # byte-identical
+        assert json.loads(lock.read_text())["pid"] == proc.pid
+        # releasing another process's lock is refused
+        D.release_session_lock(str(lock))
+        assert lock.exists() and lock.read_text() == before
+        assert "not releasing session lock" in capsys.readouterr().out
+        assert proc.poll() is None
+    finally:
+        proc.terminate()
+        proc.wait(timeout=30)
+
+
+def test_corrupt_or_unprobeable_lock_fails_closed(h, capsys, monkeypatch):
+    """A corrupt lock file and an unprobeable holder pid both fail closed and
+    the lock file is never removed."""
+    p = h.plant_lock("{not json")
+    r = h.run("s1")
+    out = capsys.readouterr().out
+    assert (r.rc, r.system_exit) == (1, False)
+    assert "appears to be running" in out
+    assert p.exists() and p.read_text() == "{not json"
+    assert not h.out_parent.exists()
+
+    # an unprobeable holder pid: also fail closed, lock never removed
+    p.write_text(json.dumps({"pid": 12345, "block": "s1",
+                             "tag": D.TAG,
+                             "started_utc": "2026-12-20T00:00:00Z"}))
+
+    def boom(pid):
+        raise RuntimeError("probe exploded")
+
+    monkeypatch.setattr(D, "_pid_alive", boom)
+    r2 = h.run("s2")
+    out2 = capsys.readouterr().out
+    assert (r2.rc, r2.system_exit) == (1, False)
+    assert "cannot be probed (fail closed)" in out2
+    assert p.exists()
+    assert not h.out_parent.exists()
+
+
+def test_the_pair_lock_name_is_independent_of_the_block(tmp_path, monkeypatch):
+    """The lock name is keyed on the absolute pair directory ALONE."""
+    monkeypatch.setenv(D.SESSION_LOCK_ENV, str(tmp_path))
+    # there is no block argument to vary: the path is a function of the pair
+    # directory only, so s1 and s2 map to the same lock file
+    assert D.session_lock_path.__code__.co_argcount == 1
+    a1 = D.session_lock_path(str(tmp_path / "out_a"))
+    a2 = D.session_lock_path(str(tmp_path / "out_a"))
+    b = D.session_lock_path(str(tmp_path / "out_b"))
+    assert a1 == a2
+    assert a1 != b                                 # distinct pairs: distinct
+    digest_a = hashlib.sha256(
+        str(tmp_path / "out_a").encode("utf-8")).hexdigest()[:8]
+    digest_b = hashlib.sha256(
+        str(tmp_path / "out_b").encode("utf-8")).hexdigest()[:8]
+    assert Path(a1).name == "tm_paired_%s.lock" % digest_a
+    assert Path(b).name == "tm_paired_%s.lock" % digest_b
+    assert "s1" not in Path(a1).name and "s2" not in Path(a1).name
+    assert Path(a1).parent == tmp_path
 
 
 # ---------------------------------------------------------------------------

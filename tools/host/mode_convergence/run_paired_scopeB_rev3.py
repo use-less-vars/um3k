@@ -2,7 +2,7 @@
 """Scope-B paired two-session acquisition driver, revision 3.
 
 Implements the normative spec in
-``docs/design/preregistration_paired_two_session_scopeB_2026_12_16_rev4.md``
+``docs/design/preregistration_paired_two_session_scopeB_2026_12_17_rev5.md``
 sections 4.3-4.7 (thread pinning, environment, provenance/source-tree
 integrity, freeze + driver interface), 4.5 Policy B (protected paths and the
 frozen source-hash manifest) and section 6 (meta.json / record schema,
@@ -75,7 +75,7 @@ MANIFEST_REL = ("docs/design/"
                 "preregistration_paired_two_session_scopeB_2026_12_17_rev3"
                 ".configs.csv")
 PREREG_REL = ("docs/design/"
-              "preregistration_paired_two_session_scopeB_2026_12_16_rev4.md")
+              "preregistration_paired_two_session_scopeB_2026_12_17_rev5.md")
 OUT_PARENT_REL = os.path.join("tools", "host", "mode_convergence", "out",
                               "paired", TAG)
 RUNNER_REL = os.path.join("tools", "host", "mode_convergence",
@@ -162,11 +162,16 @@ def load_json(path):
 
 
 # ---------------------------------------------------------------------------
-# 1b. SESSION LOCK (rev2 4.1: one live session per tag+block)
-#     Taken atomically (O_CREAT|O_EXCL) in the temp dir BEFORE the block
-#     writes anything, and released on every exit path.  A lock left behind by
-#     a killed process is STALE: its pid is probed and, when dead, the lock is
-#     removed and creation retried ONCE.  Every doubt fails closed.
+# 1b. SESSION LOCK (rev2 4.1, rev5: ONE live session per PAIR DIRECTORY)
+#     The lock is keyed on the ABSOLUTE PAIR DIRECTORY ALONE and NOT on the
+#     block name, so s1, s2 and every incarnation of either block contend for
+#     one pair-wide lock: while any process of this pair directory is live,
+#     every other launch for it -- s1 or s2 -- is refused (section 4.1: the two
+#     session processes must never overlap in time).  Taken atomically
+#     (O_CREAT|O_EXCL) in the temp dir BEFORE the launch writes anything, and
+#     released on every exit path.  A lock left behind by a killed process is
+#     STALE: its pid is probed and, when dead, the lock is removed and creation
+#     retried ONCE.  Every doubt fails closed.
 # ---------------------------------------------------------------------------
 def resolve_pair_dir(paired_dir):
     """Absolute pair directory for a ``--paired-dir`` value."""
@@ -179,12 +184,16 @@ def session_lock_dir():
     return os.environ.get(SESSION_LOCK_ENV) or tempfile.gettempdir()
 
 
-def session_lock_path(block, pair_dir):
-    """Lock file for (tag, block, resolved pair directory)."""
+def session_lock_path(pair_dir):
+    """Pair-wide lock file for the resolved pair directory.
+
+    Keyed on the ABSOLUTE PAIR DIRECTORY ALONE: the block name is NOT part
+    of the name, so s1, s2 and every incarnation of either block contend
+    for the same lock file (section 4.1, revision 5).
+    """
     digest = hashlib.sha256(
         os.path.abspath(pair_dir).encode("utf-8")).hexdigest()[:8]
-    return os.path.join(session_lock_dir(),
-                        "tm_paired_%s_%s.lock" % (digest, block))
+    return os.path.join(session_lock_dir(), "tm_paired_%s.lock" % digest)
 
 
 def _pid_alive(pid):
@@ -209,8 +218,8 @@ def _pid_alive(pid):
 
 
 def acquire_session_lock(block, pair_dir):
-    """Claim the (tag, block) session lock or raise ``Fatal``; return its path."""
-    path = session_lock_path(block, pair_dir)
+    """Claim the PAIR-WIDE session lock (tag + pair directory) or raise ``Fatal``; return its path."""
+    path = session_lock_path(pair_dir)
     try:
         os.makedirs(session_lock_dir(), exist_ok=True)
     except OSError as exc:
@@ -233,14 +242,16 @@ def acquire_session_lock(block, pair_dir):
                             % (path, pid, exc))
             if alive:
                 raise Fatal(
-                    "another session for tag=%s block=%s appears to be "
-                    "running: session lock %s is held by pid=%s (started %s). "
-                    "Only ONE process per tag+block may run: a concurrent "
-                    "launch would corrupt the block's records. Remedy: check "
-                    "that pid is not a live run of this block (ps -p %s); if "
+                    "another session for tag=%s appears to be running: the "
+                    "pair-wide session lock %s is held by pid=%s, block=%s "
+                    "(started %s). Only ONE process per pair directory may "
+                    "run -- s1 and s2 must never overlap: a concurrent launch "
+                    "would corrupt the pair's records. Remedy: check that pid "
+                    "is not a live run of this pair directory (ps -p %s); if "
                     "it is, wait for it to end; if it is gone, remove the "
                     "stale lock file %s and relaunch."
-                    % (TAG, block, path, pid,
+                    % (TAG, path, pid, holder.get("block") if isinstance(
+                        holder, dict) else None,
                        (holder or {}).get("started_utc"), pid, path))
             if try_no == 2:
                 raise Fatal("session lock %s is still held by pid=%s after "
@@ -265,7 +276,8 @@ def acquire_session_lock(block, pair_dir):
                 os.fsync(fh.fileno())
         except OSError as exc:
             raise Fatal("cannot write the session lock %s: %s" % (path, exc))
-        say("session lock acquired: %s (pid=%d)" % (path, os.getpid()))
+        say("session lock acquired: %s (pid=%d block=%s)"
+            % (path, os.getpid(), block))
         return path
     raise Fatal("session lock %s could not be acquired" % path)
 
@@ -879,7 +891,8 @@ def main(argv=None):
     """Entry point: parse args, then run the block under the fail-closed
     handler so a Fatal from ANY stage is reported, never left to escape.
 
-    The session lock (rev2 4.1: one live session per tag+block) is taken
+    The session lock (rev2 4.1, rev5: ONE live session per pair directory --
+    s1 and s2 share ONE pair-wide lock) is taken
     BEFORE ``_run_block`` writes anything -- no pair.json, no meta.json -- and
     released on every exit path (normal return, Fatal, SystemExit).
     """
