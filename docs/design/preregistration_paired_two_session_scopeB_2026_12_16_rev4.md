@@ -719,8 +719,36 @@ The operator ran prerequisite P-1 on the host on 2026-12-16. `pair.json` and `s1
 ignored -- the pairedB_rev3 exception above works -- but the evidence manifest
 `docs/design/paired_scopeB_rev3_evidence/manifest.json` was matched by the pre-existing `docs/*` rule
 (`.gitignore` line 160), and that finding is what the successor block resolves. The verbatim command and its
-output are recorded in section 6 of the round-10 TE query. The command will be re-run after the successor
-block; a re-run is expected to print nothing (no path ignored) and return rc=1.
+output are recorded in section 6 of the round-10 TE query.
+
+The operator re-ran the check on the host on 2026-12-16 **after** the successor block, and the run confirms
+the successor block. The same three paths in verbose form:
+
+    $ git check-ignore -v tools/host/mode_convergence/out/paired/pairedB_rev3/pair.json tools/host/mode_convergence/out/paired/pairedB_rev3/s1/meta.json docs/design/paired_scopeB_rev3_evidence/manifest.json ; echo rc=$?
+    .gitignore:167:!tools/host/mode_convergence/out/paired/pairedB_rev3/pair.json	tools/host/mode_convergence/out/paired/pairedB_rev3/pair.json
+    rc=0
+
+In `--verbose` mode git prints the last matching pattern even when that pattern is a negation (`!`, an
+explicit re-inclusion), and its exit code says that a pattern matched; `rc=0` here does **not** mean the
+path is ignored. `pair.json` is explicitly re-included by line 167; the evidence manifest no longer matches
+anything; `s1/meta.json` matches nothing. The decisive form is the non-verbose one, whose exit code means
+that none of the paths is ignored:
+
+    $ git check-ignore tools/host/mode_convergence/out/paired/pairedB_rev3/pair.json tools/host/mode_convergence/out/paired/pairedB_rev3/s1/meta.json docs/design/paired_scopeB_rev3_evidence/manifest.json ; echo plain_rc=$?
+    plain_rc=1
+
+No path is printed and the exit code is 1: none of the three paths is ignored. As a control, a path that
+must stay ignored -- `tools/host/mode_convergence/out/table.csv` -- is still matched by the re-emptying rule
+at line 157:
+
+    $ git check-ignore tools/host/mode_convergence/out/table.csv ; echo ctl_rc=$?
+    tools/host/mode_convergence/out/table.csv
+    ctl_rc=0
+    $ git check-ignore -v tools/host/mode_convergence/out/table.csv ; echo ctl_v_rc=$?
+    .gitignore:157:tools/host/mode_convergence/out/*	tools/host/mode_convergence/out/table.csv
+    ctl_v_rc=0
+
+The rest of `out/` therefore stays excluded.
 
 ### 5.3 What the committed evidence must contain
 
@@ -1157,9 +1185,12 @@ As implemented and tested on 2026-12-16 the 65 revision 4 tests pass: 15 in
 `tests/test_paired_scopeB_rev3_archive.py` (run with `python3 -m pytest -o addopts="" -q`). The 64 revision 2
 tests (43 + 21) continue to pass unchanged, so the total is **129 passed, 0 failed**. **No run is authorised
 yet**: a separate launch authorisation from the TE is required after review of this revision and of the
-implementation. Prerequisite P-1 has run on the host (its output is recorded in section 5.2 and in
-section 6 of the round-10 TE query); a confirming re-run is pending before `s1` is launched, expected to
-print nothing (no path ignored) and return rc=1.
+implementation. Prerequisite P-1 has run on the host and the confirming re-run after the `.gitignore`
+successor block has run as well: the verbose form prints the negation at line 167 as the last matching
+pattern for `pair.json`, the non-verbose form prints nothing and returns 1, and the control path
+`tools/host/mode_convergence/out/table.csv` is still ignored by line 157
+`tools/host/mode_convergence/out/*`. Both runs are recorded in section 5.2 and in section 6 of the
+round-10 TE query.
 
 ## 14. Conditions of the round-9 ruling and their closure
 
@@ -1173,7 +1204,7 @@ state at submission.
 | C1 | `.gitignore` inside the frozen integrity controls | **CLOSED** in this document |
 | C2 | ruling binding mandatory, never null | **CLOSED** in this document |
 | C3 | durable and verifiable evidence retention | **CLOSED** in this document |
-| C4 | operator check of the host ignore rules (prerequisite P-1, section 5.2) | **RAN ON THE HOST, 2026-12-16** -- `pair.json` and `s1/meta.json` are not ignored; the evidence manifest `docs/design/paired_scopeB_rev3_evidence/manifest.json` was matched by the pre-existing `docs/*` rule (`.gitignore` line 160), and that finding is resolved by the `.gitignore` successor block of 2026-12-16 (section 5.2), appended before any anchor existed. A confirming re-run is pending (expected: no output, rc=1) |
+| C4 | operator check of the host ignore rules (prerequisite P-1, section 5.2) | **CLOSED** in this document -- ran on the host on 2026-12-16; the first run found the evidence manifest `docs/design/paired_scopeB_rev3_evidence/manifest.json` matched by the pre-existing `docs/*` rule (`.gitignore` line 160); the `.gitignore` successor block of 2026-12-16 fixed it; the confirming run shows the anchor's last matching pattern is the negation at line 167, the non-verbose run prints nothing and returns 1, and the control path `tools/host/mode_convergence/out/table.csv` is still ignored by line 157 `tools/host/mode_convergence/out/*` |
 | C5 | the date | **CLOSED** in this document |
 | C6 | final frozen package committed and hashed before anchor creation | **SEQUENCED** -- committed together before any anchor; no anchor exists yet and no run is authorised |
 
@@ -1214,9 +1245,9 @@ covered by 11 tests in `tools/host/mode_convergence/tests/test_paired_scopeB_rev
 itself a protected path inside the frozen manifest (C1), so the tool that produces the evidence is inside the
 integrity controls.
 
-**C4 -- operator check of the host ignore rules: RAN ON THE HOST, 2026-12-16; finding resolved.** `git
-check-ignore` is not available to this session: the container has no git binary (`/bin/sh: 1: git: not
-found`, rc=127), so the operator ran prerequisite P-1 of section 5.2 on the host. The command, verbatim, is
+**C4 -- operator check of the host ignore rules: CLOSED.** `git check-ignore` is not available to this
+session: the container has no git binary (`/bin/sh: 1: git: not found`, rc=127), so the operator ran
+prerequisite P-1 of section 5.2 on the host. The command, verbatim, is
 
     git check-ignore -v tools/host/mode_convergence/out/paired/pairedB_rev3/pair.json tools/host/mode_convergence/out/paired/pairedB_rev3/s1/meta.json docs/design/paired_scopeB_rev3_evidence/manifest.json ; echo rc=$?
 
@@ -1228,9 +1259,33 @@ and the operator's output was
 `pair.json` and `s1/meta.json` are **NOT** ignored -- the pairedB_rev3 exception works. The evidence manifest
 `docs/design/paired_scopeB_rev3_evidence/manifest.json` **WAS** ignored, matched by the pre-existing `docs/*`
 rule at `.gitignore` line 160, so the archive could not have been committed. That finding is resolved by the
-successor block appended to `.gitignore` on 2026-12-16 (section 5.2), before any anchor existed. The verbatim
-command and output are preserved in section 6 of the round-10 query. A confirming re-run is pending; it is
-expected to print nothing (no path ignored) and return rc=1.
+successor block appended to `.gitignore` on 2026-12-16 (section 5.2), before any anchor existed.
+
+The operator re-ran the check on the host on 2026-12-16 after the successor block. In verbose form the
+anchor's last matching pattern is the negation at line 167 -- git prints a negation pattern, and `rc=0`
+says that a pattern matched, so this form alone does not say the path is ignored:
+
+    $ git check-ignore -v tools/host/mode_convergence/out/paired/pairedB_rev3/pair.json tools/host/mode_convergence/out/paired/pairedB_rev3/s1/meta.json docs/design/paired_scopeB_rev3_evidence/manifest.json ; echo rc=$?
+    .gitignore:167:!tools/host/mode_convergence/out/paired/pairedB_rev3/pair.json	tools/host/mode_convergence/out/paired/pairedB_rev3/pair.json
+    rc=0
+
+The non-verbose form is the decisive one; it prints nothing and returns 1, so none of the three paths is
+ignored:
+
+    $ git check-ignore tools/host/mode_convergence/out/paired/pairedB_rev3/pair.json tools/host/mode_convergence/out/paired/pairedB_rev3/s1/meta.json docs/design/paired_scopeB_rev3_evidence/manifest.json ; echo plain_rc=$?
+    plain_rc=1
+
+The control path `tools/host/mode_convergence/out/table.csv` is still ignored, by the re-emptying rule at
+line 157 `tools/host/mode_convergence/out/*`:
+
+    $ git check-ignore tools/host/mode_convergence/out/table.csv ; echo ctl_rc=$?
+    tools/host/mode_convergence/out/table.csv
+    ctl_rc=0
+    $ git check-ignore -v tools/host/mode_convergence/out/table.csv ; echo ctl_v_rc=$?
+    .gitignore:157:tools/host/mode_convergence/out/*	tools/host/mode_convergence/out/table.csv
+    ctl_v_rc=0
+
+The verbatim commands and outputs of both runs are preserved in section 6 of the round-10 query.
 
 **C5 -- the date: CLOSED.** This document is dated 2026-12-16 (UTC). The committed revision 3 bytes
 (`docs/design/preregistration_paired_two_session_scopeB_2026_12_17_rev3.md`, sha256
